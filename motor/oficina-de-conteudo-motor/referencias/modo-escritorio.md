@@ -63,6 +63,14 @@ da fase 4) nem mova nada pra fora dela. O MP4 final fica em `edit/final.mp4`. Es
     ## Gancho
     <a primeira frase falada>
 
+E escreva `edit/cores.json` com as cores que o vídeo exportado usou de verdade (a sala de Capa pinta a
+capa com elas), em hexadecimal de 6 dígitos:
+
+    {"fundo": "#15161A", "destaque": "#D9822B", "texto": "#FFFFFF"}
+
+`destaque` é a cor da palavra em destaque na legenda (ou da cor de marca, se a pessoa escolheu uma),
+`texto` é a cor da legenda normal e `fundo` é a cor escura das telas gráficas ou da faixa atrás da legenda.
+
 Grave `etapa: "exportado"`, `progresso: 1`, `mensagem: "MP4 pronto"`, `studioUrl: null`. Termine.
 
 ### REABRIR_STUDIO

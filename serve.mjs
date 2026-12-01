@@ -24,6 +24,7 @@ import { criarHiggsfield } from './lib/higgsfield.mjs';
 import { criarPostForMe, ErroPostForMe } from './lib/postforme.mjs';
 import { criarRelogio } from './lib/relogio.mjs';
 import { escreverResumo, ultimoResumo, contarResumos } from './lib/resumo-da-semana.mjs';
+import { lerEstado } from './lib/runner-edicao.mjs';
 
 // What the page may ask for. The system events (`publicou`, `ler-numeros`, `cancelou-agendamento`) are NOT here:
 // only the clock and the cancel route send them. Cancelling is the route POST /api/videos/:id/cancelar.
@@ -128,7 +129,9 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
       }
       if (req.method === 'GET' && url.pathname === '/api/estado') {
         const fichas = store.listar();
-        const videos = fichas.map(f => ({ ...f, andamento: orquestrador.andamento(f.id), painelUrl: paineis.aberto(f.id), trabalhando: orquestrador.ocupado(f.id) }));
+        // notaEdicao: o recado da Edição pro dono (ex.: "a gravação não segue o roteiro"), mostrado enquanto ele assiste.
+        const videos = fichas.map(f => ({ ...f, andamento: orquestrador.andamento(f.id), painelUrl: paineis.aberto(f.id), trabalhando: orquestrador.ocupado(f.id),
+          notaEdicao: f.etapa === 'aprovacao-video' ? (lerEstado(store.pasta(f.id))?.mensagem || null) : null }));
         return json(res, 200, { versao, salas: resumoDasSalas(salas, fichas, ultimaChecagem, { resumos: contarResumos(store.cerebroDir) }), videos, checagem: ultimaChecagem,
           cerebro: { preenchido: lerCerebro(store.cerebroDir).preenchido }, conexoes: estadoConexoes(config.dados),
           avisos: relogio.avisos(), resumo: ultimoResumo(store.cerebroDir)?.semana || null });

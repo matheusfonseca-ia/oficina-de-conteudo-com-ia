@@ -31,6 +31,12 @@ test('coresDoEstilo cai na paleta da Oficina sem arquivo, com arquivo quebrado o
   assert.deepEqual(coresDoEstilo(p), { ...PALETA_OFICINA, destaque: '#AABBCC' });
 });
 
+test('coresDoEstilo prefere as cores que a Edição usou (edit/cores.json)', () => {
+  const p = pastaVideo({ estiloVisual: { id: 'original' }, respostas: { corMarca: '#9A4DFF' } }, { estilosVisuais: [] });
+  fs.writeFileSync(path.join(p, 'edit', 'cores.json'), JSON.stringify({ fundo: '#101010', destaque: '#D9822B', texto: 'branco' }));
+  assert.deepEqual(coresDoEstilo(p), { ...PALETA_OFICINA, fundo: '#101010', destaque: '#D9822B' });
+});
+
 test('htmlDaCapa escapa o título, mantém emoji e destaca a última palavra', () => {
   const h = htmlDaCapa({ frame: 'data:image/jpeg;base64,AAAA', titulo: '5 erros <de> "IA" & você 🚀', cores: PALETA_OFICINA, largura: 1080, altura: 1920 });
   for (const s of ['&lt;de&gt;', '&quot;IA&quot;', '&amp;', '🚀', '1080px', '1920px', 'data:image/jpeg;base64,AAAA']) assert.ok(h.includes(s), s);

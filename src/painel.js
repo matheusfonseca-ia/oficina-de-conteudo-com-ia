@@ -209,11 +209,13 @@ function cartaoResumo(semana) {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(semana || ''), dia = m ? `${m[3]}/${m[2]}` : semana;
   return `<div class="ficha"><h3>Resumo da semana</h3><div class="etapa">A Análise escreveu o resumo da semana de ${esc(dia)}.</div><div class="acoes"><button class="forte" data-acao="abrir-resumo">Abrir</button></div></div>`;
 }
+// The summary is written in Markdown; the reading window shows plain text, so the "#" of the headings go away.
+const semMarcacao = texto => String(texto ?? '').replace(/^#{1,6}\s*/gm, '').replace(/\*\*(.+?)\*\*/g, '$1');
 async function abrirResumo(btn) {
   btn.disabled = true;
   try {
     const r = await api.get('/api/resumos/ultimo');
-    abrirTexto('Resumo da semana', r.texto, { compacto: true });
+    abrirTexto('Resumo da semana', semMarcacao(r.texto), { compacto: true });
     resumoVisto = r.semana; try { localStorage.setItem(CHAVE_RESUMO, r.semana); } catch {}
     if (window.ESC.ultimoEstado) renderLista(window.ESC.ultimoEstado); // the card goes away now
   } catch (e) { alert(e.message); }
@@ -260,7 +262,7 @@ function cartao(v, pfm = false) {
     if (v.etapa === 'aguardando-gravacao') corpo += `<div class="etapa">Grave o vídeo e mande o arquivo aqui.</div>
       <div class="acoes">${v.roteiro ? '<button data-acao="ler">Ler pra gravar</button>' : ''}<label class="botao forte">Enviar gravação<input type="file" accept="video/*" data-acao="enviar-bruto" hidden></label></div>`;
     if (v.etapa === 'escolhas-edicao') corpo += `<div class="acoes"><button class="forte" data-acao="painel">Escolher formato e estilo</button></div>`;
-    if (v.etapa === 'aprovacao-video') corpo += `<textarea data-campo="revisao" placeholder="O que mudar? Ex.: legenda maior, tira a música"></textarea>
+    if (v.etapa === 'aprovacao-video') corpo += `${v.notaEdicao ? `<div class="etapa">${esc(v.notaEdicao)}</div>` : ''}<textarea data-campo="revisao" placeholder="O que mudar? Ex.: legenda maior, tira a música"></textarea>
       <div class="acoes"><button data-acao="studio">Assistir no Studio</button><button data-acao="revisar">Pedir ajuste</button><button class="forte" data-acao="aprovar">Aprovar e exportar</button></div>`;
     if (v.etapa === 'aprovacao-pacote' || v.etapa === 'pronto-pra-postar') {
       const p = v.postagem;

@@ -125,3 +125,24 @@ test('rodarCapa manda os frames com caminho completo e pede pra abrir todos de u
   assert.ok(prompt.includes(path.join(p, 'capa', 'frames', 'frame-01.jpg')), 'caminho completo');
   assert.match(prompt, /todas de uma vez/);
 });
+
+test('framesDaCapa tira os quadros do bruto (sem legenda) quando a orientação bate com o vídeo final', async () => {
+  const { framesDaCapa } = await import('../lib/runner-capa.mjs');
+  const p = fs.mkdtempSync(path.join(os.tmpdir(), 'ofc-frames-'));
+  const bruto = path.join(p, 'bruto.mp4'); fs.writeFileSync(bruto, 'x');
+  const final = path.join(p, 'final.mp4');
+  const chamadas = [];
+  const d = (vertical) => ({
+    medirVideo: async arq => ({ largura: 1080, altura: 1920, duracao: 10, vertical: arq === final ? true : vertical }),
+    extrairFrames: async (arq) => { chamadas.push(arq); return { video: { vertical: arq === final, largura: 1, altura: 1 }, frames: [{ arquivo: 'f.jpg', segundo: 1 }] }; },
+  });
+  const igual = await framesDaCapa(d(true), { mp4: final, bruto, pasta: p });
+  assert.deepEqual(chamadas, [bruto]);
+  assert.equal(igual.video.largura, 1080); // o tamanho vem do vídeo final
+  chamadas.length = 0;
+  await framesDaCapa(d(false), { mp4: final, bruto, pasta: p }); // gravação horizontal virando reels: usa o final
+  assert.deepEqual(chamadas, [final]);
+  chamadas.length = 0;
+  await framesDaCapa(d(true), { mp4: final, bruto: path.join(p, 'sumiu.mp4'), pasta: p });
+  assert.deepEqual(chamadas, [final]);
+});
