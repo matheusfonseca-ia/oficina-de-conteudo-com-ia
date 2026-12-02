@@ -650,3 +650,71 @@ test('envio que falhou: "Voltar pra aprovação" leva a ficha de volta com o err
   assert.equal(v.etapa, 'aprovacao-pacote'); assert.equal(v.erro, null);
   assert.equal(v.publicacao.erro, 'O Post for Me recusou o pedido.'); assert.equal(v.publicacao.tentativas, 0);
 });
+
+// "Usar as mesmas escolhas": a escolha feita no painel de um vídeo vale pros outros que esperam.
+const ESCOLHA_REELS = JSON.stringify({
+  versao: 1, caminho: 'formato-pronto', video: 'bruto.mp4', audios: [],
+  formato: { id: 'reels-de-negocio', nome: 'Reels de Negócio' }, estiloVisual: { id: 'original', nome: 'Original do formato' },
+  respostas: { musica: 'A do estilo', efeitos: 'Os do estilo', corDestaque: 'A do estilo', corMarca: null, aplicarAjustesFixos: null, cortes: null, broll: null },
+  resumo: [['Vídeo', 'bruto.mp4'], ['Formato', 'Reels de Negócio'], ['Estilo visual', 'Original do formato']],
+  observacoes: 'corta a tosse', imagensEnviadas: [], brollEnviados: [],
+  exportacao: { resolucao: '1080p', nome: 'Full HD', largura: 1080, altura: 1920, fps: 60 },
+});
+const ambiente = (t, nome, valor) => { const antes = process.env[nome]; process.env[nome] = valor; t.after(() => { if (antes === undefined) delete process.env[nome]; else process.env[nome] = antes; }); };
+async function enviarVarios(s, n) {
+  for (let i = 1; i <= n; i++) await s.post('/api/upload', new Uint8Array([i]), { 'x-nome-arquivo': `v${i}.mp4`, 'content-type': 'application/octet-stream' });
+  const e = await s.ate(e => e.videos.filter(v => v.etapa === 'escolhas-edicao').length === n);
+  return e.videos.map(v => v.id);
+}
+
+test('mesmas escolhas: depois do painel de um vídeo, valem pra um e pra todos os outros', { timeout: 30000 }, async t => {
+  ambiente(t, 'OFC_TEST_PAINEL_ESCOLHAS', ESCOLHA_REELS);
+  const s = await subir(t);
+  const [id1, id2] = await enviarVarios(s, 3);
+  assert.equal((await s.estado()).ultimasEscolhas, null);
+  const r0 = await s.post(`/api/videos/${id2}/mesmas-escolhas`);
+  assert.equal(r0.status, 409); assert.match((await r0.json()).erro, /Ainda não tem escolha guardada/);
+  await s.post(`/api/videos/${id1}/painel`);
+  const e = await s.ate(e => e.videos.find(v => v.id === id1).etapa !== 'escolhas-edicao');
+  assert.equal(e.ultimasEscolhas.resumo, 'Reels de Negócio + Original do formato');
+  const r = await s.post('/api/edicao/mesmas-escolhas');
+  assert.equal(r.status, 200);
+  const corpo = await r.json();
+  assert.equal(corpo.aplicados.length, 2); assert.deepEqual(corpo.pulados, []);
+  await s.ate(e => e.videos.every(v => v.etapa !== 'escolhas-edicao'));
+  const escolhas = JSON.parse(fs.readFileSync(path.join(s.app.orquestrador.store.pasta(id2), 'edit', 'escolhas.json'), 'utf8'));
+  assert.equal(escolhas.formato.id, 'reels-de-negocio'); assert.equal(escolhas.observacoes, null);
+  const de_novo = await (await s.post('/api/edicao/mesmas-escolhas')).json();
+  assert.deepEqual(de_novo.aplicados, []);
+});
+
+test('mesmas escolhas: recusa fora das escolhas e com o painel daquele vídeo aberto', { timeout: 30000 }, async t => {
+  ambiente(t, 'OFC_TEST_PAINEL_ESCOLHAS', ESCOLHA_REELS);
+  const s = await subir(t);
+  const [id1, id2] = await enviarVarios(s, 2);
+  await s.post(`/api/videos/${id1}/painel`);
+  await s.ate(e => e.videos.find(v => v.id === id1).etapa !== 'escolhas-edicao');
+  const fora = await s.post(`/api/videos/${id1}/mesmas-escolhas`);
+  assert.equal(fora.status, 409); assert.match((await fora.json()).erro, /não está nas escolhas da edição/);
+  ambiente(t, 'OFC_TEST_PAINEL_MS', '3000');
+  await s.post(`/api/videos/${id2}/painel`);
+  const aberto = await s.post(`/api/videos/${id2}/mesmas-escolhas`);
+  assert.equal(aberto.status, 409); assert.match((await aberto.json()).erro, /O painel deste vídeo está aberto/);
+  assert.equal(fs.existsSync(path.join(s.app.orquestrador.store.pasta(id2), 'edit', 'escolhas.json')), false);
+});
+
+test('mesmas escolhas: no "todos", o vídeo de outra orientação fica esperando com o motivo', { timeout: 30000 }, async t => {
+  ambiente(t, 'OFC_TEST_PAINEL_ESCOLHAS', ESCOLHA_REELS);
+  const s = await subir(t);
+  const [id1, id2] = await enviarVarios(s, 2);
+  const contexto = (id, o) => fs.writeFileSync(path.join(s.app.orquestrador.store.pasta(id), 'edit', 'painel-contexto.json'), JSON.stringify({ videos: [{ arquivo: 'bruto.mp4', orientacao: o }] }));
+  contexto(id1, 'vertical');
+  await s.post(`/api/videos/${id1}/painel`);
+  await s.ate(e => e.videos.find(v => v.id === id1).etapa !== 'escolhas-edicao');
+  contexto(id2, 'horizontal');
+  const corpo = await (await s.post('/api/edicao/mesmas-escolhas')).json();
+  assert.deepEqual(corpo.aplicados, []);
+  assert.equal(corpo.pulados.length, 1); assert.equal(corpo.pulados[0].id, id2);
+  assert.match(corpo.pulados[0].motivo, /Esse vídeo é horizontal e o formato do último é vertical/);
+  assert.equal((await s.estado()).videos.find(v => v.id === id2).etapa, 'escolhas-edicao');
+});

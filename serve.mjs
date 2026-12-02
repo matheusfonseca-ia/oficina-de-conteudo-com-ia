@@ -25,6 +25,7 @@ import { criarPostForMe, ErroPostForMe } from './lib/postforme.mjs';
 import { criarRelogio } from './lib/relogio.mjs';
 import { escreverResumo, ultimoResumo, contarResumos } from './lib/resumo-da-semana.mjs';
 import { lerEstado } from './lib/runner-edicao.mjs';
+import { guardarUltimas, lerUltimas, aplicarMesmas } from './lib/mesmas-escolhas.mjs';
 
 // What the page may ask for. The system events (`publicou`, `ler-numeros`, `cancelou-agendamento`) are NOT here:
 // only the clock and the cancel route send them. Cancelling is the route POST /api/videos/:id/cancelar.
@@ -66,6 +67,15 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
     if (relogioOpcoes !== false) relogio.iniciar();
   };
 
+  // "Usar as mesmas": a escolha guardada vira o edit/escolhas.json deste vídeo e a Edição segue como se o painel tivesse fechado.
+  const usarMesmas = (id, ficha) => {
+    if (ficha.etapa !== 'escolhas-edicao') return { ok: false, motivo: 'Este vídeo não está nas escolhas da edição.' };
+    if (orquestrador.ocupado(id)) return { ok: false, motivo: 'A sala ainda está trabalhando neste vídeo. Espere terminar.' };
+    if (paineis.abertos.has(id)) return { ok: false, motivo: 'O painel deste vídeo está aberto. Termine por lá ou feche o painel.' };
+    const r = aplicarMesmas(config.dados, store.pasta(id), ficha.bruto);
+    if (!r.ok) return r;
+    return { ok: true, ficha: orquestrador.evento(id, { tipo: 'escolhas-prontas' }) };
+  };
   const json = (res, code, body) => { res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }); res.end(JSON.stringify(body)); };
   const LIMITE_CORPO = 1e6;
   const corpo = req => new Promise((ok, falha) => {
@@ -134,7 +144,8 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
           notaEdicao: f.etapa === 'aprovacao-video' ? (lerEstado(store.pasta(f.id))?.mensagem || null) : null }));
         return json(res, 200, { versao, salas: resumoDasSalas(salas, fichas, ultimaChecagem, { resumos: contarResumos(store.cerebroDir) }), videos, checagem: ultimaChecagem,
           cerebro: { preenchido: lerCerebro(store.cerebroDir).preenchido }, conexoes: estadoConexoes(config.dados),
-          avisos: relogio.avisos(), resumo: ultimoResumo(store.cerebroDir)?.semana || null });
+          avisos: relogio.avisos(), resumo: ultimoResumo(store.cerebroDir)?.semana || null,
+          ultimasEscolhas: (u => (u ? { resumo: u.resumo } : null))(lerUltimas(config.dados)) });
       }
       // The student's connected accounts (and the networks ticked last time). The key never leaves the server.
       if (req.method === 'GET' && url.pathname === '/api/postforme/contas') {
@@ -195,7 +206,16 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
         orquestrador.acordar();
         return json(res, 200, ficha);
       }
-      const m = url.pathname.match(/^\/api\/videos\/([^/]+)\/(painel|evento|studio|bruto|cancelar|final\.mp4)$/);
+      if (req.method === 'POST' && url.pathname === '/api/edicao/mesmas-escolhas') {
+        if (!lerUltimas(config.dados)) return json(res, 409, { erro: 'Ainda não tem escolha guardada. Escolha no painel de um vídeo primeiro.' });
+        const aplicados = [], pulados = [];
+        for (const f of store.listar().filter(f => f.etapa === 'escolhas-edicao' && !f.erro)) {
+          const r = usarMesmas(f.id, f);
+          if (r.ok) aplicados.push(f.id); else pulados.push({ id: f.id, tema: f.tema, motivo: r.motivo });
+        }
+        return json(res, 200, { aplicados, pulados });
+      }
+      const m = url.pathname.match(/^\/api\/videos\/([^/]+)\/(mesmas-escolhas|painel|evento|studio|bruto|cancelar|final\.mp4)$/);
       if (m) {
         let id; try { id = decodeURIComponent(m[1]); } catch { return json(res, 404, { erro: 'Vídeo não encontrado.' }); }
         const ficha = store.idValido(id) ? store.carregar(id) : null;
@@ -226,10 +246,14 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
             return json(res, 200, orquestrador.evento(id, { tipo: 'bruto', arquivo }));
           } catch (e) { limpar(parcial); if (criouDestino) limpar(destino); return json(res, 409, { erro: e.message }); }
         }
+        if (m[2] === 'mesmas-escolhas') {
+          const r = usarMesmas(id, ficha);
+          return r.ok ? json(res, 200, r.ficha) : json(res, 409, { erro: r.motivo });
+        }
         if (m[2] === 'painel') {
           if (ficha.etapa !== 'escolhas-edicao') return json(res, 409, { erro: 'Este vídeo não está nas escolhas da edição.' });
           try {
-            const url_ = await paineis.abrir(id, pasta, codigo => { if (codigo === 0) { try { orquestrador.evento(id, { tipo: 'escolhas-prontas' }); } catch (e) { console.error(e.message); } } });
+            const url_ = await paineis.abrir(id, pasta, codigo => { if (codigo === 0) { try { guardarUltimas(config.dados, pasta); } catch (e) { console.error('últimas escolhas:', e.message); } try { orquestrador.evento(id, { tipo: 'escolhas-prontas' }); } catch (e) { console.error(e.message); } } });
             return json(res, 200, { url: url_ });
           } catch (e) { return json(res, 409, { erro: e.message }); }
         }
