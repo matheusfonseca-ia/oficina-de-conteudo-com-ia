@@ -114,3 +114,27 @@ test('aplicarMesmas grava o edit/escolhas.json do vídeo novo, ou nada quando re
   assert.equal(aplicarMesmas(dados, horizontal, 'bruto.mp4').ok, false);
   assert.ok(!fs.existsSync(path.join(horizontal, 'edit', 'escolhas.json')));
 });
+
+test('adaptar recusa música da pasta escolhida pelo painel (respostas.musica)', () => {
+  const motivo = { ok: false, motivo: 'O último vídeo usou uma música da pasta dele. Escolha no painel.' };
+  const formatoPasta = formatoPronto({ respostas: { ...formatoPronto().respostas, musica: 'Usar a música que está na pasta' } });
+  assert.deepEqual(adaptar(ultimas(formatoPasta), ctx('vertical'), 'b.mov'), motivo);
+  const zeroPasta = doZero({ respostas: { ...doZero().respostas, musica: 'A música da pasta' } });
+  assert.deepEqual(adaptar(ultimas(zeroPasta), ctx('vertical'), 'b.mov'), motivo);
+});
+
+test('guardarUltimas ignora escolha de lote e mantém a última salva', () => {
+  const dados = fs.mkdtempSync(path.join(os.tmpdir(), 'dados-'));
+  const anterior = guardarUltimas(dados, pastaVideo({ escolhas: formatoPronto(), contexto: ctx('vertical') }), new Date('2026-12-02T12:00:00Z'));
+  assert.ok(anterior);
+  const lote = pastaVideo({ escolhas: formatoPronto({ modo: 'lote', lote: ['a.mov', 'b.mov'] }), contexto: ctx('vertical') });
+  assert.equal(guardarUltimas(dados, lote), null);
+  assert.deepEqual(lerUltimas(dados), anterior);
+});
+
+test('adaptar tira modo e lote da escolha nova', () => {
+  const r = adaptar(ultimas(formatoPronto({ modo: 'lote', lote: ['a.mov'] })), ctx('vertical'), 'b.mov');
+  assert.equal(r.ok, true);
+  assert.equal('modo' in r.escolhas, false);
+  assert.equal('lote' in r.escolhas, false);
+});
