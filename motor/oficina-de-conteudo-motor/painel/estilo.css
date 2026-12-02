@@ -333,3 +333,10 @@ button, input, textarea { font: inherit; color: inherit; }
 .modos .opcao { padding-top: 44px; }
 .modos .selo { position: absolute; top: 16px; left: 18px; margin: 0; }
 .modos .ilustra { margin-top: 0; }
+
+/* Modo lote: uma linha por vídeo em "Ajustes por vídeo". */
+.lote-video { padding: 16px 0; border-top: 1px solid var(--linha); }
+.lote-video:first-of-type { border-top: 0; padding-top: 4px; }
+.lote-video .subtitulo small { color: var(--tinta-3); font-weight: 400; }
+.lote-acoes { margin: 6px 0 10px; }
+.lote-obs { min-height: 64px; margin-top: 12px; }

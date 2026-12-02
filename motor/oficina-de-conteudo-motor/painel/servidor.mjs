@@ -8,6 +8,10 @@
 // Uso:
 //   node servidor.mjs --contexto edit/painel-contexto.json --saida edit/escolhas.json
 //
+// Modo lote: quando a página manda "modo": "lote", o servidor confere a lista de
+// vídeos (lote-regras.mjs) antes de salvar. O contexto ganha podeLote (2+ vídeos)
+// e podeParalelo (vem do contexto: o agente consegue editar vídeos ao mesmo tempo).
+//
 // Opções:
 //   --sem-navegador   não abre o navegador (só imprime o endereço)
 //   --porta N         porta fixa (padrão: uma livre)
@@ -28,6 +32,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { formatosInstalados, formatoDaEscolha } from './catalogo.mjs';
+import { validarLote } from './lote-regras.mjs';
 
 const AQUI = path.dirname(fileURLToPath(import.meta.url));
 
@@ -59,6 +64,8 @@ if (contexto.formatoFixo && !contexto.formatos.includes(contexto.formatoFixo)) {
   console.error(`Formato não instalado: ${contexto.formatoFixo}. Instale o pacote que contém esse formato.`);
   process.exit(1);
 }
+contexto.podeLote = (contexto.videos || []).length >= 2;
+contexto.podeParalelo = contexto.podeParalelo === true;
 
 // Arquivos que a página pode pedir: só os listados no contexto.
 // Pasta do vídeo: a do contexto; sem ela, a pasta acima de edit/ (onde o contexto costuma ficar).
@@ -66,7 +73,7 @@ function acharPastaVideo() {
   if (contexto.pasta) return path.resolve(contexto.pasta);
   if (!arqContexto) return process.cwd();
   const dir = path.dirname(path.resolve(arqContexto));
-  return path.basename(dir) === 'edit' ? path.dirname(dir) : dir;
+  return ['edit', 'edit-lote'].includes(path.basename(dir)) ? path.dirname(dir) : dir;
 }
 const pastaVideo = acharPastaVideo();
 // Aberto pelo Escritório de Conteúdo (modo escritório): a página não manda a pessoa de volta pro Claude Code.
@@ -104,7 +111,7 @@ function liberar(chave, caminho) {
 (contexto.audios || []).forEach((a, i) => { a.url = liberar(`audio-${i}`, a.caminho || a.arquivo); });
 
 const TIPOS = {
-  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp',
   '.woff2': 'font/woff2', '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.m4a': 'audio/mp4',
   '.aac': 'audio/aac', '.flac': 'audio/flac', '.txt': 'text/plain; charset=utf-8', '.svg': 'image/svg+xml',
@@ -168,6 +175,10 @@ const servidor = http.createServer(async (req, res) => {
       }
       if (formatoEscolhido && !contexto.formatos.includes(formatoEscolhido)) {
         return json(res, 400, { ok: false, erro: 'Esse formato não está instalado. Instale o pacote que contém esse formato.' });
+      }
+      if (corpo.modo === 'lote') {
+        const erroLote = validarLote(corpo, contexto, formatoEscolhido);
+        if (erroLote) return json(res, 400, { ok: false, erro: erroLote });
       }
       const destino = path.resolve(arqSaida);
       fs.mkdirSync(path.dirname(destino), { recursive: true });

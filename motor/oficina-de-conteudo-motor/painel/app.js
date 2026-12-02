@@ -1,6 +1,7 @@
 import { FORMATOS, ESTILOS_MAQUINA, ZERO, PADRAO_COMPLETO, CLIMA, CORTES, BROLL, USO_AUDIO, EXPORTACAO } from './dados.js';
 import { Previa, miniatura, tamanhoPalco } from './previa.js';
 import { Som } from './som.js';
+import { orientacaoDe, orientacaoLote, formatoServe, faltaLote, saidaLote } from './lote-regras.mjs';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -18,7 +19,8 @@ const EXEMPLO = {
 let C = {};
 const noEscritorio = () => !!C.escritorio; // aberto pelo Escritório de Conteúdo: sem chat do Claude Code
 const E = {
-  modo: null, video: 0, usoAudio: {},
+  quantos: null, modo: null, video: 0, usoAudio: {},
+  lote: { marcados: [], audioVideo: {}, excecoes: {}, obs: {}, revisao: 'revisar', ritmo: 'fila', aberta: null },
   formato: null, estilo: null,
   musica: 'estilo', efeitos: 'estilo', cor: 'estilo', corHex: '#9A4DFF',
   ajustes: 'sim',
@@ -43,19 +45,30 @@ const duracao = () => Number(C.videos?.[E.video]?.duracao) || 0;
 const formatoInstalado = (id) => Array.isArray(C.formatos) && C.formatos.includes(id);
 const prefs = () => C.preferencias?.formato && !formatoInstalado(C.preferencias.formato) ? null : C.preferencias || null;
 
-// Orientação da gravação escolhida: decide quais formatos fazem sentido.
-function orientacao() {
-  const v = C.videos?.[E.video];
-  if (!v) return null;
-  if (v.orientacao === 'vertical' || v.orientacao === 'horizontal') return v.orientacao;
-  const [w, hh] = String(v.resolucao || '').split(/x/i).map(Number);
-  if (w && hh && w !== hh) return w > hh ? 'horizontal' : 'vertical';
+const emLote = () => E.quantos === 'varios';
+const videosMarcados = () => E.lote.marcados.map((i) => C.videos?.[i]).filter(Boolean);
+// Formato que vale pra todo o lote (null no caminho do zero).
+function formatoComum() {
+  if (E.modo === 'formato') return E.formato || null;
+  if (E.modo === 'repetir') return prefs()?.formato || null;
   return null;
+}
+
+// Orientação da gravação escolhida: decide quais formatos fazem sentido.
+// No lote, a dos vídeos marcados (lote misto conta como "sem orientação": aparecem todos).
+function orientacao() {
+  if (emLote()) {
+    const o = orientacaoLote(videosMarcados());
+    return o === 'misto' ? null : o;
+  }
+  return orientacaoDe(C.videos?.[E.video]);
 }
 
 // Gravação vertical: só os formatos verticais (sem Cortes de Vídeo Longo).
 // Gravação horizontal: os horizontais e o Cortes de Vídeo Longo.
+// No lote, o Cortes de Vídeo Longo nunca aparece (ele para no meio pra pessoa escolher).
 function serve(f) {
+  if (emLote()) return formatoServe(f, orientacao());
   const o = orientacao();
   if (o === 'vertical') return f.orient === 'v' && f.id !== 'cortes-de-video-longo';
   if (o === 'horizontal') return f.orient === 'h' || f.id === 'cortes-de-video-longo';
@@ -95,6 +108,8 @@ function climaFormato() {
 // ------------------------------------------------------------ configuração da prévia
 
 function cfgPrevia() {
+  const aberta = emLote() && E.lote.aberta !== null ? E.lote.excecoes[E.lote.aberta] : null;
+  if (aberta?.formato) return { tipo: 'formato', formato: aberta.formato, estilo: aberta.estilo || 'original', cores: coresDe(aberta.estilo), cor: null };
   if (E.modo === 'repetir' && prefs()) return cfgRepetir();
   if (E.modo === 'zero') {
     const z = E.zero.padrao === 'completo' ? padraoCompleto() : E.zero;
@@ -246,19 +261,36 @@ function soltarArquivos(ev) {
 
 // ------------------------------------------------------------ montagem das etapas
 
-function etapaArquivos() {
+function etapaQuantos() {
   const vids = C.videos || [];
-  const auds = C.audios || [];
-  if (vids.length < 2 && !auds.length) return '';
-  let corpo = '';
-  if (vids.length > 1) {
+  if (vids.length < 2) return '';
+  let corpo = `<div class="modos">
+    ${botao('quantos', 'um', E.quantos, { nome: 'Editar um vídeo só', desc: 'Escolhe um dos vídeos da pasta e edita só ele.' })}
+    ${botao('quantos', 'varios', E.quantos, { nome: 'Editar vários de uma vez', desc: `Escolhe tudo uma vez e a Máquina edita os vídeos que você marcar (achei ${vids.length}).` })}</div>`;
+  if (E.quantos === 'um') {
     corpo += `<p class="subtitulo">Qual vídeo editar?</p>${pilulas('video', String(E.video), vids.map((v, i) => ({ id: String(i), rotulo: v.arquivo, sub: fmtDur(v.duracao) })))}`;
   }
+  if (emLote()) {
+    corpo += `<p class="subtitulo">Quais vídeos entram?</p><div class="pilulas" role="group">${vids.map((v, i) => `<button type="button" class="pilula" data-k="lote.marcar" data-v="${i}" aria-pressed="${String(E.lote.marcados.includes(i))}">${esc(v.arquivo)} <small>${fmtDur(v.duracao)}${v.orientacao ? ` · ${esc(v.orientacao)}` : ''}</small></button>`).join('')}</div>`;
+    if (orientacaoLote(videosMarcados()) === 'misto') corpo += '<p class="aviso"><b>Tem vídeo vertical e horizontal no lote.</b> Escolha o formato pra maioria. Os que não combinarem ganham um formato próprio no passo "Ajustes por vídeo".</p>';
+  }
+  const feita = E.quantos === 'um' || (emLote() && E.lote.marcados.length >= 2);
+  return etapa('Quantos vídeos editar?', `Achei ${vids.length} vídeos nesta pasta.`, corpo, feita, 'etapa-quantos');
+}
+
+function etapaArquivos() {
+  const auds = C.audios || [];
+  if (!auds.length) return '';
+  let corpo = '';
   auds.forEach((a, i) => {
     corpo += `<p class="subtitulo">O que é o arquivo <b>${esc(a.arquivo)}</b>?</p>${pilulas(`usoAudio.${i}`, E.usoAudio[i] || null, USO_AUDIO)}`;
+    if (emLote() && E.usoAudio[i] === 'voz') {
+      const dono = E.lote.audioVideo[i];
+      corpo += `<p class="subtitulo">De qual vídeo é essa voz?</p>${pilulas(`audioVideo.${i}`, dono === undefined ? null : String(dono), E.lote.marcados.map((j) => ({ id: String(j), rotulo: C.videos[j].arquivo })))}`;
+    }
   });
-  const feita = auds.every((a, i) => E.usoAudio[i]);
-  return etapa('Os arquivos da pasta', 'Achei mais de um arquivo de mídia. Me diz o papel de cada um.', corpo, feita);
+  const feita = auds.every((a, i) => E.usoAudio[i] && (!emLote() || E.usoAudio[i] !== 'voz' || E.lote.audioVideo[i] !== undefined));
+  return etapa('Os arquivos de áudio da pasta', 'Me diz o papel de cada um.', corpo, feita);
 }
 
 function etapaModo() {
@@ -271,7 +303,7 @@ function etapaModo() {
   if (p) corpo += botao('modo', 'repetir', E.modo, { nome: 'Repetir o último vídeo', desc: 'Usa as escolhas e os ajustes do último vídeo que você aprovou.', selo: 'Recomendado', extra: ILUSTRA.repetir });
   corpo += '</div>';
   if (C.preferencias?.formato && !formatoInstalado(C.preferencias.formato)) corpo += '<p class="aviso">O formato do último vídeo não está instalado. Escolha outro caminho ou instale o pacote que contém esse formato. Suas preferências continuam salvas.</p>';
-  return etapa('Como quer editar este vídeo?', '', corpo, !!E.modo, 'etapa-modo');
+  return etapa(emLote() ? 'Como quer editar estes vídeos?' : 'Como quer editar este vídeo?', emLote() ? 'Vale pra todos. Depois você pode trocar o formato ou o estilo de um vídeo específico.' : '', corpo, !!E.modo, 'etapa-modo');
 }
 
 function etapaFormato() {
@@ -360,10 +392,12 @@ function etapasZero() {
   const nivelMini = (n) => ({ cena: { completo: 2, imagens: 1, basico: 1 }[n], tipo: 'zero', proporcao: z.proporcao, nivel: n, legendas: z.legendas, capa: 'sem', estilo: z.estilo, marca: { hex: z.marcaHex, fundo: z.marcaFundo }, cores: coresDe(z.estilo) });
   const grade = z.proporcao === 'horizontal' ? 'grade-h' : 'grade-estilos';
   const o = orientacao();
-  const proporcao = o
+  const proporcao = emLote()
+    ? `<p class="ajuda" style="margin-top:0">Cada vídeo sai na proporção da própria gravação.</p>`
+    : o
     ? `<p class="ajuda" style="margin-top:0">Sua gravação é ${o}, então o vídeo sai ${o === 'vertical' ? 'na vertical 9:16, pra Reels, TikTok e Shorts' : 'na horizontal 16:9, pro YouTube'}.</p>`
     : `<p class="subtitulo">Onde o vídeo vai ser postado?</p>${pilulas('zero.proporcao', z.proporcao, ZERO.proporcao, 'vertical')}`;
-  html += etapa(o ? 'Quanta edição?' : 'Onde vai ser postado e quanta edição?', '', `
+  html += etapa(o || emLote() ? 'Quanta edição?' : 'Onde vai ser postado e quanta edição?', '', `
     ${proporcao}
     <p class="subtitulo">Qual nível de edição?</p><div class="grade ${grade}">${ZERO.nivel.map((n, i) => cartao('zero.nivel', n.id, z.nivel, n.rotulo, n.sub, nivelMini(n.id), i === 0 ? 'Recomendado' : '')).join('')}</div>`, true, 'etapa-nivel');
 
@@ -415,6 +449,15 @@ function orientacaoSaida() {
   return orientacao() || 'vertical';
 }
 
+// Proporção final de um vídeo do lote: a do formato dele, a do formato comum ou a da gravação.
+function saidaDoVideo(i) {
+  const orient = (fid) => (formato(fid)?.orient === 'h' ? 'horizontal' : 'vertical');
+  const x = E.lote.excecoes[i];
+  if (x?.formato) return orient(x.formato);
+  if (formatoComum()) return orient(formatoComum());
+  return orientacaoDe(C.videos[i]) || 'vertical';
+}
+
 function exportacao() {
   const lado = Number(E.expRes), longo = Math.round(lado * 16 / 9);
   const vertical = orientacaoSaida() === 'vertical';
@@ -429,11 +472,12 @@ function textoExportacao() {
 
 function blocoExportacao() {
   const x = exportacao();
-  const v = C.videos?.[E.video] || {};
-  const menor = Math.min(...String(v.resolucao || '').split(/x/i).map(Number).filter(Boolean));
+  const vs = emLote() ? videosMarcados() : [C.videos?.[E.video] || {}];
+  const menor = Math.min(...vs.flatMap((v) => String(v.resolucao || '').split(/x/i).map(Number).filter(Boolean)));
+  const fpsMin = Math.min(...vs.map((v) => Number(v.fps)).filter(Boolean));
   const avisos = [];
   if (Number.isFinite(menor) && menor < Number(E.expRes)) avisos.push(`Sua gravação tem ${menor}p: em ${x.nome} o arquivo fica maior, mas a câmera não fica mais nítida (os gráficos e a legenda ficam).`);
-  if (v.fps && Math.round(v.fps) < x.fps) avisos.push(`Sua gravação é de ${Math.round(v.fps)} fps: as animações saem a ${x.fps} fps, a câmera continua com o movimento da gravação.`);
+  if (Number.isFinite(fpsMin) && Math.round(fpsMin) < x.fps) avisos.push(`Sua gravação é de ${Math.round(fpsMin)} fps: as animações saem a ${x.fps} fps, a câmera continua com o movimento da gravação.`);
   return `<p class="subtitulo observacoes-rotulo">Qualidade da exportação</p>
     <p class="ajuda" style="margin:0 0 12px">Vale pro MP4 final, que só é gerado depois que você aprovar a edição.</p>
     ${pilulas('expRes', E.expRes, EXPORTACAO.resolucao, '1080')}
@@ -442,15 +486,49 @@ function blocoExportacao() {
     <p class="ajuda" style="margin:12px 0 0">Sai em ${x.largura} × ${x.altura} a ${x.fps} fps.${avisos.length ? ' ' + avisos.map(esc).join(' ') : ''}</p>`;
 }
 
+function etapaPorVideo() {
+  if (!emLote() || !E.modo) return '';
+  const linhas = E.lote.marcados.map((i) => {
+    const v = C.videos[i];
+    const x = E.lote.excecoes[i];
+    const atual = x?.formato ? `${formato(x.formato)?.nome}${x.estilo ? ` + ${nomeEstilo(x.estilo)}` : ''}` : 'o comum';
+    let html = `<div class="lote-video"><p class="subtitulo"><b>${esc(v.arquivo)}</b> <small>${esc(v.orientacao || '')} · ${fmtDur(v.duracao)} · formato: ${esc(atual)}</small></p>`;
+    html += `<p class="lote-acoes"><button type="button" class="trocar" data-acao="excecao:${i}">${E.lote.aberta === i ? 'Fechar' : 'Trocar formato ou estilo deste vídeo'}</button>${x ? ` <button type="button" class="trocar" data-acao="comum:${i}">Usar o comum</button>` : ''}</p>`;
+    if (E.lote.aberta === i) {
+      const opcoes = FORMATOS.filter((f) => formatoInstalado(f.id) && formatoServe(f, orientacaoDe(v)));
+      html += pilulas(`exc.formato.${i}`, x?.formato || null, opcoes.map((f) => ({ id: f.id, rotulo: f.nome })));
+      if (x?.formato) html += `<p class="subtitulo">Estilo visual deste vídeo</p>${pilulas(`exc.estilo.${i}`, x.estilo || null, estilosParaFormato(x.formato).map((e) => ({ id: e.id, rotulo: e.nome })))}`;
+    }
+    html += `<textarea class="campo observacoes lote-obs" data-campo="lote.obs.${i}" maxlength="1000" rows="2" placeholder="Observações só deste vídeo (opcional). Ex: no começo eu tusso, corta.">${esc(E.lote.obs[i] || '')}</textarea></div>`;
+    return html;
+  }).join('');
+  return etapa('Ajustes por vídeo', 'Opcional. Todos saem com a escolha comum. Aqui você troca o formato ou o estilo de um vídeo e deixa observações só pra ele.', linhas, true, 'etapa-por-video');
+}
+
+function etapaComoRodar() {
+  if (!emLote() || !E.modo) return '';
+  let corpo = `<p class="subtitulo">Revisão</p>${pilulas('lote.revisao', E.lote.revisao, [
+    { id: 'revisar', rotulo: 'Assistir e aprovar cada vídeo antes de exportar' },
+    { id: 'direto', rotulo: 'Exportar tudo direto, eu assisto depois' },
+  ], 'revisar')}`;
+  if (C.podeParalelo) {
+    corpo += `<p class="subtitulo">Ritmo</p>${pilulas('lote.ritmo', E.lote.ritmo, [
+      { id: 'fila', rotulo: 'Um vídeo por vez', sub: 'mais leve pro computador' },
+      { id: 'paralelo', rotulo: 'Vários ao mesmo tempo', sub: 'termina mais rápido, precisa de um computador forte' },
+    ], 'fila')}`;
+  }
+  return etapa('Como rodar o lote', '', corpo, true, 'etapa-como-rodar');
+}
+
 function etapaResumo() {
   const r = resumo();
   if (!r.length || falta()) return '';
-  return etapa('Conferir e começar', noEscritorio() ? 'É isso que vai pra sala de Edição. Ela edita sozinha e o escritório te chama quando o vídeo estiver pronto pra assistir.' : 'É isso que vai pro Claude Code. Ele edita sozinho e te chama quando o vídeo estiver pronto pra assistir.', `
+  return etapa('Conferir e começar', noEscritorio() ? 'É isso que vai pra sala de Edição. Ela edita sozinha e o escritório te chama quando o vídeo estiver pronto pra assistir.' : emLote() ? 'É isso que vai pro Claude Code. Ele edita os vídeos e te chama quando o primeiro estiver pronto.' : 'É isso que vai pro Claude Code. Ele edita sozinho e te chama quando o vídeo estiver pronto pra assistir.', `
     <table class="resumo">${r.map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}</table>
     ${blocoExportacao()}
     <p class="subtitulo observacoes-rotulo">Imagens pra usar no vídeo <small>(opcional)</small></p>
     <p class="ajuda" style="margin:0 0 12px">Prints, logos, fotos do produto. Elas entram no lugar das imagens que o Claude buscaria sozinho. Sem imagens, ele busca o que você citar.</p>
-    ${blocoEnvio('imagens', 'Suas imagens', 'Arraste as imagens aqui ou clique pra escolher. Vão pra pasta imagens/ do vídeo.', 'image/*')}
+    ${blocoEnvio('imagens', 'Suas imagens', emLote() ? 'Arraste as imagens aqui ou clique pra escolher. Vão pra pasta imagens/ e valem pra todos os vídeos.' : 'Arraste as imagens aqui ou clique pra escolher. Vão pra pasta imagens/ do vídeo.', 'image/*')}
     <label class="subtitulo observacoes-rotulo" for="observacoes">Observações <small>(opcional)</small></label>
     <textarea id="observacoes" class="campo observacoes" data-campo="observacoes" maxlength="2000" rows="4" placeholder="Algo que o Claude precisa saber pra editar este vídeo. Ex: corta a parte em que eu tusso no começo; o produto se chama Falow, com F maiúsculo; deixa a música bem baixinha.">${esc(E.observacoes)}</textarea>
     ${noEscritorio() ? '' : '<p class="chat">Prefere responder as perguntas no chat? <button type="button" class="trocar" data-acao="chat">Voltar pro Claude Code sem escolher aqui</button></p>'}`, true, 'etapa-resumo');
@@ -460,6 +538,7 @@ function etapaResumo() {
 
 function falta() {
   if (enviando()) return 'Espere os arquivos terminarem de subir';
+  if ((C.videos || []).length >= 2 && !E.quantos) return 'Escolha se vai editar um vídeo ou vários';
   const auds = C.audios || [];
   for (let i = 0; i < auds.length; i++) if (!E.usoAudio[i]) return `Diga o que é o arquivo ${auds[i].arquivo}`;
   if (!E.modo) return 'Escolha como quer editar';
@@ -476,6 +555,10 @@ function falta() {
       if ((z.estilo === 'marca' || z.legendas === 'marca') && !HEX.test(z.marcaHex)) return 'Escolha a cor da marca';
     }
   }
+  if (emLote()) {
+    const f = faltaLote({ videos: C.videos, audios: C.audios, usoAudio: E.usoAudio, lote: E.lote, formatoComum: formatoComum(), formatos: FORMATOS });
+    if (f) return f;
+  }
   return '';
 }
 
@@ -484,8 +567,13 @@ function rotulo(lista, id) { return (lista.find((o) => o.id === id) || {}).skill
 function resumo() {
   const r = [];
   const v = C.videos?.[E.video];
-  if (v) r.push(['Vídeo', `${v.arquivo}${v.orientacao ? ` (gravação ${v.orientacao}${v.duracao ? `, ${fmtDur(v.duracao)}` : ''})` : ''}`]);
-  (C.audios || []).forEach((a, i) => { if (E.usoAudio[i]) r.push([`Arquivo ${a.arquivo}`, rotulo(USO_AUDIO, E.usoAudio[i])]); });
+  if (emLote()) r.push(['Vídeos', `${E.lote.marcados.length} vídeos: ${videosMarcados().map((x) => x.arquivo).join(', ')}`]);
+  else if (v) r.push(['Vídeo', `${v.arquivo}${v.orientacao ? ` (gravação ${v.orientacao}${v.duracao ? `, ${fmtDur(v.duracao)}` : ''})` : ''}`]);
+  (C.audios || []).forEach((a, i) => {
+    if (!E.usoAudio[i]) return;
+    const dono = emLote() && E.usoAudio[i] === 'voz' ? C.videos[E.lote.audioVideo[i]]?.arquivo : null;
+    r.push([`Arquivo ${a.arquivo}`, `${rotulo(USO_AUDIO, E.usoAudio[i])}${dono ? `, do vídeo ${dono}` : ''}`]);
+  });
   if (E.modo === 'formato') {
     r.push(['Formato', formato(E.formato)?.nome || '']);
     if (E.estilo) r.push(['Estilo visual', nomeEstilo(E.estilo)]);
@@ -499,7 +587,7 @@ function resumo() {
   if (E.modo === 'zero' && E.zero.padrao) {
     const z = E.zero.padrao === 'completo' ? padraoCompleto() : E.zero;
     if (E.zero.padrao === 'completo') r.push(['Caminho', 'Do zero, padrão completo']);
-    r.push(['Proporção', rotulo(ZERO.proporcao, z.proporcao)]);
+    r.push(['Proporção', emLote() ? 'A da gravação de cada vídeo' : rotulo(ZERO.proporcao, z.proporcao)]);
     r.push(['Nível', rotulo(ZERO.nivel, z.nivel)]);
     r.push(['Legendas', rotulo(ZERO.legendas, z.legendas)]);
     const est = [...ZERO.estilo, ...estilosDaPessoa().map((e) => ({ id: e.id, rotulo: e.nome }))].find((e) => e.id === z.estilo);
@@ -513,6 +601,14 @@ function resumo() {
     r.push(['Caminho', 'Repetir o último vídeo']);
     if (prefs()?.musicaDaPasta && !temMusicaNaPasta()) r.push(['Música', rotulo(ZERO.musica, E.repetirMusica)]);
   }
+  if (emLote() && E.modo) {
+    E.lote.marcados.forEach((i) => {
+      const x = E.lote.excecoes[i];
+      if (x?.formato) r.push([`Só ${C.videos[i].arquivo}`, `${formato(x.formato)?.nome} + ${x.estilo ? nomeEstilo(x.estilo) : '?'}`]);
+    });
+    r.push(['Revisão', E.lote.revisao === 'revisar' ? 'Assistir e aprovar cada vídeo antes de exportar' : 'Exportar tudo direto']);
+    r.push(['Ritmo', E.lote.ritmo === 'paralelo' ? 'Vários ao mesmo tempo' : 'Um vídeo por vez']);
+  }
   if (E.modo) r.push(['Exportação', textoExportacao()]);
   const imgs = E.envios.imagens.filter((a) => a.estado === 'pronto');
   if (imgs.length) r.push(['Imagens enviadas', `${imgs.length} ${imgs.length === 1 ? 'imagem' : 'imagens'} na pasta imagens/`]);
@@ -524,8 +620,11 @@ function saida() {
   const base = {
     versao: 1,
     caminho: { formato: 'formato-pronto', zero: 'do-zero', repetir: 'repetir-ultimo' }[E.modo],
-    video: v.arquivo || null,
-    audios: (C.audios || []).map((a, i) => ({ arquivo: a.arquivo, uso: E.usoAudio[i], usoTexto: rotulo(USO_AUDIO, E.usoAudio[i]) })),
+    video: emLote() ? null : v.arquivo || null,
+    audios: (C.audios || []).map((a, i) => ({
+      arquivo: a.arquivo, uso: E.usoAudio[i], usoTexto: rotulo(USO_AUDIO, E.usoAudio[i]),
+      ...(emLote() && E.usoAudio[i] === 'voz' ? { video: C.videos[E.lote.audioVideo[i]]?.arquivo || null } : {}),
+    })),
     resumo: resumo(),
     observacoes: E.observacoes.trim() || null,
     imagensEnviadas: E.envios.imagens.filter((a) => a.estado === 'pronto').map((a) => `imagens/${a.arquivo}`),
@@ -565,6 +664,10 @@ function saida() {
       musica: prefs()?.musicaDaPasta && !temMusicaNaPasta() ? rotulo(ZERO.musica, E.repetirMusica) : null,
     };
   }
+  if (emLote()) {
+    base.modo = 'lote';
+    base.lote = saidaLote({ videos: C.videos, audios: C.audios, usoAudio: E.usoAudio, lote: E.lote, formatos: FORMATOS, nomeEstilo, saidaDoVideo });
+  }
   return base;
 }
 
@@ -574,12 +677,16 @@ const cacheMini = new Map();
 
 function renderizar() {
   numero = 0;
-  let html = `<div class="abertura"><h1>Como seu vídeo vai ficar</h1><p>Cada escolha aparece na prévia ao lado, com um bonequinho no seu lugar. Quando estiver do seu jeito, clique em começar${noEscritorio() ? ': o escritório continua sozinho' : ' e volte pro Claude Code'}.</p></div>`;
+  cabecalho();
+  let html = `<div class="abertura"><h1>${emLote() ? 'Como seus vídeos vão ficar' : 'Como seu vídeo vai ficar'}</h1><p>Cada escolha aparece na prévia ao lado, com um bonequinho no seu lugar. Quando estiver do seu jeito, clique em começar${noEscritorio() ? ': o escritório continua sozinho' : ' e volte pro Claude Code'}.</p></div>`;
+  html += etapaQuantos();
   html += etapaArquivos();
   html += etapaModo();
   if (E.modo === 'formato') html += etapaFormato() + etapaEstilo() + etapaDetalhesFormato();
   if (E.modo === 'zero') html += etapasZero();
   if (E.modo === 'repetir') html += etapaRepetir();
+  html += etapaPorVideo();
+  html += etapaComoRodar();
   html += etapaResumo();
   const el = $('#escolhas');
   el.innerHTML = html;
@@ -633,6 +740,8 @@ function fmtDur(s) {
 function cabecalho() {
   const v = C.videos?.[E.video];
   const el = $('#arquivo');
+  const ferrLote = C.ferramentas ? '<span class="conferido">Ferramentas conferidas</span>' : '';
+  if (emLote()) { el.hidden = false; el.innerHTML = `<span><b>${E.lote.marcados.length} vídeos</b></span>${ferrLote}`; return; }
   if (!v) return;
   const ferr = C.ferramentas ? Object.keys(C.ferramentas) : [];
   el.hidden = false;
@@ -646,6 +755,37 @@ function cabecalho() {
 
 function definir(k, v) {
   const partes = k.split('.');
+  if (k === 'quantos') {
+    E.quantos = v;
+    if (v === 'varios' && !E.lote.marcados.length) E.lote.marcados = (C.videos || []).map((_, i) => i);
+    if (E.formato && !E.formatoTravado && !serve(formato(E.formato))) { E.formato = null; E.estilo = null; }
+    acertarProporcao();
+    return;
+  }
+  if (k === 'lote.marcar') {
+    const i = Number(v);
+    const m = E.lote.marcados;
+    E.lote.marcados = m.includes(i) ? m.filter((x) => x !== i) : [...m, i].sort((a, b) => a - b);
+    if (!E.lote.marcados.includes(i)) {
+      // Desmarcou: some a exceção aberta e as vozes que eram desse vídeo ficam sem dono.
+      if (E.lote.aberta === i) E.lote.aberta = null;
+      for (const k of Object.keys(E.lote.audioVideo)) if (E.lote.audioVideo[k] === i) delete E.lote.audioVideo[k];
+    }
+    acertarProporcao();
+    return;
+  }
+  if (k === 'lote.revisao' || k === 'lote.ritmo') { E.lote[partes[1]] = v; return; }
+  if (partes[0] === 'audioVideo') { E.lote.audioVideo[partes[1]] = Number(v); return; }
+  if (partes[0] === 'exc') {
+    const [, campo, i] = partes;
+    const x = E.lote.excecoes[i] || { formato: null, estilo: null };
+    if (campo === 'formato') {
+      x.formato = v;
+      if (x.estilo && !estilosParaFormato(v).some((e) => e.id === x.estilo)) x.estilo = null;
+    } else x.estilo = v;
+    E.lote.excecoes[i] = x;
+    return;
+  }
   if (partes[0] === 'usoAudio') { E.usoAudio[partes[1]] = v; return; }
   if (partes[0] === 'zero') { E.zero[partes[1]] = v; return; }
   if (k === 'video') {
@@ -695,6 +835,7 @@ document.addEventListener('click', (ev) => {
     if (k === 'formato') rolarPara('etapa-estilo');
     if (k === 'estilo') rolarPara('etapa-detalhes');
     if (k === 'zero.padrao') rolarPara(v === 'personalizar' ? 'etapa-nivel' : 'etapa-resumo');
+    if (k === 'quantos') rolarPara(v === 'varios' ? 'etapa-modo' : 'etapa-quantos');
     return;
   }
   const o = ev.target.closest('[data-ouvir]');
@@ -707,6 +848,8 @@ document.addEventListener('click', (ev) => {
   const rem = ev.target.closest('[data-remover]');
   if (rem) { const [d, i] = rem.dataset.remover.split(':'); removerArquivo(d, Number(i)); return; }
   const acao = ev.target.closest('[data-acao]')?.dataset.acao;
+  if (acao?.startsWith('excecao:')) { const i = Number(acao.slice(8)); E.lote.aberta = E.lote.aberta === i ? null : i; renderizar(); return; }
+  if (acao?.startsWith('comum:')) { const i = Number(acao.slice(6)); delete E.lote.excecoes[i]; if (E.lote.aberta === i) E.lote.aberta = null; renderizar(); return; }
   if (acao === 'destravar') {
     E.formatoTravado = false;
     if (E.formato && !serve(formato(E.formato))) { E.formato = null; E.estilo = null; }
@@ -722,7 +865,9 @@ document.addEventListener('input', (ev) => {
   const k = ev.target.dataset?.campo;
   if (!k) return;
   const v = ev.target.value;
-  if (k.startsWith('zero.')) E.zero[k.slice(5)] = v; else E[k] = v;
+  if (k.startsWith('zero.')) E.zero[k.slice(5)] = v;
+  else if (k.startsWith('lote.obs.')) E.lote.obs[k.slice(9)] = v;
+  else E[k] = v;
   document.querySelectorAll(`[data-eco="${k}"]`).forEach((s) => { s.textContent = v; });
   if (k === 'zero.marcaFonte') carregarFonte(v);
   atualizarMonitor();

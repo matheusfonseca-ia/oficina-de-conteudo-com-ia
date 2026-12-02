@@ -4,7 +4,7 @@ Página local (só no computador da pessoa) onde ela faz todas as escolhas da en
 
 ## Como abrir
 
-1. Escreva `edit/painel-contexto.json` na pasta do vídeo (formato abaixo).
+1. Escreva `edit/painel-contexto.json` na pasta do vídeo (com 2+ vídeos, `edit-lote/`; ver `referencias/lote.md`) (formato abaixo).
 2. Rode **em segundo plano** (o comando fica esperando a pessoa):
 
    ```bash
@@ -27,7 +27,7 @@ Página local (só no computador da pessoa) onde ela faz todas as escolhas da en
 | `TEMPO_ESGOTADO` | 2 | Passou 1 hora sem resposta: abra o painel de novo e mande o link |
 | erro ao iniciar | outro | Leia o erro, corrija (ex: `--porta` com outra porta livre, caminho do contexto) e abra de novo. Não troque pelo chat sem a pessoa pedir |
 
-Se a pessoa escrever no chat que já escolheu ("pronto", "terminei") antes do comando terminar, confira se `edit/escolhas.json` existe e siga com ele.
+Se a pessoa escrever no chat que já escolheu ("pronto", "terminei") antes do comando terminar, confira se `edit/escolhas.json` existe (com 2+ vídeos, `edit-lote/escolhas.json`) e siga com ele.
 
 ## O contexto (`edit/painel-contexto.json`)
 
@@ -72,6 +72,8 @@ Tudo que a fase 0 descobriu. Campos ausentes viram "não tem".
 
   `resumo` é o que a página mostra no "Repetir o último vídeo", em linguagem simples. `zero` só quando o último vídeo foi do zero; os valores usam os ids de `painel/dados.js` (`ZERO`). `exportacao` vem da linha "Exportação" das preferências (se existir) e já deixa essa qualidade marcada na página.
 - `formatoFixo`: o id do formato quando a skill foi chamada por uma skill de formato (ex: `/reels-de-negocio`). A página já abre nele.
+- `podeParalelo`: `true` só se você consegue disparar subagentes que trabalham ao mesmo tempo nesta sessão (no Claude Code, sim). Com `false` ou ausente, a página não oferece "Vários ao mesmo tempo".
+- O servidor acrescenta `podeLote` sozinho (`true` com 2+ vídeos). Com 2+ vídeos, escreva o contexto em `edit-lote/painel-contexto.json` e use `--saida edit-lote/escolhas.json` (ver `referencias/lote.md`).
 
 ## Ler as escolhas (`edit/escolhas.json`)
 
@@ -98,10 +100,40 @@ Tudo que a fase 0 descobriu. Campos ausentes viram "não tem".
 - `repetir-ultimo` traz só o que depende deste vídeo (a música, quando a da pasta não existe). O resto vem de `preferencias.md`.
 - `resumo` é a tabela pronta pro resumo da fase 1.
 - `observacoes`: o que a pessoa escreveu no campo "Observações" da página (opcional; `null` quando ficou vazio). Veja "Observações" no SKILL.md.
-- `imagensEnviadas` e `brollEnviados`: arquivos que a pessoa subiu pela página (opcional; listas vazias quando ela não subiu nada). O servidor grava direto na pasta do vídeo, em `imagens/` e `broll/`, e nunca sobrescreve: se o nome já existe, acrescenta um número. Use esses arquivos antes de buscar qualquer coisa.
+- `imagensEnviadas` e `brollEnviados`: arquivos que a pessoa subiu pela página (opcional; listas vazias quando ela não subiu nada). O servidor grava direto na pasta do vídeo, em `imagens/` e `broll/`, e nunca sobrescreve: se o nome já existe, acrescenta um número. Use esses arquivos antes de buscar qualquer coisa. Num vídeo de lote, `audios[].caminho` (ex: `../trilha.mp3`), `imagensEnviadas` e `brollEnviados` já apontam pra pasta do lote; use `caminho` pra abrir o áudio.
 - `exportacao`: a qualidade do MP4 final que a pessoa escolheu no fim da página (4K 2160p, Full HD 1080p ou HD 720p; 60, 30 ou 24 fps), com a largura e a altura já na proporção do vídeo final. Copie pro `edit/plano.md` (seção "Exportação") e use só na fase 4, depois da aprovação. Não pergunte de novo.
 - `respostas.broll` (só no Reels com B-roll): de onde vêm os clipes. "Buscar clipes na internet" quer dizer seguir `broll-da-internet.md`.
 
 O envio aceita imagens (`.jpg`, `.jpeg`, `.png`, `.webp`, `.gif`, `.avif`, `.heic`, até 50 MB cada) e vídeos (`.mp4`, `.mov`, `.m4v`, `.webm`, `.mkv`, até 4 GB cada). A pasta do vídeo é a do campo `pasta` do contexto: preencha sempre com o caminho absoluto.
 
 A pessoa já viu e confirmou o resumo na página. Mostre a tabela no chat (com as observações embaixo, se houver), avise que a edição começou e siga direto pra fase 2, **sem** perguntar "Posso começar a edição?".
+
+## Escolhas do modo lote
+
+Quando a pessoa escolhe "Editar vários de uma vez", o `escolhas.json` traz todos os campos acima (eles são a **escolha comum**), com `"video": null`, e mais:
+
+```json
+{
+  "modo": "lote",
+  "audios": [{ "arquivo": "lapela-7071.wav", "uso": "voz", "usoTexto": "...", "video": "IMG_7071.MOV" }],
+  "lote": {
+    "videos": [
+      { "arquivo": "IMG_7071.MOV", "orientacao": "vertical", "saida": "vertical", "audios": ["lapela-7071.wav"],
+        "formato": null, "estiloVisual": null, "observacoes": "corta a tosse do começo" },
+      { "arquivo": "aula.mp4", "orientacao": "horizontal", "saida": "horizontal", "audios": [],
+        "formato": { "id": "youtube-educativo", "nome": "YouTube Educativo" },
+        "estiloVisual": { "id": "original", "nome": "Original do formato" }, "observacoes": null }
+    ],
+    "revisao": "revisar",
+    "ritmo": "fila"
+  }
+}
+```
+
+- `lote.videos`: só os vídeos marcados, na ordem da pasta. `formato`/`estiloVisual` `null` = usa a escolha comum; preenchidos = exceção deste vídeo. `saida` é a proporção final daquele vídeo.
+- `audios[].video`: de qual vídeo é cada voz (só no lote).
+- `revisao`: `revisar` (assistir e aprovar cada vídeo antes de exportar) ou `direto` (exportar tudo e a pessoa assiste depois).
+- `ritmo`: `fila` (um vídeo por vez) ou `paralelo` (até 3 ao mesmo tempo).
+- Imagens e clipes enviados pela página vão pras pastas `imagens/` e `broll/` da pasta do lote e valem pra todos os vídeos.
+
+Não leia essas escolhas pra editar: rode `lote.mjs preparar` (ver `referencias/lote.md`), que escreve o `edit/escolhas.json` de cada vídeo no formato de uma edição avulsa.

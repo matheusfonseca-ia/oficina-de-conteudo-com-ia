@@ -32,6 +32,7 @@ Arquivos de apoio (leia antes da fase 2):
 - `referencias/estilos-visuais.md`: o que é um estilo visual, onde ficam, como aparecem na pergunta e como se aplicam por cima de um formato.
 - `referencias/kit-noite.md`: o kit visual escuro (fundo preto, brilho laranja, cards de vidro, Inter + Instrument Serif) que vários formatos usam no visual original e o estilo Noite Laranja usa.
 - `referencias/painel.md`: como abrir o painel de escolhas (a página local da fase 1), o que mandar pra ele e como ler o que volta.
+- `referencias/lote.md`: o modo lote (editar vários vídeos de uma vez): como preparar a pasta, quem edita cada vídeo, revisão, exportação, preferências e erros. Leia inteiro sempre que houver dois vídeos ou mais na pasta ou existir `edit-lote/lote.json`.
 - `referencias/broll-da-internet.md`: como buscar clipes de apoio e imagens na internet (qualquer fonte) quando a pessoa não trouxe os dela.
 - `referencias/efeitos-sonoros.md`: como tirar todos os efeitos sonoros e o efeito crescente do earshot, posicionar, mixar e conferir pela escuta.
 - `referencias/efeitos-de-video.md`: os oito formatos de efeito (Palavra Atrás da Cabeça, Checklist na Tela, Zoom na Palavra, Marcações, Widgets de Vidro, Cards em Órbita, Capa de Revista, Grade do Perfil), que usam o `fx.py` original do claude-video-effects, em `efeitos/`: passo a passo, opções de cada efeito e o que muda no motor.
@@ -65,10 +66,11 @@ continua valendo igual. Sem esse arquivo, ignore esta seção.
 
 Antes de qualquer pergunta, liste os arquivos da pasta atual.
 
-- **Vídeo** (`.mp4`, `.mov`, `.mkv`, `.webm`, `.m4v`): se não houver, pare e explique que o vídeo bruto precisa estar nesta pasta. Se houver mais de um, anote todos: a pessoa escolhe qual editar no painel.
+- **Lote em andamento:** se existir `edit-lote/lote.json`, leia `referencias/lote.md` e siga "1. Começo" antes de qualquer outra coisa (rode `resumo` primeiro: o lote pode já estar terminado ou pode ser continuado).
+- **Vídeo** (`.mp4`, `.mov`, `.mkv`, `.webm`, `.m4v`): se não houver, pare e explique que o vídeo bruto precisa estar nesta pasta. Se houver mais de um, anote todos: a pessoa escolhe no painel se edita um só ou vários de uma vez (modo lote, `referencias/lote.md`).
 - **Áudio** (`.wav`, `.mp3`, `.m4a`, `.aac`, `.flac`): se houver, anote. A pessoa diz o que é cada um no painel: "áudio limpo da minha voz (microfone/lapela)", "música que quero usar" ou "não usar".
 - Rode `ffprobe` em cada vídeo e anote: orientação (horizontal ou vertical), resolução, fps e duração. Não pergunte a orientação da gravação ao usuário; detecte.
-- Se o arquivo estiver corrompido ou ilegível, pare e avise.
+- Se o arquivo estiver corrompido ou ilegível, pare e avise. Com dois vídeos ou mais, deixe o ilegível de fora do `painel-contexto.json`, diga qual é e siga com os outros (só pare se não sobrar nenhum legível; com um só legível, é o fluxo de um vídeo).
 - Verifique se existe `~/.maquina-de-edicao/preferencias.md`. Se existir, leia.
 - Leia `referencias/formatos-prontos.md` e confira quais pastas de formato existem ao lado desta skill, com `SKILL.md` e `formato.md`. Ofereça somente essas; não procure formatos dentro do repositório ou de `order-bump/`. Os dez extras só aparecem depois da instalação do complemento. Uma lista vazia significa nenhum formato instalado.
 - Liste os estilos visuais (`estilos-visuais/*.md` desta skill e `~/.maquina-de-edicao/estilos-visuais/*.md`, sem os que começam com `_`). De cada um, leia só o título e as linhas "Resumo:" e "Combina com:".
@@ -93,7 +95,7 @@ Antes de abrir o painel, confira o que a edição vai precisar, nesta ordem: `no
 
 ### Painel de escolhas (obrigatório)
 
-**A entrevista sempre acontece no painel, numa página em `http://localhost:<porta>/` no navegador da pessoa.** Não faça as perguntas no chat por conta própria. Com as ferramentas conferidas, abra o painel seguindo `referencias/painel.md`: escreva `edit/painel-contexto.json` com tudo que a fase 0 achou, rode o servidor em segundo plano e espere a pessoa clicar em **Começar a edição**.
+**A entrevista sempre acontece no painel, numa página em `http://localhost:<porta>/` no navegador da pessoa.** Não faça as perguntas no chat por conta própria. Com as ferramentas conferidas, abra o painel seguindo `referencias/painel.md`: escreva `edit/painel-contexto.json` (com 2+ vídeos, `edit-lote/painel-contexto.json`; ver `referencias/lote.md`) com tudo que a fase 0 achou, rode o servidor em segundo plano e espere a pessoa clicar em **Começar a edição**.
 
 No painel ela escolhe tudo o que as seções abaixo perguntam (o caminho, o formato, o estilo visual, as perguntas da rodada curta ou as do caminho do zero), vendo uma prévia animada (com um bonequinho no lugar da pessoa). Quando o painel devolver as escolhas:
 
@@ -234,6 +236,12 @@ A pessoa pode escrever observações livres pra edição: no campo "Observaçõe
 - trate cada uma como pedido da pessoa: vale por cima das escolhas, do estilo visual, do formato e das instruções base (mesma força de um pedido na revisão). Se uma observação contradisser uma escolha feita no painel, siga a observação e anote a decisão no plano;
 - se alguma for impossível ou ambígua, faça a melhor interpretação, siga e explique no relatório (não pare a edição pra perguntar);
 - não salve as observações nas preferências: elas valem só pra este vídeo, a não ser que a pessoa diga que quer sempre assim.
+
+### Modo lote
+
+Com dois vídeos ou mais na pasta, o painel pergunta primeiro se a pessoa quer editar um vídeo só ou vários de uma vez. Se ela escolher vários (o `escolhas.json` vem com `"modo": "lote"`), siga `referencias/lote.md` do começo ao fim: ele diz como preparar a pasta, quem edita cada vídeo, como fica a revisão e a exportação. Cada vídeo do lote é editado pelas fases 2 a 4 deste arquivo, como numa edição avulsa. As preferências são salvas uma vez, no fim do lote.
+
+Se o `edit/escolhas.json` da pasta atual tiver um campo `lote` (`pastaDoLote`, `revisao`, `ritmo`), você está editando **um vídeo de um lote**: siga o pedido que recebeu, use os arquivos compartilhados na pasta de cima (os caminhos dentro do `escolhas.json` já apontam pra lá) e não salve preferências nem renomeie a pasta (o gerente do lote faz isso).
 
 ---
 
