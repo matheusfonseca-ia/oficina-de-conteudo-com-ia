@@ -243,7 +243,7 @@ function baixarCapa(v) {
   return o ? `<a class="botao" download href="${urlCapa(v, o)}">Baixar capa</a>` : '';
 }
 
-function cartao(v, pfm = false) {
+function cartao(v, pfm = false, ultimas = null) {
   let corpo = `<h3>${esc(v.tema || v.id)}</h3>${trilha(v)}<div class="etapa">${esc(v.andamento?.mensagem || textoDaEspera(v))}</div>`;
   if (v.andamento) corpo += `<div class="barra"><b style="width:${Math.round(v.andamento.progresso * 100)}%"></b></div>`;
   // Depois da exportação o MP4 existe: "Baixar vídeo" fica sempre à mão, com ou sem postagem.
@@ -261,7 +261,7 @@ function cartao(v, pfm = false) {
       <div class="acoes"><button data-acao="ler">Ler em tela cheia</button><button data-acao="revisar">Pedir ajuste</button><button class="forte" data-acao="aprovar">Aprovar roteiro</button></div>`;
     if (v.etapa === 'aguardando-gravacao') corpo += `<div class="etapa">Grave o vídeo e mande o arquivo aqui.</div>
       <div class="acoes">${v.roteiro ? '<button data-acao="ler">Ler pra gravar</button>' : ''}<label class="botao forte">Enviar gravação<input type="file" accept="video/*" data-acao="enviar-bruto" hidden></label></div>`;
-    if (v.etapa === 'escolhas-edicao') corpo += `<div class="acoes"><button class="forte" data-acao="painel">Escolher formato e estilo</button></div>`;
+    if (v.etapa === 'escolhas-edicao') corpo += `<div class="acoes"><button class="forte" data-acao="painel">Escolher formato e estilo</button>${ultimas?.resumo ? `<button data-acao="mesmas">Usar as mesmas do último vídeo (${esc(ultimas.resumo)})</button>` : ''}</div>`;
     if (v.etapa === 'aprovacao-video') corpo += `${v.notaEdicao ? `<div class="etapa">${esc(v.notaEdicao)}</div>` : ''}<textarea data-campo="revisao" placeholder="O que mudar? Ex.: legenda maior, tira a música"></textarea>
       <div class="acoes"><button data-acao="studio">Assistir no Studio</button><button data-acao="revisar">Pedir ajuste</button><button class="forte" data-acao="aprovar">Aprovar e exportar</button></div>`;
     if (v.etapa === 'aprovacao-pacote' || v.etapa === 'pronto-pra-postar') {
@@ -294,7 +294,7 @@ function cartao(v, pfm = false) {
 }
 
 const rascunhos = new Map();
-let ultimoHtml = null, concluidosAberto = false;
+let ultimoHtml = null, concluidosAberto = false, mesmasTodosRodando = false;
 function renderLista(e) {
   for (const v of e.videos) if (v.etapa === 'pronto-pra-postar' && v.postagem && new Date(v.postagem.horario) <= new Date() && !notificados.has(v.id)) {
     notificados.add(v.id); if (window.Notification?.permission === 'granted') new Notification('Hora de postar', { body: v.tema || v.id });
@@ -307,9 +307,12 @@ function renderLista(e) {
   const fim = e.videos.filter(v => v.etapa === 'concluido');
   const acompanhando = e.videos.filter(v => !espera.includes(v) && ['agendado', 'aguardando-numeros'].includes(v.etapa));
   const resto = e.videos.filter(v => !espera.includes(v) && !fim.includes(v) && !acompanhando.includes(v));
-  const cartaoDe = v => cartao(v, pfm);
+  const ultimas = e.ultimasEscolhas || null;
+  const cartaoDe = v => cartao(v, pfm, ultimas);
+  const nMesmas = ultimas ? espera.filter(v => v.etapa === 'escolhas-edicao' && !v.erro && !v.trabalhando).length : 0;
+  const botaoTodos = nMesmas >= 2 ? `<button data-acao-lista="mesmas-todos"${mesmasTodosRodando ? ' disabled' : ''}>Usar as mesmas em todos (${nMesmas})</button>` : '';
   const html = (e.resumo && e.resumo !== resumoVisto ? cartaoResumo(e.resumo) : '')
-    + (espera.length ? '<div class="grupo">Esperando você</div>' + espera.map(cartaoDe).join('') : '')
+    + (espera.length ? `<div class="grupo">Esperando você${botaoTodos}</div>` + espera.map(cartaoDe).join('') : '')
     + (resto.length ? '<div class="grupo">Trabalhando</div>' + resto.map(cartaoDe).join('') : '')
     + (acompanhando.length ? '<div class="grupo">Acompanhando</div>' + acompanhando.map(cartaoDe).join('') : '')
     + (fim.length ? `<details${concluidosAberto ? ' open' : ''}><summary class="grupo">Concluídos (${fim.length})</summary>${fim.map(cartaoDe).join('')}</details>` : '')
@@ -356,6 +359,7 @@ async function agir(btn) {
   try {
     if (acao === 'painel') { const { url } = await api.post(base + '/painel'); abrirModal(url, id); }
     else if (acao === 'studio') await abrirStudio(btn, base);
+    else if (acao === 'mesmas') await api.post(base + '/mesmas-escolhas');
     else if (acao === 'revisar') { const texto = ficha.querySelector('[data-campo="revisao"]').value.trim(); if (!texto) throw new Error('Escreva o que mudar.'); await api.post(base + '/evento', { tipo: 'revisar', texto }); }
     else if (acao === 'refazer-capa') { const texto = ficha.querySelector('[data-campo="revisao"]').value.trim(); if (!texto) throw new Error('Escreva o que mudar na capa.'); await api.post(base + '/evento', { tipo: 'revisar', sala: 'capa', texto }); }
     else if (acao === 'escolher-capa') await api.post(base + '/evento', { tipo: 'escolheu-capa', indice: Number(btn.dataset.indice) });
@@ -391,6 +395,16 @@ async function agir(btn) {
     if (acao === 'aprovar' && window.Notification?.permission === 'default') Notification.requestPermission();
   } catch (e) { alert(e.message); }
   finally { btn.disabled = false; document.activeElement?.blur(); }
+}
+
+async function mesmasEmTodos(btn) {
+  if (mesmasTodosRodando) return;
+  mesmasTodosRodando = true; btn.disabled = true;
+  try {
+    const r = await api.post('/api/edicao/mesmas-escolhas');
+    if (r?.pulados?.length) alert(r.pulados.map(p => `${p.tema}: ${p.motivo}`).join('\n'));
+  } catch (e) { alert(e.message); }
+  finally { mesmasTodosRodando = false; if (window.ESC.ultimoEstado) renderLista(window.ESC.ultimoEstado); }
 }
 
 let modalId = null;
@@ -454,7 +468,7 @@ export function iniciarPainel(ESC) {
   const pacotes = criarPacotes(ESC); ESC.aoTick(pacotes.tick);
   const placas = criarPlacas(ESC);
   iniciarFormularios();
-  $('#lista').addEventListener('click', e => { const b = e.target.closest('button[data-acao]'); if (!b) return; if (b.dataset.acao === 'abrir-resumo') abrirResumo(b); else agir(b); });
+  $('#lista').addEventListener('click', e => { const t = e.target.closest('button[data-acao-lista="mesmas-todos"]'); if (t) { mesmasEmTodos(t); return; } const b = e.target.closest('button[data-acao]'); if (!b) return; if (b.dataset.acao === 'abrir-resumo') abrirResumo(b); else agir(b); });
   // Redes marcadas, "agora" ou "agendar" e o horário: ficam na página e são repintados, sem mexer no HTML da lista.
   const mudouPublicar = e => {
     const campo = e.target.closest?.('.publicar input'); if (!campo) return;
