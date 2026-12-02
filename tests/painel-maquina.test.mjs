@@ -26,3 +26,19 @@ test('a panel that dies before printing the URL rejects in pt-BR', async () => {
   const ruim = path.join(pasta, 'ruim.mjs'); fs.writeFileSync(ruim, 'process.exit(1)');
   await assert.rejects(new PaineisMaquina({ skillsDir: '/s', script: ruim }).abrir('v1', pasta, () => {}), /não abriu/);
 });
+
+test('fechar mata o painel que ainda não salvou e não avisa escolhas prontas', async t => {
+  const antes = process.env.OFC_TEST_PAINEL_MS; process.env.OFC_TEST_PAINEL_MS = '60000';
+  t.after(() => { if (antes === undefined) delete process.env.OFC_TEST_PAINEL_MS; else process.env.OFC_TEST_PAINEL_MS = antes; });
+  const pasta = fs.mkdtempSync(path.join(os.tmpdir(), 'esc-pn-'));
+  const p = new PaineisMaquina({ skillsDir: '/s', script: SCRIPT });
+  const codigos = [];
+  await p.abrir('v1', pasta, c => codigos.push(c));
+  assert.ok(p.aberto('v1'));
+  p.fechar('v1');
+  assert.equal(p.aberto('v1'), null);
+  assert.equal(p.abertos.has('v1'), false);
+  await new Promise(r => setTimeout(r, 400));
+  assert.ok(!codigos.includes(0));
+  p.fechar('v1'); // sem painel aberto: não faz nada
+});

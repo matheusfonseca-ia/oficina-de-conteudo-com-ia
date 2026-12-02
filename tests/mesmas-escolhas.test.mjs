@@ -17,7 +17,7 @@ const formatoPronto = (extra = {}) => ({
 const doZero = (extra = {}) => ({
   versao: 1, caminho: 'do-zero', video: 'bruto.mp4', audios: [], padraoCompleto: false,
   respostas: { proporcao: 'Vertical 9:16', nivel: 'Completo com motion', estiloVisual: { id: 'claro', nome: 'Claro tecnológico' }, musica: 'Eletrônica minimalista', efeitos: 'Completos' },
-  resumo: [['Vídeo', 'bruto.mp4'], ['Proporção', 'Vertical 9:16'], ['Nível', 'Completo com motion']],
+  resumo: [['Vídeo', 'bruto.mp4'], ['Proporção', 'Vertical 9:16'], ['Nível', 'Completo com motion'], ['Exportação', 'Full HD 1080p (1080 × 1920), 60 fps']],
   observacoes: null, imagensEnviadas: [], brollEnviados: [], exportacao: EXP, ...extra,
 });
 const ctx = (orientacao, formatos = ['reels-de-negocio', 'youtube-educativo']) => ({ videos: [{ arquivo: 'bruto.mov', orientacao }], formatos });
@@ -82,7 +82,8 @@ test('adaptar do zero segue a gravação do vídeo novo', () => {
   assert.equal(r.ok, true);
   assert.equal(r.escolhas.respostas.proporcao, 'Horizontal 16:9');
   assert.deepEqual(r.escolhas.exportacao, { ...EXP, largura: 1920, altura: 1080 });
-  assert.deepEqual(r.escolhas.resumo, [['Vídeo', 'b.mov'], ['Proporção', 'Horizontal 16:9'], ['Nível', 'Completo com motion']]);
+  assert.deepEqual(r.escolhas.resumo, [['Vídeo', 'b.mov'], ['Proporção', 'Horizontal 16:9'], ['Nível', 'Completo com motion'], ['Exportação', 'Full HD 1080p (1920 × 1080), 60 fps']]);
+  assert.match(r.escolhas.resumo.find(([k]) => k === 'Exportação')[1], /1920 × 1080/);
   const v = adaptar(ultimas(doZero()), ctx('vertical'), 'b.mov');
   assert.equal(v.escolhas.respostas.proporcao, 'Vertical 9:16');
   assert.deepEqual(v.escolhas.exportacao, EXP);
@@ -137,4 +138,11 @@ test('adaptar tira modo e lote da escolha nova', () => {
   assert.equal(r.ok, true);
   assert.equal('modo' in r.escolhas, false);
   assert.equal('lote' in r.escolhas, false);
+});
+
+test('adaptar não reescreve a exportação quando a resolução não é um número', () => {
+  const exp = { resolucao: 'abc', nome: 'Full HD', largura: 1080, altura: 1920, fps: 60 };
+  const r = adaptar(ultimas(doZero({ exportacao: exp })), ctx('horizontal'), 'b.mov');
+  assert.equal(r.ok, true);
+  assert.deepEqual(r.escolhas.exportacao, exp);
 });

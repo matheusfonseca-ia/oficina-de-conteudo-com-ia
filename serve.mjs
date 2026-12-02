@@ -74,7 +74,8 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
     if (paineis.abertos.has(id)) return { ok: false, motivo: 'O painel deste vídeo está aberto. Termine por lá ou feche o painel.' };
     const r = aplicarMesmas(config.dados, store.pasta(id), ficha.bruto);
     if (!r.ok) return r;
-    return { ok: true, ficha: orquestrador.evento(id, { tipo: 'escolhas-prontas' }) };
+    try { return { ok: true, ficha: orquestrador.evento(id, { tipo: 'escolhas-prontas' }) }; }
+    catch (e) { return { ok: false, motivo: e.message }; }
   };
   const json = (res, code, body) => { res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }); res.end(JSON.stringify(body)); };
   const LIMITE_CORPO = 1e6;
@@ -215,7 +216,7 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
         }
         return json(res, 200, { aplicados, pulados });
       }
-      const m = url.pathname.match(/^\/api\/videos\/([^/]+)\/(mesmas-escolhas|painel|evento|studio|bruto|cancelar|final\.mp4)$/);
+      const m = url.pathname.match(/^\/api\/videos\/([^/]+)\/(mesmas-escolhas|fechar-painel|painel|evento|studio|bruto|cancelar|final\.mp4)$/);
       if (m) {
         let id; try { id = decodeURIComponent(m[1]); } catch { return json(res, 404, { erro: 'Vídeo não encontrado.' }); }
         const ficha = store.idValido(id) ? store.carregar(id) : null;
@@ -250,6 +251,7 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
           const r = usarMesmas(id, ficha);
           return r.ok ? json(res, 200, r.ficha) : json(res, 409, { erro: r.motivo });
         }
+        if (m[2] === 'fechar-painel') { paineis.fechar(id); return json(res, 200, { ok: true }); }
         if (m[2] === 'painel') {
           if (ficha.etapa !== 'escolhas-edicao') return json(res, 409, { erro: 'Este vídeo não está nas escolhas da edição.' });
           try {

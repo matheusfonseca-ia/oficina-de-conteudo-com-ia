@@ -409,7 +409,10 @@ async function mesmasEmTodos(btn) {
 
 let modalId = null;
 function abrirModal(url, id) { modalId = id; $('#modal iframe').src = url; $('#modal-aba').href = url; $('#modal').classList.add('aberto'); }
-function fecharModal() { modalId = null; $('#modal').classList.remove('aberto'); $('#modal iframe').src = 'about:blank'; }
+function fecharModal() {
+  if (modalId) api.post(`/api/videos/${encodeURIComponent(modalId)}/fechar-painel`).catch(() => {}); // painel que não salvou é encerrado, o vídeo fica livre
+  modalId = null; $('#modal').classList.remove('aberto'); $('#modal iframe').src = 'about:blank';
+}
 
 // Room cards: the Oficina's compact department badge (main.js places them, the same way as there).
 function criarPlacas(ESC) {

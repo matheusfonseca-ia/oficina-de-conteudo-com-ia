@@ -718,3 +718,20 @@ test('mesmas escolhas: no "todos", o vídeo de outra orientação fica esperando
   assert.match(corpo.pulados[0].motivo, /Esse vídeo é horizontal e o formato do último é vertical/);
   assert.equal((await s.estado()).videos.find(v => v.id === id2).etapa, 'escolhas-edicao');
 });
+
+test('mesmas escolhas: fechar o painel libera o vídeo pra usar as mesmas escolhas', { timeout: 30000 }, async t => {
+  ambiente(t, 'OFC_TEST_PAINEL_ESCOLHAS', ESCOLHA_REELS);
+  const s = await subir(t);
+  const [id1, id2] = await enviarVarios(s, 2);
+  await s.post(`/api/videos/${id1}/painel`);
+  await s.ate(e => e.videos.find(v => v.id === id1).etapa !== 'escolhas-edicao');
+  ambiente(t, 'OFC_TEST_PAINEL_MS', '60000');
+  await s.post(`/api/videos/${id2}/painel`);
+  assert.equal((await s.post(`/api/videos/${id2}/mesmas-escolhas`)).status, 409);
+  const f = await s.post(`/api/videos/${id2}/fechar-painel`);
+  assert.equal(f.status, 200); assert.deepEqual(await f.json(), { ok: true });
+  assert.equal((await s.post(`/api/videos/${id2}/fechar-painel`)).status, 200);
+  const r = await s.post(`/api/videos/${id2}/mesmas-escolhas`);
+  assert.equal(r.status, 200);
+  assert.notEqual((await r.json()).etapa, 'escolhas-edicao');
+});
