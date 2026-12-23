@@ -16,7 +16,7 @@ import { Orquestrador } from './lib/orquestrador.mjs';
 import { PaineisMaquina } from './lib/painel-maquina.mjs';
 import { checarFerramentas } from './lib/checagem.mjs';
 import { agenteDaChecagem } from './lib/agente-runner.mjs';
-import { criarFicha, aplicar, podeCancelar } from './lib/ficha.mjs';
+import { criarFicha, aplicar, podeCancelar, jaEditado } from './lib/ficha.mjs';
 import { conferirLimites, conferirVideo, legendaDoPost } from './lib/publicar.mjs';
 import { lerCerebro, salvarPerfil } from './lib/cerebro.mjs';
 import { perfilParaFormulario } from './lib/perfil.mjs';
@@ -24,6 +24,11 @@ import { lerInicio } from './lib/inicio.mjs';
 import { BancoDeIdeias } from './lib/banco-de-ideias.mjs';
 import { Pesquisador } from './lib/pesquisador.mjs';
 import { criarRotasIdeias } from './lib/rotas-ideias.mjs';
+import { BancoDeEstilos } from './lib/banco-de-estilos.mjs';
+import { Estilista } from './lib/estilista.mjs';
+import { criarRotasEstilos } from './lib/rotas-estilos.mjs';
+import { comOpcoes, opcoesDaPostagem } from './lib/postagem.mjs';
+import { Miniaturas, enviarVideo } from './lib/video.mjs';
 import { criarApify } from './lib/apify.mjs';
 import { estadoConexoes, conectar, desconectar, chaveDe, redesPreferidas, salvarRedes, SERVICOS } from './lib/conexoes.mjs';
 import { criarPostForMe, ErroPostForMe } from './lib/postforme.mjs';
@@ -34,7 +39,8 @@ import { guardarUltimas, lerUltimas, aplicarMesmas } from './lib/mesmas-escolhas
 
 // What the page may ask for. The system events (`publicou`, `ler-numeros`, `cancelou-agendamento`) are NOT here:
 // only the clock and the cancel route send them. Cancelling is the route POST /api/videos/:id/cancelar.
-const EVENTOS_DO_DONO = new Set(['aprovou', 'revisar', 'tentar-de-novo', 'postado', 'pular', 'escolheu-referencia', 'republicar', 'postar-na-mao', 'voltar-pra-aprovacao', 'cancelou-edicao', 'voltar-pra-edicao']);
+const EVENTOS_DO_DONO = new Set(['aprovou', 'revisar', 'tentar-de-novo', 'postado', 'pular', 'escolheu-referencia', 'republicar', 'postar-na-mao', 'voltar-pra-aprovacao', 'cancelou-edicao', 'voltar-pra-edicao',
+  'escolheu-legenda', 'recusou-legenda', 'recuperou-legenda', 'decidiu-aprendizado']);
 // How each connection checks a key before saving it.
 const TESTAR_CHAVE = { postForMe: chave => criarPostForMe({ chave }).testar(), apify: chave => criarApify({ chave }).testar() };
 const SEM_CHAVE_POSTFORME = 'Conecte o Post for Me primeiro.';
@@ -58,6 +64,14 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
   // The idea bank works on the queues of the Pesquisa and the Roteiro, side by side with the videos.
   const pesquisador = new Pesquisador({ banco, store, config, cerebroDir: store.cerebroDir, limites: orquestrador.limites, runners: runners?.bancoDeIdeias, pular: salasInativas(salas), aoCriarFicha: () => orquestrador.acordar() });
   const rotasIdeias = criarRotasIdeias({ pesquisador, banco, config });
+  // Saved editing styles: a reference is studied on the queue of the Edição.
+  const estilos = new BancoDeEstilos(config.dados);
+  const estilista = new Estilista({ banco: estilos, store, config, limite: orquestrador.limites.edicao, runners: runners?.estilos });
+  const rotasEstilos = criarRotasEstilos({ estilista });
+  const miniaturas = new Miniaturas();
+  const mp4Final = id => path.join(store.pasta(id), 'edit', 'final.mp4');
+  // When the video of this ficha was exported (null: there is none yet). The page uses it to ask for the right version of the picture.
+  const exportadoEm = id => { try { return Math.round(fs.statSync(mp4Final(id)).mtimeMs); } catch { return null; } };
   // The onboarding is done when today's questions are answered AND the content folders exist (closing in between continues from the folders).
   const inicio = cerebro => ({ onboarding: cerebro.completo && banco.pastas().length > 0, guia: lerInicio(config.dados).guia });
   // The weekly summary runs on the Análise room's queue (one Claude at a time there), with the signal of the clock lap that asked for it.
@@ -76,14 +90,16 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
     if (intervaloCaixa) caixa.iniciar(intervaloCaixa);
     orquestrador.retomar();
     pesquisador.retomar();
+    estilista.retomar();
     if (relogioOpcoes !== false) relogio.iniciar();
   };
 
   // "Usar as mesmas": a escolha guardada vira o edit/escolhas.json deste vídeo e a Edição segue como se o painel tivesse fechado.
+  const semEscolhas = (id, ficha) => (ficha.etapa !== 'escolhas-edicao' ? 'Este vídeo não está nas escolhas da edição.'
+    : orquestrador.ocupado(id) ? 'A sala ainda está trabalhando neste vídeo. Espere terminar.'
+      : paineis.abertos.has(id) ? 'O painel deste vídeo está aberto. Termine por lá ou feche o painel.' : null);
   const usarMesmas = (id, ficha) => {
-    if (ficha.etapa !== 'escolhas-edicao') return { ok: false, motivo: 'Este vídeo não está nas escolhas da edição.' };
-    if (orquestrador.ocupado(id)) return { ok: false, motivo: 'A sala ainda está trabalhando neste vídeo. Espere terminar.' };
-    if (paineis.abertos.has(id)) return { ok: false, motivo: 'O painel deste vídeo está aberto. Termine por lá ou feche o painel.' };
+    const motivo = semEscolhas(id, ficha); if (motivo) return { ok: false, motivo };
     const r = aplicarMesmas(config.dados, store.pasta(id), ficha.bruto);
     if (!r.ok) return r;
     try { return { ok: true, ficha: orquestrador.evento(id, { tipo: 'escolhas-prontas' }) }; }
@@ -151,13 +167,14 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
         return enviar(res, pagina, { 'content-type': 'text/html; charset=utf-8' });
       }
       if (req.method === 'GET' && url.pathname === '/api/estado') {
-        const fichas = store.listar(), cerebro = lerCerebro(store.cerebroDir), ideias = pesquisador.resumo();
+        const fichas = store.listar(), cerebro = lerCerebro(store.cerebroDir), ideias = pesquisador.resumo(), dosEstilos = estilista.resumo();
+        ideias.trabalhos.edicao = dosEstilos.trabalho; ideias.erros.edicao = dosEstilos.erro;
         // notaEdicao: o recado da Edição pro dono (ex.: "a gravação não segue o roteiro"), mostrado enquanto ele assiste.
-        const videos = fichas.map(f => ({ ...f, andamento: orquestrador.andamento(f.id), painelUrl: paineis.aberto(f.id), trabalhando: orquestrador.ocupado(f.id),
+        const videos = fichas.map(f => ({ ...f, andamento: orquestrador.andamento(f.id), painelUrl: paineis.aberto(f.id), trabalhando: orquestrador.ocupado(f.id), exportadoEm: exportadoEm(f.id), estiloSalvo: estilos.doVideo(f.id)?.id || null,
           notaEdicao: f.etapa === 'aprovacao-video' ? (lerEstado(store.pasta(f.id))?.mensagem || null) : null }));
         return json(res, 200, { versao, salas: resumoDasSalas(salas, fichas, ultimaChecagem, { resumos: contarResumos(store.cerebroDir), ideias }), videos, checagem: ultimaChecagem,
           cerebro: { preenchido: cerebro.preenchido, completo: cerebro.completo }, inicio: inicio(cerebro),
-          ideias: { rev: pesquisador.rev, novas: ideias.novas }, conexoes: estadoConexoes(config.dados),
+          ideias: { rev: pesquisador.rev, novas: ideias.novas }, estilos: { rev: estilista.rev, total: dosEstilos.total }, conexoes: estadoConexoes(config.dados),
           avisos: relogio.avisos(), resumo: ultimoResumo(store.cerebroDir)?.semana || null,
           ultimasEscolhas: (u => (u ? { resumo: u.resumo } : null))(lerUltimas(config.dados)) });
       }
@@ -221,7 +238,20 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
         }
         return json(res, 200, { aplicados, pulados });
       }
-      const m = url.pathname.match(/^\/api\/videos\/([^/]+)\/(mesmas-escolhas|fechar-painel|painel|evento|studio|bruto|cancelar|final\.mp4)$/);
+      // A reference video sent as a file (the link goes by lib/rotas-estilos.mjs).
+      if (req.method === 'POST' && url.pathname === '/api/estilos/arquivo') {
+        const nome = nomeDoVideo(req, res); if (!nome) return;
+        fs.mkdirSync(estilos.dir, { recursive: true });
+        const parcial = await receber(req, res, estilos.dir, nome); if (!parcial) return;
+        try { return json(res, 200, estilista.aprenderDoArquivo({ arquivo: parcial, extensao: path.extname(nome).toLowerCase(), nome: '' })); }
+        catch (e) { fs.rmSync(parcial, { force: true }); return json(res, 500, { erro: e.message }); }
+      }
+      const me = url.pathname.match(/^\/api\/estilos\/([a-z0-9-]+)\/miniatura\.jpg$/);
+      if (me && req.method === 'GET') {
+        const arq = estilos.idValido(me[1]) && path.join(estilos.pasta(me[1]), 'miniatura.jpg');
+        return arq && fs.existsSync(arq) ? enviar(res, arq, { 'content-type': 'image/jpeg', 'cache-control': 'no-cache' }) : json(res, 404, { erro: 'Esse estilo não tem imagem.' });
+      }
+      const m = url.pathname.match(/^\/api\/videos\/([^/]+)\/(mesmas-escolhas|fechar-painel|painel|evento|studio|bruto|cancelar|salvar-estilo|usar-estilo|final\.mp4|assistir\.mp4|miniatura\.jpg)$/);
       if (m) {
         let id; try { id = decodeURIComponent(m[1]); } catch { return json(res, 404, { erro: 'Vídeo não encontrado.' }); }
         const ficha = store.idValido(id) ? store.carregar(id) : null;
@@ -232,6 +262,14 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
           const arq = path.join(pasta, 'edit', 'final.mp4');
           if (!fs.existsSync(arq)) return json(res, 404, { erro: 'O MP4 ainda não foi exportado.' });
           return enviar(res, arq, { 'content-type': 'video/mp4', 'content-disposition': `attachment; filename="${id}.mp4"` });
+        }
+        // The same video, to watch on the page (final.mp4 is the download).
+        if (m[2] === 'assistir.mp4' || m[2] === 'miniatura.jpg') {
+          if (req.method !== 'GET') return json(res, 405, { erro: 'Método não permitido.' });
+          if (exportadoEm(id) === null) return json(res, 404, { erro: 'O MP4 ainda não foi exportado.' });
+          if (m[2] === 'assistir.mp4') return enviarVideo(req, res, mp4Final(id));
+          const imagem = await miniaturas.de(mp4Final(id));
+          return imagem ? enviar(res, imagem, { 'content-type': 'image/jpeg', 'cache-control': 'no-cache' }) : json(res, 404, { erro: 'Não consegui tirar a imagem desse vídeo.' });
         }
         if (req.method !== 'POST') return json(res, 405, { erro: 'Método não permitido.' });
         if (m[2] === 'bruto') {
@@ -256,9 +294,24 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
           const r = usarMesmas(id, ficha);
           return r.ok ? json(res, 200, r.ficha) : json(res, 409, { erro: r.motivo });
         }
+        if (m[2] === 'salvar-estilo') {
+          if (!jaEditado(ficha)) return json(res, 409, { erro: 'Esse vídeo ainda não foi editado.' });
+          let d; try { d = await corpo(req); } catch (e) { return json(res, e.status || 400, { erro: e.message }); }
+          try { return json(res, 200, await estilista.salvarDoVideo(id, d.nome)); } catch (e) { return json(res, e.status || 409, { erro: e.message }); }
+        }
+        if (m[2] === 'usar-estilo') {
+          let d; try { d = await corpo(req); } catch (e) { return json(res, e.status || 400, { erro: e.message }); }
+          const atual = store.carregar(id), motivo = semEscolhas(id, atual); if (motivo) return json(res, 409, { erro: motivo });
+          try {
+            const estilo = estilista.usar(d.estiloId, atual), nova = orquestrador.evento(id, { tipo: 'escolhas-prontas', estilo });
+            try { estilos.usado(estilo.id); } catch (e) { console.error('estilos:', e.message); }
+            return json(res, 200, nova);
+          } catch (e) { return json(res, e.status || 409, { erro: e.message }); }
+        }
         if (m[2] === 'fechar-painel') { paineis.fechar(id); return json(res, 200, { ok: true }); }
         if (m[2] === 'painel') {
           if (ficha.etapa !== 'escolhas-edicao') return json(res, 409, { erro: 'Este vídeo não está nas escolhas da edição.' });
+          try { if (!paineis.abertos.has(id)) estilista.prepararPainel(pasta); } catch (e) { console.error('estilos no painel:', e.message); }
           try {
             const url_ = await paineis.abrir(id, pasta, codigo => { if (codigo === 0) { try { guardarUltimas(config.dados, pasta); } catch (e) { console.error('últimas escolhas:', e.message); } try { orquestrador.evento(id, { tipo: 'escolhas-prontas' }); } catch (e) { console.error(e.message); } } });
             return json(res, 200, { url: url_ });
@@ -298,7 +351,8 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
         // is refused now, while the ficha is still on the approval and the student can untick the network.
         if (ev.tipo === 'aprovou' && ev.publicar && ficha.etapa === 'aprovacao-pacote') {
           const contas = Array.isArray(ev.publicar.contas) ? ev.publicar.contas.filter(c => c && typeof c.id === 'string') : [];
-          try { conferirLimites(legendaDoPost(ficha.postagem), contas); conferirVideo(pasta); }
+          const lista = opcoesDaPostagem(ficha.postagem), postagem = lista[ev.opcao] && !lista[ev.opcao].recusada ? comOpcoes(ficha.postagem, lista, ev.opcao) : ficha.postagem;
+          try { conferirLimites(legendaDoPost(postagem), contas); conferirVideo(pasta); }
           catch (e) { return json(res, 409, { erro: e.message }); }
         }
         // "Aprovar e usar como estilo": the script is kept as a model first, so a failure here approves nothing.
@@ -307,7 +361,7 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
           try { banco.guardarModelo({ roteiro: ficha.roteiro, videoId: id }); } catch (e) { return json(res, 500, { erro: `Não consegui guardar o estilo: ${e.message}` }); }
         }
         try {
-          const nova = orquestrador.evento(id, { tipo: ev.tipo, texto: ev.texto, sala: ev.sala, indice: ev.indice, publicar: ev.publicar, conta: ev.conta });
+          const nova = orquestrador.evento(id, { tipo: ev.tipo, texto: ev.texto, sala: ev.sala, indice: ev.indice, publicar: ev.publicar, conta: ev.conta, opcao: ev.opcao, marco: ev.marco, decisao: ev.decisao });
           if (ev.tipo === 'cancelou-edicao') paineis.fechar(id); // a panel left open has nothing to choose for anymore
           // Approving the post for publishing: the ticked networks are the starting point of the next video.
           if (ev.tipo === 'aprovou' && nova.etapa === 'publicando') {
@@ -318,6 +372,8 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
       }
       const deIdeias = await rotasIdeias(req.method, url.pathname, () => corpo(req));
       if (deIdeias) return json(res, deIdeias.status, deIdeias.corpo);
+      const deEstilos = await rotasEstilos(req.method, url.pathname, () => corpo(req));
+      if (deEstilos) return json(res, deEstilos.status, deEstilos.corpo);
       return json(res, 404, { erro: 'Não encontrado.' });
     } catch (e) { console.error(e); return json(res, 500, { erro: e.message }); }
   });
@@ -326,9 +382,9 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
   const fechar = () => {
     relogio.parar(); // also aborts the lap in progress (and the weekly summary it may be running)
     caixa.parar(); paineis.fecharTodos(); server.close(); server.closeAllConnections?.();
-    return Promise.all([orquestrador.pararTudo(), pesquisador.pararTudo(), resumoEmAndamento]).then(() => {});
+    return Promise.all([orquestrador.pararTudo(), pesquisador.pararTudo(), estilista.pararTudo(), miniaturas.parar(), resumoEmAndamento]).then(() => {});
   };
-  return { server, orquestrador, pesquisador, caixa, paineis, relogio, iniciar, fechar };
+  return { server, orquestrador, pesquisador, estilista, caixa, paineis, relogio, iniciar, fechar };
 }
 
 function abrirNavegador(url) {

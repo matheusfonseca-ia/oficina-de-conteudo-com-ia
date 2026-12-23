@@ -27,6 +27,9 @@ export function loadConfig(env = process.env) {
     // Model for the chosen agent when it is not Claude Code. null = the agent's own default.
     modelo: local.modelo || null,
     skillsDir: env.OFC_SKILLS ? path.resolve(env.OFC_SKILLS) : path.join(os.homedir(), '.claude', 'skills'),
-    maquinaDir: path.join(os.homedir(), '.maquina-de-edicao'),
+    // The Máquina's own folder (earshot, effects, the student's looks). OFC_MAQUINA is for the tests: they must never write in the real one.
+    maquinaDir: env.OFC_MAQUINA ? path.resolve(env.OFC_MAQUINA) : path.join(os.homedir(), '.maquina-de-edicao'),
+    // Downloads a reference video from its link (optional program).
+    ytdlp: { command: env.OFC_YTDLP_COMMAND || 'yt-dlp', prefixArgs: JSON.parse(env.OFC_YTDLP_PREFIX_ARGS || '[]') },
   };
 }

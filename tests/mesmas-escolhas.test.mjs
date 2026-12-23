@@ -72,7 +72,7 @@ test('adaptar com formato: limpa o que era do outro vídeo e mantém o resto', (
 });
 
 test('adaptar com formato recusa gravação de outra orientação; sem orientação conhecida aplica', () => {
-  assert.deepEqual(adaptar(ultimas(formatoPronto()), ctx('horizontal'), 'b.mov'), { ok: false, motivo: 'Esse vídeo é horizontal e o formato do último é vertical. Escolha no painel.' });
+  assert.deepEqual(adaptar(ultimas(formatoPronto()), ctx('horizontal'), 'b.mov'), { ok: false, motivo: 'Esse vídeo é horizontal e o formato do último vídeo é vertical. Escolha no painel.' });
   assert.equal(adaptar(ultimas(formatoPronto()), ctx(null), 'b.mov').ok, true);
   assert.equal(adaptar(ultimas(formatoPronto()), {}, 'b.mov').ok, true);
 });

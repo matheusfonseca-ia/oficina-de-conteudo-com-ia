@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { FichasStore } from '../lib/fichas-store.mjs';
 import { criarServidor } from '../serve.mjs';
 import { loadConfig } from '../config.mjs';
 import { criarFicha } from '../lib/ficha.mjs';
@@ -12,9 +14,9 @@ import { iniciarPostForMeFalso, CHAVE_PFM } from './fixtures/postforme-falso.mjs
 const FAKE = path.resolve('tests/fixtures/claude-falso.mjs');
 const PAINEL = path.resolve('tests/fixtures/painel-falso.mjs');
 // `relogio: false`: o relógio não anda sozinho nestes testes (os que precisam dele chamam app.relogio.volta()).
-async function subir(t, { runners, relogio = false } = {}) {
+async function subir(t, { runners, relogio = false, env = {} } = {}) {
   const dados = fs.mkdtempSync(path.join(os.tmpdir(), 'esc-srv-'));
-  const config = loadConfig({ OFC_DATA: dados, PORT: '0', OFC_CLAUDE_COMMAND: process.execPath, OFC_CLAUDE_PREFIX_ARGS: JSON.stringify([FAKE]) });
+  const config = loadConfig({ OFC_DATA: dados, PORT: '0', OFC_CLAUDE_COMMAND: process.execPath, OFC_CLAUDE_PREFIX_ARGS: JSON.stringify([FAKE]), OFC_SKILLS: path.join(dados, 'skills'), OFC_MAQUINA: path.join(dados, 'maquina'), ...env });
   const app = criarServidor({ config, checagem: () => ({ ok: true, mensagem: null, itens: [] }), painelScript: PAINEL, intervaloCaixa: 0, runners, relogio });
   await new Promise(r => app.server.listen(0, '127.0.0.1', r));
   app.iniciar();
@@ -679,7 +681,7 @@ test('mesmas escolhas: no "todos", o vídeo de outra orientação fica esperando
   const corpo = await (await s.post('/api/edicao/mesmas-escolhas')).json();
   assert.deepEqual(corpo.aplicados, []);
   assert.equal(corpo.pulados.length, 1); assert.equal(corpo.pulados[0].id, id2);
-  assert.match(corpo.pulados[0].motivo, /Esse vídeo é horizontal e o formato do último é vertical/);
+  assert.match(corpo.pulados[0].motivo, /Esse vídeo é horizontal e o formato do último vídeo é vertical/);
   assert.equal((await s.estado()).videos.find(v => v.id === id2).etapa, 'escolhas-edicao');
 });
 
@@ -698,4 +700,80 @@ test('mesmas escolhas: fechar o painel libera o vídeo pra usar as mesmas escolh
   const r = await s.post(`/api/videos/${id2}/mesmas-escolhas`);
   assert.equal(r.status, 200);
   assert.notEqual((await r.json()).etapa, 'escolhas-edicao');
+});
+
+// ---------- 0.6.0: histórico, legendas e estilos ----------
+const semFFmpeg = spawnSync('ffmpeg', ['-version']).status !== 0 && 'sem FFmpeg';
+// A ficha já exportada, com as escolhas da edição e um MP4 no lugar.
+function pronto(app, dados, { id = '2026-12-23-video', etapa = 'concluido', extra = {}, mp4 = null } = {}) {
+  const store = new FichasStore(dados), pasta = store.pasta(id); fs.mkdirSync(path.join(pasta, 'edit'), { recursive: true });
+  if (mp4) fs.copyFileSync(mp4, path.join(pasta, 'edit', 'final.mp4')); else fs.writeFileSync(path.join(pasta, 'edit', 'final.mp4'), '0123456789');
+  fs.writeFileSync(path.join(pasta, 'edit', 'escolhas.json'), JSON.stringify({ versao: 1, caminho: 'formato-pronto', video: 'bruto.mp4', audios: [], formato: { id: 'reels-de-negocio', nome: 'Reels de Negócio' }, estiloVisual: { id: 'pixelado', nome: 'Pixelado' }, respostas: { musica: 'A do estilo' }, resumo: [['Formato', 'Reels de Negócio']], exportacao: { resolucao: '1080p', nome: 'Full HD', largura: 1080, altura: 1920, fps: 60 } }));
+  fs.writeFileSync(path.join(pasta, 'edit', 'plano.md'), '- **[gosto]** Legenda maior');
+  store.salvar({ ...criarFicha({ id, porta: 'bruto', tema: 'Vídeo', bruto: 'bruto.mp4' }), etapa, ...extra });
+  return { id, pasta, store };
+}
+
+test('histórico: o vídeo concluído toca na página, em pedaços, e continua baixando como antes', async t => {
+  const { base, dados, app, estado } = await subir(t); const { id } = pronto(app, dados);
+  const e = await estado(); assert.ok(e.videos[0].exportadoEm > 0); assert.equal(e.videos[0].estiloSalvo, null);
+  let r = await fetch(`${base}/api/videos/${id}/assistir.mp4`, { headers: { range: 'bytes=2-4' } });
+  assert.equal(r.status, 206); assert.equal(await r.text(), '234'); assert.equal(r.headers.get('content-disposition'), null);
+  r = await fetch(`${base}/api/videos/${id}/assistir.mp4`); assert.equal(r.status, 200); assert.equal(await r.text(), '0123456789');
+  r = await fetch(`${base}/api/videos/${id}/final.mp4`); assert.match(r.headers.get('content-disposition'), /attachment/); await r.text();
+  r = await fetch(`${base}/api/videos/${id}/miniatura.jpg`); assert.equal(r.status, 404); assert.match((await r.json()).erro, /imagem/);
+  fs.rmSync(path.join(dados, 'videos', id, 'edit', 'final.mp4'));
+  for (const n of ['assistir.mp4', 'miniatura.jpg']) assert.equal((await fetch(`${base}/api/videos/${id}/${n}`)).status, 404);
+  assert.equal((await estado()).videos[0].exportadoEm, null);
+});
+
+test('histórico: a miniatura de um vídeo de verdade', { skip: semFFmpeg }, async t => {
+  const { base, dados, app } = await subir(t), mp4 = path.join(dados, 'v.mp4');
+  spawnSync('ffmpeg', ['-y', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc=size=180x320:rate=10', '-t', '1', '-pix_fmt', 'yuv420p', mp4]);
+  const { id } = pronto(app, dados, { mp4 }), r = await fetch(`${base}/api/videos/${id}/miniatura.jpg`);
+  assert.equal(r.status, 200); assert.equal(r.headers.get('content-type'), 'image/jpeg'); assert.ok((await r.arrayBuffer()).byteLength > 500);
+});
+
+test('três legendas: recusar, escolher e aprovar pela página', async t => {
+  const { post, dados, app, estado } = await subir(t); const { id } = pronto(app, dados, { etapa: 'postagem' }); fs.writeFileSync(path.join(dados, 'videos', id, 'edit', 'resumo.md'), 'Tema');
+  app.orquestrador.acordar(); await app.orquestrador.esperarOcioso();
+  let v = (await estado()).videos[0]; assert.equal(v.postagem.opcoes.length, 3);
+  const evento = async ev => { const r = await post(`/api/videos/${id}/evento`, ev); return { status: r.status, corpo: await r.json() }; };
+  assert.equal((await evento({ tipo: 'recusou-legenda', opcao: 0 })).corpo.postagem.legenda, 'Legenda que conta a história');
+  assert.equal((await evento({ tipo: 'escolheu-legenda', opcao: 0 })).status, 409);
+  await evento({ tipo: 'revisar', opcao: 2, texto: 'mais curta' }); await app.orquestrador.esperarOcioso();
+  v = (await estado()).videos[0]; assert.equal(v.postagem.opcoes[2].legenda, 'Legenda refeita'); assert.equal(v.postagem.opcoes.length, 3);
+  const r = await evento({ tipo: 'aprovou', opcao: 1 }); assert.equal(r.corpo.etapa, 'pronto-pra-postar'); assert.equal(r.corpo.postagem.escolhida, 1);
+});
+
+test('estilo: salva de um vídeo pronto e usa em outro, que segue pra edição sem abrir o painel', async t => {
+  const { base, post, dados, app, estado } = await subir(t); const { id } = pronto(app, dados); const outro = pronto(app, dados, { id: '2026-12-23-outro', etapa: 'escolhas-edicao' });
+  assert.equal((await post(`/api/videos/${outro.id}/salvar-estilo`, {})).status, 409, 'ainda não foi editado');
+  const estilo = await (await post(`/api/videos/${id}/salvar-estilo`, { nome: 'Meu jeito' })).json(); assert.equal(estilo.nome, 'Meu jeito');
+  const e = await estado(); assert.equal(e.estilos.total, 1); assert.equal(e.videos.find(v => v.id === id).estiloSalvo, estilo.id);
+  const lista = await (await fetch(`${base}/api/estilos`)).json(); assert.equal(lista.estilos[0].regras, 'Legenda maior'); assert.equal((await fetch(`${base}/api/estilos/${estilo.id}/miniatura.jpg`)).status, 404);
+  assert.equal((await post(`/api/videos/${outro.id}/usar-estilo`, { estiloId: 'nada' })).status, 404); assert.equal((await post(`/api/videos/${id}/usar-estilo`, { estiloId: estilo.id })).status, 409);
+  const r = await post(`/api/videos/${outro.id}/usar-estilo`, { estiloId: estilo.id }); assert.equal(r.status, 200); const f = await r.json(); assert.equal(f.etapa, 'editando'); assert.deepEqual(f.estiloUsado, { id: estilo.id, nome: 'Meu jeito' });
+  await app.orquestrador.esperarOcioso(); assert.equal((await estado()).videos.find(v => v.id === outro.id).etapa, 'aprovacao-video');
+  assert.equal((await (await fetch(`${base}/api/estilos`)).json()).estilos[0].usos, 1);
+  assert.equal((await fetch(`${base}/api/estilos/${estilo.id}`, { method: 'DELETE', headers: { 'x-oficina': '1' } })).status, 409, 'em uso');
+  assert.equal((await post(`/api/estilos/${estilo.id}/modificar`, { nome: 'Outro', regras: 'a' })).status, 200); assert.equal((await fetch(`${base}/api/estilos/${estilo.id}`, { method: 'DELETE' })).status, 403);
+});
+
+test('estilo de referência: por link e por arquivo, com a sala de Edição mostrando o trabalho', { skip: semFFmpeg }, async t => {
+  const pasta = fs.mkdtempSync(path.join(os.tmpdir(), 'ofc-ref-')), mp4 = path.join(pasta, 'v.mp4');
+  spawnSync('ffmpeg', ['-y', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc=size=180x320:rate=10', '-t', '1', '-pix_fmt', 'yuv420p', mp4]);
+  process.env.OFC_TEST_MP4 = mp4; t.after(() => { delete process.env.OFC_TEST_MP4; });
+  const { base, post, dados, app, ate } = await subir(t, { env: { OFC_YTDLP_COMMAND: process.execPath, OFC_YTDLP_PREFIX_ARGS: JSON.stringify([path.resolve('tests/fixtures/ytdlp-falso.mjs')]) } });
+  const formato = path.join(dados, 'skills', 'reels-de-negocio'); fs.mkdirSync(formato, { recursive: true }); for (const n of ['SKILL.md', 'formato.md']) fs.writeFileSync(path.join(formato, n), 'x');
+  assert.equal((await post('/api/estilos/link', { link: 'https://instagram.com/fulano' })).status, 400);
+  assert.equal((await post('/api/estilos/link', { link: 'https://www.instagram.com/reel/ABC/' })).status, 200);
+  const sala = e => e.salas.find(s => s.chave === 'edicao'); assert.equal(sala(await (await fetch(`${base}/api/estado`)).json()).texto, 'Estudando um estilo de edição');
+  await ate(e => e.estilos.total === 1);
+  assert.equal((await post('/api/estilos/arquivo', fs.readFileSync(mp4), { 'content-type': 'video/mp4', 'x-nome-arquivo': 'refer%C3%AAncia.mp4' })).status, 200);
+  assert.equal((await post('/api/estilos/arquivo', new Uint8Array(3), { 'content-type': 'video/mp4', 'x-nome-arquivo': 'x.exe' })).status, 400);
+  await ate(e => e.estilos.total === 2); await app.estilista.esperarOcioso();
+  const { estilos, pedidos } = await (await fetch(`${base}/api/estilos`)).json(); assert.equal(pedidos.length, 0); assert.deepEqual(estilos.map(s => s.nome), ['Cortes secos 2', 'Cortes secos']); assert.equal(estilos[1].regras, 'Corte a cada 2 segundos\nLegenda com 2 palavras por vez');
+  assert.equal((await fetch(`${base}/api/estilos/${estilos[0].id}/miniatura.jpg`)).headers.get('content-type'), 'image/jpeg');
+  assert.deepEqual(fs.readdirSync(path.join(dados, 'maquina', 'estilos-visuais')).length, 2);
 });

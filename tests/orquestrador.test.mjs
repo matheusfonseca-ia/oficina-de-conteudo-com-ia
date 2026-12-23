@@ -210,6 +210,19 @@ test('depois da exportação vem a Postagem; um vídeo parado na antiga sala de 
   assert.equal(store.carregar('a').etapa, 'aprovacao-pacote'); assert.equal(store.carregar('velho').etapa, 'aprovacao-pacote'); assert.equal(posts, 2);
 });
 
+test('aprendizado da Análise: só vai pro Cérebro quando o dono aprova, com o texto dele e o link do post', async () => {
+  const { store, o } = montar({});
+  const leitura = { ...LEITURA_7D, links: { tiktok: 'https://exemplo.com/p' }, aprendizado: 'Comece com um número.', decisao: null };
+  naAnalise(store); store.salvar({ ...store.carregar('n'), etapa: 'concluido', analise: { proxima: null, leituras: [{ ...leitura, marco: '48h' }, leitura] } });
+  const arq = path.join(store.cerebroDir, 'o-que-funcionou.md');
+  o.evento('n', { tipo: 'decidiu-aprendizado', marco: '48h', decisao: 'recusar' }); assert.equal(fs.existsSync(arq), false);
+  const f = o.evento('n', { tipo: 'decidiu-aprendizado', marco: '7d', decisao: 'aprovar', texto: 'Comece com um número grande.' });
+  assert.deepEqual(f.analise.leituras.map(l => l.decisao), ['recusado', 'aprovado']); assert.equal(f.etapa, 'concluido');
+  assert.match(fs.readFileSync(arq, 'utf8'), /: Comece com um número grande\. \(https:\/\/exemplo\.com\/p\)/);
+  assert.throws(() => o.evento('n', { tipo: 'decidiu-aprendizado', marco: '7d', decisao: 'aprovar' }), /já foi aprovado/);
+  assert.equal(o.evento('n', { tipo: 'decidiu-aprendizado', marco: '48h', decisao: 'recuperar' }).analise.leituras[0].decisao, null);
+});
+
 // ---------- Etapa 4: publicar e Análise ----------
 
 const TT = { id: 'spc_tt', plataforma: 'tiktok', usuario: '@teste' };

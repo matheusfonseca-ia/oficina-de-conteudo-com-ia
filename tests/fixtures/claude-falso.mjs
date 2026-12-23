@@ -17,15 +17,24 @@ if (modo === 'lento') { if (process.env.OFC_TEST_PID) fs.writeFileSync(process.e
 const cmd = modo === 'lento' ? null : prompt.match(/^\/oficina-de-conteudo-motor (\S+)/)?.[1];
 if (modo === 'lento') { /* sem resposta */ } else if (cmd) {
   const edit = path.join(process.cwd(), 'edit'); fs.mkdirSync(edit, { recursive: true });
-  const etapa = { PREPARAR: 'aguardando-escolhas', ESCOLHAS_PRONTAS: 'revisao', 'REVISAR:': 'revisao', EXPORTAR: 'exportado', REABRIR_STUDIO: 'revisao' }[cmd];
+  const etapa = { PREPARAR: 'aguardando-escolhas', ESCOLHAS_PRONTAS: 'revisao', 'REVISAR:': 'revisao', EXPORTAR: 'exportado', REABRIR_STUDIO: 'revisao', CRIAR_ESTILO: 'estilo-pronto' }[cmd];
   const estado = modo === 'erro' ? { etapa: 'erro', erro: 'Falta instalar o FFmpeg', progresso: 0, mensagem: '' }
     : { etapa, progresso: 1, mensagem: 'ok', studioUrl: etapa === 'revisao' ? 'http://127.0.0.1:9/' : null, erro: null };
   if (modo === 'corrompido') fs.writeFileSync(path.join(edit, 'estado.json'), '{');
   else if (modo !== 'sem-estado') fs.writeFileSync(path.join(edit, 'estado.json'), JSON.stringify(estado));
-  if (cmd === 'PREPARAR') fs.writeFileSync(path.join(edit, 'painel-contexto.json'), '{}');
+  // OFC_TEST_CONTEXTO: what the engine would have found out about the recording (orientation, formats, looks).
+  if (cmd === 'PREPARAR') fs.writeFileSync(path.join(edit, 'painel-contexto.json'), process.env.OFC_TEST_CONTEXTO || '{}');
+  if (cmd === 'ESCOLHAS_PRONTAS') fs.writeFileSync(path.join(edit, 'plano.md'), '# Plano\n\n## Ajustes da revisão\n- **[gosto]** Legenda 10% maior\n- **[deste vídeo]** corta a tosse\n');
+  // sem-estilo: says it is done and leaves nothing.
+  if (cmd === 'CRIAR_ESTILO' && modo !== 'sem-estilo') {
+    const pedido = JSON.parse(fs.readFileSync(path.join(edit, 'pedido-de-estilo.json'), 'utf8'));
+    fs.writeFileSync(path.join(edit, 'estilo.md'), `# Nome do motor\n\nResumo: Cortes secos com letra amarela.\n\nCombina com: todos.\n\n## A ideia\n\nRápido e direto, com a palavra forte em amarelo.\n\n## Papéis\n\n| Papel | Valor |\n|---|---|\n| Cor de destaque | #F7C948 |\n| Fundo das telas gráficas | #15161A |\n`);
+    fs.writeFileSync(path.join(edit, 'estilo.json'), process.env.OFC_TEST_ESTILO ?? JSON.stringify({ nome: 'Cortes secos', resumo: 'Cortes secos com letra amarela.', formato: pedido.formatos.at(-1)?.id, cores: { fundo: '#15161a', destaque: '#F7C948', texto: '#FFFFFF' }, regras: ['Corte a cada 2 segundos', '- Legenda com 2 palavras por vez'] }));
+  }
   // sem-mp4 / sem-resumo: a exportação diz "exportado" mas não deixa o arquivo.
   // OFC_TEST_MP4: a real video, for the previews (the smoke test makes one with FFmpeg).
   if (cmd === 'EXPORTAR' && modo !== 'sem-mp4') { if (process.env.OFC_TEST_MP4) fs.copyFileSync(process.env.OFC_TEST_MP4, path.join(edit, 'final.mp4')); else fs.writeFileSync(path.join(edit, 'final.mp4'), 'mp4'); }
+  if (cmd === 'EXPORTAR') fs.writeFileSync(path.join(edit, 'cores.json'), JSON.stringify({ fundo: '#15161A', destaque: '#D9822B', texto: '#FFFFFF' }));
   if (cmd === 'EXPORTAR' && modo !== 'sem-resumo') fs.writeFileSync(path.join(edit, 'resumo.md'), '# Resumo do vídeo\nTema: teste');
   // sem-resultado-feito: gravou o estado certo e saiu sem a mensagem final.
   if (modo !== 'sem-resultado-feito') emit({ type: 'result', subtype: 'success', result: 'feito' });
@@ -57,9 +66,13 @@ if (modo === 'lento') { /* sem resposta */ } else if (cmd) {
   const texto = process.env.OFC_TEST_ROTEIRO ?? JSON.stringify({ titulo: 'Roteiro de teste', gancho: 'Gancho de teste', desenvolvimento: ['Bloco um', 'Bloco dois', 'Bloco três'], cta: 'Comenta EU', duracaoSegundos: 45 });
   emit({ type: 'result', subtype: 'success', result: texto });
 } else if (/sala de ANÁLISE/.test(prompt)) {
-  const texto = process.env.OFC_TEST_ANALISE ?? JSON.stringify({ resumo: 'Foi bem no gancho.', funcionou: ['Gancho com número'], melhorar: ['Final mais curto'], nota: 4 });
+  const texto = process.env.OFC_TEST_ANALISE ?? JSON.stringify({ resumo: 'Foi bem no gancho.', funcionou: ['Gancho com número'], melhorar: ['Final mais curto'], aprendizado: 'Comece com um número e corte o final.', nota: 4 });
   emit({ type: 'result', subtype: 'success', result: texto });
 } else {
-  const texto = process.env.OFC_TEST_POSTAGEM ?? JSON.stringify({ legenda: 'Legenda de teste', hashtags: ['#ia', '#reels'], horario: '2099-01-01T18:00:00-03:00', motivoHorario: 'fim de tarde' });
+  // "de novo a legenda" = one caption being rewritten; otherwise three, with different angles.
+  const uma = /de novo a legenda/.test(prompt), hashtags = ['#ia', '#reels'];
+  const opcoes = uma ? [{ angulo: 'Refeita', titulo: 'Título refeito', legenda: 'Legenda refeita', hashtags }]
+    : [['Direto ao ponto', 'Legenda de teste'], ['Conta a história', 'Legenda que conta a história'], ['Pergunta', 'Legenda que pergunta?']].map(([angulo, legenda], i) => ({ angulo, titulo: `Título ${i + 1}`, legenda, hashtags }));
+  const texto = process.env.OFC_TEST_POSTAGEM ?? JSON.stringify({ opcoes, horario: '2099-01-01T18:00:00-03:00', motivoHorario: 'fim de tarde' });
   emit({ type: 'result', subtype: 'success', result: texto });
 }

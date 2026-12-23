@@ -23,7 +23,9 @@ test('montarPrompt carries the summary, the profile and the revision', () => {
 
 test('lerResposta extracts JSON even with text around it', () => {
   const r = lerResposta('Aqui vai:\n```json\n{"legenda":"Oi","hashtags":["ia","#reels"],"horario":"2026-11-06T18:00:00-03:00","motivoHorario":"x"}\n```', AGORA);
-  assert.equal(r.legenda, 'Oi'); assert.deepEqual(r.hashtags, ['#ia', '#reels']);
+  assert.deepEqual(r.opcoes, [{ angulo: '', titulo: '', legenda: 'Oi', hashtags: ['#ia', '#reels'] }], 'uma legenda solta também vale');
+  const tres = lerResposta(JSON.stringify({ opcoes: [{ angulo: 'História', titulo: 'T', legenda: ' A ', hashtags: ['x'] }, { legenda: '' }, { legenda: 'B' }, { legenda: 'C' }, { legenda: 'D' }] }), AGORA);
+  assert.deepEqual(tres.opcoes.map(o => o.legenda), ['A', 'B', 'C'], 'as vazias saem e param em três'); assert.deepEqual(tres.opcoes[0], { angulo: 'História', titulo: 'T', legenda: 'A', hashtags: ['#x'] });
 });
 
 test('lerResposta: invalid answer is an error in pt-BR', () => {
@@ -46,7 +48,7 @@ test('rodarPostagem reads edit/resumo.md and cerebro/perfil.md and returns the p
   const log = path.join(dados, 'log.jsonl'); process.env.OFC_TEST_LOG = log;
   try {
     const r = await rodarPostagem({ pastaVideo: pasta, ficha: { revisao: null }, cerebroDir: path.join(dados, 'cerebro'), config, agora: AGORA });
-    assert.equal(r.legenda, 'Legenda de teste');
+    assert.equal(r.opcoes.length, 3); assert.equal(r.opcoes[0].legenda, 'Legenda de teste');
     const prompt = JSON.parse(fs.readFileSync(log, 'utf8').trim()).args[1];
     assert.ok(prompt.includes('Tema: teste') && prompt.includes('Tom: direto'));
   } finally { delete process.env.OFC_TEST_LOG; }
@@ -66,7 +68,10 @@ test('montarPrompt with a revision carries the previous caption and hashtags', (
   const anterior = { legenda: 'Legenda antiga bem comprida', hashtags: ['#velha', '#ia'] };
   const p = montarPrompt({ resumo: 'Tema: IA', perfil: null, revisao: 'mais curta', anterior, agora: AGORA });
   for (const s of ['## Versão anterior', 'Legenda antiga bem comprida', '#velha #ia', 'mais curta']) assert.ok(p.includes(s), s);
-  assert.ok(!montarPrompt({ resumo: 'Tema: IA', perfil: null, revisao: null, anterior, agora: AGORA }).includes('Versão anterior'));
+  assert.ok(p.includes('de novo a legenda') && !p.includes('ângulos diferentes'), 'pede só essa');
+  const novas = montarPrompt({ resumo: 'Tema: IA', perfil: null, revisao: null, existentes: [{ ...anterior, recusada: true }], oQueFuncionou: '- gancho com número', agora: AGORA });
+  assert.ok(!novas.includes('Versão anterior'));
+  for (const s of ['3 opções de legenda', 'não repita', 'Legenda antiga bem comprida (o dono recusou)', 'gancho com número']) assert.ok(novas.includes(s), s);
 });
 
 test('rodarPostagem sends the previous post when the owner asked for a change, without CLAUDECODE in env', async () => {
@@ -75,7 +80,7 @@ test('rodarPostagem sends the previous post when the owner asked for a change, w
   let visto = null; const antes = process.env.CLAUDECODE; process.env.CLAUDECODE = '1';
   const run = async (o) => { visto = o; return { text: '{"legenda":"Nova","hashtags":[],"horario":"2099-01-01T18:00:00-03:00"}' }; };
   try {
-    await rodarPostagem({ pastaVideo: pasta, ficha: { revisao: 'mais curta', postagem: { legenda: 'Antiga', hashtags: ['#a'] } }, cerebroDir: pasta, config, run, agora: AGORA });
+    await rodarPostagem({ pastaVideo: pasta, ficha: { revisao: 'mais curta', refazerOpcao: 0, postagem: { legenda: 'Antiga', hashtags: ['#a'] } }, cerebroDir: pasta, config, run, agora: AGORA });
   } finally { if (antes === undefined) delete process.env.CLAUDECODE; else process.env.CLAUDECODE = antes; }
   const prompt = visto.args[1];
   assert.ok(prompt.includes('## Versão anterior') && prompt.includes('Antiga') && prompt.includes('#a'));

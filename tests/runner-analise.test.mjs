@@ -87,7 +87,8 @@ test('mediaDasLeituras: ignora a ficha atual, outro marco e naoAchou; arredonda;
 
 test('lerRespostaAnalise: nota presa entre 1 e 5, listas cortadas em 3, sem resumo é erro', () => {
   const r = lerRespostaAnalise('Aqui:\n{"resumo":" Foi bem ","funcionou":["a"," ","b","c","d","e"],"melhorar":[],"nota":9}');
-  assert.deepEqual(r, { resumo: 'Foi bem', funcionou: ['a', 'b', 'c'], melhorar: [], nota: 5 });
+  assert.deepEqual(r, { resumo: 'Foi bem', funcionou: ['a', 'b', 'c'], melhorar: [], aprendizado: 'a', nota: 5 });
+  assert.equal(lerRespostaAnalise('{"resumo":"x","funcionou":["a"],"aprendizado":" Comece  com número. "}').aprendizado, 'Comece com número.');
   assert.equal(lerRespostaAnalise('{"resumo":"x","nota":0}').nota, 1);
   assert.equal(lerRespostaAnalise('{"resumo":"x","nota":null}').nota, 3);
   assert.equal(lerRespostaAnalise('{"resumo":"x","nota":3.6}').nota, 4);
@@ -191,14 +192,12 @@ test('rodarAnalise: o Claude roda sem ferramentas e recebe os números, a média
   for (const s of ['1400', '700', 'Você perde venda todo dia', LEGENDA.split('\n')[0]]) assert.ok(prompt.includes(s), s);
 });
 
-test('rodarAnalise 7d: grava o que funcionou no Cérebro com o link do post', async t => {
+test('rodarAnalise: a leitura traz um aprendizado esperando o dono, e nada vai pro Cérebro sozinho', async t => {
   const c = await cenario(t);
   const { leitura } = await c.rodar(ficha({ marco: '7d' }));
   assert.equal(leitura.marco, '7d');
-  const arq = fs.readFileSync(arqCerebro(c), 'utf8');
-  assert.ok(arq.includes('Gancho com número'));
-  assert.ok(arq.includes('(https://exemplo.com/spc_tt/sp_1)'));
-  assert.ok(arq.includes('- 2026-11-22: '));
+  assert.equal(leitura.aprendizado, 'Comece com um número e corte o final.'); assert.equal(leitura.decisao, null);
+  assert.ok(!fs.existsSync(arqCerebro(c)));
 });
 
 test('Review Focus 4: sem o post no feed vira naoAchou, sem chamar o Claude', async t => {
