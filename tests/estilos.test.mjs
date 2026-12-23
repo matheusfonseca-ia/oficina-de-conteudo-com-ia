@@ -10,6 +10,7 @@ import { Estilista } from '../lib/estilista.mjs';
 import { FichasStore } from '../lib/fichas-store.mjs';
 import { ExecutionLimiter } from '../lib/execution.mjs';
 import { criarFicha } from '../lib/ficha.mjs';
+import { guardarUltimas, aplicarMesmas } from '../lib/mesmas-escolhas.mjs';
 
 const tmp = n => fs.mkdtempSync(path.join(os.tmpdir(), `ofc-${n}-`));
 const EXP = { resolucao: '1080p', nome: 'Full HD', largura: 1080, altura: 1920, fps: 60 };
@@ -136,10 +137,17 @@ test('excluir o estilo de um link não estraga o estilo guardado de um vídeo qu
   const m = montar(); m.e.aprenderDoLink({ link: 'https://youtu.be/abc' }); await m.e.esperarOcioso();
   const ref = m.banco.estilos()[0], arq = path.join(m.maquinaDir, 'estilos-visuais', `${ref.id}.md`), do_ = async id => { video(m, id, 'escolhas-edicao', { escolhas: null, plano: null }); m.e.usar(ref.id, m.store.carregar(id)); m.store.salvar({ ...m.store.carregar(id), etapa: 'concluido' }); return m.e.salvarDoVideo(id, id); };
   const a = await do_('v1'), b = await do_('v2');
+  const v1 = m.store.carregar('v1'); m.store.salvar({ ...v1, etapa: 'editando', estiloUsado: null }); assert.throws(() => m.e.excluir(ref.id), /está sendo editado com esse estilo/); m.store.salvar(v1); // chosen on the panel
   m.e.excluir(ref.id); assert.equal(fs.existsSync(arq), true);
   video(m, 'v3', 'escolhas-edicao', { escolhas: null, plano: null }); m.e.usar(a.id, m.store.carregar('v3')); assert.equal(ler(m.store.pasta('v3'), 'escolhas.json').estiloVisual.id, ref.id);
   m.e.excluir(a.id); assert.equal(fs.existsSync(arq), true); // the other one still uses it
   m.e.excluir(b.id); assert.equal(fs.existsSync(arq), false); assert.equal(m.banco.estilos().length, 0);
+  // Everything deleted: "as mesmas escolhas" says so, and saving the style of a video made with it brings the look back.
+  guardarUltimas(m.dados, m.store.pasta('v1')); const mesmas = () => aplicarMesmas(m.dados, m.store.pasta('v3'), 'bruto.mp4', { excluido: v => m.e.visualExcluido(v) });
+  assert.match(mesmas().motivo, /foi excluído/);
+  const c = await m.e.salvarDoVideo('v1', 'de volta'); assert.equal(fs.existsSync(arq), true); assert.equal(mesmas().ok, true); m.e.usar(c.id, m.store.carregar('v3'));
+  m.e.excluir(c.id); assert.equal(fs.existsSync(arq), false);
+  m.e.aprenderDoLink({ link: 'https://youtu.be/outro' }); await m.e.esperarOcioso(); assert.notEqual(m.banco.estilos()[0].id, ref.id); // a new look never takes the place of a deleted one
 });
 
 test('referência: resposta ruim ou download recusado viram erro no pedido, e "Tentar de novo" não baixa outra vez', async () => {

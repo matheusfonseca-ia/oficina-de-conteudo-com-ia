@@ -100,7 +100,7 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
       : paineis.abertos.has(id) ? 'O painel deste vídeo está aberto. Termine por lá ou feche o painel.' : null);
   const usarMesmas = (id, ficha) => {
     const motivo = semEscolhas(id, ficha); if (motivo) return { ok: false, motivo };
-    const r = aplicarMesmas(config.dados, store.pasta(id), ficha.bruto);
+    const r = aplicarMesmas(config.dados, store.pasta(id), ficha.bruto, { excluido: v => estilista.visualExcluido(v) });
     if (!r.ok) return r;
     try { return { ok: true, ficha: orquestrador.evento(id, { tipo: 'escolhas-prontas' }) }; }
     catch (e) { return { ok: false, motivo: e.message }; }
