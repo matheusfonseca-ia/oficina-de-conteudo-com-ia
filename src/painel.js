@@ -24,7 +24,7 @@ export function aplicarEstado(ESC, estado, pacotes) {
   for (const s of estado.salas) {
     const sala = ESC.salas[s.chave]; if (!sala) continue;
     sala.estado = s.estado;
-    const emAndamento = estado.videos.find(v => v.trabalhando && salaDaEtapa(v.etapa) === s.chave);
+    const emAndamento = estado.videos.find(v => v.trabalhando && !v.naFila && salaDaEtapa(v.etapa) === s.chave);
     sala.tela.desenhar({ titulo: s.nome, linha: emAndamento?.andamento?.mensagem || s.texto, progresso: emAndamento?.andamento ? emAndamento.andamento.progresso : null });
     pacotes.fila(s.chave, Math.max(0, Math.min(4, s.fila - 1)));
   }

@@ -4,7 +4,7 @@ import path from 'node:path';
 
 export function formatosInstalados(pastaSkills, solicitados) {
   const instalados = fs.readdirSync(pastaSkills, { withFileTypes: true })
-    .filter((item) => item.isDirectory()
+    .filter((item) => (item.isDirectory() || item.isSymbolicLink())
       && fs.existsSync(path.join(pastaSkills, item.name, 'SKILL.md'))
       && fs.existsSync(path.join(pastaSkills, item.name, 'formato.md')))
     .map((item) => item.name);

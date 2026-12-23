@@ -59,6 +59,15 @@ test('two videos in edição run one after the other, never at the same time', a
   assert.equal(maximo, 1);
 });
 
+test('naFila tells the video that waits for the room from the one being worked on', async () => {
+  let soltar; const espera = new Promise(r => { soltar = r; });
+  const { o, nova } = montar({ edicao: async () => { await espera; return { estado: { etapa: 'aguardando-escolhas' }, sessao: 'S' }; } });
+  nova('a'); nova('b'); o.acordar(); await new Promise(r => setImmediate(r));
+  assert.deepEqual(['a', 'b'].map(id => [o.ocupado(id), o.naFila(id)]).sort(), [[true, false], [true, true]]);
+  soltar(); await o.esperarOcioso();
+  assert.equal(o.naFila('a') || o.naFila('b'), false);
+});
+
 test('retomar after a restart picks up fichas left in a work etapa', async () => {
   const chamadas = [];
   const { store, o, nova } = montar({ edicao: async ({ comando }) => { chamadas.push(comando); return { estado: { etapa: 'revisao', studioUrl: 'http://s' }, sessao: 'S1' }; } });

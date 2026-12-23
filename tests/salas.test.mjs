@@ -99,3 +99,12 @@ test('resumoDasSalas: the idea bank keeps Pesquisa and Roteiro busy even without
   assert.deepEqual(ver({ novas: { pesquisa: 1, roteiro: 3 } }).map(x => x.slice(0, 2)), [['esperando', '1 ideia nova pra você ver'], ['esperando', '3 roteiros novos pra você ver']]);
   assert.deepEqual(ver({ erros: { pesquisa: 'não achou', roteiro: null } })[0].slice(0, 2), ['problema', 'não achou']);
 });
+
+test('resumoDasSalas: a video waiting for its turn does not hide the style the Edição is studying', () => {
+  const ideias = { trabalhos: { edicao: true }, erros: {}, novas: {}, feitas: 0 };
+  const ver = (fichas, i = ideias) => resumoDasSalas(carregarSalas(), fichas, undefined, { ideias: i }).find(s => s.chave === 'edicao').texto;
+  const v = (extra = {}) => ({ id: 'a', etapa: 'bruto-recebido', erro: null, historico: [], ...extra });
+  assert.equal(ver([v({ naFila: true })]), 'Estudando um estilo de edição');
+  assert.equal(ver([v()]), 'Preparando a edição');
+  assert.equal(ver([v({ naFila: true })], { ...ideias, trabalhos: {} }), 'Preparando a edição');
+});
