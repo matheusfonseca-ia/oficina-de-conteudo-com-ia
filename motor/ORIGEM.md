@@ -7,6 +7,7 @@
 - Mudanças só desta cópia: nome da skill (`oficina-de-conteudo-motor`, com descrição de uso interno; não use `disable-model-invocation`, porque com ele o `claude -p "/oficina-de-conteudo-motor ..."` não roda a skill) e o comando em `referencias/modo-escritorio.md`.
 - Desde a 0.6.0 da Oficina: comando `CRIAR_ESTILO` (estuda um vídeo de referência e escreve `edit/estilo.md` e `edit/estilo.json`) e o campo `estiloSalvo` das escolhas, os dois só em `referencias/modo-escritorio.md`. Lá também: o REVISAR explica como continuar um vídeo já exportado, numa conversa nova.
 - Desde a 0.6.1: `painel/catalogo.mjs` também acha os formatos instalados como atalho (symlink) na pasta das skills.
+- Desde a 0.6.2, no EXPORTAR do `referencias/modo-escritorio.md`: a fase 5 salva as preferências sem perguntar (não há quem responda) e mantém todos os ajustes fixos já salvos, mesmo os que não foram usados no vídeo.
 - O instalador da Oficina copia esta pasta pra `~/.claude/skills/oficina-de-conteudo-motor/`. Ela fica ao lado das skills de formato do Básico e do Completo, e é assim que o painel acha os formatos instalados.
 - Os formatos, o earshot e o ambiente dos efeitos continuam vindo do Básico (e do Completo) instalados pelo aluno.
 

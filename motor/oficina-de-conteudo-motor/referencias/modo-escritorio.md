@@ -52,11 +52,12 @@ A mensagem chega como `/oficina-de-conteudo-motor <COMANDO>`.
    mais longo. Anote no `edit/plano.md` a regra que ficou de fora e o motivo, e diga em uma frase na `mensagem` final.
 2. Pule o resumo e o "Posso começar a edição?": a aprovação já veio pelo escritório.
 3. Faça a fase 2 inteira, com `etapa: "montando"` e o progresso subindo.
-4. Suba o Studio com `npx hyperframes preview --background`, confirme que a URL responde e grave
+4. Suba o Studio com `npx hyperframes preview --background`, confirme que a URL completa (com a chave `hf_key`) responde e grave
    `etapa: "revisao"`, `progresso: 1`, `studioUrl: "<url>"`, `mensagem: "Pronto pra você assistir"`. Termine.
 
 ### REVISAR: <pedido>
-Uma volta do loop de ajustes da fase 3 com esse pedido: altere a composição, rode `npx hyperframes check`.
+Uma volta do loop de ajustes da fase 3 com esse pedido, com `etapa: "montando"` e o progresso subindo: altere a
+composição, atualize o `edit/plano.md` e rode `npx hyperframes check`. O `edit/resumo.md` e o `edit/relatorio.md` só mudam no EXPORTAR.
 Se o Studio não responder, suba de novo. Grave `etapa: "revisao"` com o `studioUrl` atual e, em
 `mensagem`, o que mudou em uma frase. Termine. Pedido vago: escolha a interpretação mais provável e
 diga qual foi na `mensagem`.
@@ -69,7 +70,10 @@ faz outro.
 
 ### EXPORTAR
 É a aprovação explícita da fase 3. Faça a fase 4 (exportação, verificação final, Studio encerrado) com
-`etapa: "exportando"`, e depois a fase 5 (preferências). Não renomeie a pasta do vídeo (pule o passo 7
+`etapa: "exportando"`, e depois a fase 5 (preferências). Encerre o Studio deste projeto mesmo que quem tenha aberto
+seja a Oficina (`npx hyperframes preview --stop` na pasta do projeto). Na fase 5, não há quem responda à pergunta: salve
+as escolhas deste vídeo direto. Os ajustes fixos que já estavam salvos continuam **todos** lá, mesmo os que não foram
+usados neste vídeo: só some um que contradiga um ajuste novo desta revisão. Não renomeie a pasta do vídeo (pule o passo 7
 da fase 4) nem mova nada pra fora dela. O MP4 final fica em `edit/final.mp4`. Escreva também `edit/resumo.md`:
 
     # Resumo do vídeo
@@ -86,7 +90,8 @@ pessoa salva este vídeo como estilo), em hexadecimal de 6 dígitos:
     {"fundo": "#15161A", "destaque": "#D9822B", "texto": "#FFFFFF"}
 
 `destaque` é a cor da palavra em destaque na legenda (ou da cor de marca, se a pessoa escolheu uma),
-`texto` é a cor da legenda normal e `fundo` é a cor escura das telas gráficas ou da faixa atrás da legenda.
+`texto` é a cor da legenda normal e `fundo` é a cor que fica atrás dela (a faixa) ou, sem faixa, a das telas gráficas,
+clara ou escura. O `texto` precisa dar pra ler em cima do `fundo`. Sem palavra em destaque, use a cor de destaque dos gráficos.
 
 Grave `etapa: "exportado"`, `progresso: 1`, `mensagem: "MP4 pronto"`, `studioUrl: null`. Termine.
 

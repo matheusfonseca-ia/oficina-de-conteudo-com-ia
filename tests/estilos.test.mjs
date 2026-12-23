@@ -131,6 +131,16 @@ test('referência por link: vira um estilo com o visual na pasta da Máquina, e 
   m.store.salvar({ ...f, etapa: 'concluido', estiloUsado: { id: s.id, nome: 'x' } }); m.e.excluir(s.id); assert.equal(fs.existsSync(arq), false); assert.equal(m.banco.estilos().length, 0);
 });
 
+test('excluir o estilo de um link não estraga o estilo guardado de um vídeo que usa o visual dele', async () => {
+  const m = montar(); m.e.aprenderDoLink({ link: 'https://youtu.be/abc' }); await m.e.esperarOcioso();
+  const ref = m.banco.estilos()[0], arq = path.join(m.maquinaDir, 'estilos-visuais', `${ref.id}.md`), do_ = async id => { video(m, id, 'escolhas-edicao', { escolhas: null, plano: null }); m.e.usar(ref.id, m.store.carregar(id)); m.store.salvar({ ...m.store.carregar(id), etapa: 'concluido' }); return m.e.salvarDoVideo(id, id); };
+  const a = await do_('v1'), b = await do_('v2');
+  m.e.excluir(ref.id); assert.equal(fs.existsSync(arq), true);
+  video(m, 'v3', 'escolhas-edicao', { escolhas: null, plano: null }); m.e.usar(a.id, m.store.carregar('v3')); assert.equal(ler(m.store.pasta('v3'), 'escolhas.json').estiloVisual.id, ref.id);
+  m.e.excluir(a.id); assert.equal(fs.existsSync(arq), true); // the other one still uses it
+  m.e.excluir(b.id); assert.equal(fs.existsSync(arq), false); assert.equal(m.banco.estilos().length, 0);
+});
+
 test('referência: resposta ruim ou download recusado viram erro no pedido, e "Tentar de novo" não baixa outra vez', async () => {
   const m = montar({ json: null }); let downloads = 0; const baixar = m.runners.baixar; m.e.runners.baixar = async a => { downloads++; return baixar(a); };
   const p = m.e.aprenderDoLink({ link: 'https://youtu.be/abc' }); await m.e.esperarOcioso();

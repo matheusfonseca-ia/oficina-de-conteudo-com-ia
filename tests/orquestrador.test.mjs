@@ -162,6 +162,21 @@ test('a Studio URL belongs to one video: a new run with the same URL clears it o
   assert.equal(store.carregar('c').edicao.studioUrl, null);
 });
 
+test('reabrirStudio: straight from the program, even with the room busy; the engine only when that fails', async () => {
+  let soltar; const comandos = [];
+  const { store, o, nova } = montar({
+    edicao: async ({ comando }) => { comandos.push(comando); if (comando === 'PREPARAR') { await new Promise(r => { soltar = r; }); return { estado: { etapa: 'aguardando-escolhas' }, sessao: 'S' }; } return { estado: { etapa: 'revisao', studioUrl: 'http://do-motor' }, sessao: 'S' }; },
+    studio: async ({ pastaVideo }) => (pastaVideo.endsWith('b') ? 'http://127.0.0.1:3002/?hf_key=2#project/projeto' : null) });
+  nova('b', 'aprovacao-video'); const c = nova('c', 'aprovacao-video'); store.salvar({ ...c, edicao: { sessao: 'C', studioUrl: 'http://127.0.0.1:3002/?hf_key=1#project/outro' } });
+  nova('a'); o.acordar(); await new Promise(r => setImmediate(r));
+  await o.reabrirStudio('b');
+  assert.equal(store.carregar('b').edicao.studioUrl, 'http://127.0.0.1:3002/?hf_key=2#project/projeto');
+  assert.equal(store.carregar('c').edicao.studioUrl, null); // same address, another key
+  assert.deepEqual(comandos, ['PREPARAR']);
+  soltar(); await o.esperarOcioso(); await o.reabrirStudio('c');
+  assert.deepEqual(comandos, ['PREPARAR', 'REABRIR_STUDIO']); assert.equal(store.carregar('c').edicao.studioUrl, 'http://do-motor');
+});
+
 const REF = { titulo: 'A', url: 'https://a', porQueFuncionou: 'x' };
 const ROT = { titulo: 'T', gancho: 'G', desenvolvimento: ['d'], cta: 'C', duracaoSegundos: 30 };
 function ideia(store, id = 'i') {

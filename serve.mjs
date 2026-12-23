@@ -13,6 +13,7 @@ import { resumoDasSalas } from './lib/resumo.mjs';
 import { FichasStore } from './lib/fichas-store.mjs';
 import { CaixaDeEntrada, EXTENSOES_VIDEO } from './lib/caixa-de-entrada.mjs';
 import { Orquestrador } from './lib/orquestrador.mjs';
+import { studioResponde } from './lib/studio.mjs';
 import { PaineisMaquina } from './lib/painel-maquina.mjs';
 import { checarFerramentas } from './lib/checagem.mjs';
 import { agenteDaChecagem } from './lib/agente-runner.mjs';
@@ -50,10 +51,6 @@ const SEM_CHAVE_POSTFORME = 'Conecte o Post for Me primeiro.';
 const TEMPO_CHAMADA_MS = 30_000;
 const LIMITE_IDEIA = 300;
 const versao = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
-
-async function responde(url) {
-  try { const r = await fetch(url, { signal: AbortSignal.timeout(1500) }); return r.status < 500; } catch { return false; }
-}
 
 // relogio: `false` = the clock never starts (tests); an object = options for criarRelogio (interval, clock, client...).
 export function criarServidor({ config = loadConfig(), salas = carregarSalas(), checagem = null, runners, painelScript = null, intervaloCaixa = 2000, relogio: relogioOpcoes } = {}) {
@@ -336,7 +333,7 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
         }
         if (m[2] === 'studio') {
           if (ficha.etapa !== 'aprovacao-video') return json(res, 409, { erro: 'Este vídeo não está esperando revisão.' });
-          if (ficha.edicao.studioUrl && await responde(ficha.edicao.studioUrl)) return json(res, 200, { url: ficha.edicao.studioUrl });
+          if (ficha.edicao.studioUrl && await studioResponde(ficha.edicao.studioUrl)) return json(res, 200, { url: ficha.edicao.studioUrl });
           try { const f = await orquestrador.reabrirStudio(id); return json(res, 200, { url: f.edicao.studioUrl }); }
           catch (e) { return json(res, 409, { erro: `Não consegui abrir o Studio: ${e.message}` }); }
         }
