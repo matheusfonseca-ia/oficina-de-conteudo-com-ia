@@ -17,6 +17,13 @@ test('limite de uso e serviço instável têm texto próprio', () => {
 });
 
 test('mensagem desconhecida (ou já nossa) passa sem mudar', () => {
-  assert.equal(mensagemAmigavel('O Claude demorou mais de 300 s.'), 'O Claude demorou mais de 300 s.');
+  assert.equal(mensagemAmigavel('O Claude não devolveu um resultado concluído.'), 'O Claude não devolveu um resultado concluído.');
   assert.equal(mensagemAmigavel(undefined), '');
+});
+
+test('demora demais (ou o computador dormiu no meio) diz o que fazer', () => {
+  for (const bruto of ['O Claude demorou mais de 300 s.', 'O OpenCode demorou mais de 300 s.']) {
+    const m = mensagemAmigavel(bruto);
+    assert.match(m, /demorou demais/); assert.match(m, /dormiu/); assert.match(m, /Tentar de novo/); assert.doesNotMatch(m, /\d+ s\b/);
+  }
 });
