@@ -100,12 +100,14 @@ test('modifying changes only that idea and drops its old script; the request tea
 
 test('trying a failed change again does not write the same lesson twice', async t => {
   let falhar = true;
-  const { p, ideias, store } = await comIdeias(t, { modificar: async ({ ideia: i, texto }) => { if (falhar) throw new Error('caiu'); return { ...i, titulo: texto }; } });
+  const { p, ideias, store, chamadas } = await comIdeias(t, { modificar: async ({ ideia: i, texto }) => { if (falhar) throw new Error('caiu'); return { ...i, titulo: texto }; } });
   const id = ideias()[0].id, licoes = () => fs.readFileSync(path.join(store.cerebroDir, 'aprendizados', 'pesquisa.md'), 'utf8').trim().split('\n').length;
   for (let n = 0; n < 3; n++) { p.modificar(id, 'mais curta'); await p.esperarOcioso(); assert.equal(ideias()[0].erro.trabalho, 'modificar'); }
   assert.equal(licoes(), 1);
+  assert.equal(chamadas.at(-1)[1].aprendizados, ''); // the request being answered is not shown as one of another video
   falhar = false; p.modificar(id, 'mais direta'); await p.esperarOcioso(); // another request is another lesson
   assert.deepEqual([licoes(), ideias()[0].titulo], [2, 'mais direta']);
+  assert.match(chamadas.at(-1)[1].aprendizados, /mais curta$/);
 });
 
 test('refused ideas wait in Recusadas, come back, and tell the next search what to avoid', async t => {
