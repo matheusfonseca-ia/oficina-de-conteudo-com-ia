@@ -30,10 +30,6 @@ export function aplicarEstado(ESC, estado, pacotes) {
   const publicados = estado.videos.filter(v => v.publicacao?.publicadoEm).length;
   if (ultimosPublicados !== null && publicados > ultimosPublicados) piscar(antena);
   ultimosPublicados = publicados;
-  // A new cover: the Capa printer pushes its paper up and back.
-  const capas = estado.salas.find(s => s.chave === 'capa')?.contador ?? 0;
-  if (ultimasCapas !== null && capas > ultimasCapas) imprimir(ESC.salas.capa?.decor?.getObjectByName('papel'));
-  ultimasCapas = capas;
   // A new report: the Análise printer pushes its paper up and the chart screen lights up.
   const leituras = estado.salas.find(s => s.chave === 'analise')?.contador ?? 0;
   if (ultimasLeituras !== null && leituras > ultimasLeituras) {
@@ -42,7 +38,7 @@ export function aplicarEstado(ESC, estado, pacotes) {
   }
   ultimasLeituras = leituras;
 }
-let ultimasCapas = null, ultimasLeituras = null, ultimosPublicados = null;
+let ultimasLeituras = null, ultimosPublicados = null;
 // The antenna glows three times, then goes back to the glow of the state (aplicarEstado).
 function piscar(antena) {
   if (!antena || antena.userData.piscando) return;
@@ -83,7 +79,7 @@ function imprimir(papel) {
 
 
 const ESPERAS = new Set(['escolha-referencia', 'aprovacao-roteiro', 'aguardando-gravacao', 'escolhas-edicao', 'aprovacao-video', 'aprovacao-pacote', 'pronto-pra-postar']);
-const DEPOIS_DA_EXPORTACAO = new Set(['capa', 'postagem', 'aprovacao-pacote', 'pronto-pra-postar', 'publicando', 'agendado', 'aguardando-numeros', 'analise', 'concluido']);
+const DEPOIS_DA_EXPORTACAO = new Set(['postagem', 'aprovacao-pacote', 'pronto-pra-postar', 'publicando', 'agendado', 'aguardando-numeros', 'analise', 'concluido']);
 const notificados = new Set();
 
 function trilha(v) {
@@ -231,19 +227,6 @@ function referencias(v) {
     <div class="acoes"><button data-acao="revisar">Buscar outras</button><button data-acao="sem-referencia">Seguir sem referência</button></div>`;
 }
 
-const urlCapa = (v, o) => `/api/videos/${encodeURIComponent(v.id)}/capa/${encodeURIComponent(o.arquivo.split('/').pop())}?v=${v.atualizadaEm}`;
-// The covers side by side on the post approval: click one to choose it.
-function capas(v) {
-  const c = v.capa; if (!c) return '';
-  const lista = (c.opcoes || []).map((o, i) => `<button data-acao="escolher-capa" data-indice="${i}" class="${i === c.escolhida ? 'escolhida' : ''}" title="${esc(o.titulo)}">
-    <img src="${urlCapa(v, o)}" alt="${esc(o.titulo)}">${i === c.escolhida ? '<span class="selo">Escolhida</span>' : ''}${o.origem === 'higgsfield' ? '<span class="selo ia">IA</span>' : ''}</button>`).join('');
-  return (lista ? `<div class="capas">${lista}</div>` : '') + (c.aviso ? `<div class="aviso-capa">${esc(c.aviso)}</div>` : '');
-}
-function baixarCapa(v) {
-  const o = v.capa?.opcoes?.[v.capa.escolhida];
-  return o ? `<a class="botao" download href="${urlCapa(v, o)}">Baixar capa</a>` : '';
-}
-
 // A cancelled video: while the room is still stopping there is nothing to click.
 const cartaoCancelado = v => `<div class="ficha" data-id="${esc(v.id)}"><h3>${esc(v.tema || v.id)}</h3>${trilha(v)}<div class="etapa">${v.trabalhando ? 'Parando a edição…' : esc(textoDaEspera(v))}</div>`
   + `${v.trabalhando ? '' : '<div class="acoes"><button data-acao="voltar-pra-edicao">Voltar pra edição</button></div>'}</div>`;
@@ -283,8 +266,8 @@ function cartao(v, pfm = false, ultimas = null) {
         : info?.contas?.length ? '<button class="forte" data-acao="publicar">Publicar</button><button data-acao="aprovar">Postar na mão</button>'
         : !info || info.carregando ? '<button class="forte" data-acao="publicar" disabled>Publicar</button><button data-acao="aprovar">Postar na mão</button>'
         : '<button class="forte" data-acao="aprovar">Postar na mão</button>';
-      corpo += `${capas(v)}${v.publicacao?.erro ? `<div class="erro">${esc(v.publicacao.erro)}</div>` : ''}${pfm ? blocoPublicar(v) : ''}<textarea data-campo="revisao" placeholder="O que mudar na legenda ou na capa?"></textarea>
-      <div class="acoes">${baixar}${copiar}<button data-acao="revisar">Pedir ajuste</button>${v.pular.includes('capa') ? '' : '<button data-acao="refazer-capa">Refazer capa</button>'}${decisao}</div>`
+      corpo += `${v.publicacao?.erro ? `<div class="erro">${esc(v.publicacao.erro)}</div>` : ''}${pfm ? blocoPublicar(v) : ''}<textarea data-campo="revisao" placeholder="O que mudar na legenda?"></textarea>
+      <div class="acoes">${baixar}${copiar}<button data-acao="revisar">Pedir ajuste</button>${decisao}</div>`
         + (pfm ? '' : '<button class="link" data-acao="conectar-pfm">Conectar Post for Me pra publicar daqui</button>');
     }
     if (v.etapa === 'agendado') corpo += agendado(v);
@@ -292,7 +275,7 @@ function cartao(v, pfm = false, ultimas = null) {
     if (v.etapa === 'concluido') corpo += linksDosPosts(v) + leiturasHtml(v);
     if (v.etapa === 'pronto-pra-postar') {
       const hora = v.postagem && new Date(v.postagem.horario) <= new Date();
-      corpo += `${hora ? '<div class="erro" style="color:#A06A00">Hora de postar!</div>' : ''}<div class="acoes">${baixar}${baixarCapa(v)}${copiar}<button class="forte" data-acao="postado">Já postei</button></div>`;
+      corpo += `${hora ? '<div class="erro" style="color:#A06A00">Hora de postar!</div>' : ''}<div class="acoes">${baixar}${copiar}<button class="forte" data-acao="postado">Já postei</button></div>`;
     }
   }
   if (v.etapa !== 'concluido' && ORDEM.indexOf(salaDaEtapa(v.etapa)) < ORDEM.indexOf('postagem') && !v.pular.includes('postagem'))
@@ -372,8 +355,6 @@ async function agir(btn) {
     else if (acao === 'studio') await abrirStudio(btn, base);
     else if (acao === 'mesmas') await api.post(base + '/mesmas-escolhas');
     else if (acao === 'revisar') { const texto = ficha.querySelector('[data-campo="revisao"]').value.trim(); if (!texto) throw new Error('Escreva o que mudar.'); await api.post(base + '/evento', { tipo: 'revisar', texto }); }
-    else if (acao === 'refazer-capa') { const texto = ficha.querySelector('[data-campo="revisao"]').value.trim(); if (!texto) throw new Error('Escreva o que mudar na capa.'); await api.post(base + '/evento', { tipo: 'revisar', sala: 'capa', texto }); }
-    else if (acao === 'escolher-capa') await api.post(base + '/evento', { tipo: 'escolheu-capa', indice: Number(btn.dataset.indice) });
     else if (acao === 'aprovar') await api.post(base + '/evento', { tipo: 'aprovou' });
     else if (acao === 'aprovar-estilo') { await api.post(base + '/evento', { tipo: 'aprovou', comoEstilo: true }); avisar('Roteiro aprovado. Ele virou modelo, na aba Roteiros.', 'Ver', () => mostrarSecao('roteiros')); }
     else if (acao === 'publicar') {
@@ -409,7 +390,7 @@ async function agir(btn) {
     else if (acao === 'pular-pesquisa') await api.post(base + '/evento', { tipo: 'pular', sala: 'pesquisa' });
     else if (acao === 'ler') abrirLeitura(v.roteiro);
     else if (acao === 'copiar') { await navigator.clipboard.writeText(`${v.postagem?.legenda ?? ""}\n\n${(v.postagem?.hashtags || []).join(' ')}`); btn.textContent = 'Copiada!'; }
-    if (acao === 'revisar' || acao === 'refazer-capa' || acao === 'aprovar' || acao === 'aprovar-estilo' || acao === 'publicar' || acao === 'referencia' || acao === 'sem-referencia') rascunhos.delete(id);
+    if (acao === 'revisar' || acao === 'aprovar' || acao === 'aprovar-estilo' || acao === 'publicar' || acao === 'referencia' || acao === 'sem-referencia') rascunhos.delete(id);
     if (acao === 'aprovar' && window.Notification?.permission === 'default') Notification.requestPermission();
   } catch (e) { alert(e.message); }
   finally { btn.disabled = false; document.activeElement?.blur(); }
@@ -450,23 +431,17 @@ function criarPlacas(ESC) {
         + `<div class="b-metrics"><div class="m-row"><span class="m-lab b-status">${esc(s.texto)}</span></div>`
         + (s.ativa ? `<div class="m-row"><span class="m-lab">${esc(s.rotuloContador)}</span><span class="m-val">${s.contador}</span></div>` : '') + '</div>'
         + (s.chave === 'edicao' && !e.checagem.ok ? '<button data-acao="checar">Conferir de novo</button>' : '')
-        + (s.chave === 'capa' ? placaDaCapa(e) : '') + (s.chave === 'postagem' || s.chave === 'analise' ? placaDoPostForMe(e, s.chave) : '');
+        + (s.chave === 'postagem' || s.chave === 'analise' ? placaDoPostForMe(e, s.chave) : '');
     }
   };
 }
 
-// Capa card: the last cover's warning, and a shortcut to connect the Higgsfield.
-function placaDaCapa(e) {
-  const ultima = [...e.videos].filter(v => v.capa).sort((a, b) => b.atualizadaEm - a.atualizadaEm)[0];
-  const aviso = ultima?.capa?.aviso ? `<div class="aviso-capa">${esc(ultima.capa.aviso)}</div>` : '';
-  return aviso + (e.conexoes && !e.conexoes.higgsfield ? '<button data-acao="conectar" data-servico="higgsfield">Conectar Higgsfield</button>' : '');
-}
 // Postagem and Análise cards: without Post for Me there is no publishing and no numbers; a refused key asks to reconnect.
 function placaDoPostForMe(e, sala) {
   if (!e.conexoes) return '';
   const botao = '<button data-acao="conectar" data-servico="postForMe">Conectar Post for Me</button>';
-  if (!e.conexoes.postForMe) return (sala === 'analise' ? '<div class="aviso-capa">Conecte o Post for Me pra Análise ler os números dos seus posts</div>' : '') + botao;
-  return e.avisos?.postForMe === 'reconectar' ? '<div class="aviso-capa">Reconecte o Post for Me</div>' + botao : '';
+  if (!e.conexoes.postForMe) return (sala === 'analise' ? '<div class="aviso-sala">Conecte o Post for Me pra Análise ler os números dos seus posts</div>' : '') + botao;
+  return e.avisos?.postForMe === 'reconectar' ? '<div class="aviso-sala">Reconecte o Post for Me</div>' + botao : '';
 }
 
 async function comAviso(nome, fn) {

@@ -7,24 +7,15 @@ import { criarServidor } from '../serve.mjs';
 import { loadConfig } from '../config.mjs';
 import { criarFicha } from '../lib/ficha.mjs';
 import { PERFIL } from './fixtures/perfil.mjs';
-import { iniciarHiggsfieldFalso, CHAVE_CERTA } from './fixtures/higgsfield-falso.mjs';
 import { iniciarPostForMeFalso, CHAVE_PFM } from './fixtures/postforme-falso.mjs';
 
 const FAKE = path.resolve('tests/fixtures/claude-falso.mjs');
 const PAINEL = path.resolve('tests/fixtures/painel-falso.mjs');
-// The real cover room needs FFmpeg and a browser: these tests use a fake that writes one tiny PNG per option.
-const capaFalsa = async ({ pastaVideo }) => {
-  fs.mkdirSync(path.join(pastaVideo, 'capa'), { recursive: true });
-  for (const n of [1, 2]) fs.writeFileSync(path.join(pastaVideo, 'capa', `capa-${n}.png`), 'png' + n);
-  fs.writeFileSync(path.join(pastaVideo, 'capa', 'frame-01.jpg'), 'jpg');
-  return { opcoes: [1, 2].map(n => ({ arquivo: `capa/capa-${n}.png`, titulo: `Título ${n}`, origem: 'fabrica' })), escolhida: 0, aviso: null };
-};
-
 // `relogio: false`: o relógio não anda sozinho nestes testes (os que precisam dele chamam app.relogio.volta()).
 async function subir(t, { runners, relogio = false } = {}) {
   const dados = fs.mkdtempSync(path.join(os.tmpdir(), 'esc-srv-'));
   const config = loadConfig({ OFC_DATA: dados, PORT: '0', OFC_CLAUDE_COMMAND: process.execPath, OFC_CLAUDE_PREFIX_ARGS: JSON.stringify([FAKE]) });
-  const app = criarServidor({ config, checagem: () => ({ ok: true, mensagem: null, itens: [] }), painelScript: PAINEL, intervaloCaixa: 0, runners: { capa: capaFalsa, ...runners }, relogio });
+  const app = criarServidor({ config, checagem: () => ({ ok: true, mensagem: null, itens: [] }), painelScript: PAINEL, intervaloCaixa: 0, runners, relogio });
   await new Promise(r => app.server.listen(0, '127.0.0.1', r));
   app.iniciar();
   const base = `http://127.0.0.1:${app.server.address().port}`;
@@ -48,7 +39,6 @@ test('upload → edição prepara → painel → Studio → aprovar → postagem
   assert.equal((await post(`/api/videos/${id}/evento`, { tipo: 'aprovou' })).status, 200);
   e = await ate(e => e.videos[0].etapa === 'aprovacao-pacote');
   assert.equal(e.videos[0].postagem.legenda, 'Legenda de teste');
-  assert.equal(e.videos[0].capa.opcoes.length, 2);
   await post(`/api/videos/${id}/evento`, { tipo: 'aprovou' });
   e = await ate(e => e.videos[0].etapa === 'pronto-pra-postar');
   const mp4 = await fetch(`${base}/api/videos/${id}/final.mp4`);
@@ -266,34 +256,6 @@ async function ateAprovacaoDoPost(t, opcoes) {
   return { ...s, id };
 }
 
-test('capa: escolher outra, servir o PNG e recusar arquivo fora das capas', { timeout: 30000 }, async t => {
-  const { post, ate, base, id } = await ateAprovacaoDoPost(t);
-  assert.equal((await post(`/api/videos/${id}/evento`, { tipo: 'escolheu-capa', indice: 1 })).status, 200);
-  await ate(e => e.videos[0].capa.escolhida === 1);
-  assert.equal((await post(`/api/videos/${id}/evento`, { tipo: 'escolheu-capa', indice: 7 })).status, 409);
-  const png = await fetch(`${base}/api/videos/${id}/capa/capa-2.png`);
-  assert.equal(png.status, 200); assert.equal(png.headers.get('content-type'), 'image/png'); assert.equal(await png.text(), 'png2');
-  for (const ruim of ['frame-01.jpg', '..%2Fficha.json', 'capa-3.png']) assert.equal((await fetch(`${base}/api/videos/${id}/capa/${ruim}`)).status, 404, ruim);
-});
-
-test('conexões: conectar o Higgsfield testa a chave e o estado nunca mostra a chave', { timeout: 20000 }, async t => {
-  const hf = await iniciarHiggsfieldFalso(); t.after(() => hf.fechar());
-  const antes = process.env.OFC_HIGGSFIELD_URL; process.env.OFC_HIGGSFIELD_URL = hf.base;
-  t.after(() => { if (antes === undefined) delete process.env.OFC_HIGGSFIELD_URL; else process.env.OFC_HIGGSFIELD_URL = antes; });
-  const { post, estado, base } = await subir(t);
-  assert.deepEqual((await estado()).conexoes, { higgsfield: false, postForMe: false, apify: false });
-  const errada = await post('/api/conexoes', { servico: 'higgsfield', chave: 'x:y' });
-  assert.equal(errada.status, 400); assert.match((await errada.json()).erro, /não funcionou/);
-  const certa = await post('/api/conexoes', { servico: 'higgsfield', chave: CHAVE_CERTA });
-  assert.equal(certa.status, 200); assert.deepEqual((await certa.json()).conexoes, { higgsfield: true, postForMe: false, apify: false });
-  const e = await (await fetch(base + '/api/estado')).text();
-  assert.ok(e.includes('"higgsfield":true') && !e.includes(CHAVE_CERTA));
-  assert.equal((await post('/api/conexoes', { servico: 'outro', chave: 'a:b' })).status, 400);
-  assert.equal((await fetch(base + '/api/conexoes/higgsfield', { method: 'DELETE' })).status >= 400, true, 'sem x-oficina é recusado');
-  const sai = await fetch(base + '/api/conexoes/higgsfield', { method: 'DELETE', headers: { 'x-oficina': '1' } });
-  assert.deepEqual((await sai.json()).conexoes, { higgsfield: false, postForMe: false, apify: false });
-});
-
 // ---------- Etapa 4: Post for Me, relógio e Análise ----------
 
 // Post for Me falso e OFC_POSTFORME_URL apontando pra ele durante o teste.
@@ -320,16 +282,16 @@ test('conexões: conectar o Post for Me testa a chave, o estado nunca mostra a c
   await comPostForMe(t);
   const { post, estado, base } = await subir(t);
   const e0 = await estado();
-  assert.deepEqual(e0.conexoes, { higgsfield: false, postForMe: false, apify: false });
+  assert.deepEqual(e0.conexoes, { postForMe: false, apify: false });
   assert.deepEqual(e0.avisos, { postForMe: null }); assert.equal(e0.resumo, null);
   const errada = await conectarPostForMe(post, 'chave-errada-1234567');
   assert.equal(errada.status, 400); assert.match((await errada.json()).erro, /não funcionou/);
   const certa = await conectarPostForMe(post);
-  assert.equal(certa.status, 200); assert.deepEqual((await certa.json()).conexoes, { higgsfield: false, postForMe: true, apify: false });
+  assert.equal(certa.status, 200); assert.deepEqual((await certa.json()).conexoes, { postForMe: true, apify: false });
   const texto = await (await fetch(base + '/api/estado')).text();
   assert.ok(texto.includes('"postForMe":true') && !texto.includes(CHAVE_PFM));
   const sai = await fetch(base + '/api/conexoes/postForMe', { method: 'DELETE', headers: { 'x-oficina': '1' } });
-  assert.deepEqual((await sai.json()).conexoes, { higgsfield: false, postForMe: false, apify: false });
+  assert.deepEqual((await sai.json()).conexoes, { postForMe: false, apify: false });
 });
 
 test('GET /api/postforme/contas: sem chave é 400; com chave traz as 3 contas e as redes do último post; sem internet é 502', { timeout: 20000 }, async t => {

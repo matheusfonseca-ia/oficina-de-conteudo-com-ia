@@ -7,7 +7,7 @@ import { initLeds } from './leds.js';
 import { makeIlhaRedonda, makeDomo } from './chefe.js';
 
 // The scene, camera, zoom and focus are the Oficina's (projetos/agents-office/src/main.js), trimmed to
-// six rooms with one desk each. The Oficina de Conteúdo only runs in the Oficina's dark mode.
+// five rooms with one desk each. The Oficina de Conteúdo only runs in the Oficina's dark mode.
 const DEPTS = Object.fromEntries(Object.entries(CORES).map(([k, c]) => [k, { chip: c.chip, ink: c.ink, floor: c.piso, led: c.led }]));
 // "palco": the first visit (onboarding and guide). No panel, no cards; one box on the right takes its place.
 const noPalco = () => document.body.classList.contains('palco');
@@ -421,7 +421,7 @@ addEventListener('keydown', (e) => {
   else if (e.key === '+' || e.key === '=') zoomStep(1.5);
   else if (e.key === '-' || e.key === '_') zoomStep(1 / 1.5);
   else if (e.key === '0') zoomOut();
-  else if (e.key >= '1' && e.key <= '6') { const k = ORDEM[+e.key - 1]; if (focused !== k) enterFocus(k); }
+  else if (e.key >= '1' && e.key <= '5') { const k = ORDEM[+e.key - 1]; if (focused !== k) enterFocus(k); }
 });
 
 // on-screen zoom controls
@@ -538,10 +538,8 @@ function tickLOD() {
       top = maxY + gap;
     } else {
       left = d.lado === 'left' ? minX - bw - gap : maxX + gap;
-      top = minY + (maxY - minY) * 0.3 - bh / 2;
+      top = minY + (maxY - minY) * 0.3 - 50 * badgeScale; // from the title down: a taller card never climbs over the room behind
     }
-    if (k === 'analise') { left -= 32 * badgeScale; top += 52 * badgeScale; }
-    if (k === 'postagem') top += 60 * badgeScale;
     // Stop at the viewport edge continuously; never jump to another free slot.
     const x = clamp(left, 8, Math.max(8, rightEdge - bw));
     const y = clamp(top, 12, Math.max(12, innerHeight - bh - 12));

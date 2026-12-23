@@ -58,16 +58,6 @@ export function decorar(chave, cor) {
         }), lado * 4.4, 3.4, -0.52));
       }
     },
-    capa() {
-      const varal = parede(g);
-      for (const x of [-4.2, 4.2]) { const poste = rbox(0.25, 0.25, 4.2, '#3A3A3E', 0.08); poste.position.set(x, 0.12, 0); varal.add(poste); }
-      const fio = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 8.4, 6), mat('#151414')); fio.rotation.z = Math.PI / 2; fio.position.set(0, 4.1, 0); varal.add(fio);
-      ['#E69393', '#8FD3F4', '#EADC8F', '#5ADEB7', '#BFA2E3'].forEach((c, i) => { const capa = rbox(1.4, 0.06, 1.9, c, 0.04); capa.position.set(-3.2 + i * 1.6, 2, 0.05); varal.add(capa); });
-      const prancheta = rbox(3.6, 0.2, 2.6, '#F7F7F2', 0.1); prancheta.position.set(-6, 1.6, 3); prancheta.rotation.set(-0.5, Math.PI / 4, 0); g.add(prancheta);
-      const cav = rbox(0.3, 0.3, 1.6, '#3A3A3E', 0.08); cav.position.set(-6, 0.12, 3); g.add(cav);
-      const imp = rbox(2.4, 1.8, 1.2, '#E5E5E0', 0.15); imp.position.set(6, 0.12, 4); g.add(imp);
-      const papel = rbox(1.6, 1.2, 0.04, '#FFFFFF', 0.02); papel.position.set(6, 1.35, 4.6); papel.name = 'papel'; g.add(papel); // prints a new cover (src/painel.js)
-    },
     postagem() {
       const p = parede(g); quadro(p, 8, 4.8, '#26262A');
       for (let i = 0; i < 8; i++) {
@@ -180,7 +170,6 @@ export function mobiliar(chave, cor, extras = {}) {
     pesquisa: () => por(estante(cor), 4.2, 6.4, Math.PI / 4),
     roteiro: () => por(estante(cor), 4.6, 6.2, Math.PI / 4),
     edicao: () => por(tripeComCamera(), 4, 6.2, Math.PI / 4),
-    capa: () => por(caixas(cor), 2.6, 6.6),
     postagem: () => por(caixas(cor), 1.2, 7.2),
     analise: () => por(tvGrafico(cor), 3.2, 6.2, Math.PI / 4),
   };

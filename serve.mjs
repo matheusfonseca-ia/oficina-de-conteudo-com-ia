@@ -26,7 +26,6 @@ import { Pesquisador } from './lib/pesquisador.mjs';
 import { criarRotasIdeias } from './lib/rotas-ideias.mjs';
 import { criarApify } from './lib/apify.mjs';
 import { estadoConexoes, conectar, desconectar, chaveDe, redesPreferidas, salvarRedes, SERVICOS } from './lib/conexoes.mjs';
-import { criarHiggsfield } from './lib/higgsfield.mjs';
 import { criarPostForMe, ErroPostForMe } from './lib/postforme.mjs';
 import { criarRelogio } from './lib/relogio.mjs';
 import { escreverResumo, ultimoResumo, contarResumos } from './lib/resumo-da-semana.mjs';
@@ -35,9 +34,9 @@ import { guardarUltimas, lerUltimas, aplicarMesmas } from './lib/mesmas-escolhas
 
 // What the page may ask for. The system events (`publicou`, `ler-numeros`, `cancelou-agendamento`) are NOT here:
 // only the clock and the cancel route send them. Cancelling is the route POST /api/videos/:id/cancelar.
-const EVENTOS_DO_DONO = new Set(['aprovou', 'revisar', 'tentar-de-novo', 'postado', 'pular', 'escolheu-referencia', 'escolheu-capa', 'republicar', 'postar-na-mao', 'voltar-pra-aprovacao', 'cancelou-edicao', 'voltar-pra-edicao']);
+const EVENTOS_DO_DONO = new Set(['aprovou', 'revisar', 'tentar-de-novo', 'postado', 'pular', 'escolheu-referencia', 'republicar', 'postar-na-mao', 'voltar-pra-aprovacao', 'cancelou-edicao', 'voltar-pra-edicao']);
 // How each connection checks a key before saving it.
-const TESTAR_CHAVE = { higgsfield: chave => criarHiggsfield({ chave }).testar(), postForMe: chave => criarPostForMe({ chave }).testar(), apify: chave => criarApify({ chave }).testar() };
+const TESTAR_CHAVE = { postForMe: chave => criarPostForMe({ chave }).testar(), apify: chave => criarApify({ chave }).testar() };
 const SEM_CHAVE_POSTFORME = 'Conecte o Post for Me primeiro.';
 // A Post for Me call that hangs must not hold a page request forever (the client reads a timeout as "no connection").
 const TEMPO_CHAMADA_MS = 30_000;
@@ -183,14 +182,6 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
       if (req.method === 'DELETE' && mc) {
         if (!SERVICOS.includes(mc[1])) return json(res, 400, { erro: 'Essa conexão eu não conheço.' });
         return json(res, 200, { conexoes: desconectar(config.dados, mc[1]) });
-      }
-      // Covers: only capa-N.png and capa-ia.png from the video's capa/ folder.
-      const mcapa = url.pathname.match(/^\/api\/videos\/([^/]+)\/capa\/(capa-(?:\d+|ia)\.png)$/);
-      if (req.method === 'GET' && mcapa) {
-        let id; try { id = decodeURIComponent(mcapa[1]); } catch { return json(res, 404, { erro: 'Capa não encontrada.' }); }
-        const arq = store.idValido(id) ? path.join(store.pasta(id), 'capa', mcapa[2]) : null;
-        if (!arq || !fs.existsSync(arq)) return json(res, 404, { erro: 'Capa não encontrada.' });
-        return enviar(res, arq, { 'content-type': 'image/png', 'cache-control': 'no-store' });
       }
       if (req.method === 'POST' && url.pathname === '/api/checagem') { ultimaChecagem = checar(); return json(res, 200, ultimaChecagem); }
       if (req.method === 'POST' && url.pathname === '/api/upload') {

@@ -234,14 +234,7 @@
   #conexoes .conexao h3 { margin: 0 0 4px; font-size: 15px; }
   #conexoes .conexao a { color: var(--ink); font-size: 13px; }
   #conexoes .conexao .ok { color: #9BE3A8; font-size: 13px; font-weight: 700; margin-top: 8px; }
-  /* covers on the post approval */
-  .capas { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
-  .capas button { padding: 0; border: 2px solid transparent; border-radius: 8px; background: #0F1013; position: relative; line-height: 0; }
-  .capas button.escolhida { border-color: #EADC8F; }
-  .capas img { max-height: 120px; max-width: 120px; border-radius: 6px; }
-  .capas .selo { position: absolute; left: 4px; top: 4px; line-height: 1.2; font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 99px; background: #EADC8F; color: #15161A; }
-  .capas .selo.ia { left: auto; right: 4px; background: #BFA2E3; }
-  .aviso-capa { color: #E8C35A; font-size: 12px; margin-top: 6px; }
+  .aviso-sala { color: #E8C35A; font-size: 12px; margin-top: 6px; }
   /* publishing through Post for Me: where to post, when, the scheduled card and the readings of the numbers */
   button.link { background: none; border: 0; padding: 0; margin-top: 8px; color: var(--grey); font: 500 12px var(--ui); text-decoration: underline; cursor: pointer; display: block; }
   button.link:hover { color: var(--ink); }
@@ -349,12 +342,6 @@
   <div id="conexoes" data-painel="conexoes" hidden>
     <h2>Conexões</h2>
     <div class="etapa">Ligue serviços seus pra Oficina fazer mais. As chaves ficam só neste computador.</div>
-    <div class="conexao" data-servico="higgsfield">
-      <h3>Higgsfield</h3>
-      <div class="etapa">Gera mais uma opção de capa com IA a partir do seu vídeo.</div>
-      <div class="desligada"><a href="https://cloud.higgsfield.ai" target="_blank" rel="noopener">Como tirar a chave</a><input type="text" placeholder="ID:SEGREDO" autocomplete="off" spellcheck="false"><div class="acoes"><button type="button" class="forte" data-con="conectar">Conectar</button></div></div>
-      <div class="ligada" hidden><div class="ok">Conectado</div><div class="acoes"><button type="button" data-con="desconectar">Desconectar</button></div></div>
-    </div>
     <div class="conexao" data-servico="postForMe">
       <h3>Post for Me</h3>
       <div class="etapa">Publica ou agenda o post nas suas redes e deixa a Análise ler os números.</div>

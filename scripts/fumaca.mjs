@@ -12,16 +12,13 @@ import { salvarPerfil } from '../lib/cerebro.mjs';
 import { BancoDeIdeias } from '../lib/banco-de-ideias.mjs';
 import { marcarGuiaVisto } from '../lib/inicio.mjs';
 import { PERFIL } from '../tests/fixtures/perfil.mjs';
-import { iniciarHiggsfieldFalso } from '../tests/fixtures/higgsfield-falso.mjs';
 import { iniciarPostForMeFalso, CHAVE_PFM } from '../tests/fixtures/postforme-falso.mjs';
 
 const dados = fs.mkdtempSync(path.join(os.tmpdir(), 'esc-fumaca-'));
-// The cover room runs for real: a 3 s vertical video (FFmpeg testsrc) that the fake Claude exports as final.mp4.
+// A real 3 s vertical video (FFmpeg testsrc) that the fake Claude exports as final.mp4: the previews and the player need one.
 const mp4Teste = path.join(dados, 'teste.mp4');
 if (spawnSync('ffmpeg', ['-y', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc=size=360x640:rate=10', '-t', '3', '-pix_fmt', 'yuv420p', mp4Teste]).status !== 0) { console.error('Precisa do FFmpeg pro teste de fumaça.'); process.exit(1); }
 process.env.OFC_TEST_MP4 = mp4Teste;
-const higgsfield = await iniciarHiggsfieldFalso();
-process.env.OFC_HIGGSFIELD_URL = higgsfield.base;
 // Post for Me falso (o servidor só o chama depois que a chave é conectada) e o relógio e os prazos da Análise em segundos:
 // tudo isso é lido quando o servidor sobe, então fica antes do criarServidor.
 // O segundo falso não devolve resultado ('processando'): é como o Post for Me de verdade trata um post agendado pra amanhã.
@@ -45,26 +42,27 @@ const checks = [];
 const ok = (cond, msg) => { checks.push([cond, msg]); };
 const saida = path.join(os.tmpdir(), 'oficina-fumaca.png');
 try {
-await page.goto(url); await page.waitForFunction(() => window.ESC && Object.keys(window.ESC.salas).length === 6, null, { timeout: 15000 });
-ok(await page.evaluate(() => Object.keys(window.ESC.salas).join(',')) === 'pesquisa,roteiro,edicao,capa,postagem,analise', 'seis salas na ordem');
+await page.goto(url); await page.waitForFunction(() => window.ESC && Object.keys(window.ESC.salas).length === 5, null, { timeout: 15000 });
+ok(await page.evaluate(() => Object.keys(window.ESC.salas).join(',')) === 'pesquisa,roteiro,edicao,postagem,analise', 'cinco salas na ordem');
 ok(await page.locator('#onboarding').isHidden() && await page.locator('#guia').isHidden(), 'com o perfil pronto e o guia visto, abre direto no painel');
-ok(await page.evaluate(() => Object.keys(window.ESC.portas).length) === 6, 'uma passarela por sala até o Cérebro');
+ok(await page.evaluate(() => Object.keys(window.ESC.portas).length) === 5, 'uma passarela por sala até o Cérebro');
 fs.writeFileSync(path.join(app.caixa.store.caixaDir, 'aula.mp4'), 'x'); app.caixa.varrer(); app.caixa.varrer();
 await page.waitForFunction(() => window.ESC.ultimoEstado?.videos?.[0]?.etapa === 'escolhas-edicao', null, { timeout: 15000 });
 ok(await page.evaluate(() => window.ESC.salas.edicao.estado) === 'esperando', 'robô da Edição esperando você');
-ok(await page.evaluate(() => Object.values(window.ESC.salas).every(s => s.estado !== 'inativa')), 'as seis salas ligadas');
+ok(await page.evaluate(() => Object.values(window.ESC.salas).every(s => s.estado !== 'inativa')), 'as cinco salas ligadas');
 ok(await page.evaluate(() => !!window.ESC.salas.postagem.decor.getObjectByName('antena')), 'antena na Postagem');
 await page.waitForSelector('.badge[data-sala="edicao"]');
-ok(await page.locator('.badge').count() === 6, 'seis placas de sala');
+ok(await page.locator('.badge').count() === 5, 'cinco placas de sala');
 ok((await page.locator('.badge[data-sala="analise"]').innerText()).includes('Conecte o Post for Me'), 'placa da Análise pede o Post for Me');
-{ const t = await page.locator('.badge[data-sala="capa"]').innerText(); ok(t.includes('Capas') && !t.includes('Chega na próxima atualização'), 'placa da Capa ativa'); }
-// Conexões: the Capa card opens the boss window on the Conexões tab; a wrong key shows the error.
-await page.click('.badge[data-sala="capa"] [data-acao="conectar"]');
-await page.waitForSelector('#cerebro.aberta #conexoes:not([hidden])', { timeout: 5000 }).then(() => ok(true, 'aba Conexões abre pela placa da Capa'), () => ok(false, 'aba Conexões abre pela placa da Capa'));
-await page.fill('#conexoes [data-servico="higgsfield"] input', 'x:y');
-await page.click('#conexoes [data-con="conectar"]');
+// Conexões: a room card opens the boss window on the Conexões tab; a wrong key shows the error.
+await page.click('.badge[data-sala="postagem"] [data-acao="conectar"]');
+await page.waitForSelector('#cerebro.aberta #conexoes:not([hidden])', { timeout: 5000 }).then(() => ok(true, 'aba Conexões abre pela placa da Postagem'), () => ok(false, 'aba Conexões abre pela placa da Postagem'));
+ok(await page.locator('#conexoes .conexao').count() === 2, 'só Post for Me e Apify nas conexões');
+await page.fill('#conexoes [data-servico="postForMe"] input', 'chave-errada-1234567');
+await page.click('#conexoes [data-servico="postForMe"] [data-con="conectar"]');
 await page.waitForFunction(() => /não funcionou/.test(document.querySelector('#conexoes-erro').textContent), null, { timeout: 5000 })
-  .then(() => ok(true, 'conectar Higgsfield com chave errada mostra o erro'), () => ok(false, 'conectar Higgsfield com chave errada mostra o erro'));
+  .then(() => ok(true, 'conectar com chave errada mostra o erro'), () => ok(false, 'conectar com chave errada mostra o erro'));
+pfm.chamadas.length = 0;
 await page.click('#conexoes-fechar');
 const id = await page.evaluate(() => window.ESC.ultimoEstado.videos[0].id);
 await page.click(`.ficha[data-id="${id}"] [data-acao="painel"]`);
@@ -80,20 +78,6 @@ await aba.close();
 await page.click(`.ficha[data-id="${id}"] [data-acao="aprovar"]`);
 await page.waitForFunction(i => window.ESC.ultimoEstado.videos.find(v => v.id === i)?.etapa === 'aprovacao-pacote', id, { timeout: 90000 });
 await page.waitForTimeout(2000);
-// Covers: two real PNGs on the post approval; choose the second; Refazer capa keeps the caption.
-const capasCarregadas = () => page.evaluate(i => [...document.querySelectorAll(`.ficha[data-id="${i}"] .capas img`)].filter(im => im.complete && im.naturalWidth > 0).length, id);
-await page.waitForFunction(i => [...document.querySelectorAll(`.ficha[data-id="${i}"] .capas img`)].every(im => im.complete), id, { timeout: 10000 }).catch(() => {});
-ok(await capasCarregadas() === 2, 'capas aparecem na aprovação do post');
-await page.click(`.ficha[data-id="${id}"] [data-acao="escolher-capa"][data-indice="1"]`);
-await page.waitForFunction(i => document.querySelector(`.ficha[data-id="${i}"] [data-acao="escolher-capa"][data-indice="1"]`)?.classList.contains('escolhida'), id, { timeout: 10000 })
-  .then(() => ok(true, 'trocar a capa marca a escolhida'), () => ok(false, 'trocar a capa marca a escolhida'));
-const legendaAntes = await page.evaluate(i => window.ESC.ultimoEstado.videos.find(v => v.id === i).postagem.legenda, id);
-await page.fill(`.ficha[data-id="${id}"] textarea[data-campo="revisao"]`, 'mais contraste');
-await page.click(`.ficha[data-id="${id}"] [data-acao="refazer-capa"]`);
-await page.waitForFunction(i => window.ESC.ultimoEstado.videos.find(v => v.id === i)?.historico.some(h => h.nota === 'refazer capa'), id, { timeout: 10000 });
-await page.waitForFunction(i => { const v = window.ESC.ultimoEstado.videos.find(x => x.id === i); return v?.etapa === 'aprovacao-pacote' && !v.trabalhando; }, id, { timeout: 60000 });
-ok(await page.evaluate(i => window.ESC.ultimoEstado.videos.find(v => v.id === i).postagem.legenda, id) === legendaAntes, 'Refazer capa volta pra aprovação sem reescrever a legenda');
-ok(fs.readFileSync(path.join(dados, 'cerebro', 'aprendizados', 'capa.md'), 'utf8').includes('mais contraste'), 'Refazer capa ensina a sala de Capa');
 await page.waitForTimeout(1000);
 ok((await page.locator(`.ficha[data-id="${id}"]`).innerText()).includes('Legenda de teste'), 'legenda aparece pra aprovar');
 ok(await page.locator(`.ficha[data-id="${id}"] a.botao:has-text("Baixar vídeo")`).count() === 1, 'Baixar vídeo já aparece na aprovação do post');
@@ -165,7 +149,7 @@ await page.click('#conexoes-fechar');
 // Daqui até o fim do vídeo 3: se algum passo estourar o tempo, vira um check com o nome do passo (e o resumo sai do mesmo jeito).
 let passo = 'conectar o Post for Me';
 try {
-// Leva um vídeo da caixa de entrada até a aprovação do post (painel de escolhas, aprovar o vídeo e esperar a Capa e a Postagem).
+// Leva um vídeo da caixa de entrada até a aprovação do post (painel de escolhas, aprovar o vídeo e esperar a Postagem).
 const conhecidos = new Set([id]);
 const levarAteAprovacaoDoPost = async (arquivo, nome) => {
   passo = `${nome}: esperar o vídeo na fila da Edição`;
@@ -178,7 +162,7 @@ const levarAteAprovacaoDoPost = async (arquivo, nome) => {
   await page.waitForFunction(i => window.ESC.ultimoEstado.videos.find(v => v.id === i)?.etapa === 'aprovacao-video', novo, { timeout: 30000 });
   await page.waitForFunction(() => !document.querySelector('#modal.aberto'), null, { timeout: 10000 });
   await page.click(`.ficha[data-id="${novo}"] [data-acao="aprovar"]`);
-  passo = `${nome}: exportar, Capa e Postagem até a aprovação do post`;
+  passo = `${nome}: exportar e Postagem até a aprovação do post`;
   await page.waitForFunction(i => { const v = window.ESC.ultimoEstado.videos.find(x => x.id === i); return v?.etapa === 'aprovacao-pacote' && !v.trabalhando; }, novo, { timeout: 90000 });
   return novo;
 };
@@ -232,7 +216,7 @@ await page.waitForFunction(i => window.ESC.ultimoEstado.videos.find(v => v.id ==
 await app.fechar();
 await page.waitForSelector('#fechado', { state: 'visible', timeout: 10000 }).then(() => ok(true, 'aviso aparece quando a Oficina fecha'), () => ok(false, 'aviso aparece quando a Oficina fecha'));
 erros.splice(0, erros.length, ...erros.filter(m => !/Failed to load resource|ERR_CONNECTION_REFUSED/.test(m))); // o servidor fechado de propósito
-} finally { await browser.close(); app.fechar(); await higgsfield.fechar(); await pfm.fechar(); await pfmAgendado.fechar(); }
+} finally { await browser.close(); app.fechar(); await pfm.fechar(); await pfmAgendado.fechar(); }
 ok(erros.length === 0, 'sem erros no console: ' + erros.join(' | '));
 for (const [c, m] of checks) console.log(c ? '✓' : '✗', m);
 console.log('captura:', saida);

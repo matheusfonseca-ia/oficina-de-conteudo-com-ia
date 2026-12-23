@@ -9,7 +9,7 @@ import { CaixaDeEntrada } from '../lib/caixa-de-entrada.mjs';
 function montar() {
   const store = new FichasStore(fs.mkdtempSync(path.join(os.tmpdir(), 'esc-caixa-'))); store.garantirPastas();
   const criadas = [];
-  const caixa = new CaixaDeEntrada({ store, pular: ['pesquisa', 'roteiro', 'capa', 'analise'], aoCriar: f => criadas.push(f), agora: () => Date.UTC(2026, 10, 5) });
+  const caixa = new CaixaDeEntrada({ store, pular: ['pesquisa', 'roteiro', 'analise'], aoCriar: f => criadas.push(f), agora: () => Date.UTC(2026, 10, 5) });
   return { store, caixa, criadas, em: n => path.join(store.caixaDir, n) };
 }
 

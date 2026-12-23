@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { calcularMovimentos } from '../src/movimentos.js';
 import { salaDaEtapa } from '../lib/ficha.mjs';
 
-const REAIS = ['pesquisa', 'roteiro', 'edicao', 'capa', 'postagem', 'analise'];
+const REAIS = ['pesquisa', 'roteiro', 'edicao', 'postagem', 'analise'];
 const run = (m, videos) => calcularMovimentos(m, videos, salaDaEtapa, REAIS);
 
 test('roteiro -> gravacao -> edicao gives exactly one move roteiro -> edicao', () => {

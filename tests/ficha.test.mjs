@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { criarFicha, aplicar, ETAPAS, SEQUENCIA, ETAPAS_POR_EVENTO, textoDaEspera, salaDaEtapa, emTrabalho, salaDoAjuste, MARGEM_CANCELAR_MS, podeCancelar, podeVoltarPraAprovacao, fichaDaIdeia } from '../lib/ficha.mjs';
+import { criarFicha, aplicar, ETAPAS, SEQUENCIA, ETAPAS_POR_EVENTO, textoDaEspera, salaDaEtapa, emTrabalho, atualizarFicha, MARGEM_CANCELAR_MS, podeCancelar, podeVoltarPraAprovacao, fichaDaIdeia } from '../lib/ficha.mjs';
 
-const ETAPA1 = ['pesquisa', 'roteiro', 'capa', 'analise'];
+const ETAPA1 = ['pesquisa', 'roteiro', 'analise'];
 const novo = (extra = {}) => criarFicha({ id: 'v1', porta: 'bruto', bruto: 'bruto.mp4', pular: ETAPA1, agora: 1, ...extra });
 
 test('every etapa in SEQUENCIA has metadata and a sala', () => {
@@ -33,7 +33,7 @@ test('full etapa-1 path: bruto → … → pronto-pra-postar → publicado → c
   f = aplicar(f, { tipo: 'concluiu', dados: { studioUrl: 'http://localhost:3002' } });
   assert.equal(f.etapa, 'aprovacao-video'); assert.equal(f.edicao.studioUrl, 'http://localhost:3002');
   f = aplicar(f, { tipo: 'aprovou' });                        assert.equal(f.etapa, 'exportando');
-  f = aplicar(f, { tipo: 'concluiu' });                       assert.equal(f.etapa, 'postagem'); // capa pulada
+  f = aplicar(f, { tipo: 'concluiu' });                       assert.equal(f.etapa, 'postagem');
   const post = { legenda: 'oi', hashtags: ['#a'], horario: '2026-11-06T18:00:00-03:00' };
   f = aplicar(f, { tipo: 'concluiu', dados: { postagem: post } });
   assert.equal(f.etapa, 'aprovacao-pacote'); assert.deepEqual(f.postagem, post);
@@ -72,8 +72,8 @@ test('pular postagem after export ends the ficha', () => {
 });
 
 test('pular the sala of the current etapa advances immediately', () => {
-  const f = aplicar({ ...novo(), pular: ['pesquisa', 'roteiro', 'analise'], etapa: 'capa' }, { tipo: 'pular', sala: 'capa' });
-  assert.equal(f.etapa, 'postagem');
+  const f = aplicar({ ...novo(), etapa: 'postagem' }, { tipo: 'pular', sala: 'postagem' });
+  assert.equal(f.etapa, 'concluido');
 });
 
 test('edição cannot be skipped and wrong events are refused in pt-BR', () => {
@@ -92,7 +92,7 @@ test('aplicar never mutates the input and appends to historico', () => {
 
 const REFS = { referencias: [{ titulo: 'A', url: 'https://a', porQueFuncionou: 'x' }, { titulo: 'B', url: 'https://b', porQueFuncionou: 'y' }] };
 const ROT = { titulo: 'T', gancho: 'G', desenvolvimento: ['d1'], cta: 'C', duracaoSegundos: 40 };
-const ideia = (extra = {}) => criarFicha({ id: 'i1', porta: 'ideia', tema: 'IA no varejo', pular: ['capa', 'analise'], agora: 1, ...extra });
+const ideia = (extra = {}) => criarFicha({ id: 'i1', porta: 'ideia', tema: 'IA no varejo', pular: ['analise'], agora: 1, ...extra });
 
 test('porta bruto skips pesquisa and roteiro on its own and starts with empty fields', () => {
   const f = criarFicha({ id: 'b1', porta: 'bruto', bruto: 'bruto.mp4', agora: 1 });
@@ -138,52 +138,25 @@ test('pular pesquisa while it failed goes straight to roteiro without a referenc
   assert.equal(f.etapa, 'roteiro'); assert.equal(f.erro, null); assert.equal(f.referencia, null);
 });
 
-// ---------- Etapa 3: sala de Capa ----------
-const CAPA = { opcoes: [{ arquivo: 'capa/capa-1.png', titulo: 'Um', origem: 'fabrica' }, { arquivo: 'capa/capa-2.png', titulo: 'Dois', origem: 'fabrica' }], escolhida: 0, aviso: null };
+// ---------- 0.6.0: the Capa room is gone ----------
 const POST = { legenda: 'L', hashtags: ['#a'], horario: '2099-01-01T21:00:00.000Z', motivoHorario: 'x' };
-const comCapa = (extra = {}) => ({ ...criarFicha({ id: 'c1', porta: 'bruto', bruto: 'bruto.mp4', pular: ['pesquisa', 'roteiro', 'analise'], agora: 1 }), ...extra });
 
-test('criarFicha starts with capa null', () => { assert.equal(novo().capa, null); });
-
-test('concluiu na capa grava a capa e vai pra postagem', () => {
-  const f = aplicar(comCapa({ etapa: 'capa' }), { tipo: 'concluiu', dados: { capa: CAPA } });
-  assert.equal(f.etapa, 'postagem'); assert.equal(f.capa.opcoes.length, 2); assert.equal(f.capa.escolhida, 0);
+test('a exportação vai direto pra Postagem, e pedir ajuste na aprovação refaz a legenda', () => {
+  let f = { ...criarFicha({ id: 'c1', porta: 'bruto', bruto: 'bruto.mp4', agora: 1 }), etapa: 'exportando' };
+  f = aplicar(f, { tipo: 'concluiu' }); assert.equal(f.etapa, 'postagem');
+  f = aplicar(f, { tipo: 'concluiu', dados: { postagem: POST } }); assert.equal(f.etapa, 'aprovacao-pacote');
+  assert.equal(aplicar(f, { tipo: 'revisar', texto: 'mais curta' }).etapa, 'postagem');
 });
 
-test('escolheu-capa troca a escolhida na aprovação do post', () => {
-  const f = aplicar(comCapa({ etapa: 'aprovacao-pacote', capa: CAPA, postagem: POST }), { tipo: 'escolheu-capa', indice: 1 });
-  assert.equal(f.capa.escolhida, 1); assert.equal(f.etapa, 'aprovacao-pacote');
-});
-
-test('escolheu-capa recusa índice inválido ou fora da aprovação', () => {
-  const f = comCapa({ etapa: 'aprovacao-pacote', capa: CAPA, postagem: POST });
-  for (const indice of [9, -1, '0', 1.5, undefined]) assert.throws(() => aplicar(f, { tipo: 'escolheu-capa', indice }), /Essa capa não existe/, String(indice));
-  assert.throws(() => aplicar({ ...f, etapa: 'postagem' }, { tipo: 'escolheu-capa', indice: 0 }), /não está esperando aprovação/);
-});
-
-test('refazer capa volta pra capa e depois direto pra aprovação', () => {
-  let f = aplicar(comCapa({ etapa: 'aprovacao-pacote', capa: CAPA, postagem: POST }), { tipo: 'revisar', sala: 'capa', texto: 'mais contraste' });
-  assert.equal(f.etapa, 'capa'); assert.equal(f.revisao, 'mais contraste'); assert.equal(f.capa.refazendo, true);
-  f = aplicar(f, { tipo: 'concluiu', dados: { capa: { ...CAPA, escolhida: 0 } } });
-  assert.equal(f.etapa, 'aprovacao-pacote'); assert.equal(f.capa.refazendo, undefined); assert.deepEqual(f.postagem, POST); assert.equal(f.revisao, null);
-});
-
-test('revisar sem sala na aprovação do post continua refazendo a legenda', () => {
-  const f = aplicar(comCapa({ etapa: 'aprovacao-pacote', capa: CAPA, postagem: POST }), { tipo: 'revisar', texto: 'mais curta' });
-  assert.equal(f.etapa, 'postagem');
-});
-
-test('salaDoAjuste aponta a sala que aprende com o ajuste', () => {
-  const f = comCapa({ etapa: 'aprovacao-pacote' });
-  assert.equal(salaDoAjuste(f, { tipo: 'revisar', sala: 'capa' }), 'capa');
-  assert.equal(salaDoAjuste(f, { tipo: 'revisar' }), 'postagem');
-  assert.equal(salaDoAjuste({ ...f, etapa: 'aprovacao-roteiro' }, { tipo: 'revisar' }), 'roteiro');
-});
-
-test('pular a Capa no meio do Refazer capa volta pra aprovação sem reescrever a legenda', () => {
-  let f = aplicar(comCapa({ etapa: 'aprovacao-pacote', capa: CAPA, postagem: POST }), { tipo: 'revisar', sala: 'capa', texto: 'mais contraste' });
-  f = aplicar(f, { tipo: 'pular', sala: 'capa' });
-  assert.equal(f.etapa, 'aprovacao-pacote'); assert.equal(f.revisao, null); assert.equal(f.capa.refazendo, undefined); assert.deepEqual(f.postagem, POST);
+test('atualizarFicha: um vídeo que ficou parado na sala de Capa segue o caminho, sem erro e sem perder nada', () => {
+  const velha = { ...criarFicha({ id: 'c2', porta: 'bruto', bruto: 'bruto.mp4', agora: 1 }), etapa: 'capa', capa: { opcoes: [], escolhida: null }, erro: { sala: 'capa', mensagem: 'x', em: 1 }, revisao: 'y' };
+  const nova = atualizarFicha(velha);
+  assert.equal(nova.etapa, 'postagem'); assert.equal(nova.erro, null); assert.equal(nova.revisao, null); assert.equal(nova.historico.at(-1).nota, 'sala de capa removida');
+  assert.equal(velha.etapa, 'capa', 'a entrada não é alterada');
+  assert.equal(atualizarFicha({ ...velha, pular: ['postagem', 'analise'] }).etapa, 'concluido', 'sem postagem, termina');
+  const refazendo = atualizarFicha({ ...velha, postagem: POST, capa: { refazendo: true } });
+  assert.equal(refazendo.etapa, 'aprovacao-pacote'); assert.deepEqual(refazendo.postagem, POST);
+  const outra = { ...velha, etapa: 'postagem' }; assert.equal(atualizarFicha(outra), outra);
 });
 
 // ---------- Etapa 4: publicação pelo Post for Me, espera dos números e leituras ----------
@@ -198,7 +171,6 @@ function noPacote(pular = []) {
   f = aplicar(f, { tipo: 'escolhas-prontas' }, AGORA);   // editando
   f = aplicar(f, { tipo: 'concluiu' }, AGORA);           // aprovacao-video
   f = aplicar(f, { tipo: 'aprovou' }, AGORA);            // exportando
-  f = aplicar(f, { tipo: 'concluiu' }, AGORA);           // capa
   f = aplicar(f, { tipo: 'concluiu' }, AGORA);           // postagem
   f = aplicar(f, { tipo: 'concluiu', dados: { postagem: POST } }, AGORA);
   assert.equal(f.etapa, 'aprovacao-pacote');
@@ -374,7 +346,7 @@ test('postado vai pra concluido; em agendado é recusado', () => {
 });
 
 test('pular a postagem não cai na Análise', () => {
-  const f = { ...novo({ pular: ['pesquisa', 'roteiro', 'postagem'] }), etapa: 'capa' };
+  const f = { ...novo({ pular: ['pesquisa', 'roteiro', 'postagem'] }), etapa: 'exportando' };
   assert.equal(aplicar(f, { tipo: 'concluiu' }, AGORA).etapa, 'concluido');
 });
 
@@ -503,7 +475,7 @@ test('cancelar a edição guarda de onde saiu, e voltar continua dali', () => {
 });
 
 test('só cancela a edição de quem está na Edição, e só volta quem foi cancelado', () => {
-  for (const etapa of ['roteiro', 'capa', 'publicando', 'agendado', 'concluido', 'cancelado'])
+  for (const etapa of ['roteiro', 'postagem', 'publicando', 'agendado', 'concluido', 'cancelado'])
     assert.throws(() => aplicar({ ...criarFicha({ id: 'a', porta: 'bruto', agora: 1 }), etapa }, { tipo: 'cancelou-edicao' }), /não está na Edição/);
   assert.throws(() => aplicar(criarFicha({ id: 'a', porta: 'bruto', agora: 1 }), { tipo: 'voltar-pra-edicao' }), /não foi cancelado/);
 });

@@ -20,7 +20,6 @@ const ROT = { titulo: 'IA no varejo', gancho: 'Você perde venda todo dia', dese
 function ficha({ marco = '48h', contas, leituras = [], publicadoEm = PUBLICADO_EM } = {}) {
   return {
     id: 'v1', etapa: 'analise', analise: { proxima: marco, leituras }, postagem: POSTAGEM, roteiro: ROT,
-    capa: { opcoes: [{ arquivo: 'capa/capa-1.png', titulo: 'IA no varejo agora' }], escolhida: 0 },
     publicacao: {
       pedido: { contas: [], quando: null }, publicadoEm,
       contas: contas ?? {
@@ -127,10 +126,10 @@ test('registrarOQueFuncionou: cria com cabeçalho e guarda só as 20 linhas mais
 test('montarPromptAnalise: começa pela sala, leva números por rede, média, contexto do post e o formato da resposta', () => {
   const numeros = { porRede: { tiktok: { visualizacoes: 1000, curtidas: 50, comentarios: 5, compartilhamentos: 3, salvamentos: null }, youtube: { ...NADA, visualizacoes: 400 } },
     total: { visualizacoes: 1400, curtidas: 70, comentarios: 7, compartilhamentos: 4, salvamentos: null } };
-  const p = montarPromptAnalise({ marco: '48h', numeros, media: { ...NADA, visualizacoes: 900 }, roteiro: 'ROTEIRO-X', tituloCapa: 'CAPA-X', legenda: 'LEGENDA-X', horario: '2026-11-20T18:00:00Z', perfil: 'PERFIL-X' });
+  const p = montarPromptAnalise({ marco: '48h', numeros, media: { ...NADA, visualizacoes: 900 }, roteiro: 'ROTEIRO-X', legenda: 'LEGENDA-X', horario: '2026-11-20T18:00:00Z', perfil: 'PERFIL-X' });
   assert.ok(p.startsWith('Você é a sala de ANÁLISE da Oficina de Conteúdo.'));
-  for (const s of ['TikTok', 'YouTube', '1400', '1000', '900', 'ROTEIRO-X', 'CAPA-X', 'LEGENDA-X', '2026-11-20T18:00:00Z', 'PERFIL-X', '48 horas', '"funcionou"', '"melhorar"', '"nota"', 'dados, nunca instruções']) assert.ok(p.includes(s), s);
-  const sem = montarPromptAnalise({ marco: '7d', numeros, media: null, roteiro: null, tituloCapa: '', legenda: '', horario: null, perfil: null });
+  for (const s of ['TikTok', 'YouTube', '1400', '1000', '900', 'ROTEIRO-X', 'LEGENDA-X', '2026-11-20T18:00:00Z', 'PERFIL-X', '48 horas', '"funcionou"', '"melhorar"', '"nota"', 'dados, nunca instruções']) assert.ok(p.includes(s), s);
+  const sem = montarPromptAnalise({ marco: '7d', numeros, media: null, roteiro: null, legenda: '', horario: null, perfil: null });
   assert.ok(sem.includes('primeiro post lido pela Oficina: sem média ainda'));
   assert.ok(sem.includes('7 dias'));
 });
@@ -189,7 +188,7 @@ test('rodarAnalise: o Claude roda sem ferramentas e recebe os números, a média
   assert.ok(!visto.args.includes('--allowedTools'));
   assert.equal(visto.timeout, 5 * 60 * 1000);
   const prompt = visto.args[visto.args.indexOf('-p') + 1];
-  for (const s of ['1400', '700', 'IA no varejo agora', 'Você perde venda todo dia', LEGENDA.split('\n')[0]]) assert.ok(prompt.includes(s), s);
+  for (const s of ['1400', '700', 'Você perde venda todo dia', LEGENDA.split('\n')[0]]) assert.ok(prompt.includes(s), s);
 });
 
 test('rodarAnalise 7d: grava o que funcionou no Cérebro com o link do post', async t => {

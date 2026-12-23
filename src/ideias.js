@@ -74,7 +74,7 @@ function pedidosHtml(tipo, filtro = () => true) {
   return banco.pedidos.filter(p => p.tipo === tipo && filtro(p)).map(p => {
     const assunto = p.texto ? `“${esc(p.texto)}”` : tipo === 'estilo' ? 'Três roteiros no mesmo estilo' : 'Ideias novas pra esta pasta', id = `data-id="${esc(p.id)}"`;
     if (p.estado === 'erro') return `<div class="ficha pedido"><div class="etapa">${assunto}</div><div class="erro">${esc(p.erro)}</div><div class="acoes"><button data-pedido="tentar" ${id}>Tentar de novo</button><button data-pedido="dispensar" ${id}>Deixar pra lá</button></div></div>`;
-    if (p.estado === 'pronto') return `<div class="ficha pedido"><div class="etapa">${assunto}</div><div class="aviso-capa">${esc(p.aviso)}</div><div class="acoes"><button data-pedido="dispensar" ${id}>Entendi</button></div></div>`;
+    if (p.estado === 'pronto') return `<div class="ficha pedido"><div class="etapa">${assunto}</div><div class="aviso-sala">${esc(p.aviso)}</div><div class="acoes"><button data-pedido="dispensar" ${id}>Entendi</button></div></div>`;
     const texto = !trabalhando('pedido:' + p.id) ? 'Na fila' : tipo === 'estilo' ? 'Escrevendo os roteiros…' : 'Procurando vídeos que deram certo…';
     return `<div class="ficha pedido andando"><div class="etapa">${assunto}</div><div class="trabalho">${texto}</div><button class="link" data-pedido="dispensar" ${id}>Cancelar</button></div>`;
   }).join('');

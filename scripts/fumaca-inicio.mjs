@@ -62,13 +62,13 @@ try {
   ok((await ideias()).pastas[0].nome === 'Marmitas', 'a pasta editada foi salva');
   ok(!(await visivel('#guia-fechar')), 'guia da primeira vez não tem Fechar');
   const focos = [];
-  for (let i = 0; i < 8; i++) {
+  for (let i = 0; i < 7; i++) {
     focos.push(await page.evaluate(() => window.ESC.focada()));
     await page.keyboard.press('Escape'); await page.mouse.click(60, 60);
     if (!(await visivel('#guia'))) break;
-    if (i < 7) await page.click('#guia-seguir');
+    if (i < 6) await page.click('#guia-seguir');
   }
-  ok(focos.join(',') === 'cerebro,pesquisa,roteiro,edicao,capa,postagem,analise,', 'guia passa pelo chefe e pelas seis salas, e Esc não fecha: ' + focos.join(','));
+  ok(focos.join(',') === 'cerebro,pesquisa,roteiro,edicao,postagem,analise,', 'guia passa pelo chefe e pelas cinco salas, e Esc não fecha: ' + focos.join(','));
   ok(!(await visivel('#guia-seguir')), 'último passo só tem "por onde começar"');
   await page.click('#guia-inicio [data-destino="ideias"]');
   ok(await visivel('#sec-ideias') && await visivel('#painel'), 'guia termina na aba Ideias');

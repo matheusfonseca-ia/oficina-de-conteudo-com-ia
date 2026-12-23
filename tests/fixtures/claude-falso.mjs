@@ -1,6 +1,6 @@
 // Test fixture: stands in for `claude`. Never touches the network.
 // Edição: reads the /oficina-de-conteudo-motor command and writes edit/estado.json in cwd.
-// Capa, Postagem, Pesquisa, Roteiro, Análise e Resumo da semana: answer by the room named in the prompt (OFC_TEST_POSTAGEM / _PESQUISA / _ROTEIRO / _ANALISE / _RESUMO override).
+// Postagem, Pesquisa, Roteiro, Análise e Resumo da semana: answer by the room named in the prompt (OFC_TEST_POSTAGEM / _PESQUISA / _ROTEIRO / _ANALISE / _RESUMO override).
 // O ramo do resumo vem antes do da Análise: o prompt do resumo também diz "sala de ANÁLISE".
 import fs from 'node:fs';
 import path from 'node:path';
@@ -24,16 +24,13 @@ if (modo === 'lento') { /* sem resposta */ } else if (cmd) {
   else if (modo !== 'sem-estado') fs.writeFileSync(path.join(edit, 'estado.json'), JSON.stringify(estado));
   if (cmd === 'PREPARAR') fs.writeFileSync(path.join(edit, 'painel-contexto.json'), '{}');
   // sem-mp4 / sem-resumo: a exportação diz "exportado" mas não deixa o arquivo.
-  // OFC_TEST_MP4: a real video for the cover room (the smoke test makes one with FFmpeg).
+  // OFC_TEST_MP4: a real video, for the previews (the smoke test makes one with FFmpeg).
   if (cmd === 'EXPORTAR' && modo !== 'sem-mp4') { if (process.env.OFC_TEST_MP4) fs.copyFileSync(process.env.OFC_TEST_MP4, path.join(edit, 'final.mp4')); else fs.writeFileSync(path.join(edit, 'final.mp4'), 'mp4'); }
   if (cmd === 'EXPORTAR' && modo !== 'sem-resumo') fs.writeFileSync(path.join(edit, 'resumo.md'), '# Resumo do vídeo\nTema: teste');
   // sem-resultado-feito: gravou o estado certo e saiu sem a mensagem final.
   if (modo !== 'sem-resultado-feito') emit({ type: 'result', subtype: 'success', result: 'feito' });
 } else if (/RESUMO DA SEMANA/.test(prompt)) {
   const texto = process.env.OFC_TEST_RESUMO ?? JSON.stringify({ melhor: 'Post A', pior: 'Post B', padrao: 'Ganchos com número', sugestao: 'Fale de preços' });
-  emit({ type: 'result', subtype: 'success', result: texto });
-} else if (/sala de CAPA/.test(prompt)) {
-  const texto = process.env.OFC_TEST_CAPA ?? JSON.stringify({ frame: 2, titulos: ['Título de teste um', 'Título dois'], promptIA: 'a person talking' });
   emit({ type: 'result', subtype: 'success', result: texto });
 // The idea bank's prompts name the same rooms: they come before the generic ones.
 } else if (/PASTAS DE CONTEÚDO/.test(prompt)) {

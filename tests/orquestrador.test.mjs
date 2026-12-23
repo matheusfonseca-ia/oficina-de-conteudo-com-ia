@@ -11,7 +11,7 @@ import { lerAprendizados } from '../lib/aprendizados.mjs';
 
 const FAKE = path.resolve('tests/fixtures/claude-falso.mjs');
 
-const PULAR = ['pesquisa', 'roteiro', 'capa', 'analise'];
+const PULAR = ['pesquisa', 'roteiro', 'analise'];
 function montar(runners, config = {}, extra = {}) {
   const dados = fs.mkdtempSync(path.join(os.tmpdir(), 'esc-orq-'));
   const store = new FichasStore(dados); store.garantirPastas();
@@ -157,7 +157,7 @@ const REF = { titulo: 'A', url: 'https://a', porQueFuncionou: 'x' };
 const ROT = { titulo: 'T', gancho: 'G', desenvolvimento: ['d'], cta: 'C', duracaoSegundos: 30 };
 function ideia(store, id = 'i') {
   fs.mkdirSync(store.pasta(id));
-  return store.salvar(criarFicha({ id, porta: 'ideia', tema: 'IA', pular: ['capa', 'analise'], agora: 1 }));
+  return store.salvar(criarFicha({ id, porta: 'ideia', tema: 'IA', pular: ['analise'], agora: 1 }));
 }
 
 test('ideia: pesquisa → escolha → roteiro → aprovação → aguardando-gravacao, each room once, with the chosen reference', async () => {
@@ -199,23 +199,15 @@ test('revisar records the adjustment for pesquisa, roteiro and postagem, never f
   assert.equal(fs.existsSync(path.join(store.cerebroDir, 'aprendizados', 'edicao.md')), false);
 });
 
-const CAPA_FALSA = { opcoes: [{ arquivo: 'capa/capa-1.png', titulo: 'Um', origem: 'fabrica' }, { arquivo: 'capa/capa-2.png', titulo: 'Dois', origem: 'fabrica' }], escolhida: 0, aviso: null };
-
-test('capa roda depois da exportação; refazer capa roda só a capa e ensina a sala', async () => {
-  let capas = 0, posts = 0;
+test('depois da exportação vem a Postagem; um vídeo parado na antiga sala de Capa segue sozinho ao abrir a Oficina', async () => {
+  let posts = 0;
   const { store, o, nova } = montar({
     edicao: async () => ({ estado: { etapa: 'exportado' }, sessao: 'S1' }),
-    capa: async ({ ficha }) => { capas++; return { ...CAPA_FALSA, aviso: ficha.revisao ? 'refeita' : null }; },
     postagem: async () => { posts++; return { legenda: 'L', hashtags: [], horario: '2099-01-01T21:00:00.000Z', motivoHorario: '' }; },
   });
-  const f0 = nova('a', 'exportando'); store.salvar({ ...f0, pular: ['pesquisa', 'roteiro', 'analise'] });
-  o.acordar(); await o.esperarOcioso();
-  let f = store.carregar('a');
-  assert.equal(f.etapa, 'aprovacao-pacote'); assert.equal(f.capa.opcoes.length, 2); assert.equal(capas, 1); assert.equal(posts, 1);
-  o.evento('a', { tipo: 'revisar', sala: 'capa', texto: 'mais contraste' }); await o.esperarOcioso();
-  f = store.carregar('a');
-  assert.equal(f.etapa, 'aprovacao-pacote'); assert.equal(f.capa.aviso, 'refeita'); assert.equal(capas, 2); assert.equal(posts, 1);
-  assert.match(lerAprendizados(store.cerebroDir, 'capa'), /mais contraste/);
+  nova('a', 'exportando'); nova('velho', 'capa');
+  o.retomar(); await o.esperarOcioso();
+  assert.equal(store.carregar('a').etapa, 'aprovacao-pacote'); assert.equal(store.carregar('velho').etapa, 'aprovacao-pacote'); assert.equal(posts, 2);
 });
 
 // ---------- Etapa 4: publicar e Análise ----------

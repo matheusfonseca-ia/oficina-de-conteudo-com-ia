@@ -7,10 +7,10 @@ import { carregarSalas, ORDEM_SALAS, salasInativas } from '../lib/salas.mjs';
 import { resumoDasSalas } from '../lib/resumo.mjs';
 import { criarFicha } from '../lib/ficha.mjs';
 
-test('salas.json: six rooms in clockwise order, all of them active (etapa 4 turns the Análise on)', () => {
+test('salas.json: five rooms in clockwise order, all of them active (etapa 4 turns the Análise on)', () => {
   const s = carregarSalas();
   assert.deepEqual(s.map(x => x.chave), ORDEM_SALAS);
-  assert.deepEqual(s.filter(x => x.ativa).map(x => x.chave), ['pesquisa', 'roteiro', 'edicao', 'capa', 'postagem', 'analise']);
+  assert.deepEqual(s.filter(x => x.ativa).map(x => x.chave), ['pesquisa', 'roteiro', 'edicao', 'postagem', 'analise']);
   assert.deepEqual(salasInativas(s), []);
 });
 
@@ -56,15 +56,6 @@ test('resumo: Pesquisa and Roteiro count only videos that went through them', ()
   assert.equal(r.roteiro.estado, 'ocioso'); // aguardando-gravacao é da "gravação", não do Roteiro
 });
 
-test('resumo: Capa counts videos that went past it', () => {
-  const salas = carregarSalas();
-  const passou = { ...criarFicha({ id: 'c', porta: 'bruto', bruto: 'b.mp4', agora: 1 }), etapa: 'postagem' };
-  passou.historico.push({ em: 2, etapa: 'capa', nota: 'concluiu' });
-  const naCapa = { ...criarFicha({ id: 'd', porta: 'bruto', bruto: 'b.mp4', agora: 1 }), etapa: 'capa' };
-  const r = Object.fromEntries(resumoDasSalas(salas, [passou, naCapa]).map(x => [x.chave, x]));
-  assert.equal(r.capa.contador, 1); assert.equal(r.capa.fila, 1); assert.equal(r.capa.estado, 'trabalhando');
-});
-
 test('resumo: a Análise está ativa, mostra a espera dos números e conta leituras + resumos como Relatórios', () => {
   const salas = carregarSalas();
   const analise = x => Object.fromEntries(resumoDasSalas(salas, x.fichas, undefined, x.opcoes).map(s => [s.chave, s])).analise;
@@ -92,12 +83,12 @@ test('resumo: um vídeo enviando, agendado ou esperando os números continua nos
   const salas = carregarSalas();
   const passou = (id, etapa) => {
     const x = { ...criarFicha({ id, porta: 'ideia', tema: 't', agora: 1 }), etapa };
-    for (const e of ['roteiro', 'editando', 'capa', 'aprovacao-pacote']) x.historico.push({ em: 2, etapa: e, nota: 'concluiu' });
+    for (const e of ['roteiro', 'editando', 'aprovacao-pacote']) x.historico.push({ em: 2, etapa: e, nota: 'concluiu' });
     return x;
   };
   for (const etapa of ['publicando', 'agendado', 'aguardando-numeros', 'analise']) {
     const r = Object.fromEntries(resumoDasSalas(salas, [passou('a', etapa)]).map(x => [x.chave, x]));
-    for (const chave of ['pesquisa', 'roteiro', 'edicao', 'capa', 'postagem']) assert.equal(r[chave].contador, 1, `${chave} em ${etapa}`);
+    for (const chave of ['pesquisa', 'roteiro', 'edicao', 'postagem']) assert.equal(r[chave].contador, 1, `${chave} em ${etapa}`);
   }
 });
 

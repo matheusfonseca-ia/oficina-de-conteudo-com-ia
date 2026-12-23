@@ -129,7 +129,7 @@ function montar(t, { modo, chave = CHAVE_PFM, semCliente = false, prazos = PRAZO
 
 // Ficha `agendado` com as redes dadas esperando o post `postId`, montada só com `aplicar`.
 function fichaAgendada(id, contas = [TT, YT], postId = 'sp_1') {
-  let f = criarFicha({ id, porta: 'bruto', bruto: 'bruto.mp4', pular: ['capa'], agora: AGORA });
+  let f = criarFicha({ id, porta: 'bruto', bruto: 'bruto.mp4', agora: AGORA });
   f = aplicar(f, { tipo: 'concluiu' }, AGORA);            // escolhas-edicao
   f = aplicar(f, { tipo: 'escolhas-prontas' }, AGORA);    // editando
   f = aplicar(f, { tipo: 'concluiu' }, AGORA);            // aprovacao-video

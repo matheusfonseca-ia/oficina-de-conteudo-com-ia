@@ -14,30 +14,28 @@ const TT = { id: 'spc_tt', plataforma: 'tiktok', usuario: '@teste' };
 const YT = { id: 'spc_yt', plataforma: 'youtube', usuario: 'Teste' };
 const IG = { id: 'spc_ig', plataforma: 'instagram', usuario: '@teste' };
 const POST = { legenda: 'Como a IA muda o varejo\nSegunda linha da legenda.', hashtags: ['#ia', '#varejo'], horario: '2026-11-21T18:00:00-03:00' };
-const CAPA = { opcoes: [{ arquivo: 'capa/capa-1.png', titulo: 'IA no varejo agora', origem: 'fabrica' }, { arquivo: 'capa/capa-2.png', titulo: 'Outro título', origem: 'fabrica' }], escolhida: 0, aviso: null };
+const TITULO = 'IA no varejo agora';
 
 // Ficha em `publicando`, montada só com `aplicar` (como o orquestrador faz).
-function fichaPublicando({ contas = [TT, YT], quando = null, capa = CAPA, postagem = POST } = {}) {
-  let f = criarFicha({ id: 'v1', porta: 'bruto', bruto: 'bruto.mp4', pular: capa ? [] : ['capa'], agora: AGORA });
+function fichaPublicando({ contas = [TT, YT], quando = null, postagem = { ...POST, titulo: TITULO } } = {}) {
+  let f = criarFicha({ id: 'v1', porta: 'bruto', bruto: 'bruto.mp4', agora: AGORA });
   f = aplicar(f, { tipo: 'concluiu' }, AGORA);                    // escolhas-edicao
   f = aplicar(f, { tipo: 'escolhas-prontas' }, AGORA);            // editando
   f = aplicar(f, { tipo: 'concluiu' }, AGORA);                    // aprovacao-video
   f = aplicar(f, { tipo: 'aprovou' }, AGORA);                     // exportando
-  f = aplicar(f, { tipo: 'concluiu' }, AGORA);                    // capa (ou postagem, se pulada)
-  if (capa) f = aplicar(f, { tipo: 'concluiu', dados: { capa } }, AGORA); // postagem
+  f = aplicar(f, { tipo: 'concluiu' }, AGORA);                    // postagem
   f = aplicar(f, { tipo: 'concluiu', dados: { postagem } }, AGORA);       // aprovacao-pacote
   f = aplicar(f, { tipo: 'aprovou', publicar: { contas, quando } }, AGORA);
   assert.equal(f.etapa, 'publicando');
   return f;
 }
 
-async function cenario(t, { modo, capaNoDisco = true, videoNoDisco = true } = {}) {
+async function cenario(t, { modo, videoNoDisco = true } = {}) {
   const pfm = await iniciarPostForMeFalso({ modo });
   t.after(() => pfm.fechar());
   const pastaVideo = fs.mkdtempSync(path.join(os.tmpdir(), 'ofc-publicar-'));
   t.after(() => fs.rmSync(pastaVideo, { recursive: true, force: true }));
   if (videoNoDisco) { fs.mkdirSync(path.join(pastaVideo, 'edit')); fs.writeFileSync(path.join(pastaVideo, 'edit', 'final.mp4'), 'video-de-mentira'); }
-  if (capaNoDisco) { fs.mkdirSync(path.join(pastaVideo, 'capa')); fs.writeFileSync(path.join(pastaVideo, 'capa', 'capa-1.png'), 'png-de-mentira'); }
   const cliente = criarPostForMe({ chave: CHAVE_PFM, base: pfm.base });
   const config = { dados: fs.mkdtempSync(path.join(os.tmpdir(), 'ofc-publicar-dados-')) };
   t.after(() => fs.rmSync(config.dados, { recursive: true, force: true }));
@@ -57,15 +55,14 @@ test('legendaDoPost junta a legenda e as hashtags, e sem hashtags fica só a leg
   assert.equal(legendaDoPost({ legenda: 'Oi' }), 'Oi');
 });
 
-test('tituloDoPost usa o título da capa escolhida; sem capa, a primeira linha da legenda; corta em 100', () => {
-  assert.equal(tituloDoPost({ capa: { ...CAPA, escolhida: 1 }, postagem: POST }), 'Outro título');
-  assert.equal(tituloDoPost({ capa: CAPA, postagem: POST }), 'IA no varejo agora');
-  assert.equal(tituloDoPost({ capa: null, postagem: POST }), 'Como a IA muda o varejo');
-  assert.equal(tituloDoPost({ capa: { opcoes: [], escolhida: null }, postagem: POST }), 'Como a IA muda o varejo');
-  assert.equal(tituloDoPost({ capa: null, postagem: { legenda: '\n\n  Primeira linha de verdade  \nresto', hashtags: [] } }), 'Primeira linha de verdade');
+test('tituloDoPost usa o título escrito com a legenda; sem ele, a primeira linha dela; corta em 100', () => {
+  assert.equal(tituloDoPost({ postagem: { ...POST, titulo: '  Outro\n título ' } }), 'Outro título');
+  assert.equal(tituloDoPost({ postagem: POST }), 'Como a IA muda o varejo');
+  assert.equal(tituloDoPost({ postagem: { ...POST, titulo: '  ' } }), 'Como a IA muda o varejo');
+  assert.equal(tituloDoPost({ postagem: { legenda: '\n\n  Primeira linha de verdade  \nresto', hashtags: [] } }), 'Primeira linha de verdade');
   const longo = 'a'.repeat(150);
-  assert.equal(tituloDoPost({ capa: null, postagem: { legenda: longo, hashtags: [] } }).length, 100);
-  assert.equal(tituloDoPost({ capa: { opcoes: [{ arquivo: 'capa/capa-1.png', titulo: longo }], escolhida: 0 }, postagem: POST }).length, 100);
+  assert.equal(tituloDoPost({ postagem: { legenda: longo, hashtags: [] } }).length, 100);
+  assert.equal(tituloDoPost({ postagem: { ...POST, titulo: longo } }).length, 100);
 });
 
 test('conferirLimites recusa a rede que estoura e deixa passar sem ela', () => {
@@ -82,10 +79,10 @@ test('conferirLimites recusa a rede que estoura e deixa passar sem ela', () => {
 
 test('montarCorpo com tiktok + youtube + instagram', () => {
   const ficha = fichaPublicando({ contas: [TT, YT, IG] });
-  const corpo = montarCorpo({ ficha, contas: [TT, YT, IG], mediaUrl: 'https://m/1', capaUrl: 'https://m/2', quando: null, externalId: 'v1:1' });
+  const corpo = montarCorpo({ ficha, contas: [TT, YT, IG], mediaUrl: 'https://m/1', quando: null, externalId: 'v1:1' });
   assert.equal(corpo.caption, 'Como a IA muda o varejo\nSegunda linha da legenda.\n\n#ia #varejo');
   assert.deepEqual(corpo.social_accounts, ['spc_tt', 'spc_yt', 'spc_ig']);
-  assert.deepEqual(corpo.media, [{ url: 'https://m/1', thumbnail_url: 'https://m/2' }]);
+  assert.deepEqual(corpo.media, [{ url: 'https://m/1' }]);
   assert.equal(corpo.external_id, 'v1:1');
   assert.equal('scheduled_at' in corpo, false);
   const cfg = corpo.platform_configurations;
@@ -96,12 +93,12 @@ test('montarCorpo com tiktok + youtube + instagram', () => {
   assert.equal('facebook' in cfg, false); assert.equal('tiktok_business' in cfg, false);
 });
 
-test('montarCorpo: scheduled_at só com quando; sem capaUrl não há thumbnail_url; facebook e tiktok_business', () => {
+test('montarCorpo: scheduled_at só com quando; facebook e tiktok_business', () => {
   const ficha = fichaPublicando();
   const fb = { id: 'spc_fb', plataforma: 'facebook' }, tb = { id: 'spc_tb', plataforma: 'tiktok_business' };
-  const corpo = montarCorpo({ ficha, contas: [fb, tb], mediaUrl: 'https://m/1', capaUrl: null, quando: '2026-11-21T18:00:00.000Z', externalId: 'v1:1' });
+  const corpo = montarCorpo({ ficha, contas: [fb, tb], mediaUrl: 'https://m/1', quando: '2026-11-21T18:00:00.000Z', externalId: 'v1:1' });
   assert.equal(corpo.scheduled_at, '2026-11-21T18:00:00.000Z');
-  assert.deepEqual(corpo.media, [{ url: 'https://m/1' }]); assert.equal('thumbnail_url' in corpo.media[0], false);
+  assert.deepEqual(corpo.media, [{ url: 'https://m/1' }]);
   assert.deepEqual(corpo.platform_configurations, {
     facebook: { placement: 'reels' },
     tiktok_business: { is_draft: true, auto_add_music: true, title: 'IA no varejo agora' },
@@ -109,22 +106,21 @@ test('montarCorpo: scheduled_at só com quando; sem capaUrl não há thumbnail_u
 });
 
 test('montarCorpo: rede sem configuração própria (x) não ganha platform_configurations', () => {
-  const corpo = montarCorpo({ ficha: fichaPublicando(), contas: [{ id: 'spc_x', plataforma: 'x' }], mediaUrl: 'https://m/1', capaUrl: null, quando: null, externalId: 'v1:1' });
+  const corpo = montarCorpo({ ficha: fichaPublicando(), contas: [{ id: 'spc_x', plataforma: 'x' }], mediaUrl: 'https://m/1', quando: null, externalId: 'v1:1' });
   assert.equal('platform_configurations' in corpo, false);
 });
 
-test('rodarPublicacao sobe vídeo e capa, cria 1 post com external_id e devolve as contas esperando', async t => {
+test('rodarPublicacao sobe só o vídeo, cria 1 post com external_id e devolve as contas esperando', async t => {
   const { pfm, rodar } = await cenario(t);
   const ficha = fichaPublicando();
   const pub = await rodar(ficha);
-  assert.equal(uploads(pfm).length, 2);
-  assert.deepEqual(uploads(pfm).map(c => c.cabecalhos['content-type']), ['video/mp4', 'image/png']);
+  assert.deepEqual(uploads(pfm).map(c => c.cabecalhos['content-type']), ['video/mp4']);
   assert.equal(pfm.posts.length, 1);
   const corpo = pfm.posts[0];
   assert.equal(corpo.external_id, 'v1:1');
   assert.deepEqual(corpo.social_accounts, ['spc_tt', 'spc_yt']);
-  assert.deepEqual(uploads(pfm).map(c => c.corpo), ['video-de-mentira', 'png-de-mentira']);
-  assert.match(corpo.media[0].url, /\/media\/1$/); assert.match(corpo.media[0].thumbnail_url, /\/media\/2$/); // vídeo primeiro, capa depois
+  assert.deepEqual(uploads(pfm).map(c => c.corpo), ['video-de-mentira']);
+  assert.match(corpo.media[0].url, /\/media\/1$/); assert.equal('thumbnail_url' in corpo.media[0], false);
   assert.equal('scheduled_at' in corpo, false);
   assert.equal(corpo.platform_configurations.tiktok.is_draft, true);
   assert.equal(pub.tentativas, 1); assert.deepEqual(pub.postIds, ['sp_1']);
@@ -164,30 +160,6 @@ test('I1: se o Post for Me ignora o filtro de external_id, um post antigo de out
   const pub = await rodar(fichaPublicando());
   assert.equal(pfm.posts.length, 2); assert.equal(pfm.posts[1].external_id, 'v1:1');
   assert.deepEqual(pub.postIds, ['sp_2']); assert.equal(pub.contas.spc_tt.postId, 'sp_2');
-});
-
-test('rodarPublicacao sem capa escolhida sobe só o vídeo e o corpo não tem thumbnail_url', async t => {
-  const { pfm, rodar } = await cenario(t, { capaNoDisco: false });
-  const pub = await rodar(fichaPublicando({ capa: null }));
-  assert.equal(uploads(pfm).length, 1);
-  assert.equal('thumbnail_url' in pfm.posts[0].media[0], false);
-  assert.equal(pub.contas.spc_tt.postId, 'sp_1');
-  // título cai pra primeira linha da legenda
-  assert.equal(pfm.posts[0].platform_configurations.youtube.title, 'Como a IA muda o varejo');
-});
-
-test('rodarPublicacao com capa escolhida mas o arquivo sumiu: pula a capa e publica mesmo assim', async t => {
-  const { pfm, rodar } = await cenario(t, { capaNoDisco: false });
-  const pub = await rodar(fichaPublicando());
-  assert.equal(uploads(pfm).length, 1);
-  assert.equal('thumbnail_url' in pfm.posts[0].media[0], false);
-  assert.equal(pub.contas.spc_yt.status, 'esperando');
-});
-
-test('rodarPublicacao: capa com escolhida nula não sobe capa', async t => {
-  const { pfm, rodar } = await cenario(t);
-  await rodar(fichaPublicando({ capa: { opcoes: [], escolhida: null, aviso: 'sem navegador' } }));
-  assert.equal(uploads(pfm).length, 1);
 });
 
 test('rodarPublicacao: sem edit/final.mp4 avisa antes de subir qualquer coisa', async t => {
@@ -285,7 +257,7 @@ test('chave guardada no config vira o cliente padrão; chave recusada vira "não
   fs.mkdirSync(path.join(pastaVideo, 'edit')); fs.writeFileSync(path.join(pastaVideo, 'edit', 'final.mp4'), 'v');
   const antes = process.env.OFC_POSTFORME_URL; process.env.OFC_POSTFORME_URL = pfm.base;
   t.after(() => { if (antes === undefined) delete process.env.OFC_POSTFORME_URL; else process.env.OFC_POSTFORME_URL = antes; });
-  const ficha = fichaPublicando({ capa: null });
+  const ficha = fichaPublicando();
 
   fs.writeFileSync(path.join(dados, 'config.json'), JSON.stringify({ postForMe: 'pfm_outra_chave_errada' }));
   await assert.rejects(rodarPublicacao({ pastaVideo, ficha, config: { dados } }), /não funcionou/);
