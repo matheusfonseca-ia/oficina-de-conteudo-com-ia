@@ -1,0 +1,196 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { Pesquisador } from '../lib/pesquisador.mjs';
+import { BancoDeIdeias } from '../lib/banco-de-ideias.mjs';
+import { FichasStore } from '../lib/fichas-store.mjs';
+import { ExecutionLimiter } from '../lib/execution.mjs';
+import { salvarPerfil } from '../lib/cerebro.mjs';
+import { PASTAS_PADRAO } from '../lib/runner-pastas.mjs';
+import { PERFIL } from './fixtures/perfil.mjs';
+
+const ROT = (titulo = 'T') => ({ titulo, gancho: 'G ' + titulo, desenvolvimento: ['a'], cta: 'C', duracaoSegundos: 40 });
+const REF = { titulo: 'r', url: 'https://x.com/1', plataforma: 'instagram', criador: '@a', perfil: null, views: 10, vezesAMedia: 2 };
+const ideia = (titulo, pastaId) => ({ titulo, pastaId, abertura: 'Abre ' + titulo, referencia: REF, porQueDeuCerto: 'porque', porQueServe: 'serve' });
+// Waits until `cond()` is true.
+const ate = async cond => { for (let i = 0; i < 200; i++) { if (cond()) return; await new Promise(r => setTimeout(r, 5)); } throw new Error('timeout'); };
+const pendente = signal => new Promise((_, no) => signal.addEventListener('abort', () => no(signal.reason)));
+
+function montar(t, runners = {}, dados = fs.mkdtempSync(path.join(os.tmpdir(), 'ofc-pes-'))) {
+  const store = new FichasStore(dados); store.garantirPastas();
+  const banco = new BancoDeIdeias(dados), criadas = [], chamadas = [];
+  if (!banco.pastas().length) banco.salvarPastas([{ nome: 'Vendas' }, { nome: 'Rotina' }]);
+  const anotar = (nome, fn) => args => { chamadas.push([nome, args]); return fn(args); };
+  const p = new Pesquisador({ banco, store, config: { dados }, cerebroDir: store.cerebroDir, limites: { pesquisa: new ExecutionLimiter(1), roteiro: new ExecutionLimiter(1) }, aoCriarFicha: f => criadas.push(f.id),
+    runners: { ideias: anotar('ideias', runners.ideias || (async ({ pasta, pastas }) => ({ ideias: ['A', 'B', 'C'].map(x => ideia(x, (pasta || pastas[0]).id)), aviso: null }))),
+      modificar: anotar('modificar', runners.modificar || (async ({ ideia: i, texto }) => ({ titulo: texto, abertura: 'nova', referencia: i.referencia, porQueDeuCerto: 'x', porQueServe: 'y' }))),
+      escrever: anotar('escrever', runners.escrever || (async ({ tema }) => ROT(tema))), estilo: anotar('estilo', runners.estilo || (async () => [ROT('E1'), ROT('E2'), ROT('E3')])),
+      pastas: anotar('pastas', runners.pastas || (async () => [{ nome: 'P1', sobre: '' }, { nome: 'P2', sobre: '' }])) }, tempoPastasMs: runners.tempoPastasMs });
+  t.after(() => p.pararTudo(500));
+  return { p, banco, store, dados, criadas, chamadas, ideias: () => banco.ler().ideias };
+}
+const comIdeias = async (t, runners, dados) => { const m = montar(t, runners, dados); m.p.pesquisar({ texto: 'ia' }); await m.p.esperarOcioso(); return m; };
+
+test('a search fills the folder; the empty ones are refused in pt-BR', async t => {
+  const { p, banco, ideias } = montar(t);
+  assert.throws(() => p.pesquisar({ texto: ' ' }), e => e.status === 400 && /Escreva/.test(e.message));
+  assert.throws(() => p.pesquisar({ texto: 'x'.repeat(301) }), /até 300/);
+  assert.throws(() => p.pesquisar({ texto: 'x', pastaId: 'nada' }), e => e.status === 404);
+  const rotina = banco.pastas()[1];
+  p.pesquisar({ pastaId: rotina.id }); // "Mais ideias" of a folder needs no text
+  assert.equal(p.resumo().trabalhos.pesquisa, true);
+  await p.esperarOcioso();
+  assert.deepEqual(ideias().map(i => [i.titulo, i.pastaId, i.numero]), [['A', rotina.id, 1], ['B', rotina.id, 2], ['C', rotina.id, 3]]);
+  assert.deepEqual([p.resumo().novas.pesquisa, p.resumo().feitas, p.resumo().trabalhos.pesquisa], [3, 1, false]);
+});
+
+test('the same request twice in a row is one search', async t => {
+  const { p, chamadas } = montar(t);
+  assert.equal(p.pesquisar({ texto: 'ia' }).id, p.pesquisar({ texto: 'ia' }).id);
+  await p.esperarOcioso(); assert.equal(chamadas.length, 1);
+});
+
+test('approving one idea creates one video and leaves the others alone', async t => {
+  const { p, ideias, store, criadas } = await comIdeias(t);
+  const [a, b, c] = ideias();
+  const f = p.aprovar(a.id), g = p.aprovar(a.id); // double click
+  assert.equal(f.id, g.id); assert.equal(store.listar().length, 1); assert.deepEqual(criadas, [f.id]);
+  assert.deepEqual([f.etapa, f.tema, f.abertura, f.referencia.porQueFuncionou, f.pular.length], ['roteiro', 'A', 'Abre A', 'porque', 0]);
+  assert.deepEqual(ideias().map(i => i.status), ['aprovada', 'nova', 'nova']);
+  assert.deepEqual([ideias()[1], ideias()[2]], [b, c]);
+  assert.throws(() => p.recusar(a.id), /já virou vídeo/);
+});
+
+test('closed between creating the video and marking the idea: approving again finds the same video', async t => {
+  const { p, banco, ideias, store } = await comIdeias(t);
+  const f = p.aprovar(ideias()[0].id);
+  banco.mudarIdeia(ideias()[0].id, { status: 'nova', videoId: null });
+  assert.equal(p.aprovar(ideias()[0].id).id, f.id);
+  assert.equal(store.listar().length, 1); assert.equal(ideias()[0].status, 'aprovada');
+});
+
+test('seeing the script does not approve; approving afterwards takes the script along', async t => {
+  const { p, ideias, store, chamadas } = await comIdeias(t);
+  const [a, b] = ideias();
+  p.pedirRoteiro(a.id); p.pedirRoteiro(a.id); await p.esperarOcioso();
+  assert.equal(chamadas.filter(c => c[0] === 'escrever').length, 1);
+  assert.equal(chamadas.at(-1)[1].abertura, 'Abre A');
+  assert.equal(ideias()[0].roteiro.titulo, 'A'); assert.equal(store.listar().length, 0);
+  p.pedirRoteiro(a.id); assert.equal(p.rodando.size, 0); // written once
+  const f = p.aprovar(a.id);
+  assert.equal(f.etapa, 'aprovacao-roteiro'); assert.match(fs.readFileSync(path.join(store.pasta(f.id), 'roteiro.md'), 'utf8'), /G A/);
+  assert.equal(p.pedirRoteiros(b.pastaId), 2); await p.esperarOcioso(); // "de todas": only what is missing
+  assert.ok(ideias().every(i => i.roteiro));
+});
+
+test('modifying changes only that idea and drops its old script; the request teaches the room', async t => {
+  const { p, ideias, store } = await comIdeias(t);
+  const id = ideias()[1].id, antes = structuredClone([ideias()[0], ideias()[2]]);
+  p.pedirRoteiro(id); await p.esperarOcioso();
+  assert.throws(() => p.modificar(id, ' '), /o que você quer mudar/);
+  p.modificar(id, 'mais curta');
+  assert.throws(() => p.aprovar(id), /ainda está refazendo/);
+  await p.esperarOcioso();
+  assert.deepEqual([ideias()[1].titulo, ideias()[1].roteiro, ideias()[1].numero, ideias()[1].trabalho, ideias()[1].pedido], ['mais curta', null, 2, null, null]);
+  assert.deepEqual([ideias()[0], ideias()[2]], antes);
+  assert.match(fs.readFileSync(path.join(store.cerebroDir, 'aprendizados', 'pesquisa.md'), 'utf8'), /mais curta/);
+});
+
+test('trying a failed change again does not write the same lesson twice', async t => {
+  let falhar = true;
+  const { p, ideias, store } = await comIdeias(t, { modificar: async ({ ideia: i, texto }) => { if (falhar) throw new Error('caiu'); return { ...i, titulo: texto }; } });
+  const id = ideias()[0].id, licoes = () => fs.readFileSync(path.join(store.cerebroDir, 'aprendizados', 'pesquisa.md'), 'utf8').trim().split('\n').length;
+  for (let n = 0; n < 3; n++) { p.modificar(id, 'mais curta'); await p.esperarOcioso(); assert.equal(ideias()[0].erro.trabalho, 'modificar'); }
+  assert.equal(licoes(), 1);
+  falhar = false; p.modificar(id, 'mais direta'); await p.esperarOcioso(); // another request is another lesson
+  assert.deepEqual([licoes(), ideias()[0].titulo], [2, 'mais direta']);
+});
+
+test('refused ideas wait in Recusadas, come back, and tell the next search what to avoid', async t => {
+  const { p, ideias, chamadas } = await comIdeias(t);
+  const id = ideias()[0].id;
+  p.recusar(id);
+  assert.throws(() => p.aprovar(id), /Recusadas/); assert.throws(() => p.pedirRoteiro(id), /Recusadas/);
+  p.pesquisar({ texto: 'mais' }); await p.esperarOcioso();
+  assert.deepEqual([chamadas.at(-1)[1].recusadas, chamadas.at(-1)[1].existentes], [['A'], ['B', 'C']]);
+  assert.equal(p.recuperar(id).status, 'nova');
+});
+
+test('a failure keeps the idea and says what happened; the search can be tried again', async t => {
+  let quebra = true;
+  const { p, banco, ideias } = await comIdeias(t, { escrever: async () => { throw new Error('usage limit reached'); }, ideias: async ({ pastas, texto }) => { if (texto === 'x' && quebra) throw new Error('não achou'); return { ideias: [ideia('N', pastas[0].id)], aviso: null }; } });
+  p.pedirRoteiro(ideias()[0].id); await p.esperarOcioso();
+  assert.equal(ideias()[0].erro.trabalho, 'roteiro'); assert.match(ideias()[0].erro.mensagem, /limite de uso/);
+  const pedido = p.pesquisar({ texto: 'x' }); await p.esperarOcioso();
+  assert.equal(banco.pedido(pedido.id).erro, 'não achou'); assert.equal(p.resumo().erros.pesquisa, 'não achou');
+  quebra = false; p.tentar(pedido.id); await p.esperarOcioso();
+  assert.equal(banco.pedido(pedido.id), null); assert.equal(ideias().length, 2);
+});
+
+test('closing in the middle marks no error and the next opening finishes the job', async t => {
+  const um = await comIdeias(t);
+  um.p.runners.ideias = ({ signal }) => pendente(signal); um.p.runners.escrever = ({ signal }) => pendente(signal);
+  um.p.pesquisar({ texto: 'outra' }); um.p.pedirRoteiro(um.ideias()[0].id);
+  await ate(() => um.p.estado().trabalhando.length === 2);
+  await um.p.pararTudo();
+  assert.deepEqual([um.ideias().length, um.ideias()[0].erro, um.banco.ler().pedidos[0].estado], [3, null, 'fila']);
+  const dois = montar(t, {}, um.dados);
+  assert.equal(dois.chamadas.length, 0); // nothing starts by itself
+  dois.p.retomar(); await dois.p.esperarOcioso();
+  assert.equal(dois.ideias().length, 6); assert.equal(dois.ideias()[0].roteiro.titulo, 'A'); assert.equal(dois.banco.ler().pedidos.length, 0);
+});
+
+test('dismissing a search in progress stops it and delivers nothing', async t => {
+  const { p, ideias, banco } = montar(t, { ideias: ({ signal }) => pendente(signal) });
+  const pedido = p.pesquisar({ texto: 'x' });
+  await ate(() => p.estado().trabalhando.length === 1);
+  p.dispensar(pedido.id); await p.esperarOcioso();
+  assert.deepEqual([ideias().length, banco.ler().pedidos.length], [0, 0]);
+});
+
+test('approving while the script is being written stops it: the video writes its own', async t => {
+  const { p, ideias } = await comIdeias(t, { escrever: ({ signal }) => pendente(signal) });
+  const id = ideias()[0].id; p.pedirRoteiro(id);
+  await ate(() => p.estado().trabalhando.length === 1);
+  assert.equal(p.aprovar(id).etapa, 'roteiro'); await p.esperarOcioso();
+  assert.deepEqual([ideias()[0].status, ideias()[0].trabalho, ideias()[0].erro], ['aprovada', null, null]);
+});
+
+test('a folder removed during the search: the ideas land in the first one', async t => {
+  let soltar; const { p, banco, ideias } = montar(t, { ideias: ({ pasta }) => new Promise(r => { soltar = () => r({ ideias: [ideia('X', pasta.id)], aviso: null }); }) });
+  const [v, r] = banco.pastas();
+  p.pesquisar({ pastaId: r.id }); await ate(() => soltar);
+  banco.salvarPastas([v]); soltar(); await p.esperarOcioso();
+  assert.deepEqual(ideias().map(i => i.pastaId), [v.id]);
+});
+
+test('"Gerar mais nesse estilo": three scripts; approving one waits only for the recording', async t => {
+  const { p, banco, ideias, chamadas } = montar(t);
+  assert.throws(() => p.gerarNoEstilo('nada', ''), e => e.status === 404);
+  const m = banco.guardarModelo({ roteiro: ROT('Modelo'), videoId: 'v' });
+  p.gerarNoEstilo(m.id, 'preço'); assert.equal(p.resumo().trabalhos.roteiro, true); await p.esperarOcioso();
+  assert.equal(chamadas[0][1].texto, 'preço'); assert.equal(chamadas[0][1].modelo.id, m.id);
+  assert.deepEqual(ideias().map(i => [i.titulo, i.origem, i.pastaId, i.abertura]), [['E1', 'estilo', null, 'G E1'], ['E2', 'estilo', null, 'G E2'], ['E3', 'estilo', null, 'G E3']]);
+  assert.deepEqual([p.resumo().novas.roteiro, p.resumo().novas.pesquisa], [3, 0]);
+  assert.equal(p.aprovar(ideias()[0].id).etapa, 'aguardando-gravacao');
+  p.modificar(ideias()[1].id, 'mais direto'); await p.esperarOcioso(); // rewrites the script, looking at the old one
+  assert.deepEqual([chamadas.at(-1)[0], chamadas.at(-1)[1].revisao, chamadas.at(-1)[1].anterior.titulo, chamadas.at(-1)[1].modelos.length], ['escrever', 'mais direto', 'E2', 1]);
+});
+
+test('folders suggested by the boss; without the AI (error or too slow) the default ones come with a notice', async t => {
+  const semPerfil = montar(t); await assert.rejects(semPerfil.p.sugerirPastas(), /perguntas do chefe/);
+  const com = runners => { const m = montar(t, runners); salvarPerfil(m.store.cerebroDir, PERFIL); return m; };
+  const ok = com(); assert.deepEqual((await ok.p.sugerirPastas()), { pastas: [{ nome: 'P1', sobre: '' }, { nome: 'P2', sobre: '' }], aviso: null });
+  assert.ok(!ok.chamadas[0][1].perfil.includes('Ana Souza'));
+  for (const r of [{ pastas: async () => { throw new Error('x'); } }, { pastas: ({ signal }) => pendente(signal), tempoPastasMs: 20 }]) {
+    const s = await com(r).p.sugerirPastas(); assert.deepEqual(s.pastas, PASTAS_PADRAO); assert.match(s.aviso, /Deixei três/);
+  }
+});
+
+test('rev changes with every step, so the page knows when to read again', async t => {
+  const { p } = montar(t); const vistos = new Set([p.rev]);
+  p.pesquisar({ texto: 'x' }); vistos.add(p.rev); await p.esperarOcioso(); vistos.add(p.rev);
+  assert.equal(vistos.size, 3);
+});

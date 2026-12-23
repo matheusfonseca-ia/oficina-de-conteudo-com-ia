@@ -6,6 +6,7 @@ import path from 'node:path';
 import { criarServidor } from '../serve.mjs';
 import { loadConfig } from '../config.mjs';
 import { criarFicha } from '../lib/ficha.mjs';
+import { PERFIL } from './fixtures/perfil.mjs';
 import { iniciarHiggsfieldFalso, CHAVE_CERTA } from './fixtures/higgsfield-falso.mjs';
 import { iniciarPostForMeFalso, CHAVE_PFM } from './fixtures/postforme-falso.mjs';
 
@@ -201,14 +202,15 @@ test('a recording for a video that is not waiting for it is refused and leaves n
 
 test('cérebro: estado says empty, POST saves the profile, bad answers are 400 in pt-BR', async t => {
   const { post, estado, base, dados } = await subir(t);
-  assert.equal((await estado()).cerebro.preenchido, false);
-  const ruim = await post('/api/cerebro', { nicho: '', publico: 'a', tom: 'b' });
-  assert.equal(ruim.status, 400); assert.match((await ruim.json()).erro, /nicho/);
-  assert.equal((await post('/api/cerebro', { nicho: 'IA', publico: 'lojas', tom: 'direto', arroba: 'eu', referencias: [] })).status, 200);
-  assert.equal((await estado()).cerebro.preenchido, true);
+  assert.deepEqual((await estado()).cerebro, { preenchido: false, completo: false });
+  const ruim = await post('/api/cerebro', { ...PERFIL, nome: '' });
+  assert.equal(ruim.status, 400); assert.match((await ruim.json()).erro, /seu nome/);
+  assert.equal((await post('/api/cerebro', PERFIL)).status, 200);
+  assert.deepEqual((await estado()).cerebro, { preenchido: true, completo: true });
+  assert.ok(!(await (await fetch(base + '/api/estado')).text()).includes('ana@example.com')); // the page only gets it when the form opens
   const c = await (await fetch(base + '/api/cerebro')).json();
-  assert.equal(c.perfil.arroba, '@eu');
-  assert.ok(fs.readFileSync(path.join(dados, 'cerebro', 'perfil.md'), 'utf8').includes('## Público\nlojas'));
+  assert.equal(c.perfil.instagram, '@ana.ia');
+  assert.ok(fs.readFileSync(path.join(dados, 'cerebro', 'perfil.md'), 'utf8').includes('## Público\ndonos de loja'));
 });
 
 test('cérebro and ideia POSTs need the x-oficina header', async t => {
@@ -279,17 +281,17 @@ test('conexões: conectar o Higgsfield testa a chave e o estado nunca mostra a c
   const antes = process.env.OFC_HIGGSFIELD_URL; process.env.OFC_HIGGSFIELD_URL = hf.base;
   t.after(() => { if (antes === undefined) delete process.env.OFC_HIGGSFIELD_URL; else process.env.OFC_HIGGSFIELD_URL = antes; });
   const { post, estado, base } = await subir(t);
-  assert.deepEqual((await estado()).conexoes, { higgsfield: false, postForMe: false });
+  assert.deepEqual((await estado()).conexoes, { higgsfield: false, postForMe: false, apify: false });
   const errada = await post('/api/conexoes', { servico: 'higgsfield', chave: 'x:y' });
   assert.equal(errada.status, 400); assert.match((await errada.json()).erro, /não funcionou/);
   const certa = await post('/api/conexoes', { servico: 'higgsfield', chave: CHAVE_CERTA });
-  assert.equal(certa.status, 200); assert.deepEqual((await certa.json()).conexoes, { higgsfield: true, postForMe: false });
+  assert.equal(certa.status, 200); assert.deepEqual((await certa.json()).conexoes, { higgsfield: true, postForMe: false, apify: false });
   const e = await (await fetch(base + '/api/estado')).text();
   assert.ok(e.includes('"higgsfield":true') && !e.includes(CHAVE_CERTA));
   assert.equal((await post('/api/conexoes', { servico: 'outro', chave: 'a:b' })).status, 400);
   assert.equal((await fetch(base + '/api/conexoes/higgsfield', { method: 'DELETE' })).status >= 400, true, 'sem x-oficina é recusado');
   const sai = await fetch(base + '/api/conexoes/higgsfield', { method: 'DELETE', headers: { 'x-oficina': '1' } });
-  assert.deepEqual((await sai.json()).conexoes, { higgsfield: false, postForMe: false });
+  assert.deepEqual((await sai.json()).conexoes, { higgsfield: false, postForMe: false, apify: false });
 });
 
 // ---------- Etapa 4: Post for Me, relógio e Análise ----------
@@ -318,16 +320,16 @@ test('conexões: conectar o Post for Me testa a chave, o estado nunca mostra a c
   await comPostForMe(t);
   const { post, estado, base } = await subir(t);
   const e0 = await estado();
-  assert.deepEqual(e0.conexoes, { higgsfield: false, postForMe: false });
+  assert.deepEqual(e0.conexoes, { higgsfield: false, postForMe: false, apify: false });
   assert.deepEqual(e0.avisos, { postForMe: null }); assert.equal(e0.resumo, null);
   const errada = await conectarPostForMe(post, 'chave-errada-1234567');
   assert.equal(errada.status, 400); assert.match((await errada.json()).erro, /não funcionou/);
   const certa = await conectarPostForMe(post);
-  assert.equal(certa.status, 200); assert.deepEqual((await certa.json()).conexoes, { higgsfield: false, postForMe: true });
+  assert.equal(certa.status, 200); assert.deepEqual((await certa.json()).conexoes, { higgsfield: false, postForMe: true, apify: false });
   const texto = await (await fetch(base + '/api/estado')).text();
   assert.ok(texto.includes('"postForMe":true') && !texto.includes(CHAVE_PFM));
   const sai = await fetch(base + '/api/conexoes/postForMe', { method: 'DELETE', headers: { 'x-oficina': '1' } });
-  assert.deepEqual((await sai.json()).conexoes, { higgsfield: false, postForMe: false });
+  assert.deepEqual((await sai.json()).conexoes, { higgsfield: false, postForMe: false, apify: false });
 });
 
 test('GET /api/postforme/contas: sem chave é 400; com chave traz as 3 contas e as redes do último post; sem internet é 502', { timeout: 20000 }, async t => {

@@ -1,0 +1,235 @@
+// The Ideias and Roteiros sections of the panel: the idea bank (lib/banco-de-ideias.mjs), read again only when its `rev` changes.
+// An idea never leaves its folder: approved ones stay marked, refused ones go to "Recusadas".
+import { api } from './api.js';
+import { $, esc, urlSegura, pintar, guardarRascunhos, rascunho, esquecer, avisar } from './util.js';
+import { abrirLeitura, abrirChefe } from './formularios.js';
+import { mostrarSecao, secaoAtual, aoMudarSecao } from './secoes.js';
+
+const ESTILO = 'estilo'; // the "folder" of the scripts born from a model (pastaId null)
+let banco = null, revLida = null, lendo = false, apifyLigado = false;
+let pastaAberta = null;                 // null = the list of folders
+const naTela = new Map();               // folder → id of the idea on screen
+const modificando = new Set();          // ideas with the "what to change" field open
+const novasAqui = new Set();            // unseen ideas of the folder that is open (the server already marked them as seen)
+const esperandoRoteiro = new Set();     // scripts the student asked for: a notice when they are ready
+let irPraVideo = () => {};              // set by the panel
+
+const dois = n => String(n).padStart(2, '0');
+const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
+const chaveDa = i => i.pastaId ?? ESTILO;
+const daPasta = chave => banco.ideias.filter(i => chaveDa(i) === chave).sort((a, b) => a.numero - b.numero);
+const nomeDa = i => (i.pastaId === null ? 'Roteiro ' : 'Ideia ') + dois(i.numero);
+const compacto = new Intl.NumberFormat('pt-BR', { notation: 'compact', maximumFractionDigits: 1 });
+const trabalhando = chave => banco.trabalhando.includes(chave);
+
+// "170 mil views, 8,5x a média": only what was really measured (without the Apify there are no numbers).
+function numeros(r) {
+  const partes = [];
+  if (Number.isFinite(r.views) && r.views > 0) partes.push(`${compacto.format(r.views)} views`);
+  if (Number.isFinite(r.vezesAMedia) && r.vezesAMedia > 0) partes.push(`${r.vezesAMedia.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}x a média`);
+  return partes.length ? ` <span class="numeros">(${esc(partes.join(', '))})</span>` : '';
+}
+const enderecoCurto = u => String(u).replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, '');
+const campo = (rotulo, html) => (html ? `<div class="campo"><dt>${rotulo}</dt><dd>${html}</dd></div>` : '');
+const link = u => { const s = urlSegura(u); return s ? `<a href="${s}" target="_blank" rel="noopener noreferrer">${esc(enderecoCurto(u))}</a>` : ''; };
+
+// The script to read: once the idea became a video, the video's own script (it may have been adjusted there).
+const roteiroDa = i => (i.videoId && window.ESC.ultimoEstado?.videos.find(v => v.id === i.videoId)?.roteiro) || i.roteiro;
+
+function acoesDaIdeia(i) {
+  const id = ` data-id="${esc(i.id)}"`, botao = (acao, texto, extra = '') => `<button data-ideia="${acao}"${id}${extra}>${texto}</button>`;
+  const ler = roteiroDa(i) ? botao('ler', 'Ver roteiro') : '';
+  if (i.status === 'aprovada') return `<div class="acoes">${ler}${botao('video', 'Ver o vídeo')}</div>`;
+  if (i.trabalho === 'modificar') return `<div class="trabalho">${trabalhando('ideia:' + i.id) ? 'Refazendo com o que você pediu…' : 'Na fila pra refazer…'}</div>`;
+  if (modificando.has(i.id)) return `<textarea data-rascunho="modificar-${esc(i.id)}" rows="3" maxlength="300" placeholder="O que você quer mudar? Ex.: mais curto, pra quem está começando" aria-label="O que mudar"></textarea>
+    <div class="acoes">${botao('cancelar-mudanca', 'Cancelar')}${botao('mandar-mudanca', 'Pedir a mudança', ' class="forte"')}</div>`;
+  const roteiro = ler || (i.trabalho === 'roteiro' ? `<button disabled>${trabalhando('ideia:' + i.id) ? 'Escrevendo o roteiro…' : 'Roteiro na fila…'}</button>` : botao('roteiro', 'Ver roteiro'));
+  return `<div class="acoes">${roteiro}</div><div class="decisao">${botao('aprovar', 'Aprovar', ' class="forte"')}${i.trabalho ? '' : botao('modificar', 'Modificar')}${botao('recusar', 'Recusar')}</div>`;
+}
+const SELOS = { aprovada: '<span class="selo-ideia ok">Virou vídeo</span>', recusada: '<span class="selo-ideia">Recusada</span>' };
+function corpoDaIdeia(i) {
+  const r = i.referencia;
+  return '<dl>' + campo(i.pastaId === null ? 'Título' : 'Ideia de vídeo', `<b>${esc(i.titulo)}</b>`) + campo('Abertura', i.abertura ? `“${esc(i.abertura)}”` : '')
+    + (r ? campo('Referência', `“${esc(r.titulo)}”${numeros(r)}`) + campo('Ver o post', link(r.url)) + campo('Perfil', link(r.perfil) || (r.criador ? esc(r.criador) : '')) : '')
+    + campo('Por que deu certo', esc(i.porQueDeuCerto)) + campo('Por que serve pra você', esc(i.porQueServe)) + '</dl>';
+}
+
+// One idea at a time, with the arrows and all the numbers on top, so the others are always one click away.
+function leitorDeIdeias(chave) {
+  const todas = daPasta(chave), vivas = todas.filter(i => i.status !== 'recusada'), recusadas = todas.filter(i => i.status === 'recusada');
+  const lixo = recusadas.length ? `<details data-guardado="recusadas-${esc(chave)}"${abertos.has('recusadas-' + chave) ? ' open' : ''}><summary class="grupo">Recusadas (${recusadas.length})</summary>${recusadas.map(i => `<div class="recusada"><span>${esc(nomeDa(i))} · ${esc(i.titulo)}</span><button data-ideia="recuperar" data-id="${esc(i.id)}">Recuperar</button></div>`).join('')}</details>` : '';
+  if (!vivas.length) return lixo;
+  const i = vivas.find(x => x.id === naTela.get(chave)) || vivas.find(x => novasAqui.has(x.id) || !x.vista) || vivas.find(x => x.status === 'nova') || vivas[0];
+  naTela.set(chave, i.id); novasAqui.delete(i.id);
+  const pos = vivas.indexOf(i), seta = (d, texto, rotulo) => { const alvo = vivas[pos + d]; return `<button class="seta" ${alvo ? `data-ideia="abrir" data-id="${esc(alvo.id)}"` : 'disabled'} aria-label="${rotulo}" title="${rotulo}">${texto}</button>`; };
+  const numeros = vivas.length > 1 ? `<div class="numeros-ideias">${vivas.map(x => `<button data-ideia="abrir" data-id="${esc(x.id)}" title="${esc(x.titulo)}" aria-label="${esc(nomeDa(x))}: ${esc(x.titulo)}" class="${[x === i ? 'aqui' : '', x.status === 'aprovada' ? 'ok' : '', novasAqui.has(x.id) ? 'novinha' : ''].filter(Boolean).join(' ')}"${x === i ? ' aria-current="true"' : ''}>${dois(x.numero)}</button>`).join('')}</div>` : '';
+  const erro = i.erro ? `<div class="erro">${esc(i.erro.mensagem)}</div><div class="acoes"><button data-ideia="de-novo" data-id="${esc(i.id)}">Tentar de novo</button></div>` : '';
+  const semRoteiro = chave === ESTILO ? 0 : vivas.filter(x => x.status === 'nova' && !x.roteiro && !x.trabalho).length;
+  return numeros + `<article class="ficha ideia" data-id="${esc(i.id)}"><header>${seta(-1, '‹', 'Anterior')}<h3>${esc(nomeDa(i))}</h3>${SELOS[i.status] || ''}<span class="de">${pos + 1} de ${vivas.length}</span>${seta(1, '›', 'Próxima')}</header>${corpoDaIdeia(i)}${erro}${acoesDaIdeia(i)}</article>`
+    + (semRoteiro > 1 ? `<button class="todas" data-ideia="todas" data-id="${esc(chave)}">Escrever o roteiro de todas (${semRoteiro})</button>` : '') + lixo;
+}
+const abertos = new Set(); // <details> the student opened
+
+function pedidosHtml(tipo, filtro = () => true) {
+  return banco.pedidos.filter(p => p.tipo === tipo && filtro(p)).map(p => {
+    const assunto = p.texto ? `“${esc(p.texto)}”` : tipo === 'estilo' ? 'Três roteiros no mesmo estilo' : 'Ideias novas pra esta pasta', id = `data-id="${esc(p.id)}"`;
+    if (p.estado === 'erro') return `<div class="ficha pedido"><div class="etapa">${assunto}</div><div class="erro">${esc(p.erro)}</div><div class="acoes"><button data-pedido="tentar" ${id}>Tentar de novo</button><button data-pedido="dispensar" ${id}>Deixar pra lá</button></div></div>`;
+    if (p.estado === 'pronto') return `<div class="ficha pedido"><div class="etapa">${assunto}</div><div class="aviso-capa">${esc(p.aviso)}</div><div class="acoes"><button data-pedido="dispensar" ${id}>Entendi</button></div></div>`;
+    const texto = !trabalhando('pedido:' + p.id) ? 'Na fila' : tipo === 'estilo' ? 'Escrevendo os roteiros…' : 'Procurando vídeos que deram certo…';
+    return `<div class="ficha pedido andando"><div class="etapa">${assunto}</div><div class="trabalho">${texto}</div><button class="link" data-pedido="dispensar" ${id}>Cancelar</button></div>`;
+  }).join('');
+}
+
+function htmlDasIdeias() {
+  const pasta = banco.pastas.find(p => p.id === pastaAberta);
+  if (!pasta) {
+    pastaAberta = null;
+    const pastas = banco.pastas.map(p => {
+      const lista = daPasta(p.id).filter(i => i.status !== 'recusada'), novas = lista.filter(i => !i.vista).length;
+      return `<button class="pasta" data-pasta-abrir="${esc(p.id)}"><span class="pasta-topo"><b>${esc(p.nome)}</b>${novas ? `<span class="conta">${plural(novas, 'nova', 'novas')}</span>` : ''}</span>${p.sobre ? `<small>${esc(p.sobre)}</small>` : ''}<span class="etapa">${lista.length ? plural(lista.length, 'ideia', 'ideias') : 'Nenhuma ideia ainda'}</span></button>`;
+    }).join('');
+    return `<form class="ficha nova-pesquisa" data-pesquisa=""><h3>Pesquisa nova</h3><textarea data-rascunho="pesquisa" rows="3" maxlength="300" placeholder="O que você quer pesquisar? Ex.: como vender mais no WhatsApp" aria-label="O que você quer pesquisar"></textarea>
+      <div class="acoes"><button class="forte">Pesquisar</button></div>${apifyLigado ? '' : '<button type="button" class="link" data-ligar="apify">Quer ver as views de cada vídeo? Ligue o Apify (opcional)</button>'}</form>`
+      + pedidosHtml('ideias') + `<div class="grupo">Suas pastas<button data-editar-pastas>Mudar pastas</button></div><div class="pastas">${pastas}</div>`;
+  }
+  const vazia = !daPasta(pasta.id).length;
+  return `<button class="link voltar" data-pasta-abrir="">‹ Todas as pastas</button><h2 class="nome-pasta">${esc(pasta.nome)}</h2>${pasta.sobre ? `<div class="etapa">${esc(pasta.sobre)}</div>` : ''}`
+    + pedidosHtml('ideias', p => p.pastaId === pasta.id) + leitorDeIdeias(pasta.id)
+    + `<form class="ficha nova-pesquisa" data-pesquisa="${esc(pasta.id)}"><h3>${vazia ? 'Buscar ideias pra esta pasta' : 'Buscar mais ideias pra esta pasta'}</h3><textarea data-rascunho="pesquisa-${esc(pasta.id)}" rows="2" maxlength="300" placeholder="Quer um assunto específico? Pode deixar em branco" aria-label="Assunto (opcional)"></textarea><div class="acoes"><button${vazia ? ' class="forte"' : ''}>Pesquisar</button></div></form>`;
+}
+
+function htmlDosRoteiros() {
+  const modelos = banco.modelos.map(m => {
+    const ocupado = banco.pedidos.some(p => p.tipo === 'estilo' && p.modeloId === m.id && p.estado === 'fila'), id = `data-id="${esc(m.id)}"`;
+    return `<form class="ficha modelo" data-modelo-form="${esc(m.id)}"><h3>${esc(m.roteiro.titulo)}</h3><div class="etapa">“${esc(m.roteiro.gancho)}”</div>
+      <input type="text" data-rascunho="estilo-${esc(m.id)}" maxlength="300" placeholder="Sobre o quê? Pode deixar em branco" aria-label="Assunto dos roteiros novos (opcional)">
+      <div class="acoes"><button class="forte"${ocupado ? ' disabled' : ''}>Gerar mais nesse estilo</button><button type="button" data-modelo="ler" ${id}>Ler</button><button type="button" data-modelo="tirar" ${id}>Tirar</button></div></form>`;
+  }).join('');
+  const novos = leitorDeIdeias(ESTILO), pedidos = pedidosHtml('estilo');
+  return (pedidos || novos ? `<div class="grupo">Roteiros novos</div>${pedidos}${novos}` : '')
+    + '<div class="grupo">Seus roteiros-modelo</div>'
+    + (modelos ? '<div class="etapa explica">O Roteiro escreve tudo seguindo o jeito destes. De cada um dá pra pedir mais três.</div>' + modelos
+      : '<div class="etapa explica">Ainda não tem nenhum. Quando um roteiro ficar com a sua cara, clique em <b>Aprovar e usar como estilo</b>. Ele aparece aqui, e o Roteiro passa a escrever parecido.</div>');
+}
+
+function desenhar() {
+  if (!banco) return;
+  // What is on screen counts as seen. The mark stays until the student leaves the folder.
+  const visivel = !document.body.classList.contains('palco') && (secaoAtual() === 'roteiros' ? ESTILO : secaoAtual() === 'ideias' ? pastaAberta : null);
+  if (visivel) {
+    const novas = daPasta(visivel).filter(i => !i.vista && !novasAqui.has(i.id));
+    if (novas.length) { novas.forEach(i => { novasAqui.add(i.id); i.vista = true; }); api.post(`/api/pastas/${encodeURIComponent(visivel)}/vistas`).catch(e => console.warn('vistas:', e.message)); }
+  }
+  pintar($('#sec-ideias'), htmlDasIdeias());
+  pintar($('#sec-roteiros'), htmlDosRoteiros());
+}
+
+function avisarNovidades(antes) {
+  const conhecidas = new Map(antes.ideias.map(i => [i.id, i])), chegaram = banco.ideias.filter(i => !conhecidas.has(i.id));
+  for (const id of [...esperandoRoteiro]) {
+    const i = banco.ideias.find(x => x.id === id);
+    if (i?.trabalho === 'roteiro') continue;
+    esperandoRoteiro.delete(id);
+    if (!i?.roteiro) continue;
+    // Still on that idea, doing nothing else: the script opens by itself. Otherwise, a notice with the way there.
+    const parado = !document.querySelector('.janela.aberta') && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName);
+    if (parado && esperandoRoteiro.size === 0 && secaoAtual() === 'ideias' && pastaAberta === i.pastaId && naTela.get(chaveDa(i)) === i.id) abrirLeitura(roteiroDa(i));
+    else avisar(`O roteiro da ${nomeDa(i)} está pronto.`, 'Ler', () => abrirLeitura(roteiroDa(i)));
+  }
+  if (!chegaram.length) return;
+  const primeira = chegaram[0], estilo = primeira.pastaId === null;
+  // On another folder (or section): a notice with the way there. Already looking at it: just jump to the first new one.
+  if (estilo ? secaoAtual() === 'roteiros' : secaoAtual() === 'ideias' && pastaAberta === primeira.pastaId) { if (!modificando.size) naTela.set(chaveDa(primeira), primeira.id); return; }
+  avisar(estilo ? plural(chegaram.length, 'roteiro novo chegou.', 'roteiros novos chegaram.') : plural(chegaram.length, 'ideia nova chegou.', 'ideias novas chegaram.'), 'Ver', () => abrirIdeia(primeira));
+}
+function abrirIdeia(i) {
+  if (i.pastaId !== null) abrirPasta(i.pastaId);
+  naTela.set(chaveDa(i), i.id);
+  mostrarSecao(i.pastaId === null ? 'roteiros' : 'ideias');
+}
+function abrirPasta(id) {
+  pastaAberta = id || null; novasAqui.clear();
+  const nova = pastaAberta && daPasta(pastaAberta).find(i => !i.vista && i.status === 'nova');
+  if (nova) naTela.set(pastaAberta, nova.id);
+}
+
+async function ler() {
+  if (lendo) return;
+  lendo = true;
+  try { const antes = banco; banco = await api.get('/api/ideias'); revLida = banco.rev; if (antes) avisarNovidades(antes); desenhar(); }
+  finally { lendo = false; }
+}
+// Every reading of the state (1.5 s): the bank is asked again only when it changed.
+export async function atualizarIdeias(estado) {
+  const apify = !!estado.conexoes?.apify, mudouApify = apify !== apifyLigado; apifyLigado = apify;
+  if (estado.ideias && estado.ideias.rev !== revLida) await ler(); else if (mudouApify) desenhar();
+}
+
+const cada = id => `/api/ideias/${encodeURIComponent(id)}`;
+const ACOES = {
+  abrir: i => { naTela.set(chaveDa(i), i.id); },
+  ler: i => abrirLeitura(roteiroDa(i)),
+  video: i => irPraVideo(i.videoId),
+  roteiro: async i => { await api.post(cada(i.id) + '/roteiro'); esperandoRoteiro.add(i.id); },
+  aprovar: async i => { const v = await api.post(cada(i.id) + '/aprovar'); avisar(`A ${nomeDa(i)} virou vídeo. As outras continuam aqui.`, 'Ver o vídeo', () => irPraVideo(v.id)); },
+  modificar: i => { modificando.add(i.id); },
+  'cancelar-mudanca': i => { modificando.delete(i.id); esquecer('modificar-' + i.id); },
+  'mandar-mudanca': async i => { await api.post(cada(i.id) + '/modificar', { texto: rascunho('modificar-' + i.id) }); modificando.delete(i.id); esquecer('modificar-' + i.id); },
+  recusar: async i => {
+    const vivas = daPasta(chaveDa(i)).filter(x => x.status !== 'recusada'), pos = vivas.findIndex(x => x.id === i.id), vizinha = vivas[pos + 1] || vivas[pos - 1];
+    await api.post(cada(i.id) + '/recusar'); if (vizinha) naTela.set(chaveDa(i), vizinha.id);
+    avisar(`${nomeDa(i)} foi pra Recusadas.`, 'Desfazer', () => fazer(() => ACOES.recuperar(i)));
+  },
+  recuperar: async i => { await api.post(cada(i.id) + '/recuperar'); naTela.set(chaveDa(i), i.id); },
+  'de-novo': i => (i.erro?.trabalho === 'modificar' ? api.post(cada(i.id) + '/modificar', { texto: i.pedido }) : ACOES.roteiro(i)),
+};
+// Runs what a click asked for and shows the result right away, without waiting for the next reading.
+async function fazer(fn, btn = null) {
+  if (btn) btn.disabled = true;
+  try { const antes = revLida; await fn(); if ((await api.estado()).ideias?.rev !== antes) await ler(); else desenhar(); }
+  catch (e) { avisar(e.message); }
+  finally { if (btn) btn.disabled = false; }
+}
+
+async function pesquisar(form) {
+  const pastaId = form.dataset.pesquisa || null, chave = pastaId ? 'pesquisa-' + pastaId : 'pesquisa';
+  await api.post('/api/pesquisas', { texto: rascunho(chave), pastaId });
+  esquecer(chave); form.querySelector('textarea').value = '';
+}
+
+export function iniciarIdeias({ verVideo }) {
+  irPraVideo = verVideo;
+  for (const el of [$('#sec-ideias'), $('#sec-roteiros')]) {
+    guardarRascunhos(el);
+    el.addEventListener('toggle', e => { const n = e.target.dataset?.guardado; if (n) abertos[e.target.open ? 'add' : 'delete'](n); }, true);
+    el.addEventListener('submit', e => {
+      e.preventDefault();
+      const f = e.target, btn = f.querySelector('button.forte, button');
+      if (f.dataset.pesquisa !== undefined) fazer(() => pesquisar(f), btn);
+      else if (f.dataset.modeloForm) { const c = 'estilo-' + f.dataset.modeloForm; fazer(async () => { await api.post(`/api/modelos/${encodeURIComponent(f.dataset.modeloForm)}/gerar`, { texto: rascunho(c) }); esquecer(c); f.querySelector('input').value = ''; }, btn); }
+    });
+    // Enter sends the search (Shift+Enter breaks a line).
+    el.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.target.matches('.nova-pesquisa textarea')) { e.preventDefault(); e.target.form.requestSubmit(); } });
+    el.addEventListener('click', e => {
+      const b = e.target.closest('button'); if (!b || b.disabled) return;
+      const d = b.dataset;
+      if (d.pastaAbrir !== undefined) { abrirPasta(d.pastaAbrir); desenhar(); $('#painel').scrollTop = 0; }
+      else if (d.editarPastas !== undefined) abrirChefe('pastas').catch(err => avisar(err.message));
+      else if (d.ligar) abrirChefe('conexoes', d.ligar).catch(err => avisar(err.message));
+      else if (d.pedido) fazer(() => api.post(`/api/pesquisas/${encodeURIComponent(d.id)}/${d.pedido}`), b);
+      else if (d.modelo === 'ler') abrirLeitura(banco.modelos.find(m => m.id === d.id)?.roteiro);
+      else if (d.modelo === 'tirar') { if (confirm('Tirar este modelo? O Roteiro para de seguir o jeito dele. O vídeo dele continua em Vídeos.')) fazer(() => api.del(`/api/modelos/${encodeURIComponent(d.id)}`), b); }
+      else if (d.ideia === 'todas') fazer(async () => { const alvo = daPasta(d.id).filter(i => i.status === 'nova' && !i.roteiro && !i.trabalho); await api.post(`/api/pastas/${encodeURIComponent(d.id)}/roteiros`); avisar(`O Roteiro vai escrever ${plural(alvo.length, 'roteiro', 'roteiros')}, um de cada vez.`); }, b);
+      else if (d.ideia) {
+        const i = banco.ideias.find(x => x.id === d.id); if (!i) return;
+        const r = ['abrir', 'ler', 'video', 'modificar', 'cancelar-mudanca'].includes(d.ideia);
+        if (r) { ACOES[d.ideia](i); desenhar(); if (d.ideia === 'modificar') $(`[data-rascunho="modificar-${CSS.escape(i.id)}"]`)?.focus(); }
+        else fazer(() => ACOES[d.ideia](i), b);
+      }
+    });
+  }
+  // Leaving a section forgets which ideas were "new".
+  aoMudarSecao(() => { novasAqui.clear(); desenhar(); });
+}
+// The room of Pesquisa on the scene, and the end of the guide.
+export function abrirPesquisa() { mostrarSecao('ideias'); if (!pastaAberta) $('#sec-ideias [data-rascunho="pesquisa"]')?.focus({ preventScroll: true }); }

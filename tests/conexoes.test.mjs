@@ -10,11 +10,11 @@ const lerConfig = d => JSON.parse(fs.readFileSync(path.join(d, 'config.json'), '
 const ok = async () => {};
 const falha = async () => { throw new Error('401'); };
 
-test('SERVICOS has higgsfield and postForMe', () => { assert.deepEqual(SERVICOS, ['higgsfield', 'postForMe']); });
+test('SERVICOS has higgsfield, postForMe and apify', () => { assert.deepEqual(SERVICOS, ['higgsfield', 'postForMe', 'apify']); });
 
 test('sem config.json nada está conectado', () => {
   const d = pasta();
-  assert.deepEqual(estadoConexoes(d), { higgsfield: false, postForMe: false });
+  assert.deepEqual(estadoConexoes(d), { higgsfield: false, postForMe: false, apify: false });
   assert.equal(chaveDe(d, 'higgsfield'), null);
 });
 
@@ -24,7 +24,7 @@ test('conectar limpa espaços, testa, grava e preserva o resto do config.json', 
   let testada = null;
   const r = await conectar(d, 'higgsfield', '  a: b ', { testar: async c => { testada = c; } });
   assert.equal(testada, 'a:b');
-  assert.deepEqual(r, { higgsfield: true, postForMe: false });
+  assert.deepEqual(r, { higgsfield: true, postForMe: false, apify: false });
   assert.deepEqual(lerConfig(d), { porta: 5000, higgsfield: 'a:b' });
   assert.equal(chaveDe(d, 'higgsfield'), 'a:b');
 });
@@ -48,7 +48,7 @@ test('serviço desconhecido é recusado', async () => {
 test('desconectar remove só a chave', async () => {
   const d = pasta();
   fs.writeFileSync(path.join(d, 'config.json'), JSON.stringify({ porta: 5000, higgsfield: 'a:b' }));
-  assert.deepEqual(desconectar(d, 'higgsfield'), { higgsfield: false, postForMe: false });
+  assert.deepEqual(desconectar(d, 'higgsfield'), { higgsfield: false, postForMe: false, apify: false });
   assert.deepEqual(lerConfig(d), { porta: 5000 });
 });
 
@@ -71,7 +71,7 @@ test('Post for Me: conectar limpa espaços, testa, grava e preserva a chave do H
   let testada = null;
   const r = await conectar(d, 'postForMe', `  ${CHAVE_PFM} `, { testar: async c => { testada = c; } });
   assert.equal(testada, CHAVE_PFM);
-  assert.deepEqual(r, { higgsfield: true, postForMe: true });
+  assert.deepEqual(r, { higgsfield: true, postForMe: true, apify: false });
   assert.deepEqual(lerConfig(d), { higgsfield: 'a:b', porta: 5000, postForMe: CHAVE_PFM });
   assert.equal(chaveDe(d, 'postForMe'), CHAVE_PFM);
 });
@@ -94,7 +94,7 @@ test('Post for Me: estadoConexoes nunca traz a chave', async () => {
   const d = pasta();
   await conectar(d, 'postForMe', CHAVE_PFM, { testar: ok });
   const estado = estadoConexoes(d);
-  assert.deepEqual(estado, { higgsfield: false, postForMe: true });
+  assert.deepEqual(estado, { higgsfield: false, postForMe: true, apify: false });
   assert.ok(!JSON.stringify(estado).includes(CHAVE_PFM));
 });
 
@@ -134,7 +134,7 @@ test('redes: config.json com "redes" torto devolve lista vazia', () => {
 test('desconectar o Post for Me apaga a chave e as redes, e deixa o Higgsfield', async () => {
   const d = pasta();
   fs.writeFileSync(path.join(d, 'config.json'), JSON.stringify({ porta: 5000, higgsfield: 'a:b', postForMe: CHAVE_PFM, redes: ['spc_tt'] }));
-  assert.deepEqual(desconectar(d, 'postForMe'), { higgsfield: true, postForMe: false });
+  assert.deepEqual(desconectar(d, 'postForMe'), { higgsfield: true, postForMe: false, apify: false });
   assert.deepEqual(lerConfig(d), { porta: 5000, higgsfield: 'a:b' });
   assert.deepEqual(redesPreferidas(d), []);
 });
@@ -144,4 +144,14 @@ test('desconectar o Higgsfield não mexe nas redes', () => {
   fs.writeFileSync(path.join(d, 'config.json'), JSON.stringify({ higgsfield: 'a:b', postForMe: CHAVE_PFM, redes: ['spc_tt'] }));
   desconectar(d, 'higgsfield');
   assert.deepEqual(redesPreferidas(d), ['spc_tt']);
+});
+
+test('Apify: the token has a shape, is tested before it is saved, and only true/false comes out', async () => {
+  const d = pasta(), token = 'apify_api_' + 'x'.repeat(36);
+  await assert.rejects(conectar(d, 'apify', 'abc', { testar: async () => {} }), /apify_api_/);
+  await assert.rejects(conectar(d, 'apify', token, { testar: async () => { throw Object.assign(new Error('x'), { code: 'CHAVE' }); } }), /do Apify não funcionou/);
+  assert.equal(chaveDe(d, 'apify'), null);
+  const e = await conectar(d, 'apify', ` ${token}\n`, { testar: async () => {} });
+  assert.deepEqual(e, { higgsfield: false, postForMe: false, apify: true });
+  assert.equal(chaveDe(d, 'apify'), token);
 });

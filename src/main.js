@@ -9,7 +9,10 @@ import { makeIlhaRedonda, makeDomo } from './chefe.js';
 // The scene, camera, zoom and focus are the Oficina's (projetos/agents-office/src/main.js), trimmed to
 // six rooms with one desk each. The Oficina de Conteúdo only runs in the Oficina's dark mode.
 const DEPTS = Object.fromEntries(Object.entries(CORES).map(([k, c]) => [k, { chip: c.chip, ink: c.ink, floor: c.piso, led: c.led }]));
-const PAINEL = () => (document.body.classList.contains('limpo') ? 0 : 400 + 30); // tasks.panelWidth() + 30 there
+// "palco": the first visit (onboarding and guide). No panel, no cards; one box on the right takes its place.
+const noPalco = () => document.body.classList.contains('palco');
+const larguraDoPalco = () => (document.querySelector('.palco-caixa:not([hidden])')?.offsetWidth || 520) + 48;
+const PAINEL = () => (noPalco() ? larguraDoPalco() : document.body.classList.contains('limpo') ? 0 : 400 + 30); // tasks.panelWidth() + 30 there
 
 /* ---------- renderer / scene / camera (Oficina main.js 24–107) ---------- */
 const canvas = document.getElementById('scene');
@@ -33,7 +36,7 @@ const overviewWidth = Math.max(...overviewXs) - Math.min(...overviewXs);
 function overviewZoom() {
   const panel = PAINEL();
   // Side margins leave room for the front room cards and island shadows.
-  const fit = (innerWidth - panel - 440) * (2 * FR) / (overviewWidth * innerHeight);
+  const fit = (innerWidth - panel - (noPalco() ? 90 : 440)) * (2 * FR) / (overviewWidth * innerHeight);
   return Math.max(0.3, Math.min(OVERVIEW.zoom, fit));
 }
 function overviewPos() {
@@ -355,10 +358,12 @@ function worldAt(nx, ny) {
 }
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 let focused = null; // room key when zoomed into a room
+let travada = false; // the camera belongs to the onboarding / the guide: mouse and keys do not move it
 
 addEventListener('wheel', (e) => {
-  if (e.target.closest && e.target.closest('#painel, #modal')) return; // let the panel scroll
+  if (e.target.closest && e.target.closest('#painel, #modal, .janela, .palco-caixa')) return; // let the panel scroll
   e.preventDefault();
+  if (travada) return;
   tween = null;
   view.arc = 0;
   const nx = (e.clientX / innerWidth) * 2 - 1, ny = -(e.clientY / innerHeight) * 2 + 1;
@@ -372,7 +377,7 @@ addEventListener('wheel', (e) => {
 }, { passive: false });
 
 let drag = null;
-canvas.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY, moved: false }; });
+canvas.addEventListener('pointerdown', (e) => { if (travada) return; drag = { x: e.clientX, y: e.clientY, moved: false }; });
 addEventListener('blur', () => { drag = null; });
 addEventListener('pointercancel', () => { drag = null; });
 addEventListener('pointermove', (e) => {
@@ -404,11 +409,13 @@ addEventListener('pointerup', (e) => {
 });
 // double-click empty space → straight back to overview
 canvas.addEventListener('dblclick', (e) => {
+  if (travada) return;
   const nx = (e.clientX / innerWidth) * 2 - 1, ny = -(e.clientY / innerHeight) * 2 + 1;
   ray.setFromCamera(new THREE.Vector2(nx, ny), camera);
   if (!ray.intersectObjects(clickTargets, false).length) zoomOut();
 });
 addEventListener('keydown', (e) => {
+  if (travada) return;
   if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable || e.ctrlKey || e.metaKey || e.altKey) return; // typing never fires a hotkey
   if (e.key === 'Escape') { if (!document.getElementById('modal').classList.contains('aberto')) zoomOut(); }
   else if (e.key === '+' || e.key === '=') zoomStep(1.5);
@@ -451,7 +458,8 @@ function focusTarget(k) {
   const dir = -shift;
   return { pos: [base[0] + SCREEN_RIGHT.x * dir, 0, base[2] + SCREEN_RIGHT.z * dir], zoom };
 }
-function enterFocus(k) {
+// silencioso: the guide only shows the room (the panel does not jump to it).
+function enterFocus(k, { silencioso = false } = {}) {
   if (focused === k) return;
   placas[focused]?.el.classList.remove('foco');
   focused = k;
@@ -461,7 +469,7 @@ function enterFocus(k) {
   const t = focusTarget(k);
   flyTo(t.pos, t.zoom, 950, { arc: 0.10 });
   placas[k]?.el.classList.add('foco');
-  ouvintesClique.forEach(f => f(k));
+  if (!silencioso) ouvintesClique.forEach(f => f(k));
   syncOverviewBtn();
 }
 function exitFocus(flyOut = true) {
@@ -482,12 +490,14 @@ function enquadrar() {
 /* ---------- pose by state (Oficina poses: type · wave · slump · sip) ---------- */
 const FACE_CAM = Math.PI / 4;
 const POSE = { trabalhando: 'type', esperando: 'wave', problema: 'slump', ocioso: 'sip', inativa: 'read' };
-function posar(s, agora, dt) {
-  poseWork(s.robo, POSE[s.estado] || 'read', agora + s.bob * 500, dt);
+let acenando = null; // whose turn it is in the guide: that robot stands up and waves
+function posar(k, s, agora, dt) {
+  const aceno = acenando === k;
+  poseWork(s.robo, aceno ? 'wave' : POSE[s.estado] || 'read', agora + s.bob * 500, dt);
   const sk = s.robo.userData.cur?.standK || 0;
   s.robo.position.x = s.assento.x + (s.pe.x - s.assento.x) * sk;
   s.robo.position.z = s.assento.z + (s.pe.z - s.assento.z) * sk;
-  const alvo = s.estado === 'esperando' ? FACE_CAM : ANG + Math.PI;
+  const alvo = aceno || s.estado === 'esperando' ? FACE_CAM : ANG + Math.PI;
   let d = alvo - s.robo.rotation.y; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
   s.robo.rotation.y += d * (1 - Math.exp(-dt * 6));
   s.aviso.visible = s.estado === 'problema';
@@ -503,7 +513,7 @@ function toScreen(p) {
 function smooth(a, b, x) { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
 function tickLOD() {
   const z = view.zoom;
-  const limpo = document.body.classList.contains('limpo');
+  const limpo = document.body.classList.contains('limpo') || noPalco();
   const rightEdge = innerWidth - (limpo ? 0 : 400 + 26);
   const badgeScale = (1.02 - 0.3 * smooth(1.2, 2.6, z)) * clamp(innerHeight / 850, 0.85, 1) *
     Math.max(0.68, Math.min(1, (rightEdge - 16) / 1050));
@@ -559,7 +569,10 @@ function tickLOD() {
 const ticks = [];
 window.ESC = { salas, cena: scene, camera, toScreen, portas, ilhas, placas: Object.fromEntries(ORDEM.map(k => [k, placas[k].el])),
   aoClicarSala: f => ouvintesClique.push(f), aoTick: f => ticks.push(f), enquadrar, entrar: enterFocus, visaoGeral: zoomOut,
-  focada: () => focused, view };
+  focada: () => focused, view,
+  // For the onboarding and the guide: lock the camera, show a room (null = the whole Oficina) and make its robot wave.
+  travar: sim => { travada = sim; drag = null; },
+  apresentar: k => { acenando = k; if (k) enterFocus(k, { silencioso: true }); else if (focused) exitFocus(true); else enquadrar(); } };
 
 /* ---------- boot ---------- */
 function resize() {
@@ -585,8 +598,8 @@ function loop(agora) {
   leds.tick(agora, camera, focused);
   const centroApagado = !!focused && focused !== 'cerebro';
   domo.tick(agora, dt, centroApagado);
-  poseWork(chefe.robo, 'read', agora + chefe.bob * 500, dt); // reading over the work; part 2 gives him real states
-  for (const s of Object.values(salas)) posar(s, agora, dt);
+  poseWork(chefe.robo, acenando === 'cerebro' ? 'wave' : 'read', agora + chefe.bob * 500, dt); // reading over the work; part 2 gives him real states
+  for (const [k, s] of Object.entries(salas)) posar(k, s, agora, dt);
   tickLOD();
   for (const f of ticks) f(agora, dt);
   syncOverviewBtn();

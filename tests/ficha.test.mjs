@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { criarFicha, aplicar, ETAPAS, SEQUENCIA, ETAPAS_POR_EVENTO, textoDaEspera, salaDaEtapa, emTrabalho, salaDoAjuste, MARGEM_CANCELAR_MS, podeCancelar, podeVoltarPraAprovacao } from '../lib/ficha.mjs';
+import { criarFicha, aplicar, ETAPAS, SEQUENCIA, ETAPAS_POR_EVENTO, textoDaEspera, salaDaEtapa, emTrabalho, salaDoAjuste, MARGEM_CANCELAR_MS, podeCancelar, podeVoltarPraAprovacao, fichaDaIdeia } from '../lib/ficha.mjs';
 
 const ETAPA1 = ['pesquisa', 'roteiro', 'capa', 'analise'];
 const novo = (extra = {}) => criarFicha({ id: 'v1', porta: 'bruto', bruto: 'bruto.mp4', pular: ETAPA1, agora: 1, ...extra });
@@ -479,4 +479,14 @@ test('podeCancelar: só com horário marcado e mais de 2 minutos antes', () => {
 test('quando é guardado como ISO normalizado', () => {
   const f = aplicar(noPacote(), { tipo: 'aprovou', publicar: { contas: CONTAS, quando: '2026-11-21T15:00:00-03:00' } }, AGORA);
   assert.equal(f.publicacao.pedido.quando, '2026-11-21T18:00:00.000Z');
+});
+
+test('fichaDaIdeia: where the video starts depends on the script that came with the idea', () => {
+  const ideia = { id: 'i1', titulo: 'T', abertura: 'A', origem: 'pesquisa', roteiro: null, porQueDeuCerto: 'p', referencia: { titulo: 'r', url: 'https://x' } };
+  const f = fichaDaIdeia({ id: 'v', ideia });
+  assert.deepEqual([f.etapa, f.ideiaId, f.abertura, f.pular, f.referencia.porQueFuncionou], ['roteiro', 'i1', 'A', [], 'p']);
+  const comRoteiro = fichaDaIdeia({ id: 'v', ideia: { ...ideia, roteiro: { titulo: 'R' } } });
+  assert.deepEqual([comRoteiro.etapa, comRoteiro.roteiro.titulo], ['aprovacao-roteiro', 'R']);
+  assert.equal(aplicar(comRoteiro, { tipo: 'aprovou' }).etapa, 'aguardando-gravacao');
+  assert.equal(fichaDaIdeia({ id: 'v', ideia: { ...ideia, origem: 'estilo', referencia: null, roteiro: { titulo: 'R' } } }).etapa, 'aguardando-gravacao');
 });

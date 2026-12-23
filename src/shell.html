@@ -13,6 +13,7 @@
     --ease: cubic-bezier(.2,.8,.2,1);
   }
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; } /* wins over the display of button, .conta, .palco-caixa… */
   html, body { margin: 0; height: 100%; overflow: hidden; }
   body {
     background: radial-gradient(120% 90% at 50% 30%, #1B1C20 45%, #0F1013 100%);
@@ -141,18 +142,90 @@
   .janela h2 { margin: 0 0 6px; font-size: 16px; }
   .janela label { display: block; font-size: 13px; color: var(--grey); margin-top: 12px; }
   .janela textarea, .janela input[type=text], .janela input[type=url] { width: 100%; font: 14px var(--ui); color: var(--ink); background: #1B1C21; border: 1px solid var(--hairline); border-radius: 8px; padding: 8px; margin-top: 4px; }
-  /* the boss interview: one question at a time, with a progress bar */
-  #cerebro .caixa { padding: 22px; }
-  #cerebro .progresso { display: flex; justify-content: space-between; font-size: 12px; color: var(--grey); margin-top: 16px; }
-  #cerebro .trilho { height: 6px; background: rgba(236,234,227,.12); border-radius: 3px; margin-top: 6px; overflow: hidden; }
-  #cerebro .trilho b { display: block; height: 100%; width: 0; background: #D1DECD; border-radius: 3px; transition: width .45s var(--ease); }
-  #cerebro .passo { display: none; margin-top: 18px; }
-  #cerebro .passo.atual { display: block; animation: entrar .35s var(--ease); }
-  #cerebro .passo label { margin-top: 0; font-size: 18px; font-weight: 700; color: var(--ink); letter-spacing: -.01em; }
-  #cerebro .passo .dica { font-size: 13px; color: var(--grey); margin: 4px 0 10px; }
-  #cerebro .passo textarea, #cerebro .passo input { font-size: 15px; padding: 10px 12px; }
-  #cerebro .passo input + input { margin-top: 8px; }
-  #cerebro-erro, #conexoes-erro { color: #F2A0A0; font-size: 13px; min-height: 18px; margin-top: 8px; }
+  /* the questions of the profile: the onboarding and the boss window share them (src/perfil-form.js) */
+  .perguntas h2 { margin: 0; font-size: 22px; line-height: 1.25; letter-spacing: -.02em; text-wrap: balance; }
+  .perguntas .dica { font-size: 14px; line-height: 1.45; color: var(--grey); margin: 6px 0 16px; }
+  .perguntas label { display: block; font-size: 13px; font-weight: 600; color: var(--ink); margin-top: 14px; }
+  .perguntas label small { font-weight: 500; color: var(--grey); }
+  .perguntas textarea, .perguntas input:not([type=radio]) { width: 100%; font: 15px/1.45 var(--ui); color: var(--ink); background: #15161A; border: 1px solid var(--hairline); border-radius: 9px; padding: 11px 12px; margin-top: 6px; resize: vertical; }
+  .perguntas textarea:focus, .perguntas input:focus, .ficha textarea:focus, .ficha input[type=text]:focus, .janela textarea:focus, .janela input:focus { outline: none; border-color: #D1DECD; box-shadow: 0 0 0 3px rgba(209,222,205,.16); }
+  .perguntas ::placeholder, .ficha ::placeholder { color: #7D828D; }
+  .tres { display: grid; gap: 4px; }
+  .opcoes { display: grid; gap: 8px; } .opcoes.lado { grid-template-columns: 1fr 1.35fr; }
+  .perguntas .opcao { margin: 0; display: flex; gap: 10px; align-items: flex-start; border: 1px solid var(--hairline); border-radius: 11px; padding: 13px 14px; cursor: pointer; background: #15161A; transition: border-color .2s; }
+  .perguntas .opcao:hover { border-color: rgba(236,234,227,.35); }
+  .perguntas .opcao:has(input:checked) { border-color: #D1DECD; background: rgba(209,222,205,.08); }
+  .perguntas .opcao:has(input:focus-visible) { box-shadow: 0 0 0 3px rgba(209,222,205,.2); }
+  .perguntas .opcao input { accent-color: #D1DECD; margin: 3px 0 0; flex-shrink: 0; }
+  .perguntas .opcao b { display: block; font-size: 15px; } .perguntas .opcao small { display: block; font-size: 13px; line-height: 1.4; margin-top: 2px; }
+  .refs-linha { border: 0; padding: 0; margin: 0 0 16px; min-width: 0; }
+  .refs-linha legend { padding: 0; font-size: 14px; font-weight: 700; } .refs-linha small { color: var(--grey); font-size: 12px; }
+  .refs-linha > div { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .perguntas .refs-linha input { font-size: 13px; padding: 9px 10px; }
+  .pasta-linha { display: grid; grid-template-columns: 1fr 34px; gap: 0 6px; padding: 10px 0; border-bottom: 1px solid var(--hairline); }
+  .pasta-linha .pasta-nome { font-weight: 700; } .pasta-linha .pasta-sobre { grid-column: 1 / -1; font-size: 13px; color: var(--grey); }
+  .pasta-linha button { margin-top: 6px; padding: 0; font-size: 18px; } .pastas-linhas + button { margin-top: 12px; }
+  .pensando { display: flex; gap: 7px; padding: 22px 0; } .pensando i { width: 9px; height: 9px; border-radius: 50%; background: #D1DECD; animation: pensa 1.1s infinite ease-in-out; } .pensando i:nth-child(2) { animation-delay: .15s; } .pensando i:nth-child(3) { animation-delay: .3s; }
+  @keyframes pensa { 0%, 70%, 100% { opacity: .25; transform: none; } 35% { opacity: 1; transform: translateY(-5px); } }
+  /* "palco": the first visit. The scene and one box on the right; nothing else can be reached. */
+  body.palco #painel, body.palco .badge, body.palco .pill, body.palco #zoomCtl, body.palco #overviewBtn, body.palco #ver-guia, body.carregando #painel { display: none !important; }
+  .palco-caixa { position: fixed; right: 24px; top: 24px; bottom: 24px; width: min(500px, calc(100vw - 48px)); z-index: 40; display: flex; flex-direction: column; background: #1E1F24; border: 1px solid var(--hairline); border-radius: 18px; box-shadow: 0 24px 70px rgba(0,0,0,.45); }
+  #onb-topo { padding: 20px 26px 0; }
+  #onb-etapas { list-style: none; display: flex; justify-content: space-between; gap: 6px; margin: 0; padding: 0; font-size: 12px; font-weight: 600; color: #7D828D; }
+  #onb-etapas .feita { color: var(--grey); } #onb-etapas .aqui { color: var(--ink); }
+  .trilho { height: 4px; background: rgba(236,234,227,.12); border-radius: 3px; margin-top: 10px; overflow: hidden; }
+  .trilho b { display: block; height: 100%; width: 0; background: #D1DECD; border-radius: 3px; transition: width .45s var(--ease); }
+  #onb-form { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  #onb-telas { flex: 1; min-height: 0; overflow: auto; padding: 30px 26px 12px; }
+  #onb-telas .tela { display: none; } #onb-telas .tela.atual { display: block; animation: entrar .35s var(--ease); }
+  .palco-pe { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 26px 22px; }
+  .palco-pe button { padding: 11px 18px; font-size: 14px; }
+  #onb-erro { padding: 0 26px; }
+  /* the guide: a shorter box, in the colour of the room it is showing */
+  #guia { top: auto; bottom: auto; top: 50%; transform: translateY(-50%); --sala: #D1DECD; border-top: 5px solid var(--sala); }
+  #guia-corpo { padding: 26px 26px 6px; min-height: 270px; } #guia-corpo.entra { animation: entrar .4s var(--ease); }
+  #guia-nome { display: inline-block; font-size: 12px; font-weight: 700; color: #15161A; background: var(--sala); border-radius: 99px; padding: 4px 11px; }
+  #guia-nome::first-letter { text-transform: uppercase; }
+  #guia h2 { font-size: 25px; line-height: 1.2; letter-spacing: -.02em; margin: 14px 0 8px; text-wrap: balance; }
+  #guia p { font-size: 15px; line-height: 1.55; margin: 0; color: #D6D9E0; }
+  #guia-voce { margin-top: 16px; padding: 12px 14px; border-radius: 11px; background: #15161A; font-size: 14px; line-height: 1.5; } #guia-voce b { display: block; font-size: 12px; color: var(--sala); margin-bottom: 2px; }
+  #guia-pontos { display: flex; gap: 5px; } #guia-pontos i { width: 7px; height: 7px; border-radius: 99px; background: rgba(236,234,227,.2); transition: all .3s var(--ease); } #guia-pontos .feito { background: rgba(236,234,227,.5); } #guia-pontos .aqui { width: 20px; background: var(--sala); }
+  #guia-conta { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  #guia-fechar { position: absolute; right: 16px; top: 16px; }
+  #guia-inicio { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 6px 26px 4px; } #guia-inicio button { padding: 13px; font-size: 14px; }
+  #ver-guia { position: fixed; left: 20px; bottom: 20px; z-index: 10; font-size: 12px; padding: 7px 12px; border-radius: 99px; background: #1E1F24; color: var(--grey); } #ver-guia:hover { color: var(--ink); }
+  body.limpo #ver-guia { display: none; }
+  /* the sections of the panel */
+  #secoes { display: flex; gap: 4px; margin: 0 0 14px; border-bottom: 1px solid var(--hairline); }
+  #secoes button { flex: 1; background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; padding: 8px 4px 10px; color: var(--grey); }
+  #secoes button.ativa { color: var(--ink); border-bottom-color: #D1DECD; }
+  .conta { display: inline-block; font-size: 11px; font-weight: 700; line-height: 1; color: #15161A; background: #F2B84B; border-radius: 99px; padding: 3px 7px; margin-left: 4px; }
+  .nova-pesquisa textarea { margin-top: 2px; resize: vertical; }
+  .modelo input { width: 100%; font: 13px var(--ui); color: var(--ink); background: #1B1C21; border: 1px solid var(--hairline); border-radius: 8px; padding: 8px; margin-top: 8px; }
+  .pastas { display: grid; gap: 8px; }
+  .pasta { text-align: left; padding: 13px 14px; border-radius: 12px; display: grid; gap: 4px; font-weight: 500; }
+  .pasta-topo { display: flex; justify-content: space-between; align-items: center; } .pasta b { font-size: 15px; } .pasta small { font-size: 12px; line-height: 1.4; color: var(--grey); } .pasta .etapa { font-size: 12px; }
+  button.link.voltar { margin: 0 0 10px; font-size: 13px; text-decoration: none; }
+  .nome-pasta { margin: 0 0 2px; font-size: 19px; letter-spacing: -.01em; } .nome-pasta + .etapa { margin-bottom: 14px; line-height: 1.4; }
+  .todas { display: block; width: 100%; margin: 0 0 10px; }
+  .numeros-ideias { display: flex; flex-wrap: wrap; gap: 5px; margin: 12px 0 8px; }
+  .numeros-ideias button { position: relative; min-width: 36px; padding: 7px 6px; font-size: 12px; color: var(--grey); }
+  .numeros-ideias .aqui { background: var(--ink); color: #15161A; border-color: var(--ink); } .numeros-ideias .ok:not(.aqui) { color: #9BE3A8; border-color: rgba(155,227,168,.4); }
+  .numeros-ideias .novinha::after { content: ''; position: absolute; right: -2px; top: -2px; width: 8px; height: 8px; border-radius: 50%; background: #F2B84B; }
+  .ideia header { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; } .ideia header h3 { margin: 0; font-size: 16px; } .ideia .de { margin-left: auto; font-size: 12px; color: var(--grey); }
+  .seta { width: 34px; height: 34px; padding: 0; font-size: 20px; line-height: 1; border-radius: 50%; }
+  .selo-ideia { font-size: 11px; font-weight: 700; border-radius: 99px; padding: 3px 8px; background: rgba(236,234,227,.12); } .selo-ideia.ok { background: rgba(155,227,168,.16); color: #9BE3A8; }
+  .ideia dl { margin: 0; } .campo { margin-bottom: 11px; } .campo dt { font-size: 12px; color: var(--grey); } .campo dd { margin: 1px 0 0; font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; } .campo a { color: #A9C7F5; } .campo .numeros { color: #9BE3A8; font-weight: 600; }
+  .decisao { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; margin-top: 6px; } .decisao button { padding: 10px 6px; }
+  .trabalho { font-size: 13px; font-weight: 600; color: #F2D38B; margin-top: 6px; } .andando .trabalho, .ideia .trabalho { animation: respira 1.6s infinite alternate ease-in-out; } @keyframes respira { to { opacity: .55; } }
+  .recusada { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; color: var(--grey); padding: 7px 0; border-bottom: 1px solid var(--hairline); } .recusada button { flex-shrink: 0; padding: 6px 9px; font-size: 12px; }
+  .explica { line-height: 1.5; margin-bottom: 10px; } .explica b { color: var(--ink); }
+  #aviso { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); z-index: 80; display: flex; align-items: center; gap: 12px; max-width: min(560px, 92vw); background: var(--ink); color: #15161A; border-radius: 12px; padding: 11px 14px; font-size: 14px; font-weight: 600; box-shadow: 0 14px 40px rgba(0,0,0,.45); }
+  #aviso button { background: #15161A; color: var(--ink); border: 0; flex-shrink: 0; }
+  :is(button, a, summary):focus-visible { outline: 2px solid #D1DECD; outline-offset: 2px; }
+  @media (max-height: 760px) { #onb-telas { padding-top: 20px; } #guia-corpo { min-height: 240px; padding-top: 20px; } }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; } }
+  #onb-erro, #cerebro-erro, #pastas-erro, #conexoes-erro { color: #F2A0A0; font-size: 13px; min-height: 18px; margin-top: 8px; }
   /* the boss window: Perfil and Conexões tabs */
   #cerebro .abas { display: flex; gap: 4px; margin-bottom: 14px; border-bottom: 1px solid var(--hairline); }
   #cerebro .aba { background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; padding: 6px 10px 8px; color: var(--grey); }
@@ -181,7 +254,6 @@
   .publicar .quando label { flex: 1; display: flex; gap: 6px; align-items: center; justify-content: center; font-size: 13px; font-weight: 600; border: 1px solid var(--hairline); border-radius: 7px; padding: 7px 8px; cursor: pointer; background: var(--surface-soft); }
   .publicar .quando label.marcada { background: var(--ink); color: #15161A; border-color: var(--ink); }
   .publicar input[type=datetime-local] { width: 100%; font: 13px var(--ui); color: var(--ink); background: #1B1C21; border: 1px solid var(--hairline); border-radius: 8px; padding: 8px; margin-top: 8px; color-scheme: dark; }
-  .publicar input[type=datetime-local][hidden] { display: none; }
   .redes-agendadas { margin: 8px 0 0; padding: 0; list-style: none; font-size: 13px; }
   .redes-agendadas li { padding: 3px 0; }
   .redes-agendadas .erro { margin: 2px 0 4px; }
@@ -194,8 +266,10 @@
   .leitura-numeros ul { margin: 2px 0 4px; padding-left: 18px; }
   .leitura-numeros .rotulo { font-weight: 700; margin-top: 4px; }
   #leitura-texto.compacto { font-size: 17px; line-height: 1.6; }
-  #cerebro .acoes { margin-top: 4px; align-items: center; }
-  #cerebro .acoes .direita { margin-left: auto; display: flex; gap: 6px; }
+  #cerebro .caixa { width: min(680px, 94vw); padding: 22px; }
+  #cerebro .blocos { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 4px; } #cerebro .blocos button { border-radius: 99px; padding: 7px 13px; font-size: 12px; color: var(--grey); } #cerebro .blocos .ativa { background: var(--ink); color: #15161A; border-color: var(--ink); }
+  #cerebro .perguntas section { padding: 14px 0; } #cerebro .perguntas section h2 { font-size: 16px; } #cerebro .perguntas section .dica { margin: 2px 0 6px; font-size: 13px; }
+  #cerebro .pe { position: sticky; bottom: -22px; margin: 0 -22px -22px; padding: 10px 22px 18px; background: #1E1F24; border-top: 1px solid var(--hairline); display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; } #cerebro .pe [role=alert] { flex: 1 1 100%; margin: 0; }
   @keyframes entrar { from { opacity: 0; transform: translateX(14px); } to { opacity: 1; transform: none; } }
   .janela label.checar { display: flex; gap: 8px; align-items: center; color: var(--ink); }
   .janela label.checar input { width: auto; margin: 0; }
@@ -212,10 +286,9 @@
   #soltar { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(15,16,19,.85); font: 700 22px var(--ui); z-index: 60; border: 3px dashed var(--ink); }
   body.soltando #soltar { display: flex; }
   #fechado { position: fixed; top: 0; left: 0; right: 0; z-index: 70; background: #B3261E; color: #fff; font: 700 14px var(--ui); text-align: center; padding: 14px 20px; }
-  #fechado[hidden] { display: none; }
 </style>
 </head>
-<body class="dark">
+<body class="dark carregando">
 <canvas id="scene"></canvas>
 <div id="hud"></div>
 
@@ -226,9 +299,27 @@
     <button id="tenho-ideia">Tenho uma ideia</button>
     <button id="ja-gravei" class="forte">Já gravei</button>
   </div>
+  <div id="secoes" role="tablist"><button data-secao="videos" class="ativa" role="tab" aria-selected="true">Vídeos <span class="conta" hidden></span></button><button data-secao="ideias" role="tab" aria-selected="false">Ideias <span class="conta" hidden></span></button><button data-secao="roteiros" role="tab" aria-selected="false">Roteiros <span class="conta" hidden></span></button></div>
   <input id="arquivo" type="file" accept="video/*" hidden>
-  <div id="lista"></div>
+  <div id="sec-videos" role="tabpanel"><div id="lista"></div></div>
+  <div id="sec-ideias" role="tabpanel" hidden></div>
+  <div id="sec-roteiros" role="tabpanel" hidden></div>
 </aside>
+<button id="ver-guia" type="button">Ver o guia</button>
+<div id="onboarding" class="palco-caixa" role="dialog" aria-modal="true" aria-label="Conversa com o chefe" hidden>
+  <div id="onb-topo"><ol id="onb-etapas"></ol><div class="trilho"><b id="onb-barra"></b></div></div>
+  <form id="onb-form" novalidate>
+    <div id="onb-telas" class="perguntas"></div>
+    <div id="onb-erro" role="alert"></div>
+    <div class="palco-pe"><button type="button" id="onb-voltar">Voltar</button><button type="submit" id="onb-seguir" class="forte">Continuar</button></div>
+  </form>
+</div>
+<div id="guia" class="palco-caixa" role="dialog" aria-modal="true" aria-labelledby="guia-titulo" hidden>
+  <button type="button" id="guia-fechar">Fechar</button>
+  <div id="guia-corpo" aria-live="polite"><span id="guia-nome"></span><h2 id="guia-titulo"></h2><p id="guia-texto"></p><div id="guia-voce"><b>O que você faz aqui</b><span id="guia-voce-texto"></span></div></div>
+  <div id="guia-inicio" hidden><button type="button" data-destino="ideias" class="forte">Quero ideias</button><button type="button" data-destino="videos">Já tenho uma gravação</button></div>
+  <div class="palco-pe"><button type="button" id="guia-voltar">Voltar</button><div id="guia-pontos" aria-hidden="true"></div><span id="guia-conta"></span><button type="button" id="guia-seguir" class="forte">Continuar</button></div>
+</div>
 <div id="zoomCtl">
   <button id="zIn" title="aproximar (+)">+</button>
   <button id="zOut" title="afastar (−)">−</button>
@@ -237,26 +328,23 @@
 <div id="modal"><div class="caixa"><div class="topo"><span>Escolha formato e estilo do vídeo</span><span><a id="modal-aba" target="_blank" rel="noopener">abrir em outra aba</a> · <button id="modal-fechar">Fechar</button></span></div><iframe title="Painel da Máquina de Edição"></iframe></div></div>
 <div id="ideia" class="janela"><form id="ideia-form" class="caixa">
   <h2>Tenho uma ideia</h2>
-  <div class="etapa">A Pesquisa acha vídeos que já funcionaram e o Roteiro escreve o texto pra você gravar.</div>
+  <div class="etapa">A Pesquisa acha vídeos que já funcionaram e traz três ideias em cima da sua.</div>
   <label>Qual é a ideia do vídeo?<textarea id="ideia-tema" rows="3" maxlength="300" placeholder="Ex.: 3 jeitos de usar IA pra responder cliente no WhatsApp"></textarea></label>
   <label class="checar"><input type="checkbox" id="ideia-pular"> Já sei o que quero: pular a pesquisa</label>
   <div class="acoes"><button type="button" id="ideia-cancelar">Cancelar</button><button type="submit" id="ideia-enviar" class="forte">Começar</button></div>
 </form></div>
 <div id="cerebro" class="janela"><div class="caixa">
-  <div class="abas" role="tablist"><button type="button" class="aba ativa" data-aba="perfil" role="tab">Perfil</button><button type="button" class="aba" data-aba="conexoes" role="tab">Conexões</button></div>
-  <form id="cerebro-form" data-painel="perfil">
-  <h2>Conte pro chefe quem você é</h2>
-  <div class="etapa">O chefe passa isso pra todas as salas: a pesquisa, o roteiro e a legenda. Dá pra mudar quando quiser: é só clicar no chefe, no meio da Oficina.</div>
-  <div id="cerebro-antigo" class="etapa" hidden>Você já tinha um perfil escrito à mão. Ao salvar, ele fica guardado no arquivo perfil-antigo.md, dentro da pasta cerebro.</div>
-  <div class="progresso"><span id="cerebro-contagem">Pergunta 1 de 5</span><span id="cerebro-pct">0%</span></div>
-  <div class="trilho"><b id="cerebro-barra"></b></div>
-  <div class="passo" data-obrigatorio="Conte sobre o que você fala."><label for="c-nicho">Sobre o que você fala?</label><div class="dica">O seu nicho, em uma ou duas frases.</div><textarea id="c-nicho" name="nicho" rows="3" maxlength="600" placeholder="Ex.: IA e automação pra pequenos negócios"></textarea></div>
-  <div class="passo" data-obrigatorio="Conte pra quem você fala."><label for="c-publico">Pra quem você fala?</label><div class="dica">O seu público: quem assiste e o que busca.</div><textarea id="c-publico" name="publico" rows="3" maxlength="600" placeholder="Ex.: donos de loja que querem vender mais sem contratar"></textarea></div>
-  <div class="passo" data-obrigatorio="Conte como você fala."><label for="c-tom">Como você fala?</label><div class="dica">O seu tom de voz.</div><textarea id="c-tom" name="tom" rows="3" maxlength="600" placeholder="Ex.: direto, com humor, sem palavrão"></textarea></div>
-  <div class="passo"><label for="c-arroba">Qual é o @ do seu perfil?</label><div class="dica">Opcional.</div><input type="text" id="c-arroba" name="arroba" maxlength="31" placeholder="@seuperfil"></div>
-  <div class="passo"><label for="c-ref1">Quais perfis você admira?</label><div class="dica">Até 3. Pode ser o @ ou o link do perfil. Opcional.</div><input type="text" id="c-ref1" name="ref1" placeholder="@perfil"><input type="text" name="ref2" placeholder="@perfil"><input type="text" name="ref3" placeholder="@perfil"></div>
-  <div id="cerebro-erro" role="alert"></div>
-  <div class="acoes"><button type="button" id="cerebro-depois">Depois</button><span class="direita"><button type="button" id="cerebro-voltar">Voltar</button><button type="submit" id="cerebro-salvar" class="forte">Próximo</button></span></div>
+  <div class="abas" role="tablist"><button type="button" class="aba ativa" data-aba="perfil" role="tab">Perfil</button><button type="button" class="aba" data-aba="pastas" role="tab">Pastas</button><button type="button" class="aba" data-aba="conexoes" role="tab">Conexões</button></div>
+  <form id="cerebro-form" data-painel="perfil" novalidate>
+    <div class="blocos" id="cerebro-blocos"></div>
+    <div id="cerebro-perguntas" class="perguntas"></div>
+    <div class="pe"><div id="cerebro-erro" role="alert"></div><button type="button" id="cerebro-cancelar">Cancelar</button><button type="submit" id="cerebro-salvar" class="forte">Salvar</button></div>
+  </form>
+  <form id="pastas-form" data-painel="pastas" novalidate hidden>
+    <h2>Suas pastas de conteúdo</h2>
+    <div class="etapa">Cada ideia da Pesquisa cai numa destas. Se você tirar uma pasta, as ideias dela vão pra primeira da lista.</div>
+    <div id="pastas-editor" class="perguntas"></div>
+    <div class="pe"><div id="pastas-erro" role="alert"></div><button type="button" id="pastas-cancelar">Cancelar</button><button type="submit" id="pastas-salvar" class="forte">Salvar</button></div>
   </form>
   <div id="conexoes" data-painel="conexoes" hidden>
     <h2>Conexões</h2>
@@ -274,6 +362,13 @@
       <div class="desligada"><a href="https://app.postforme.dev" target="_blank" rel="noopener">Como tirar a chave</a><input type="text" placeholder="Cole a chave aqui" autocomplete="off" spellcheck="false"><div class="acoes"><button type="button" class="forte" data-con="conectar">Conectar</button></div></div>
       <div class="ligada" hidden><div class="ok">Conectado</div><div class="acoes"><button type="button" data-con="desconectar">Desconectar</button></div></div>
     </div>
+    <div class="conexao" data-servico="apify">
+      <h3>Apify</h3>
+      <div class="etapa">Mostra as views de cada vídeo da Pesquisa e quantas vezes ele passou da média do perfil. É opcional: sem ele a Pesquisa funciona igual, só que sem os números.</div>
+      <div class="etapa">A conta grátis vem com US$ 5 de crédito por mês, que dão pra cerca de 20 pesquisas.</div>
+      <div class="desligada"><a href="https://console.apify.com/settings/integrations" target="_blank" rel="noopener">Pegar o token no Apify</a><input type="text" placeholder="apify_api_..." aria-label="Token do Apify" autocomplete="off" spellcheck="false"><div class="acoes"><button type="button" class="forte" data-con="conectar">Conectar</button></div></div>
+      <div class="ligada" hidden><div class="ok">Conectado</div><div class="acoes"><button type="button" data-con="desconectar">Desconectar</button></div></div>
+    </div>
     <div id="conexoes-erro" role="alert"></div>
     <div class="acoes"><button type="button" id="conexoes-fechar">Fechar</button></div>
   </div>
@@ -284,6 +379,7 @@
 </div></div>
 <div id="destino" class="janela"><div class="caixa"><h2>De qual vídeo é esta gravação?</h2><div class="etapa" id="destino-arquivo"></div><div id="destino-lista"></div></div></div>
 <div id="envio" hidden></div>
+<div id="aviso" role="status" hidden></div>
 <div id="soltar">Solte o vídeo bruto aqui</div>
 <div id="fechado" role="alert" hidden>A Oficina foi fechada. Abra o Claude Code e chame /oficina-de-conteudo de novo.</div>
 <!--APP-->

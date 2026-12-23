@@ -4,8 +4,11 @@ import { mensagemAmigavel } from '../lib/mensagens-erro.mjs';
 
 test('login expirado do Claude Code vira pedido de login em pt-BR', () => {
   const m = mensagemAmigavel('Failed to authenticate: OAuth session expired and could not be refreshed');
-  assert.match(m, /faça login de novo/);
+  assert.match(m, /sem login no Terminal/);
+  assert.match(m, /Tentar de novo/);
   assert.doesNotMatch(m, /OAuth/);
+  // The Claude app being signed in does not sign the terminal in: this is what it prints then.
+  assert.equal(mensagemAmigavel('Not logged in · Please run /login in Claude Code in a terminal on the machine where this ran'), m);
 });
 
 test('limite de uso e serviço instável têm texto próprio', () => {

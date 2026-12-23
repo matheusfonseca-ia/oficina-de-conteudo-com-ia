@@ -100,3 +100,11 @@ test('resumo: um vídeo enviando, agendado ou esperando os números continua nos
     for (const chave of ['pesquisa', 'roteiro', 'edicao', 'capa', 'postagem']) assert.equal(r[chave].contador, 1, `${chave} em ${etapa}`);
   }
 });
+
+test('resumoDasSalas: the idea bank keeps Pesquisa and Roteiro busy even without a video', () => {
+  const salas = carregarSalas(), nada = { pesquisa: 0, roteiro: 0 }, sem = { pesquisa: null, roteiro: null };
+  const ver = (ideias, fichas = []) => resumoDasSalas(salas, fichas, undefined, { ideias: { trabalhos: {}, erros: sem, novas: nada, feitas: 0, ...ideias } }).slice(0, 2).map(s => [s.estado, s.texto, s.contador]);
+  assert.deepEqual(ver({ trabalhos: { pesquisa: true }, feitas: 4 }), [['trabalhando', 'Pesquisando ideias', 4], ['ocioso', 'Sem vídeos agora', 0]]);
+  assert.deepEqual(ver({ novas: { pesquisa: 1, roteiro: 3 } }).map(x => x.slice(0, 2)), [['esperando', '1 ideia nova pra você ver'], ['esperando', '3 roteiros novos pra você ver']]);
+  assert.deepEqual(ver({ erros: { pesquisa: 'não achou', roteiro: null } })[0].slice(0, 2), ['problema', 'não achou']);
+});

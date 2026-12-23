@@ -1,8 +1,11 @@
-// The page's dialogs: a new idea, the Cérebro interview, reading the script full screen,
+// The page's dialogs: a new idea, the boss window (profile, folders, connections), reading a script full screen,
 // and asking which video a recording belongs to.
 import { api } from './api.js';
+import { validarPerfil } from '../lib/perfil.mjs';
+import { ETAPAS, TELAS, preencher, lerRespostas, mostrarProdutos, editorDePastas, lerPastas } from './perfil-form.js';
+import { mostrarSecao } from './secoes.js';
+import { $, esc, avisar } from './util.js';
 
-const $ = s => document.querySelector(s);
 const abrir = id => $(id).classList.add('aberta');
 const fechar = id => $(id).classList.remove('aberta');
 
@@ -16,7 +19,9 @@ export function iniciarFormularios() {
     const tema = $('#ideia-tema').value.trim();
     if (!tema) return alert('Escreva a ideia do vídeo.');
     const btn = $('#ideia-enviar'); btn.disabled = true;
-    try { await api.post('/api/ideia', { tema, pularPesquisa: $('#ideia-pular').checked }); e.target.reset(); fechar('#ideia'); }
+    const pular = $('#ideia-pular').checked;
+    // Skipping the research makes the video right away; otherwise the idea goes to the Pesquisa, which brings three.
+    try { await (pular ? api.post('/api/ideia', { tema, pularPesquisa: true }) : api.post('/api/pesquisas', { texto: tema })); e.target.reset(); fechar('#ideia'); mostrarSecao(pular ? 'videos' : 'ideias'); }
     catch (err) { alert(err.message); }
     finally { btn.disabled = false; }
   });
@@ -27,25 +32,24 @@ export function iniciarFormularios() {
   $('#conexoes-fechar').addEventListener('click', () => fechar('#cerebro'));
   $('#conexoes').addEventListener('click', e => { const b = e.target.closest('[data-con]'); if (b) agirConexao(b); });
   $('#conexoes').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('input')) { e.preventDefault(); const b = e.target.closest('.conexao').querySelector('[data-con="conectar"]'); if (!b.disabled) agirConexao(b); } });
-  $('#cerebro-depois').addEventListener('click', () => fechar('#cerebro'));
-  $('#cerebro-voltar').addEventListener('click', () => irPara(passoAtual - 1));
-  // Enter goes to the next question (Shift+Enter still breaks a line in the bigger answers).
-  $('#cerebro-form').addEventListener('keydown', e => {
-    if (e.key === 'Enter' && !e.shiftKey && e.target.tagName === 'TEXTAREA') { e.preventDefault(); $('#cerebro-form').requestSubmit(); }
-  });
+  for (const id of ['#cerebro-cancelar', '#pastas-cancelar']) $(id).addEventListener('click', () => fechar('#cerebro'));
+  $('#cerebro-blocos').addEventListener('click', e => { const b = e.target.closest('button'); if (b) mostrarBloco(Number(b.dataset.bloco)); });
+  $('#cerebro-form').addEventListener('input', () => { mostrarProdutos($('#cerebro-perguntas')); $('#cerebro-erro').textContent = ''; });
   $('#cerebro-form').addEventListener('submit', async e => {
     e.preventDefault();
-    const f = e.target, passos = [...f.querySelectorAll('.passo')], atual = passos[passoAtual];
-    const obrigatorio = atual.dataset.obrigatorio;
-    if (obrigatorio && !atual.querySelector('textarea, input').value.trim()) { $('#cerebro-erro').textContent = obrigatorio; return; }
-    if (passoAtual < passos.length - 1) return irPara(passoAtual + 1);
-    const btn = $('#cerebro-salvar'); btn.disabled = true;
-    try {
-      await api.post('/api/cerebro', { nicho: f.nicho.value, publico: f.publico.value, tom: f.tom.value, arroba: f.arroba.value,
-        referencias: [f.ref1.value, f.ref2.value, f.ref3.value] });
-      mostrarProgresso(passos.length, passos.length);
-      setTimeout(() => fechar('#cerebro'), 450);
-    } catch (err) { $('#cerebro-erro').textContent = err.message; }
+    const dados = lerRespostas($('#cerebro-perguntas')), btn = $('#cerebro-salvar');
+    // What is missing may be in another part: go there.
+    try { validarPerfil(dados); } catch (err) { mostrarBloco(TELAS.find(t => t.campos.includes(err.campo))?.etapa ?? 0); $('#cerebro-erro').textContent = err.message; $(`#cerebro-perguntas [name="${err.campo}"]`)?.focus(); return; }
+    btn.disabled = true;
+    try { await api.post('/api/cerebro', dados); fechar('#cerebro'); avisar('Perfil salvo. As salas já usam no próximo trabalho.'); }
+    catch (err) { $('#cerebro-erro').textContent = err.message; }
+    finally { btn.disabled = false; }
+  });
+  $('#pastas-form').addEventListener('submit', async e => {
+    e.preventDefault();
+    const btn = $('#pastas-salvar'); btn.disabled = true; $('#pastas-erro').textContent = '';
+    try { await api.post('/api/pastas', { pastas: lerPastas($('#pastas-editor')) }); fechar('#cerebro'); avisar('Pastas salvas.'); }
+    catch (err) { $('#pastas-erro').textContent = err.message; }
     finally { btn.disabled = false; }
   });
 
@@ -54,18 +58,29 @@ export function iniciarFormularios() {
   addEventListener('keydown', e => { if (e.key === 'Escape') for (const id of ['#leitura', '#ideia', '#cerebro']) fechar(id); });
 }
 
-export async function abrirCerebro() {
-  const { perfil, texto } = await api.get('/api/cerebro');
-  const f = $('#cerebro-form');
-  f.nicho.value = perfil?.nicho || ''; f.publico.value = perfil?.publico || ''; f.tom.value = perfil?.tom || ''; f.arroba.value = perfil?.arroba || '';
-  [f.ref1.value, f.ref2.value, f.ref3.value] = [0, 1, 2].map(i => perfil?.referencias?.[i] || '');
-  $('#cerebro-antigo').hidden = !(!perfil && texto);
-  mostrarAba('perfil'); abrir('#cerebro'); irPara(0);
+// The same questions of the onboarding, all of a part on the screen at once.
+async function abrirPerfil() {
+  const { perfil } = await api.get('/api/cerebro'), raiz = $('#cerebro-perguntas');
+  $('#cerebro-blocos').innerHTML = ETAPAS.slice(0, -1).map((n, i) => `<button type="button" data-bloco="${i}">${esc(n)}</button>`).join('');
+  raiz.innerHTML = TELAS.map(t => `<section data-bloco="${t.etapa}"><h2>${esc(t.etapa ? t.titulo : 'Seus dados')}</h2><p class="dica">${esc(t.dica)}</p>${t.html}</section>`).join('');
+  preencher(raiz, perfil); $('#cerebro-erro').textContent = '';
+  mostrarAba('perfil'); abrir('#cerebro'); mostrarBloco(0);
+}
+function mostrarBloco(n) {
+  for (const b of document.querySelectorAll('#cerebro-blocos button')) b.classList.toggle('ativa', Number(b.dataset.bloco) === n);
+  for (const s of document.querySelectorAll('#cerebro-perguntas section')) s.hidden = Number(s.dataset.bloco) !== n;
+  $('#cerebro .caixa').scrollTop = 0;
+}
+async function abrirPastas() {
+  const { pastas } = await api.get('/api/ideias');
+  editorDePastas($('#pastas-editor'), pastas); $('#pastas-erro').textContent = '';
+  mostrarAba('pastas'); abrir('#cerebro');
 }
 
 // `servico`: the connection a room card asked for (its key field gets the focus).
 export async function abrirChefe(aba = 'perfil', servico = null) {
-  if (aba !== 'conexoes') return abrirCerebro();
+  if (aba === 'perfil') return abrirPerfil();
+  if (aba === 'pastas') return abrirPastas();
   mostrarAba('conexoes'); abrir('#cerebro');
   pintarConexoes((await api.estado()).conexoes || {});
   const campos = [...document.querySelectorAll('#conexoes .desligada:not([hidden]) input')];
@@ -96,25 +111,6 @@ async function agirConexao(btn) {
     pintarConexoes(r.conexoes);
   } catch (e) { $('#conexoes-erro').textContent = e.message; }
   finally { btn.disabled = false; }
-}
-
-// The boss interview walks one question at a time; the bar fills as each answer is done.
-let passoAtual = 0;
-function mostrarProgresso(feitos, total) {
-  const pct = Math.round((feitos / total) * 100);
-  $('#cerebro-barra').style.width = pct + '%';
-  $('#cerebro-pct').textContent = pct + '%';
-}
-function irPara(i) {
-  const passos = [...document.querySelectorAll('#cerebro .passo')];
-  passoAtual = Math.max(0, Math.min(passos.length - 1, i));
-  passos.forEach((p, j) => p.classList.toggle('atual', j === passoAtual));
-  $('#cerebro-contagem').textContent = `Pergunta ${passoAtual + 1} de ${passos.length}`;
-  mostrarProgresso(passoAtual, passos.length);
-  $('#cerebro-erro').textContent = '';
-  $('#cerebro-voltar').style.visibility = passoAtual ? 'visible' : 'hidden';
-  $('#cerebro-salvar').textContent = passoAtual === passos.length - 1 ? 'Salvar' : 'Próximo';
-  passos[passoAtual].querySelector('textarea, input').focus();
 }
 
 export function abrirLeitura(roteiro) { abrirTexto(roteiro?.titulo || 'Roteiro', textoDoRoteiro(roteiro)); }

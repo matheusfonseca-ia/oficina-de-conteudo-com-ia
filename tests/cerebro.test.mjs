@@ -3,47 +3,76 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { validarPerfil, salvarPerfil, lerCerebro } from '../lib/cerebro.mjs';
+import { salvarPerfil, lerCerebro } from '../lib/cerebro.mjs';
+import { validarPerfil, perfilEmTexto, perfilParaFormulario } from '../lib/perfil.mjs';
+import { lerInicio, marcarGuiaVisto } from '../lib/inicio.mjs';
+import { PERFIL } from './fixtures/perfil.mjs';
 import { registrarAprendizado, lerAprendizados } from '../lib/aprendizados.mjs';
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'ofc-cer-'));
-const BOM = { nicho: ' IA pra pequenos negócios ', publico: 'donos de loja', tom: 'direto e brincalhão', arroba: 'matheus.ia', referencias: ['https://instagram.com/perfil1', 'perfil.dois', '', '  '] };
+const antigo = { nicho: 'IA pra lojas', publico: 'lojistas', tom: 'direto', arroba: '@eu', referencias: ['@um', 'https://instagram.com/dois'] };
+const gravarAntigo = d => { fs.writeFileSync(path.join(d, 'perfil.json'), JSON.stringify(antigo)); fs.writeFileSync(path.join(d, 'perfil.md'), '# Quem eu sou\nIA pra lojas'); };
 
-test('validarPerfil trims, adds the @ and drops empty links', () => {
-  const p = validarPerfil(BOM);
-  assert.equal(p.nicho, 'IA pra pequenos negócios'); assert.equal(p.arroba, '@matheus.ia');
-  assert.deepEqual(p.referencias, ['https://instagram.com/perfil1', '@perfil.dois']);
-  assert.equal(validarPerfil({ ...BOM, arroba: '' }).arroba, '');
+test('validarPerfil trims, adds the @, reads an Instagram link and drops empty references', () => {
+  const p = validarPerfil(PERFIL);
+  assert.equal(p.versao, 2); assert.equal(p.empresa, 'IA pra pequenos negócios'); assert.equal(p.instagram, '@ana.ia');
+  assert.deepEqual(p.referencias.pessoas, ['https://instagram.com/perfil1', '@perfil.dois']);
+  assert.equal(validarPerfil({ ...PERFIL, instagram: '' }).instagram, '');
+  assert.equal(validarPerfil({ ...PERFIL, instagram: 'https://www.instagram.com/ana.ia/?hl=pt' }).instagram, '@ana.ia');
 });
 
-test('validarPerfil refuses missing answers, bad @, bad links and too many links, in pt-BR', () => {
-  assert.throws(() => validarPerfil({ ...BOM, nicho: ' ' }), /nicho/);
-  assert.throws(() => validarPerfil({ ...BOM, publico: '' }), /público/);
-  assert.throws(() => validarPerfil({ ...BOM, tom: '' }), /tom de voz/);
-  assert.throws(() => validarPerfil({ ...BOM, tom: 'x'.repeat(601) }), /até 600 caracteres/);
-  assert.throws(() => validarPerfil({ ...BOM, arroba: 'meu perfil!' }), /@ do perfil/);
-  assert.throws(() => validarPerfil({ ...BOM, referencias: ['instagram.com/x'] }), /perfis que você admira/);
-  assert.throws(() => validarPerfil({ ...BOM, referencias: ['https://a', 'https://b', 'https://c', 'https://d'] }), /No máximo 3/);
+test('validarPerfil refuses each missing answer in pt-BR', () => {
+  const casos = [[{ nome: ' ' }, /seu nome/], [{ email: '' }, /seu e-mail/], [{ email: 'ana@' }, /e-mail parece errado/], [{ instagram: 'meu perfil!' }, /Instagram parece errado/],
+    [{ quem: '' }, /quem é você/], [{ empresa: '' }, /sua empresa faz/], [{ publico: '' }, /seu público/], [{ porque: '' }, /por que você faz/],
+    [{ fortes: ['a', 'b', ' '] }, /3 pontos fortes/], [{ fracos: [] }, /3 pontos fracos/], [{ personalidade: 'toString' }, /personalidade/], [{ quem: 'x'.repeat(601) }, /até 600 caracteres/],
+    [{ referencias: { pessoas: ['instagram.com/x'] } }, /Pessoas/], [{ referencias: { formatos: ['a', 'b', 'c', 'd'] } }, /No máximo 3/],
+    [{ negocio: { tem: true, esteira: '', ticket: 'x', produtos: 'y' } }, /esteira/], [{ negocio: { tem: true, esteira: 'a', ticket: '', produtos: 'y' } }, /ticket/], [{ negocio: undefined }, /já tem produto/]];
+  for (const [campo, erro] of casos) assert.throws(() => validarPerfil({ ...PERFIL, ...campo }), e => erro.test(e.message) && e.campo === Object.keys(campo)[0], String(erro)); // `campo` tells the onboarding where to stop
+  assert.throws(() => validarPerfil(null), /seu nome/);
+});
+
+test('"Ainda não tenho produto" is a complete answer to stage 4', () => {
+  assert.deepEqual(validarPerfil({ ...PERFIL, negocio: { tem: false, esteira: 'sobra' } }).negocio, { tem: false, esteira: '', ticket: '', produtos: '' });
+  assert.match(perfilEmTexto(validarPerfil({ ...PERFIL, negocio: { tem: false } })), /Ainda não tenho produto/);
+});
+
+test('perfil.md (what the AI reads) never carries the name or the e-mail', () => {
+  const t = perfilEmTexto(validarPerfil(PERFIL));
+  assert.ok(!t.includes('Ana Souza')); assert.ok(!t.includes('ana@example.com'));
+  for (const s of ['consultora de IA', 'donos de loja', 'explico bem', 'não danço', 'Direto e provocador', '@ana.ia', 'R$ 497', '- @perfil.dois', '- @capas']) assert.ok(t.includes(s), s);
 });
 
 test('salvarPerfil writes perfil.json and perfil.md; lerCerebro reads them back', () => {
   const d = tmp();
-  assert.equal(lerCerebro(d).preenchido, false);
-  salvarPerfil(d, BOM);
+  assert.deepEqual([lerCerebro(d).preenchido, lerCerebro(d).completo], [false, false]);
+  salvarPerfil(d, PERFIL);
   const c = lerCerebro(d);
-  assert.equal(c.preenchido, true); assert.equal(c.perfil.publico, 'donos de loja');
-  assert.match(c.texto, /## Tom de voz\ndireto e brincalhão/);
-  assert.match(c.texto, /## Perfis que eu admiro\n- https:\/\/instagram\.com\/perfil1\n- @perfil\.dois/);
+  assert.deepEqual([c.preenchido, c.completo], [true, true]); assert.equal(c.perfil.nome, 'Ana Souza');
+  assert.match(c.texto, /## Tom de voz\nDireto e provocador/);
 });
 
-test('a hand-written perfil.md counts as filled and is kept in perfil-antigo.md, only once', () => {
-  const d = tmp();
-  fs.writeFileSync(path.join(d, 'perfil.md'), 'meu texto');
-  assert.equal(lerCerebro(d).preenchido, true);
-  salvarPerfil(d, BOM);
-  assert.equal(fs.readFileSync(path.join(d, 'perfil-antigo.md'), 'utf8'), 'meu texto');
-  salvarPerfil(d, { ...BOM, nicho: 'outro' });
-  assert.equal(fs.readFileSync(path.join(d, 'perfil-antigo.md'), 'utf8'), 'meu texto');
+test('the first interview still counts, is not complete, and fills the new form', () => {
+  const d = tmp(); gravarAntigo(d);
+  const c = lerCerebro(d);
+  assert.deepEqual([c.preenchido, c.completo], [true, false]);
+  assert.deepEqual(perfilParaFormulario(c.perfil), { instagram: '@eu', empresa: 'IA pra lojas', publico: 'lojistas', referencias: { pessoas: ['@um', 'https://instagram.com/dois'] } });
+  assert.equal(perfilParaFormulario(null), null);
+});
+
+test('the older text (by hand or from the first interview) is kept in perfil-antigo.md, only once', () => {
+  for (const preparar of [d => fs.writeFileSync(path.join(d, 'perfil.md'), 'meu texto'), gravarAntigo]) {
+    const d = tmp(); preparar(d);
+    const antes = fs.readFileSync(path.join(d, 'perfil.md'), 'utf8');
+    salvarPerfil(d, PERFIL); salvarPerfil(d, { ...PERFIL, empresa: 'outra' });
+    assert.equal(fs.readFileSync(path.join(d, 'perfil-antigo.md'), 'utf8'), antes);
+  }
+});
+
+test('the guide is seen once and stays seen', () => {
+  const d = path.join(tmp(), 'nova');
+  assert.equal(lerInicio(d).guia, false);
+  marcarGuiaVisto(d); marcarGuiaVisto(d);
+  assert.equal(lerInicio(d).guia, true);
 });
 
 test('aprendizados: one dated line per adjustment, only for rooms that learn, last N read back', () => {

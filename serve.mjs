@@ -19,6 +19,12 @@ import { agenteDaChecagem } from './lib/agente-runner.mjs';
 import { criarFicha, aplicar, podeCancelar } from './lib/ficha.mjs';
 import { conferirLimites, conferirVideo, legendaDoPost } from './lib/publicar.mjs';
 import { lerCerebro, salvarPerfil } from './lib/cerebro.mjs';
+import { perfilParaFormulario } from './lib/perfil.mjs';
+import { lerInicio } from './lib/inicio.mjs';
+import { BancoDeIdeias } from './lib/banco-de-ideias.mjs';
+import { Pesquisador } from './lib/pesquisador.mjs';
+import { criarRotasIdeias } from './lib/rotas-ideias.mjs';
+import { criarApify } from './lib/apify.mjs';
 import { estadoConexoes, conectar, desconectar, chaveDe, redesPreferidas, salvarRedes, SERVICOS } from './lib/conexoes.mjs';
 import { criarHiggsfield } from './lib/higgsfield.mjs';
 import { criarPostForMe, ErroPostForMe } from './lib/postforme.mjs';
@@ -31,7 +37,7 @@ import { guardarUltimas, lerUltimas, aplicarMesmas } from './lib/mesmas-escolhas
 // only the clock and the cancel route send them. Cancelling is the route POST /api/videos/:id/cancelar.
 const EVENTOS_DO_DONO = new Set(['aprovou', 'revisar', 'tentar-de-novo', 'postado', 'pular', 'escolheu-referencia', 'escolheu-capa', 'republicar', 'postar-na-mao', 'voltar-pra-aprovacao']);
 // How each connection checks a key before saving it.
-const TESTAR_CHAVE = { higgsfield: chave => criarHiggsfield({ chave }).testar(), postForMe: chave => criarPostForMe({ chave }).testar() };
+const TESTAR_CHAVE = { higgsfield: chave => criarHiggsfield({ chave }).testar(), postForMe: chave => criarPostForMe({ chave }).testar(), apify: chave => criarApify({ chave }).testar() };
 const SEM_CHAVE_POSTFORME = 'Conecte o Post for Me primeiro.';
 // A Post for Me call that hangs must not hold a page request forever (the client reads a timeout as "no connection").
 const TEMPO_CHAMADA_MS = 30_000;
@@ -48,7 +54,13 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
   const checar = checagem || (() => checarFerramentas({ skillsDir: config.skillsDir, maquinaDir: config.maquinaDir, claude: config.claude, agente: agenteDaChecagem(config) }));
   let ultimaChecagem = { ok: true, mensagem: null, itens: [], conferindo: true };
   // A reading postponed because Post for Me refused the key raises the "reconnect" notice (the relógio clears it after a good lap).
-  const orquestrador = new Orquestrador({ store, config, cerebroDir: store.cerebroDir, runners, aoAdiar: motivo => { if (motivo === 'CHAVE') relogio.sinalizarChaveRecusada(); } });
+  const banco = new BancoDeIdeias(config.dados);
+  const orquestrador = new Orquestrador({ store, config, cerebroDir: store.cerebroDir, runners, modelos: () => banco.modelos(), aoAdiar: motivo => { if (motivo === 'CHAVE') relogio.sinalizarChaveRecusada(); } });
+  // The idea bank works on the queues of the Pesquisa and the Roteiro, side by side with the videos.
+  const pesquisador = new Pesquisador({ banco, store, config, cerebroDir: store.cerebroDir, limites: orquestrador.limites, runners: runners?.bancoDeIdeias, pular: salasInativas(salas), aoCriarFicha: () => orquestrador.acordar() });
+  const rotasIdeias = criarRotasIdeias({ pesquisador, banco, config });
+  // The onboarding is done when today's questions are answered AND the content folders exist (closing in between continues from the folders).
+  const inicio = cerebro => ({ onboarding: cerebro.completo && banco.pastas().length > 0, guia: lerInicio(config.dados).guia });
   // The weekly summary runs on the Análise room's queue (one Claude at a time there), with the signal of the clock lap that asked for it.
   let resumoEmAndamento = null;
   const resumir = (semana, signal) => {
@@ -64,6 +76,7 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
     ultimaChecagem = checar();
     if (intervaloCaixa) caixa.iniciar(intervaloCaixa);
     orquestrador.retomar();
+    pesquisador.retomar();
     if (relogioOpcoes !== false) relogio.iniciar();
   };
 
@@ -139,12 +152,13 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
         return enviar(res, pagina, { 'content-type': 'text/html; charset=utf-8' });
       }
       if (req.method === 'GET' && url.pathname === '/api/estado') {
-        const fichas = store.listar();
+        const fichas = store.listar(), cerebro = lerCerebro(store.cerebroDir), ideias = pesquisador.resumo();
         // notaEdicao: o recado da Edição pro dono (ex.: "a gravação não segue o roteiro"), mostrado enquanto ele assiste.
         const videos = fichas.map(f => ({ ...f, andamento: orquestrador.andamento(f.id), painelUrl: paineis.aberto(f.id), trabalhando: orquestrador.ocupado(f.id),
           notaEdicao: f.etapa === 'aprovacao-video' ? (lerEstado(store.pasta(f.id))?.mensagem || null) : null }));
-        return json(res, 200, { versao, salas: resumoDasSalas(salas, fichas, ultimaChecagem, { resumos: contarResumos(store.cerebroDir) }), videos, checagem: ultimaChecagem,
-          cerebro: { preenchido: lerCerebro(store.cerebroDir).preenchido }, conexoes: estadoConexoes(config.dados),
+        return json(res, 200, { versao, salas: resumoDasSalas(salas, fichas, ultimaChecagem, { resumos: contarResumos(store.cerebroDir), ideias }), videos, checagem: ultimaChecagem,
+          cerebro: { preenchido: cerebro.preenchido, completo: cerebro.completo }, inicio: inicio(cerebro),
+          ideias: { rev: pesquisador.rev, novas: ideias.novas }, conexoes: estadoConexoes(config.dados),
           avisos: relogio.avisos(), resumo: ultimoResumo(store.cerebroDir)?.semana || null,
           ultimasEscolhas: (u => (u ? { resumo: u.resumo } : null))(lerUltimas(config.dados)) });
       }
@@ -189,7 +203,7 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
         return json(res, 200, { ok: true });
       }
       if (url.pathname === '/api/cerebro') {
-        if (req.method === 'GET') { const { perfil, texto } = lerCerebro(store.cerebroDir); return json(res, 200, { perfil, texto }); }
+        if (req.method === 'GET') { const { perfil, texto, completo } = lerCerebro(store.cerebroDir); return json(res, 200, { perfil: perfilParaFormulario(perfil), texto, completo }); }
         if (req.method !== 'POST') return json(res, 405, { erro: 'Método não permitido.' });
         let dados; try { dados = await corpo(req); } catch (e) { return json(res, e.status || 400, { erro: e.message }); }
         try { return json(res, 200, { perfil: salvarPerfil(store.cerebroDir, dados) }); }
@@ -296,6 +310,11 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
           try { conferirLimites(legendaDoPost(ficha.postagem), contas); conferirVideo(pasta); }
           catch (e) { return json(res, 409, { erro: e.message }); }
         }
+        // "Aprovar e usar como estilo": the script is kept as a model first, so a failure here approves nothing.
+        if (ev.tipo === 'aprovou' && ev.comoEstilo === true) {
+          if (ficha.etapa !== 'aprovacao-roteiro' || !ficha.roteiro) return json(res, 409, { erro: 'Este vídeo não está esperando a aprovação do roteiro.' });
+          try { banco.guardarModelo({ roteiro: ficha.roteiro, videoId: id }); } catch (e) { return json(res, 500, { erro: `Não consegui guardar o estilo: ${e.message}` }); }
+        }
         try {
           const nova = orquestrador.evento(id, { tipo: ev.tipo, texto: ev.texto, sala: ev.sala, indice: ev.indice, publicar: ev.publicar, conta: ev.conta });
           // Approving the post for publishing: the ticked networks are the starting point of the next video.
@@ -305,6 +324,8 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
           return json(res, 200, nova);
         } catch (e) { return json(res, 409, { erro: e.message }); }
       }
+      const deIdeias = await rotasIdeias(req.method, url.pathname, () => corpo(req));
+      if (deIdeias) return json(res, deIdeias.status, deIdeias.corpo);
       return json(res, 404, { erro: 'Não encontrado.' });
     } catch (e) { console.error(e); return json(res, 500, { erro: e.message }); }
   });
@@ -313,9 +334,9 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
   const fechar = () => {
     relogio.parar(); // also aborts the lap in progress (and the weekly summary it may be running)
     caixa.parar(); paineis.fecharTodos(); server.close(); server.closeAllConnections?.();
-    return Promise.all([orquestrador.pararTudo(), resumoEmAndamento]).then(() => {});
+    return Promise.all([orquestrador.pararTudo(), pesquisador.pararTudo(), resumoEmAndamento]).then(() => {});
   };
-  return { server, orquestrador, caixa, paineis, relogio, iniciar, fechar };
+  return { server, orquestrador, pesquisador, caixa, paineis, relogio, iniciar, fechar };
 }
 
 function abrirNavegador(url) {

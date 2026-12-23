@@ -4,7 +4,12 @@ import { criarPacotes } from './pacote.js';
 import { calcularMovimentos } from './movimentos.js';
 import { ETAPAS } from '../lib/ficha.mjs';
 import { ORDEM } from './layout.js';
-import { iniciarFormularios, abrirCerebro, abrirLeitura, abrirTexto, escolherDestino } from './formularios.js';
+import { iniciarFormularios, abrirLeitura, abrirTexto, escolherDestino } from './formularios.js';
+import { iniciarSecoes, mostrarSecao, contarSecoes } from './secoes.js';
+import { iniciarIdeias, atualizarIdeias, abrirPesquisa } from './ideias.js';
+import { abrirOnboarding } from './onboarding.js';
+import { abrirGuia } from './guia.js';
+import { $, esc, urlSegura, avisar } from './util.js';
 
 const ultimaSala = new Map();
 export function aplicarEstado(ESC, estado, pacotes) {
@@ -77,8 +82,6 @@ function imprimir(papel) {
 }
 
 
-const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-const $ = s => document.querySelector(s);
 const ESPERAS = new Set(['escolha-referencia', 'aprovacao-roteiro', 'aguardando-gravacao', 'escolhas-edicao', 'aprovacao-video', 'aprovacao-pacote', 'pronto-pra-postar']);
 const DEPOIS_DA_EXPORTACAO = new Set(['capa', 'postagem', 'aprovacao-pacote', 'pronto-pra-postar', 'publicando', 'agendado', 'aguardando-numeros', 'analise', 'concluido']);
 const notificados = new Set();
@@ -103,8 +106,6 @@ const AVISOS_REDE = {
 };
 AVISOS_REDE.tiktok_business = AVISOS_REDE.tiktok;
 const rotuloConta = c => [NOMES_REDE[c.plataforma] || String(c.plataforma ?? ''), c.usuario].filter(Boolean).join(' · ');
-// Only http(s) links go into an href (already escaped for the double-quoted attribute).
-const urlSegura = u => (typeof u === 'string' && /^https?:\/\//i.test(u) ? esc(u) : null);
 const linkDaConta = (c, texto) => { const u = urlSegura(c.link); return u ? `<a href="${u}" target="_blank" rel="noopener">${esc(texto)}</a>` : esc(texto); };
 // ISO → "AAAA-MM-DDTHH:mm" in the hour of the computer, for <input type="datetime-local">
 function paraCampo(iso) {
@@ -258,7 +259,8 @@ function cartao(v, pfm = false, ultimas = null) {
     if (v.etapa === 'escolha-referencia') corpo += referencias(v);
     if (v.etapa === 'aprovacao-roteiro' && v.roteiro) corpo += `<div class="legenda">${esc(roteiroCurto(v.roteiro))}</div>${v.referencia ? `<div class="etapa">Inspirado em: ${esc(v.referencia.titulo)}</div>` : ''}
       <textarea data-campo="revisao" placeholder="O que mudar no roteiro? Ex.: gancho mais forte, mais curto"></textarea>
-      <div class="acoes"><button data-acao="ler">Ler em tela cheia</button><button data-acao="revisar">Pedir ajuste</button><button class="forte" data-acao="aprovar">Aprovar roteiro</button></div>`;
+      <div class="acoes"><button data-acao="ler">Ler em tela cheia</button><button data-acao="revisar">Pedir ajuste</button></div>
+      <div class="acoes"><button class="forte" data-acao="aprovar">Aprovar roteiro</button><button data-acao="aprovar-estilo" title="O Roteiro passa a escrever seguindo o jeito deste">Aprovar e usar como estilo</button></div>`;
     if (v.etapa === 'aguardando-gravacao') corpo += `<div class="etapa">Grave o vídeo e mande o arquivo aqui.</div>
       <div class="acoes">${v.roteiro ? '<button data-acao="ler">Ler pra gravar</button>' : ''}<label class="botao forte">Enviar gravação<input type="file" accept="video/*" data-acao="enviar-bruto" hidden></label></div>`;
     if (v.etapa === 'escolhas-edicao') corpo += `<div class="acoes"><button class="forte" data-acao="painel">Escolher formato e estilo</button>${ultimas?.resumo ? `<button data-acao="mesmas">Usar as mesmas do último vídeo (${esc(ultimas.resumo)})</button>` : ''}</div>`;
@@ -364,6 +366,7 @@ async function agir(btn) {
     else if (acao === 'refazer-capa') { const texto = ficha.querySelector('[data-campo="revisao"]').value.trim(); if (!texto) throw new Error('Escreva o que mudar na capa.'); await api.post(base + '/evento', { tipo: 'revisar', sala: 'capa', texto }); }
     else if (acao === 'escolher-capa') await api.post(base + '/evento', { tipo: 'escolheu-capa', indice: Number(btn.dataset.indice) });
     else if (acao === 'aprovar') await api.post(base + '/evento', { tipo: 'aprovou' });
+    else if (acao === 'aprovar-estilo') { await api.post(base + '/evento', { tipo: 'aprovou', comoEstilo: true }); avisar('Roteiro aprovado. Ele virou modelo, na aba Roteiros.', 'Ver', () => mostrarSecao('roteiros')); }
     else if (acao === 'publicar') {
       // As redes marcadas e o horário (ou "agora") vão no mesmo "aprovou".
       const marcadas = [...ficha.querySelectorAll('.publicar input[data-conta]:checked')].map(i => i.dataset.conta);
@@ -391,7 +394,7 @@ async function agir(btn) {
     else if (acao === 'pular-pesquisa') await api.post(base + '/evento', { tipo: 'pular', sala: 'pesquisa' });
     else if (acao === 'ler') abrirLeitura(v.roteiro);
     else if (acao === 'copiar') { await navigator.clipboard.writeText(`${v.postagem?.legenda ?? ""}\n\n${(v.postagem?.hashtags || []).join(' ')}`); btn.textContent = 'Copiada!'; }
-    if (acao === 'revisar' || acao === 'refazer-capa' || acao === 'aprovar' || acao === 'publicar' || acao === 'referencia' || acao === 'sem-referencia') rascunhos.delete(id);
+    if (acao === 'revisar' || acao === 'refazer-capa' || acao === 'aprovar' || acao === 'aprovar-estilo' || acao === 'publicar' || acao === 'referencia' || acao === 'sem-referencia') rascunhos.delete(id);
     if (acao === 'aprovar' && window.Notification?.permission === 'default') Notification.requestPermission();
   } catch (e) { alert(e.message); }
   finally { btn.disabled = false; document.activeElement?.blur(); }
@@ -465,12 +468,33 @@ async function enviarArquivos(arquivos) {
     try { await comAviso(f.name, () => destino ? api.uploadBruto(destino, f) : api.upload(f)); } catch (err) { alert(err.message); }
   }
 }
-let cerebroOferecido = false;
+// The first visit: the talk with the boss and then the guide, both mandatory. What is already done is skipped.
+let visitando = false, visitou = false;
+async function primeiraVisita(ESC, e) {
+  if (visitando || visitou || !e.inicio) return;
+  visitando = true;
+  try {
+    if (!e.inicio.onboarding) await abrirOnboarding(ESC, { soPastas: e.cerebro.completo });
+    if (!e.inicio.guia) depoisDoGuia(await abrirGuia(ESC, { obrigatorio: true }));
+    else if (document.body.classList.contains('palco')) { document.body.classList.remove('palco'); ESC.travar(false); ESC.apresentar(null); }
+    visitou = true;
+  } catch (err) { console.warn('primeira visita:', err.message); } // no answer from the server: the next reading tries again
+  finally { visitando = false; }
+}
+const depoisDoGuia = destino => { if (destino === 'ideias') abrirPesquisa(); else if (destino === 'videos') mostrarSecao('videos'); };
+// A video on the panel, from the other sections or from the scene.
+function verVideo(id) {
+  mostrarSecao('videos');
+  const el = document.querySelector(`#lista .ficha[data-id="${CSS.escape(id ?? '')}"]`); if (!el) return;
+  const fechado = el.closest('details:not([open])'); if (fechado) fechado.open = true;
+  el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
 
 export function iniciarPainel(ESC) {
   const pacotes = criarPacotes(ESC); ESC.aoTick(pacotes.tick);
   const placas = criarPlacas(ESC);
-  iniciarFormularios();
+  iniciarFormularios(); iniciarSecoes(); iniciarIdeias({ verVideo });
+  $('#ver-guia').addEventListener('click', () => abrirGuia(ESC).then(depoisDoGuia));
   $('#lista').addEventListener('click', e => { const t = e.target.closest('button[data-acao-lista="mesmas-todos"]'); if (t) { mesmasEmTodos(t); return; } const b = e.target.closest('button[data-acao]'); if (!b) return; if (b.dataset.acao === 'abrir-resumo') abrirResumo(b); else agir(b); });
   // Redes marcadas, "agora" ou "agendar" e o horário: ficam na página e são repintados, sem mexer no HTML da lista.
   const mudouPublicar = e => {
@@ -492,14 +516,20 @@ export function iniciarPainel(ESC) {
     if (f) try { await comAviso(f.name, () => api.uploadBruto(id, f)); } catch (err) { alert(err.message); }
   });
   const arquivos = e => [...(e.dataTransfer?.types || [])].includes('Files');
+  const noPalco = () => document.body.classList.contains('palco'); // first visit: a dropped file is ignored (and never opened by the browser)
   $('#lista').addEventListener('input', e => { const t = e.target.closest('textarea[data-campo]'); if (t) rascunhos.set(t.closest('.ficha').dataset.id, t.value); });
   $('#lista').addEventListener('toggle', e => { if (e.target.tagName === 'DETAILS') concluidosAberto = e.target.open; }, true);
-  addEventListener('dragover', e => { if (!arquivos(e)) return; e.preventDefault(); document.body.classList.add('soltando'); });
+  addEventListener('dragover', e => { if (!arquivos(e)) return; e.preventDefault(); if (!noPalco()) document.body.classList.add('soltando'); });
   addEventListener('dragleave', e => { if (!e.relatedTarget) document.body.classList.remove('soltando'); });
-  addEventListener('drop', async e => { if (!arquivos(e)) return; e.preventDefault(); document.body.classList.remove('soltando'); await enviarArquivos(e.dataTransfer.files); });
+  addEventListener('drop', async e => { if (!arquivos(e)) return; e.preventDefault(); document.body.classList.remove('soltando'); if (!noPalco()) await enviarArquivos(e.dataTransfer.files); });
   $('#modal-fechar').addEventListener('click', fecharModal);
-  addEventListener('keydown', e => { if (e.key.toLowerCase() === 'l' && !e.ctrlKey && !e.metaKey && !e.altKey && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) && !document.activeElement?.isContentEditable) { document.body.classList.toggle('limpo'); ESC.enquadrar(); } });
-  ESC.aoClicarSala(k => { const v = ESC.ultimoEstado?.videos.find(x => salaDaEtapa(x.etapa) === k); if (v) document.querySelector(`.ficha[data-id="${CSS.escape(v.id)}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }); });
+  addEventListener('keydown', e => { if (e.key.toLowerCase() === 'l' && !noPalco() && !e.ctrlKey && !e.metaKey && !e.altKey && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) && !document.activeElement?.isContentEditable) { document.body.classList.toggle('limpo'); ESC.enquadrar(); } });
+  // A room on the scene: the Pesquisa opens the ideas; the Roteiro, its new scripts or models when no video is there.
+  ESC.aoClicarSala(k => {
+    if (k === 'pesquisa') return abrirPesquisa();
+    const v = ESC.ultimoEstado?.videos.find(x => salaDaEtapa(x.etapa) === k);
+    if (v) verVideo(v.id); else if (k === 'roteiro') mostrarSecao('roteiros');
+  });
   // Duas leituras seguidas sem resposta: o servidor caiu (quase sempre porque o Claude Code foi fechado).
   let falhas = 0;
   const ciclo = async () => {
@@ -509,7 +539,10 @@ export function iniciarPainel(ESC) {
     if (e) try {
       ESC.ultimoEstado = e;
       aplicarEstado(ESC, e, pacotes); ESC.aoEstado?.(e); placas(e); renderLista(e);
-      if (e.cerebro && !e.cerebro.preenchido && !cerebroOferecido) { cerebroOferecido = true; abrirCerebro().catch(err => console.warn('cérebro:', err.message)); }
+      document.body.classList.remove('carregando');
+      primeiraVisita(ESC, e);
+      contarSecoes({ videos: e.videos.filter(v => esperandoVoce(v) || v.erro).length, ideias: e.ideias?.novas.pesquisa, roteiros: e.ideias?.novas.roteiro });
+      atualizarIdeias(e).catch(err => console.warn('ideias:', err.message));
       if (modalId && e.videos.find(v => v.id === modalId)?.etapa !== 'escolhas-edicao') fecharModal();
     } catch (err) { console.warn('estado:', err.message); }
     setTimeout(ciclo, 1500);

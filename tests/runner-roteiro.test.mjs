@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { montarPromptRoteiro, lerRespostaRoteiro, rodarRoteiro, roteiroEmTexto } from '../lib/runner-roteiro.mjs';
+import { montarPromptRoteiro, lerRespostaRoteiro, rodarRoteiro, roteiroEmTexto, montarPromptEstilo, lerRespostaEstilo } from '../lib/runner-roteiro.mjs';
 
 const FAKE = path.resolve('tests/fixtures/claude-falso.mjs');
 const config = { claude: { command: process.execPath, prefixArgs: [FAKE] } };
@@ -17,6 +17,7 @@ test('prompt carries idea, profile, chosen reference, past adjustments, previous
 });
 
 test('prompt without reference or revision has no empty sections', () => {
+  assert.doesNotMatch(montarPromptRoteiro({ tema: 't', referencia: { titulo: 'r', url: 'https://x.com/1', porQueFuncionou: '' } }), /Por que funcionou/);
   const p = montarPromptRoteiro({ tema: 'IA', perfil: null, referencia: null, aprendizados: '', revisao: null, anterior: null });
   assert.ok(!p.includes('Referência escolhida')); assert.ok(!p.includes('Versão anterior')); assert.ok(p.includes('tom direto e casual'));
 });
@@ -61,4 +62,27 @@ test('rodarRoteiro lê cerebro/o-que-funcionou.md e manda no prompt (o mesmo tex
   // sem o arquivo, a seção não aparece
   await rodarRoteiro({ pastaVideo: tmp(), ficha: { tema: 'IA', referencia: null, revisao: null, roteiro: null }, cerebroDir: tmp(), config, run });
   assert.ok(!prompt.includes('O que já funcionou'));
+});
+
+const MODELO = t => ({ id: t, roteiro: { titulo: t, gancho: 'G', desenvolvimento: ['a'], cta: 'c', duracaoSegundos: 30 } });
+test('models go into every script prompt: the last three, as a style and never as a subject', () => {
+  const p = montarPromptRoteiro({ tema: 'x', abertura: 'Abre assim', perfil: 'y', modelos: ['M1', 'M2', 'M3', 'M4'].map(MODELO) });
+  assert.match(p, /aprovou como estilo/); assert.match(p, /Nunca copie o assunto/); assert.match(p, /Abertura já escolhida[^\n]*\nAbre assim/);
+  assert.ok(p.includes('M3') && !p.includes('M4'));
+});
+
+test('"mais nesse estilo": prompt with the model, the theme and what already exists; bad scripts are dropped', () => {
+  const p = montarPromptEstilo({ modelo: MODELO('M1'), texto: 'preço', existentes: ['Velho'], perfil: 'y' });
+  for (const s of ['ROTEIROS NOVOS', 'M1', 'preço', 'Velho']) assert.ok(p.includes(s), s);
+  const r = lerRespostaEstilo(JSON.stringify({ roteiros: [MODELO('A').roteiro, { gancho: '' }, ...['B', 'C', 'D'].map(t => MODELO(t).roteiro)] }));
+  assert.deepEqual(r.map(x => x.titulo), ['A', 'B', 'C']);
+  assert.throws(() => lerRespostaEstilo('{}'), /não devolveu os roteiros/);
+});
+
+test('an adjustment on the script does not hold on to the approved opening', async () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'ofc-rot-')); let prompt;
+  const run = async ({ args }) => { prompt = args[1]; return { text: JSON.stringify(MODELO('A').roteiro) }; };
+  const chamar = revisao => rodarRoteiro({ pastaVideo: d, ficha: { tema: 'x', abertura: 'Abre', revisao, roteiro: MODELO('V').roteiro }, cerebroDir: d, config: { claude: { command: 'x', prefixArgs: [] } }, run });
+  await chamar(null); assert.match(prompt, /Abertura já escolhida/);
+  await chamar('muda o começo'); assert.ok(!prompt.includes('Abertura já escolhida'));
 });

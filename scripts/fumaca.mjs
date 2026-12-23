@@ -1,5 +1,6 @@
-// Smoke test: boots the server with a temp data folder and the fake Claude, opens the page in a real
+// Smoke test of the videos: boots the server with a temp data folder and the fake Claude, opens the page in a real
 // Chrome/Edge (playwright-core, no download), checks the scene and the panel, saves a screenshot.
+// The first visit (onboarding, guide), the ideas and the model scripts are in scripts/fumaca-inicio.mjs.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -7,6 +8,10 @@ import { chromium } from 'playwright-core';
 import { criarServidor } from '../serve.mjs';
 import { loadConfig } from '../config.mjs';
 import { spawnSync } from 'node:child_process';
+import { salvarPerfil } from '../lib/cerebro.mjs';
+import { BancoDeIdeias } from '../lib/banco-de-ideias.mjs';
+import { marcarGuiaVisto } from '../lib/inicio.mjs';
+import { PERFIL } from '../tests/fixtures/perfil.mjs';
 import { iniciarHiggsfieldFalso } from '../tests/fixtures/higgsfield-falso.mjs';
 import { iniciarPostForMeFalso, CHAVE_PFM } from '../tests/fixtures/postforme-falso.mjs';
 
@@ -25,6 +30,8 @@ const pfmAgendado = await iniciarPostForMeFalso({ modo: 'processando' });
 process.env.OFC_POSTFORME_URL = pfm.base;
 process.env.OFC_RELOGIO_MS = '500'; process.env.OFC_PRAZO_48H_MS = '2000'; process.env.OFC_PRAZO_7D_MS = '4000';
 const config = loadConfig({ OFC_DATA: dados, OFC_CLAUDE_COMMAND: process.execPath, OFC_CLAUDE_PREFIX_ARGS: JSON.stringify([path.resolve('tests/fixtures/claude-falso.mjs')]) });
+// Someone who already went through the first visit.
+salvarPerfil(path.join(dados, 'cerebro'), PERFIL); new BancoDeIdeias(dados).salvarPastas([{ nome: 'Vendas', sobre: '' }]); marcarGuiaVisto(dados);
 const app = criarServidor({ config, checagem: () => ({ ok: true, mensagem: null, itens: [] }), painelScript: path.resolve('tests/fixtures/painel-falso.mjs'), intervaloCaixa: 0 });
 await new Promise(r => app.server.listen(0, '127.0.0.1', r));
 app.iniciar();
@@ -40,17 +47,7 @@ const saida = path.join(os.tmpdir(), 'oficina-fumaca.png');
 try {
 await page.goto(url); await page.waitForFunction(() => window.ESC && Object.keys(window.ESC.salas).length === 6, null, { timeout: 15000 });
 ok(await page.evaluate(() => Object.keys(window.ESC.salas).join(',')) === 'pesquisa,roteiro,edicao,capa,postagem,analise', 'seis salas na ordem');
-// First open with an empty Cérebro: the boss interview opens by itself, one question at a time.
-await page.waitForSelector('#cerebro.aberta', { timeout: 10000 });
-await page.click('#cerebro-salvar');
-ok(await page.textContent('#cerebro-erro') !== '', 'chefe não avança com a primeira resposta vazia');
-for (const resposta of ['IA pra pequenos negócios', 'donos de loja', 'direto e brincalhão', '@fumaca', 'perfil.um']) {
-  await page.locator('#cerebro .passo.atual').locator('textarea, input').first().fill(resposta);
-  await page.click('#cerebro-salvar');
-}
-await page.waitForSelector('#cerebro:not(.aberta)', { state: 'attached', timeout: 5000 });
-const perfilSalvo = JSON.parse(fs.readFileSync(path.join(dados, 'cerebro', 'perfil.json'), 'utf8'));
-ok(perfilSalvo.nicho === 'IA pra pequenos negócios' && perfilSalvo.referencias[0] === '@perfil.um', 'conversa com o chefe salva o perfil');
+ok(await page.locator('#onboarding').isHidden() && await page.locator('#guia').isHidden(), 'com o perfil pronto e o guia visto, abre direto no painel');
 ok(await page.evaluate(() => Object.keys(window.ESC.portas).length) === 6, 'uma passarela por sala até o Cérebro');
 fs.writeFileSync(path.join(app.caixa.store.caixaDir, 'aula.mp4'), 'x'); app.caixa.varrer(); app.caixa.varrer();
 await page.waitForFunction(() => window.ESC.ultimoEstado?.videos?.[0]?.etapa === 'escolhas-edicao', null, { timeout: 15000 });
@@ -113,7 +110,7 @@ const campo = `.ficha[data-id="${id}"] textarea[data-campo="revisao"]`;
 await page.click(campo); await page.keyboard.type('mais curta e direta');
 await page.evaluate(s => document.querySelector(s).setSelectionRange(5, 10), campo);
 fs.writeFileSync(path.join(app.caixa.store.caixaDir, 'outra.mp4'), 'x'); app.caixa.varrer(); app.caixa.varrer();
-await page.waitForFunction(() => window.ESC.ultimoEstado.videos.length === 2 && document.querySelectorAll('.ficha').length === 2, null, { timeout: 15000 });
+await page.waitForFunction(() => window.ESC.ultimoEstado.videos.length === 2 && document.querySelectorAll('#lista .ficha').length === 2, null, { timeout: 15000 });
 await page.waitForTimeout(500);
 const sel = await page.evaluate(s => { const t = document.querySelector(s); return { foco: document.activeElement === t, ini: t.selectionStart, fim: t.selectionEnd, valor: t.value }; }, campo);
 ok(sel.foco && sel.ini === 5 && sel.fim === 10 && sel.valor === 'mais curta e direta', `cursor do campo de ajuste fica no lugar depois do repinte (${JSON.stringify(sel)})`);
