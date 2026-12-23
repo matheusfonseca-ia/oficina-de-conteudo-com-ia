@@ -8,14 +8,16 @@ import { abrirStudio, pastaDoProjeto, studioResponde } from '../lib/studio.mjs';
 
 const video = (...projetos) => {
   const pasta = fs.mkdtempSync(path.join(os.tmpdir(), 'esc-studio-')); fs.mkdirSync(path.join(pasta, 'edit'));
-  for (const p of projetos) { fs.mkdirSync(path.join(pasta, 'edit', p, 'compositions'), { recursive: true }); fs.writeFileSync(path.join(pasta, 'edit', p, 'index.html'), ''); }
+  for (const p of projetos) { fs.mkdirSync(path.join(pasta, 'edit', p), { recursive: true }); fs.writeFileSync(path.join(pasta, 'edit', p, 'index.html'), '<div data-composition-id="main"></div>'); }
   return pasta;
 };
 const falso = codigo => () => ({ cmd: process.execPath, args: ['-e', codigo], opcoes: {} });
 
-test('pastaDoProjeto: edit/projeto, or the only folder with a composition', () => {
+test('pastaDoProjeto: edit/projeto, edit/ itself, or the only folder with a composition', () => {
   const a = video('outro', 'projeto'); assert.equal(pastaDoProjeto(a), path.join(a, 'edit', 'projeto'));
   const b = video('meu-video'); assert.equal(pastaDoProjeto(b), path.join(b, 'edit', 'meu-video'));
+  const c = video('.', 'work'); assert.equal(pastaDoProjeto(c), path.join(c, 'edit')); // everything straight in edit/
+  const d = video(); fs.writeFileSync(path.join(d, 'edit', 'index.html'), '<p>outra coisa</p>'); assert.equal(pastaDoProjeto(d), null);
   assert.equal(pastaDoProjeto(video('um', 'dois')), null); assert.equal(pastaDoProjeto(video()), null);
 });
 
