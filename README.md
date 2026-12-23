@@ -40,7 +40,7 @@ O instalador confere tudo, prepara a Oficina e instala no seu Claude Code o coma
 3. Logo em seguida começa o **guia**, que mostra cada sala de perto e o que ela faz. Pra ver de novo, clique em **Ver o guia**, no canto de baixo da tela.
 4. Escolha como começar: **Tenho uma ideia** (a Pesquisa traz ideias e o Roteiro escreve o texto pra você gravar) ou **Já gravei** / solte o vídeo bruto na tela (ele vai direto pra Edição).
 5. Quando a Oficina pedir, escolha o **formato** e o **estilo** do vídeo.
-6. Assista o resultado no Studio (a janela onde você assiste e revisa o vídeo). Se gostou, aprove. Se não, peça ajustes.
+6. Assista o resultado no Studio (a janela onde você assiste e revisa o vídeo). Se gostou, aprove. Se não, peça ajustes. Desistiu no meio? Clique em **Cancelar a edição**: a sala para na hora e o vídeo fica em **Cancelados**, no fim da lista. Pra continuar, clique em **Voltar pra edição**.
 7. Aprove a legenda. Com o Post for Me conectado, marque as redes e clique em **Publicar** (agora) ou em **Agendar**. Sem ele, copie o texto, baixe o vídeo e poste na mão.
 
 Se preferir, também dá pra abrir sem o Claude Code: `npm start` dentro da pasta.
@@ -49,7 +49,7 @@ Se preferir, também dá pra abrir sem o Claude Code: `npm start` dentro da past
 
 No topo da lista tem três abas: **Vídeos**, **Ideias** e **Roteiros**.
 
-Em **Ideias**, clique em **Pesquisa nova** e escreva sobre o que você quer falar (ou deixe em branco, que a Pesquisa decide pelo seu perfil). Cada ideia cai numa das suas pastas e traz:
+Em **Ideias**, clique em **Pesquisa nova** e escreva sobre o que você quer falar. Dentro de uma pasta dá pra deixar em branco, que a Pesquisa decide pelo seu perfil. Cada ideia cai numa das suas pastas e traz:
 
 - a **ideia de vídeo** e a **abertura**, a primeira frase pra você falar
 - a **referência**: um vídeo que já deu certo, com o link do post e do perfil
@@ -72,7 +72,7 @@ A Oficina usa o Claude Code por padrão. Pra trocar, crie (ou edite) o arquivo `
 Os valores aceitos são `claude`, `codex` e `opencode`. Pra escolher o modelo desse agente, some `"modelo"` com o nome que o próprio agente usa (ex: `{ "motor": "opencode", "modelo": "provedor/nome-do-modelo" }`); sem ele, vale o modelo padrão do agente.
 
 - **Codex**: abre a Oficina com `$oficina-de-conteudo` no chat, ou com `npm start` nesta pasta.
-- **OpenCode**: abre com `@oficina-de-conteudo` no chat, ou com `npm start`.
+- **OpenCode** (versão 2 ou mais nova): abre com `@oficina-de-conteudo` no chat, ou com `npm start`.
 - **Freebuff**: a Máquina de Edição funciona nele pelo chat, mas a Oficina não, porque o Freebuff não tem um jeito de ser chamado por outro programa.
 
 A qualidade da edição depende do modelo. A Oficina foi criada e testada no Claude Code; com outros agentes, comece por um vídeo curto pra ver como fica.

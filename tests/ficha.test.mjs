@@ -490,3 +490,20 @@ test('fichaDaIdeia: where the video starts depends on the script that came with 
   assert.equal(aplicar(comRoteiro, { tipo: 'aprovou' }).etapa, 'aguardando-gravacao');
   assert.equal(fichaDaIdeia({ id: 'v', ideia: { ...ideia, origem: 'estilo', referencia: null, roteiro: { titulo: 'R' } } }).etapa, 'aguardando-gravacao');
 });
+
+test('cancelar a edição guarda de onde saiu, e voltar continua dali', () => {
+  for (const etapa of ['bruto-recebido', 'escolhas-edicao', 'editando', 'aprovacao-video', 'exportando']) {
+    const f = { ...criarFicha({ id: 'a', porta: 'bruto', bruto: 'b.mp4', agora: 1 }), etapa, revisao: 'legenda maior', erro: { sala: 'edicao', mensagem: 'x', em: 1 } };
+    const c = aplicar(f, { tipo: 'cancelou-edicao' });
+    assert.equal(c.etapa, 'cancelado'); assert.equal(c.canceladoDe, etapa); assert.equal(c.erro, null);
+    assert.equal(emTrabalho(c), false);
+    const v = aplicar(c, { tipo: 'voltar-pra-edicao' });
+    assert.equal(v.etapa, etapa); assert.equal(v.revisao, 'legenda maior'); assert.equal('canceladoDe' in v, false);
+  }
+});
+
+test('só cancela a edição de quem está na Edição, e só volta quem foi cancelado', () => {
+  for (const etapa of ['roteiro', 'capa', 'publicando', 'agendado', 'concluido', 'cancelado'])
+    assert.throws(() => aplicar({ ...criarFicha({ id: 'a', porta: 'bruto', agora: 1 }), etapa }, { tipo: 'cancelou-edicao' }), /não está na Edição/);
+  assert.throws(() => aplicar(criarFicha({ id: 'a', porta: 'bruto', agora: 1 }), { tipo: 'voltar-pra-edicao' }), /não foi cancelado/);
+});

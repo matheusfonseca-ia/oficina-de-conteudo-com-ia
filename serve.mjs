@@ -35,7 +35,7 @@ import { guardarUltimas, lerUltimas, aplicarMesmas } from './lib/mesmas-escolhas
 
 // What the page may ask for. The system events (`publicou`, `ler-numeros`, `cancelou-agendamento`) are NOT here:
 // only the clock and the cancel route send them. Cancelling is the route POST /api/videos/:id/cancelar.
-const EVENTOS_DO_DONO = new Set(['aprovou', 'revisar', 'tentar-de-novo', 'postado', 'pular', 'escolheu-referencia', 'escolheu-capa', 'republicar', 'postar-na-mao', 'voltar-pra-aprovacao']);
+const EVENTOS_DO_DONO = new Set(['aprovou', 'revisar', 'tentar-de-novo', 'postado', 'pular', 'escolheu-referencia', 'escolheu-capa', 'republicar', 'postar-na-mao', 'voltar-pra-aprovacao', 'cancelou-edicao', 'voltar-pra-edicao']);
 // How each connection checks a key before saving it.
 const TESTAR_CHAVE = { higgsfield: chave => criarHiggsfield({ chave }).testar(), postForMe: chave => criarPostForMe({ chave }).testar(), apify: chave => criarApify({ chave }).testar() };
 const SEM_CHAVE_POSTFORME = 'Conecte o Post for Me primeiro.';
@@ -317,6 +317,7 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
         }
         try {
           const nova = orquestrador.evento(id, { tipo: ev.tipo, texto: ev.texto, sala: ev.sala, indice: ev.indice, publicar: ev.publicar, conta: ev.conta });
+          if (ev.tipo === 'cancelou-edicao') paineis.fechar(id); // a panel left open has nothing to choose for anymore
           // Approving the post for publishing: the ticked networks are the starting point of the next video.
           if (ev.tipo === 'aprovou' && nova.etapa === 'publicando') {
             try { salvarRedes(config.dados, (nova.publicacao?.pedido?.contas || []).map(c => c.id)); } catch (e) { console.error('redes:', e.message); }

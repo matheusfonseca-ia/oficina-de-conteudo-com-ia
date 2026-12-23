@@ -87,11 +87,11 @@ const DEPOIS_DA_EXPORTACAO = new Set(['capa', 'postagem', 'aprovacao-pacote', 'p
 const notificados = new Set();
 
 function trilha(v) {
-  const sala = salaDaEtapa(v.etapa);
+  const sala = salaDaEtapa(v.etapa === 'cancelado' ? v.canceladoDe : v.etapa);
   // Esperando a gravação: o roteiro está feito e a edição ainda não começou.
   const atual = sala === 'gravacao' ? ORDEM.indexOf('roteiro') + 0.5 : ORDEM.indexOf(sala);
   return '<div class="trilha">' + ORDEM.map((s, i) => {
-    const cls = v.pular.includes(s) ? 'pulada' : v.etapa === 'concluido' || i < atual ? 'feita' : i === atual ? 'aqui' : '';
+    const cls = v.pular.includes(s) ? 'pulada' : v.etapa === 'concluido' || i < atual ? 'feita' : i === atual && v.etapa !== 'cancelado' ? 'aqui' : '';
     return `<i class="${cls}" title="${s}"></i>`;
   }).join('') + '</div>';
 }
@@ -244,7 +244,12 @@ function baixarCapa(v) {
   return o ? `<a class="botao" download href="${urlCapa(v, o)}">Baixar capa</a>` : '';
 }
 
+// A cancelled video: while the room is still stopping there is nothing to click.
+const cartaoCancelado = v => `<div class="ficha" data-id="${esc(v.id)}"><h3>${esc(v.tema || v.id)}</h3>${trilha(v)}<div class="etapa">${v.trabalhando ? 'Parando a edição…' : esc(textoDaEspera(v))}</div>`
+  + `${v.trabalhando ? '' : '<div class="acoes"><button data-acao="voltar-pra-edicao">Voltar pra edição</button></div>'}</div>`;
+
 function cartao(v, pfm = false, ultimas = null) {
+  if (v.etapa === 'cancelado') return cartaoCancelado(v);
   let corpo = `<h3>${esc(v.tema || v.id)}</h3>${trilha(v)}<div class="etapa">${esc(v.andamento?.mensagem || textoDaEspera(v))}</div>`;
   if (v.andamento) corpo += `<div class="barra"><b style="width:${Math.round(v.andamento.progresso * 100)}%"></b></div>`;
   // Depois da exportação o MP4 existe: "Baixar vídeo" fica sempre à mão, com ou sem postagem.
@@ -292,11 +297,13 @@ function cartao(v, pfm = false, ultimas = null) {
   }
   if (v.etapa !== 'concluido' && ORDEM.indexOf(salaDaEtapa(v.etapa)) < ORDEM.indexOf('postagem') && !v.pular.includes('postagem'))
     corpo += `<div class="acoes"><button data-acao="pular-postagem">Pular postagem (eu mesmo posto)</button></div>`;
+  if (salaDaEtapa(v.etapa) === 'edicao') corpo += '<button class="link" data-acao="cancelar-edicao">Cancelar a edição</button>';
   return `<div class="ficha${esperandoVoce(v) ? ' espera' : ''}" data-id="${esc(v.id)}">${corpo}</div>`;
 }
 
 const rascunhos = new Map();
-let ultimoHtml = null, concluidosAberto = false, mesmasTodosRodando = false;
+const gruposAbertos = new Set(); // 'concluido' | 'cancelado': the folded groups the student opened
+let ultimoHtml = null, mesmasTodosRodando = false;
 function renderLista(e) {
   for (const v of e.videos) if (v.etapa === 'pronto-pra-postar' && v.postagem && new Date(v.postagem.horario) <= new Date() && !notificados.has(v.id)) {
     notificados.add(v.id); if (window.Notification?.permission === 'granted') new Notification('Hora de postar', { body: v.tema || v.id });
@@ -308,16 +315,18 @@ function renderLista(e) {
   const espera = e.videos.filter(v => esperandoVoce(v) || v.erro);
   const fim = e.videos.filter(v => v.etapa === 'concluido');
   const acompanhando = e.videos.filter(v => !espera.includes(v) && ['agendado', 'aguardando-numeros'].includes(v.etapa));
-  const resto = e.videos.filter(v => !espera.includes(v) && !fim.includes(v) && !acompanhando.includes(v));
+  const cancelados = e.videos.filter(v => v.etapa === 'cancelado');
+  const resto = e.videos.filter(v => !espera.includes(v) && !fim.includes(v) && !cancelados.includes(v) && !acompanhando.includes(v));
   const ultimas = e.ultimasEscolhas || null;
   const cartaoDe = v => cartao(v, pfm, ultimas);
+  const dobrado = (grupo, nome, lista) => (lista.length ? `<details data-grupo="${grupo}"${gruposAbertos.has(grupo) ? ' open' : ''}><summary class="grupo">${nome} (${lista.length})</summary>${lista.map(cartaoDe).join('')}</details>` : '');
   const nMesmas = ultimas ? espera.filter(v => v.etapa === 'escolhas-edicao' && !v.erro && !v.trabalhando).length : 0;
   const botaoTodos = nMesmas >= 2 ? `<button data-acao-lista="mesmas-todos"${mesmasTodosRodando ? ' disabled' : ''}>Usar as mesmas em todos (${nMesmas})</button>` : '';
   const html = (e.resumo && e.resumo !== resumoVisto ? cartaoResumo(e.resumo) : '')
     + (espera.length ? `<div class="grupo">Esperando você${botaoTodos}</div>` + espera.map(cartaoDe).join('') : '')
     + (resto.length ? '<div class="grupo">Trabalhando</div>' + resto.map(cartaoDe).join('') : '')
     + (acompanhando.length ? '<div class="grupo">Acompanhando</div>' + acompanhando.map(cartaoDe).join('') : '')
-    + (fim.length ? `<details${concluidosAberto ? ' open' : ''}><summary class="grupo">Concluídos (${fim.length})</summary>${fim.map(cartaoDe).join('')}</details>` : '')
+    + dobrado('concluido', 'Concluídos', fim) + dobrado('cancelado', 'Cancelados', cancelados)
     + (!e.videos.length ? '<p class="etapa">Nenhum vídeo ainda. Clique em <b>Já gravei</b> ou solte o arquivo bruto em qualquer lugar da tela.</p>' : '');
   if (html === ultimoHtml) return;
   const lista = $('#lista'), foco = document.activeElement, focoId = foco?.closest?.('.ficha')?.dataset.id, pos = lista.scrollTop;
@@ -382,6 +391,12 @@ async function agir(btn) {
       await api.post(base + '/evento', { tipo: 'aprovou', publicar: { contas, quando } });
     }
     else if (acao === 'cancelar-agendamento') { if (confirm('Cancelar este agendamento?')) await api.post(base + '/cancelar'); }
+    else if (acao === 'cancelar-edicao') {
+      if (!confirm('Cancelar a edição deste vídeo?\n\nA sala para na hora. O vídeo fica guardado em Cancelados e você pode voltar quando quiser.')) return;
+      await api.post(base + '/evento', { tipo: 'cancelou-edicao' });
+      avisar('Edição cancelada. O vídeo está em Cancelados.');
+    }
+    else if (acao === 'voltar-pra-edicao') await api.post(base + '/evento', { tipo: 'voltar-pra-edicao' });
     else if (acao === 'tentar-rede') await api.post(base + '/evento', { tipo: 'republicar', conta: btn.dataset.conta });
     else if (acao === 'postar-na-mao') await api.post(base + '/evento', { tipo: 'postar-na-mao', conta: btn.dataset.conta });
     else if (acao === 'conectar-pfm') dispatchEvent(new CustomEvent('abrir-chefe', { detail: { aba: 'conexoes', servico: 'postForMe' } }));
@@ -518,7 +533,7 @@ export function iniciarPainel(ESC) {
   const arquivos = e => [...(e.dataTransfer?.types || [])].includes('Files');
   const noPalco = () => document.body.classList.contains('palco'); // first visit: a dropped file is ignored (and never opened by the browser)
   $('#lista').addEventListener('input', e => { const t = e.target.closest('textarea[data-campo]'); if (t) rascunhos.set(t.closest('.ficha').dataset.id, t.value); });
-  $('#lista').addEventListener('toggle', e => { if (e.target.tagName === 'DETAILS') concluidosAberto = e.target.open; }, true);
+  $('#lista').addEventListener('toggle', e => { if (e.target.tagName !== 'DETAILS') return; if (e.target.open) gruposAbertos.add(e.target.dataset.grupo); else gruposAbertos.delete(e.target.dataset.grupo); }, true);
   addEventListener('dragover', e => { if (!arquivos(e)) return; e.preventDefault(); if (!noPalco()) document.body.classList.add('soltando'); });
   addEventListener('dragleave', e => { if (!e.relatedTarget) document.body.classList.remove('soltando'); });
   addEventListener('drop', async e => { if (!arquivos(e)) return; e.preventDefault(); document.body.classList.remove('soltando'); if (!noPalco()) await enviarArquivos(e.dataTransfer.files); });

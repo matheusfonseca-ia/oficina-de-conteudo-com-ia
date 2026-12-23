@@ -310,3 +310,30 @@ test('a Análise tem a sua própria fila de uma ficha por vez', () => {
   const { o } = montar({});
   assert.ok(o.limites.analise instanceof ExecutionLimiter); assert.notEqual(o.limites.analise, o.limites.postagem);
 });
+
+// A room that only stops when it is told to, like the real Claude child.
+const ateParar = (chamadas = []) => ({ comando, signal }) => new Promise((ok, falha) => { chamadas.push(comando); signal.addEventListener('abort', () => setTimeout(() => falha(signal.reason), 20), { once: true }); });
+
+test('cancelar no meio da edição para a sala, não marca erro e libera a vez do próximo', async () => {
+  const chamadas = [], parar = ateParar(chamadas); let primeira = true;
+  const { store, o, nova } = montar({ edicao: a => (primeira ? (primeira = false, parar(a)) : (chamadas.push(a.comando), Promise.resolve({ estado: { studioUrl: 'http://s' }, sessao: 'S' }))) });
+  nova('a', 'editando'); o.acordar(); nova('b', 'editando'); o.acordar();
+  await new Promise(r => setTimeout(r, 10));
+  assert.equal(o.evento('a', { tipo: 'cancelou-edicao' }).etapa, 'cancelado');
+  assert.throws(() => o.evento('a', { tipo: 'voltar-pra-edicao' }), /ainda está trabalhando/); // still stopping
+  await o.esperarOcioso();
+  assert.equal(store.carregar('a').etapa, 'cancelado'); assert.equal(store.carregar('a').erro, null);
+  assert.equal(store.carregar('b').etapa, 'aprovacao-video');
+  o.evento('a', { tipo: 'voltar-pra-edicao' }); await o.esperarOcioso();
+  assert.equal(store.carregar('a').etapa, 'aprovacao-video'); assert.equal(chamadas.length, 3);
+});
+
+test('cancelar um vídeo que ainda está na fila da Edição tira ele da fila', async () => {
+  const chamadas = [];
+  const { store, o, nova } = montar({ edicao: ateParar(chamadas) });
+  nova('a', 'editando'); o.acordar(); nova('b', 'editando'); o.acordar();
+  await new Promise(r => setTimeout(r, 10));
+  o.evento('b', { tipo: 'cancelou-edicao' }); o.evento('a', { tipo: 'cancelou-edicao' });
+  await o.esperarOcioso();
+  assert.equal(chamadas.length, 1); assert.equal(store.carregar('b').etapa, 'cancelado');
+});

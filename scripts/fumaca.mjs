@@ -105,12 +105,43 @@ ok(await page.evaluate(() => document.body.classList.contains('limpo')), 'tecla 
 await page.waitForTimeout(500);
 await page.screenshot({ path: saida.replace('.png', '-limpo.png') });
 await page.keyboard.press('l');
+// ---- "Cancelar a edição" with the room really working (a fake Claude that never answers): the child dies, the video goes to Cancelados and comes back.
+{
+  const pid = path.join(dados, 'lento.pid'), estado = i => page.evaluate(x => { const v = window.ESC.ultimoEstado.videos.find(y => y.id === x); return { etapa: v?.etapa, trabalhando: v?.trabalhando }; }, i);
+  const vivo = n => { try { process.kill(n, 0); return true; } catch { return false; } };
+  process.env.OFC_TEST_MODO = 'lento'; process.env.OFC_TEST_PID = pid;
+  fs.writeFileSync(path.join(app.caixa.store.caixaDir, 'desisti.mp4'), 'x'); app.caixa.varrer(); app.caixa.varrer();
+  await page.waitForFunction(() => window.ESC.ultimoEstado.videos.some(v => v.id.includes('desisti') && v.trabalhando), null, { timeout: 15000 });
+  const alvo = await page.evaluate(() => window.ESC.ultimoEstado.videos.find(v => v.id.includes('desisti')).id), cartao = `.ficha[data-id="${alvo}"]`;
+  for (let i = 0; i < 50 && !fs.existsSync(pid); i++) await page.waitForTimeout(100);
+  const filho = Number(fs.readFileSync(pid, 'utf8'));
+  await page.locator(cartao).scrollIntoViewIfNeeded(); await page.screenshot({ path: saida.replace('.png', '-editando.png') });
+  page.once('dialog', d => d.dismiss());
+  await page.click(`${cartao} [data-acao="cancelar-edicao"]`); await page.waitForTimeout(300);
+  ok((await estado(alvo)).etapa === 'bruto-recebido' && vivo(filho), 'desistir de cancelar não muda nada');
+  page.once('dialog', d => d.accept());
+  await page.click(`${cartao} [data-acao="cancelar-edicao"]`);
+  await page.waitForFunction(x => { const v = window.ESC.ultimoEstado.videos.find(y => y.id === x); return v.etapa === 'cancelado' && !v.trabalhando; }, alvo, { timeout: 15000 });
+  ok(!vivo(filho), 'cancelar a edição para o agente na hora');
+  await page.waitForSelector('#lista details[data-grupo="cancelado"]');
+  ok((await page.locator('#lista details[data-grupo="cancelado"] summary').innerText()).toLowerCase().includes('cancelados (1)'), 'vídeo cancelado vai pra Cancelados');
+  delete process.env.OFC_TEST_MODO; delete process.env.OFC_TEST_PID;
+  await page.click('#lista details[data-grupo="cancelado"] summary');
+  await page.waitForTimeout(400); await page.screenshot({ path: saida.replace('.png', '-cancelado.png') });
+  await page.click(`${cartao} [data-acao="voltar-pra-edicao"]`);
+  await page.waitForFunction(x => window.ESC.ultimoEstado.videos.find(y => y.id === x).etapa === 'escolhas-edicao', alvo, { timeout: 15000 })
+    .then(() => ok(true, 'voltar pra edição continua de onde parou'), () => ok(false, 'voltar pra edição continua de onde parou'));
+  // Out of the way of the next checks (they count the videos).
+  page.once('dialog', d => d.accept());
+  await page.click(`${cartao} [data-acao="cancelar-edicao"]`);
+  await page.waitForFunction(x => window.ESC.ultimoEstado.videos.find(y => y.id === x).etapa === 'cancelado', alvo, { timeout: 15000 });
+}
 // Cursor do campo de ajuste sobrevive ao repinte da lista (um vídeo novo chegando repinta tudo).
 const campo = `.ficha[data-id="${id}"] textarea[data-campo="revisao"]`;
 await page.click(campo); await page.keyboard.type('mais curta e direta');
 await page.evaluate(s => document.querySelector(s).setSelectionRange(5, 10), campo);
 fs.writeFileSync(path.join(app.caixa.store.caixaDir, 'outra.mp4'), 'x'); app.caixa.varrer(); app.caixa.varrer();
-await page.waitForFunction(() => window.ESC.ultimoEstado.videos.length === 2 && document.querySelectorAll('#lista .ficha').length === 2, null, { timeout: 15000 });
+await page.waitForFunction(() => window.ESC.ultimoEstado.videos.length === 3 && document.querySelectorAll('#lista .ficha').length === 3, null, { timeout: 15000 });
 await page.waitForTimeout(500);
 const sel = await page.evaluate(s => { const t = document.querySelector(s); return { foco: document.activeElement === t, ini: t.selectionStart, fim: t.selectionEnd, valor: t.value }; }, campo);
 ok(sel.foco && sel.ini === 5 && sel.fim === 10 && sel.valor === 'mais curta e direta', `cursor do campo de ajuste fica no lugar depois do repinte (${JSON.stringify(sel)})`);

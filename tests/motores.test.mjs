@@ -52,14 +52,33 @@ test('codex args: rooms are read-only and ephemeral, web only when asked; ediç�
   assert.deepEqual(r.slice(-2), ['abc', 'p']);
 });
 
-test('opencode args: rooms use the plan agent and never --auto; edição uses --auto and --session', () => {
+test('opencode args: rooms use the Oficina agent and never --auto; edição uses --auto and --session; both run standalone', () => {
   const s = MOTORES.opencode.argsSala({ prompt: 'oi', web: true });
-  assert.equal(s[s.indexOf('--agent') + 1], 'plan');
-  assert.ok(!s.includes('--auto'));
+  assert.equal(s[s.indexOf('--agent') + 1], 'oficina-sala');
+  assert.ok(!s.includes('--auto')); assert.ok(s.includes('--standalone'));
+  assert.ok(MOTORES.opencode.argsEdicao({ prompt: 'p' }).includes('--standalone'));
   const e = MOTORES.opencode.argsEdicao({ prompt: 'p', sessao: 'ses_1', modelo: 'a/b' });
   assert.ok(e.includes('--auto'));
   assert.equal(e[e.indexOf('--session') + 1], 'ses_1');
   assert.equal(e[e.indexOf('--model') + 1], 'a/b');
+});
+
+// Seen with the real OpenCode 2.5.1: with the "plan" agent the PESQUISA used the terminal, and the web search was cancelled.
+test('opencode: a room gets only the tools it names, and nothing else', async () => {
+  const dir = pasta(), log = path.join(dir, 'log.jsonl');
+  const permitido = async ferramentas => {
+    fs.rmSync(log, { force: true });
+    await com({ OFC_TEST_AGENTE: 'opencode', OFC_TEST_LOG: log }, () => rodarSala({ prompt: 'x', ferramentas, pastaVideo: dir, config: cfg('opencode') }));
+    const c = JSON.parse(JSON.parse(fs.readFileSync(log, 'utf8')).opencode);
+    const [primeira, ...resto] = c.agents['oficina-sala'].permissions;
+    assert.deepEqual(primeira, { action: '*', resource: '*', effect: 'deny' }); // the last matching rule wins: this one comes first
+    assert.ok(resto.every(r => r.effect === 'allow'));
+    return [resto.map(r => r.action), c.websearch?.provider ?? null];
+  };
+  assert.deepEqual(await permitido([]), [[], null]);
+  assert.deepEqual(await permitido(['Read']), [['read'], null]);
+  assert.deepEqual(await permitido(['WebSearch', 'WebFetch']), [['websearch', 'webfetch'], 'random']);
+  assert.deepEqual(await permitido(['Bash']), [[], null]);
 });
 
 for (const tipo of ['codex', 'opencode']) {
@@ -89,6 +108,7 @@ for (const tipo of ['codex', 'opencode']) {
       assert.match(a.args.at(-1), /oficina-de-conteudo-motor[\\/]SKILL\.md/);
       assert.match(a.args.at(-1), /^\/oficina-de-conteudo-motor PREPARAR$/m);
       assert.ok(!a.args.includes(r.sessao)); assert.ok(b.args.includes(r.sessao));
+      if (tipo === 'opencode') assert.deepEqual(JSON.parse(a.opencode), { websearch: false, permissions: [{ action: 'question', resource: '*', effect: 'deny' }] });
     });
   });
 

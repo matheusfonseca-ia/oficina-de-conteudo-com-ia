@@ -7,7 +7,7 @@ const args = process.argv.slice(2);
 const tipo = process.env.OFC_TEST_AGENTE || 'codex';
 const modo = process.env.OFC_TEST_MODO || 'ok';
 const prompt = args.at(-1) || '';
-if (process.env.OFC_TEST_LOG) fs.appendFileSync(process.env.OFC_TEST_LOG, JSON.stringify({ args, cwd: process.cwd() }) + '\n');
+if (process.env.OFC_TEST_LOG) fs.appendFileSync(process.env.OFC_TEST_LOG, JSON.stringify({ args, cwd: process.cwd(), opencode: process.env.OPENCODE_CONFIG_CONTENT }) + '\n');
 const emit = e => process.stdout.write(JSON.stringify(e) + '\n');
 const sessao = tipo === 'codex' ? '01a1fa35-0237-7ac1-a4fb-93baec49eb20' : 'ses_e05cab23cffeGJMWZUMQ7bvyQn';
 function falar(texto) {
