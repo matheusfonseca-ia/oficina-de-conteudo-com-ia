@@ -97,7 +97,8 @@ test('baixarReferencia: cada recusa vira uma frase que diz o que fazer', async t
   t.after(() => { delete process.env.OFC_TEST_YTDLP; });
   const config = { ytdlp: { command: process.execPath, prefixArgs: [YT] } }, baixar = c => baixarReferencia({ link: 'https://youtu.be/abc', pasta: tmp('yt'), config: c || config });
   assert.match(await baixar(), /referencia\.mp4$/);
-  for (const [modo, frase] of [['login', /sem login/], ['longo', /mais de 15 minutos/], ['erro', /Não consegui baixar/]]) { process.env.OFC_TEST_YTDLP = modo; await assert.rejects(baixar(), frase); }
+  for (const [modo, frase] of [['login', /sem login/], ['longo', /mais de 15 minutos/], ['erro', /Não consegui baixar/], ['sem-internet', /Não consegui baixar/]]) { process.env.OFC_TEST_YTDLP = modo; await assert.rejects(baixar(), frase); }
+  process.env.OFC_TEST_YTDLP = 'dns'; assert.match(await baixar(), /referencia\.mp4$/); // second try, with the system finding the address
   await assert.rejects(baixar({ ytdlp: { command: 'yt-dlp-que-nao-existe', prefixArgs: [] } }), /falta instalar o yt-dlp/);
 });
 
