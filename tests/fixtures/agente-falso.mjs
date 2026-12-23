@@ -37,8 +37,8 @@ if (modo === 'sem-resultado') process.exit(0);
 const cmd = prompt.match(/^\/oficina-de-conteudo-motor (\S+)/m)?.[1];
 if (cmd) {
   const edit = path.join(process.cwd(), 'edit'); fs.mkdirSync(edit, { recursive: true });
-  const etapa = { PREPARAR: 'aguardando-escolhas', ESCOLHAS_PRONTAS: 'revisao', 'REVISAR:': 'revisao', EXPORTAR: 'exportado', REABRIR_STUDIO: 'revisao' }[cmd];
-  fs.writeFileSync(path.join(edit, 'estado.json'), JSON.stringify({ etapa, progresso: 1, mensagem: 'ok', studioUrl: etapa === 'revisao' ? 'http://127.0.0.1:9/' : null, erro: null }));
+  const etapa = { PREPARAR: 'aguardando-escolhas', ESCOLHAS_PRONTAS: 'revisao', 'REVISAR:': 'revisao', EXPORTAR: 'exportado' }[cmd];
+  fs.writeFileSync(path.join(edit, 'estado.json'), JSON.stringify({ etapa, progresso: 1, mensagem: 'ok', erro: null }));
   if (cmd === 'EXPORTAR') {
     fs.writeFileSync(path.join(edit, 'final.mp4'), 'mp4');
     fs.writeFileSync(path.join(edit, 'resumo.md'), '# Resumo do vídeo\nTema: teste');

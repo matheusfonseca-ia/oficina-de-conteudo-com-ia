@@ -46,11 +46,26 @@ await page.waitForSelector('#modal iframe[src="http://localhost:4517/"]');
 await page.waitForFunction(i => window.ESC.ultimoEstado.videos.find(v => v.id === i)?.etapa === 'aprovacao-video', id, { timeout: 15000 });
 await page.waitForTimeout(2000);
 ok(await page.locator('#modal.aberto').count() === 0, 'modal do painel fecha quando as escolhas chegam');
-await page.context().route('http://127.0.0.1:9/**', r => r.fulfill({ contentType: 'text/html', body: '<title>Studio</title>Studio' })); // o Studio falso
-const [aba] = await Promise.all([page.waitForEvent('popup', { timeout: 10000 }), page.click(`.ficha[data-id="${id}"] [data-acao="studio"]`)]);
-ok(await aba.evaluate(() => window.opener === null), 'aba do Studio abre já no clique, sem opener');
-await aba.waitForURL(u => String(u).startsWith('http://127.0.0.1:9/'), { timeout: 15000, waitUntil: 'commit' }).then(() => ok(true, 'aba do Studio vai pro endereço do Studio'), e => ok(false, 'aba do Studio vai pro endereço do Studio: ' + e.message));
-await aba.close();
+// The preview: made by itself, it plays inside the Oficina and no other tab opens.
+{
+  let abas = 0; page.on('popup', () => { abas++; });
+  await page.waitForFunction(i => window.ESC.ultimoEstado.videos.find(v => v.id === i)?.previaEm, id, { timeout: 15000 });
+  ok((await page.locator('#aviso').innerText()).includes('pronto pra você assistir'), 'aviso de que a prévia ficou pronta');
+  await page.click(`.ficha[data-id="${id}"] [data-acao="previa"]`); await page.waitForSelector('#previa.aberta video');
+  await ate(page.waitForFunction(() => document.querySelector('#previa video')?.readyState >= 2, null, { timeout: 10000 }), 'a prévia carrega na janela');
+  await page.evaluate(() => { const v = document.querySelector('#previa video'); v.muted = true; window.__v = v; return v.play(); });
+  await page.waitForTimeout(2000);
+  ok(await page.evaluate(() => window.__v.isConnected && window.__v.currentTime > 0.5), 'a prévia toca e a leitura do estado não interrompe');
+  await page.click('#previa [data-acao="revisar"]'); ok((await page.locator('#aviso').innerText()).includes('Escreva o que mudar'), 'pedir ajuste vazio avisa e não manda');
+  await page.screenshot({ path: saida.replace('.png', '-previa.png') });
+  await page.fill('#previa textarea', 'legenda maior');
+  await page.click('#previa [data-acao="revisar"]');
+  await ate(page.waitForSelector('#previa:not(.aberta)', { state: 'attached', timeout: 10000 }), 'pedir ajuste fecha a prévia');
+  await page.waitForFunction(i => { const v = window.ESC.ultimoEstado.videos.find(x => x.id === i); return v.etapa === 'aprovacao-video' && v.previaEm && !v.trabalhando; }, id, { timeout: 20000 });
+  await page.click(`.ficha[data-id="${id}"] [data-acao="previa"]`); await page.waitForSelector('#previa.aberta video');
+  ok(await page.locator('#previa textarea').inputValue() === '', 'depois do ajuste, prévia nova e campo limpo');
+  await page.keyboard.press('Escape'); ok(await page.locator('#previa.aberta').count() === 0, 'Esc fecha a prévia'); ok(abas === 0, 'nenhuma aba do Studio abre');
+}
 // Cursor do campo de ajuste sobrevive ao repinte da lista (um vídeo novo chegando repinta tudo).
 const campo = `.ficha[data-id="${id}"] textarea[data-campo="revisao"]`;
 await page.click(campo); await page.keyboard.type('mais curta e direta');
@@ -69,6 +84,13 @@ ok(await page.locator(`.ficha[data-id="${id}"] a.botao:has-text("Baixar vídeo")
 ok(await page.locator('#fechado').isHidden(), 'aviso de Oficina fechada escondido enquanto ele responde');
 await page.waitForTimeout(1000);
 await page.screenshot({ path: saida });
+// The frequent questions.
+await page.click('#ver-duvidas'); await page.waitForSelector('#duvidas.aberta');
+ok(await page.locator('#duvidas details').count() >= 12 && await page.locator('#duvidas details[open]').count() === 0, 'Dúvidas abre a lista de perguntas');
+await page.locator('#duvidas summary').nth(0).click(); await page.locator('#duvidas summary').nth(1).click();
+ok(await page.locator('#duvidas details[open]').count() === 1 && (await page.locator('#duvidas details[open]').innerText()).includes('claude auth login'), 'uma resposta aberta por vez');
+await page.screenshot({ path: saida.replace('.png', '-duvidas.png') });
+await page.keyboard.press('Escape'); ok(await page.locator('#duvidas.aberta').count() === 0, 'Esc fecha as dúvidas');
 await page.keyboard.press('l');
 ok(await page.evaluate(() => document.body.classList.contains('limpo')), 'tecla L liga o modo limpo');
 await page.waitForTimeout(500);

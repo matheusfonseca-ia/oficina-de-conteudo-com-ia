@@ -1,0 +1,47 @@
+// The frequent questions: a small button next to "Ver o guia" opens them. The answers are ours (never typed by anyone), so they
+// can carry HTML. When something of the Oficina changes, the answer changes here too.
+import { $, esc } from './util.js';
+
+export const DUVIDAS = [
+  ['Começando', [
+    ['Por onde eu começo?', 'Se você já tem o vídeo gravado, clique em <b>Já gravei</b> e escolha o arquivo. Se ainda não gravou, clique em <b>Tenho uma ideia</b>: a Pesquisa traz ideias com referência e o Roteiro escreve o texto pra você gravar.'],
+    ['Apareceu que a IA está sem login. E agora?', 'Entrar no aplicativo do Claude não basta: a Oficina usa o Claude do Terminal. Abra o Terminal, digite <code>claude auth login</code>, entre na sua conta pelo navegador e volte aqui pra clicar em <b>Tentar de novo</b>.'],
+    ['Preciso pagar alguma coisa a mais?', 'A Oficina usa o plano do Claude que você já tem. O Post for Me (US$ 10 por mês, pra publicar daqui e ler os números) e o Apify (pra ver quantas views cada referência teve) são opcionais.'],
+  ]],
+  ['Edição', [
+    ['Quanto tempo demora pra editar um vídeo?', 'Depende do tamanho do vídeo e do formato. Um vídeo de 15 segundos levou cerca de 20 minutos no nosso teste. Você pode fazer outra coisa enquanto isso, mas deixe o computador ligado e a Oficina aberta.'],
+    ['Como eu vejo o vídeo antes de aprovar?', 'Quando a edição termina, a Oficina monta uma prévia. Clique em <b>Assistir a prévia</b> no cartão do vídeo. Ela é mais leve que o vídeo final, que só é gerado quando você aprova.'],
+    ['Não gostei de alguma coisa. Como eu peço pra mudar?', 'Escreva embaixo de <b>Quer mudar algo?</b>, ao lado da prévia, e clique em <b>Pedir ajuste</b>. Quanto mais direto, melhor: “legenda maior”, “tira a música”, “corta a primeira frase”.'],
+    ['Já exportei. Ainda dá pra mudar?', 'Dá. Abra o vídeo em <b>Vídeos prontos</b> e clique em <b>Editar de novo</b>. A versão que existe continua guardada.'],
+    ['Como eu uso o mesmo estilo nos próximos vídeos?', 'Em <b>Vídeos prontos</b>, clique em <b>Guardar este estilo de edição</b>. Pra copiar o estilo de um vídeo de outra pessoa, cole o link dele na aba <b>Edição</b>, em <b>Estilo novo</b>.'],
+    ['O link do vídeo de referência não funcionou.', 'Algumas redes não deixam baixar sem login (acontece no Instagram). Baixe o vídeo você mesmo e use <b>Mandar o arquivo</b>, na aba <b>Edição</b>.'],
+    ['Posso cancelar uma edição no meio?', 'Pode. Clique em <b>Cancelar a edição</b>. O vídeo fica em <b>Cancelados</b>, no fim da lista, e volta quando você clicar em <b>Voltar pra edição</b>.'],
+  ]],
+  ['Vídeos e postagem', [
+    ['Onde ficam os meus vídeos?', 'Em <b>Vídeos prontos</b>, na aba Vídeos, com a legenda junto. No computador, tudo fica na pasta <code>.oficina-de-conteudo</code>, dentro da pasta do seu usuário.'],
+    ['A Oficina posta sozinha?', 'Só se você conectar o Post for Me e aprovar cada post. Sem ele, copie a legenda, baixe o vídeo e poste na mão.'],
+    ['Por que a Análise está parada?', 'Ela lê os números pelo Post for Me. Conecte clicando no chefe, no meio da Oficina, na aba <b>Conexões</b>. Ela lê os números 48 horas e 7 dias depois do post, com a Oficina aberta.'],
+  ]],
+  ['Problemas e atualização', [
+    ['Um vídeo parou com erro. O que eu faço?', 'Leia o aviso no cartão, resolva o que ele pede e clique em <b>Tentar de novo</b>. O que já foi feito não se perde. Se o limite do seu plano acabou, espere liberar e tente de novo.'],
+    ['Posso fechar a Oficina no meio do trabalho?', 'Melhor esperar terminar. Se fechar, o vídeo não se perde: quando você abrir de novo, a sala retoma o trabalho.'],
+    ['Como eu atualizo a Oficina?', 'Se você baixou com git, abra o Terminal na pasta da Oficina, rode <code>git pull</code> e depois o instalador. Se baixou o ZIP, troque a pasta pela nova e rode o instalador. Os seus vídeos não são apagados.'],
+    ['Os meus dados vão pra algum lugar?', 'Os vídeos e as chaves ficam no seu computador. O que as salas precisam ler (a fala, o roteiro, imagens do vídeo) vai pra IA que você usa. O seu nome e o seu e-mail não vão.'],
+  ]],
+];
+
+const abrir = () => { $('#duvidas').classList.add('aberta'); $('#duvidas-fechar').focus({ preventScroll: true }); };
+function fechar() {
+  if (!$('#duvidas').classList.contains('aberta')) return false;
+  $('#duvidas').classList.remove('aberta'); $('#ver-duvidas').focus({ preventScroll: true });
+  return true;
+}
+export function iniciarDuvidas() {
+  // `name`: opening one closes the one that was open.
+  $('#duvidas-lista').innerHTML = DUVIDAS.map(([grupo, itens]) => `<div class="grupo">${esc(grupo)}</div>${itens.map(([p, r]) => `<details name="duvida"><summary>${esc(p)}</summary><p>${r}</p></details>`).join('')}`).join('');
+  $('#ver-duvidas').addEventListener('click', abrir);
+  $('#duvidas-fechar').addEventListener('click', fechar);
+  $('#duvidas').addEventListener('click', e => { if (e.target === e.currentTarget) fechar(); });
+  // Before the scene's own Esc (which would also move the camera).
+  addEventListener('keydown', e => { if (e.key === 'Escape' && fechar()) e.stopImmediatePropagation(); }, true);
+}

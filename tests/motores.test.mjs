@@ -121,7 +121,7 @@ for (const tipo of ['codex', 'opencode']) {
 test('promptEdicao names the engine skill file and carries the command on its own line', () => {
   const t = promptEdicao('/skills', 'REVISAR: legenda maior');
   assert.ok(t.includes(path.join('/skills', 'oficina-de-conteudo-motor', 'SKILL.md')));
-  assert.ok(t.endsWith('/oficina-de-conteudo-motor REVISAR: legenda maior'));
+  assert.match(t, /^\/oficina-de-conteudo-motor REVISAR: legenda maior$/m); assert.match(t, /não abra o Studio/);
 });
 
 test('agent not installed: clear message with how to install', async () => {

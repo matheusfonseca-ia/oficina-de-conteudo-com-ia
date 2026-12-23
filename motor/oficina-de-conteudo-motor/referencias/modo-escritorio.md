@@ -9,9 +9,12 @@ escritório quando a pasta do vídeo tem `edit/escritorio.json`. Fora disso, nad
 - **Nunca pergunte nada no chat.** Ninguém vai responder. Se faltar uma informação, use a opção
   "(Recomendado)" da pergunta. Se não houver como seguir, grave `etapa: "erro"` com a explicação.
 - **Nunca abra o painel** (`painel/servidor.mjs`): o escritório abre ele sozinho.
+- **Nunca abra o Studio** (`npx hyperframes preview`) nem mande link dele, mesmo que a fase 3 do `SKILL.md` ou o bloco 8B
+  das instruções base peçam. A pessoa assiste a uma prévia dentro da Oficina, que o próprio escritório renderiza quando você
+  termina. Também não renderize essa prévia.
 - **Mantenha `edit/estado.json` atualizado** a cada passo que demore mais de alguns segundos:
   ```json
-  { "etapa": "montando", "progresso": 0.4, "mensagem": "Cortando as pausas", "studioUrl": null, "erro": null, "atualizadoEm": "2026-11-05T14:03:00-03:00" }
+  { "etapa": "montando", "progresso": 0.4, "mensagem": "Cortando as pausas", "projeto": null, "erro": null, "atualizadoEm": "2026-11-05T14:03:00-03:00" }
   ```
   `mensagem` é curta, em português simples, e aparece no monitor da sala. `progresso` vai de 0 a 1.
   Escreva o arquivo inteiro de uma vez (grave num `.tmp` e renomeie).
@@ -52,14 +55,14 @@ A mensagem chega como `/oficina-de-conteudo-motor <COMANDO>`.
    mais longo. Anote no `edit/plano.md` a regra que ficou de fora e o motivo, e diga em uma frase na `mensagem` final.
 2. Pule o resumo e o "Posso começar a edição?": a aprovação já veio pelo escritório.
 3. Faça a fase 2 inteira, com `etapa: "montando"` e o progresso subindo.
-4. Suba o Studio com `npx hyperframes preview --background`, confirme que a URL completa (com a chave `hf_key`) responde e grave
-   `etapa: "revisao"`, `progresso: 1`, `studioUrl: "<url>"`, `mensagem: "Pronto pra você assistir"`. Termine.
+4. Com o `npx hyperframes check` e a verificação prévia (9A) passando, grave `etapa: "revisao"`, `progresso: 1`,
+   `projeto: "<pasta do projeto HyperFrames>"` e `mensagem: "Pronto pra você assistir"`. `projeto` é o caminho, a partir da
+   pasta do vídeo, da pasta que tem o `index.html` principal (ex.: `"edit/projeto"`): é dele que sai a prévia. Termine.
 
 ### REVISAR: <pedido>
 Uma volta do loop de ajustes da fase 3 com esse pedido, com `etapa: "montando"` e o progresso subindo: altere a
 composição, atualize o `edit/plano.md` e rode `npx hyperframes check`. O `edit/resumo.md` e o `edit/relatorio.md` só mudam no EXPORTAR.
-Se o Studio não responder, suba de novo. Grave `etapa: "revisao"` com o `studioUrl` atual e, em
-`mensagem`, o que mudou em uma frase. Termine. Pedido vago: escolha a interpretação mais provável e
+Grave `etapa: "revisao"` com o mesmo `projeto` do ESCOLHAS_PRONTAS e, em `mensagem`, o que mudou em uma frase. Termine. Pedido vago: escolha a interpretação mais provável e
 diga qual foi na `mensagem`.
 
 O pedido pode chegar dias depois da exportação ("Editar de novo") ou numa conversa nova, sem memória do que foi
@@ -69,9 +72,9 @@ existir) e a composição em `edit/`, e continue desse mesmo projeto: não recom
 faz outro.
 
 ### EXPORTAR
-É a aprovação explícita da fase 3. Faça a fase 4 (exportação, verificação final, Studio encerrado) com
-`etapa: "exportando"`, e depois a fase 5 (preferências). Encerre o Studio deste projeto mesmo que quem tenha aberto
-seja a Oficina (`npx hyperframes preview --stop` na pasta do projeto). Na fase 5, não há quem responda à pergunta: salve
+É a aprovação explícita da fase 3. Faça a fase 4 (exportação e verificação final) com
+`etapa: "exportando"`, e depois a fase 5 (preferências). Se uma versão antiga da
+Oficina deixou o Studio deste projeto aberto, encerre (`npx hyperframes preview --stop` na pasta do projeto). Na fase 5, não há quem responda à pergunta: salve
 as escolhas deste vídeo direto. Os ajustes fixos que já estavam salvos continuam **todos** lá, mesmo os que não foram
 usados neste vídeo: só some um que contradiga um ajuste novo desta revisão. Não renomeie a pasta do vídeo (pule o passo 7
 da fase 4) nem mova nada pra fora dela. O MP4 final fica em `edit/final.mp4`. Escreva também `edit/resumo.md`:
@@ -93,11 +96,7 @@ pessoa salva este vídeo como estilo), em hexadecimal de 6 dígitos:
 `texto` é a cor da legenda normal e `fundo` é a cor que fica atrás dela (a faixa) ou, sem faixa, a das telas gráficas,
 clara ou escura. O `texto` precisa dar pra ler em cima do `fundo`. Sem palavra em destaque, use a cor de destaque dos gráficos.
 
-Grave `etapa: "exportado"`, `progresso: 1`, `mensagem: "MP4 pronto"`, `studioUrl: null`. Termine.
-
-### REABRIR_STUDIO
-O computador reiniciou e o Studio caiu. Suba de novo com `npx hyperframes preview --background` na
-pasta do projeto, confirme que responde e grave `etapa: "revisao"` com o novo `studioUrl`. Termine.
+Grave `etapa: "exportado"`, `progresso: 1`, `mensagem: "MP4 pronto"`. Termine.
 
 ### CRIAR_ESTILO
 A pessoa mandou um vídeo de referência porque quer a mesma edição nos vídeos dela. A pasta atual não é a de um

@@ -5,6 +5,7 @@ import { api } from './api.js';
 import { textoDaEspera } from '../lib/ficha.mjs';
 import { agir } from './acoes.js';
 import { criarSecao, pastas, voltar, leitor, grupo, decisao, campo, imagem } from './cartoes.js';
+import { botaoDaPrevia } from './previa.js';
 import { mostrarSecao } from './secoes.js';
 import { $, esc, urlSegura, avisar, plural, rascunho, esquecer, preencherRascunho } from './util.js';
 
@@ -49,7 +50,7 @@ function doVideo(s, v, e) {
       + (lista.length ? grupo('Ou use um estilo guardado', leitor(lista, s.naTela.get(v.id))) : '<div class="etapa explica">Você ainda não tem estilos guardados. Volte e cole o link de um vídeo com a edição que você gosta, ou guarde a edição de um vídeo seu depois de pronto.</div>') + cancelar;
   } else if (v.etapa === 'aprovacao-video') {
     const mudando = s.modificando.has(v.id);
-    corpo = `<article class="ficha ideia"><header><h3>Vídeo editado</h3></header><dl>${campo('Recado da Edição', esc(v.notaEdicao || ''))}${campo('Estilo', esc(v.estiloUsado?.nome || ''))}</dl><div class="acoes"><button class="largo" data-acao="studio">Assistir no Studio</button></div>`
+    corpo = `<article class="ficha ideia"><header><h3>Vídeo editado</h3></header><dl>${campo('Recado da Edição', esc(v.notaEdicao || ''))}${campo('Estilo', esc(v.estiloUsado?.nome || ''))}</dl><div class="acoes">${botaoDaPrevia(v, 'largo')}</div>`
       + (mudando ? `<div class="mudanca"><textarea data-campo="revisao" data-rascunho="revisao-${esc(v.id)}" rows="4" placeholder="O que mudar? Ex.: legenda maior, tira a música" aria-label="O que mudar no vídeo"></textarea><div class="acoes"><button data-desistir="${esc(v.id)}">Cancelar</button><button class="forte" data-acao="revisar">Pedir a mudança</button></div></div>`
         : decisao(['<button class="forte" data-acao="aprovar">Aprovar</button>', `<button data-modificar="${esc(v.id)}">Modificar</button>`, '<button data-acao="cancelar-edicao">Recusar</button>'])) + '</article>'
       + '<div class="etapa explica">Aprovar exporta o vídeo e manda pra Postagem. Recusar para a edição e guarda o vídeo em Cancelados.</div><button class="link" data-acao="editar-de-novo">Começar de novo com outro formato ou estilo</button>';

@@ -36,10 +36,10 @@ O instalador confere tudo, prepara a Oficina e instala no seu Claude Code o coma
 
 1. No Claude Code, digite `/oficina-de-conteudo`. A Oficina abre no navegador (endereço `http://localhost:4540`).
 2. Na primeira vez, o **chefe** faz algumas perguntas sobre você e o seu negócio e sugere as suas pastas de conteúdo. Dá pra parar no meio e continuar depois.
-3. Logo em seguida começa o **guia**, que mostra cada sala de perto e o que ela faz. Pra ver de novo, clique em **Ver o guia**, no canto de baixo da tela.
+3. Logo em seguida começa o **guia**, que mostra cada sala de perto e o que ela faz. Pra ver de novo, clique em **Ver o guia**, no canto de baixo da tela. Ao lado dele, **Dúvidas** abre as perguntas mais comuns.
 4. Escolha como começar: **Tenho uma ideia** (a Pesquisa traz ideias e o Roteiro escreve o texto pra você gravar) ou **Já gravei** / solte o vídeo bruto na tela (ele vai direto pra Edição).
 5. Quando a Oficina pedir, escolha o **formato** e o **estilo** do vídeo.
-6. Assista o resultado no Studio (a janela onde você assiste e revisa o vídeo). Se gostou, aprove. Se não, peça ajustes. Desistiu no meio? Clique em **Cancelar a edição**: a sala para na hora e o vídeo fica em **Cancelados**, no fim da lista. Pra continuar, clique em **Voltar pra edição**.
+6. Clique em **Assistir a prévia**: o vídeo toca ali mesmo, dentro da Oficina. Se gostou, aprove, e a Oficina gera o vídeo final na qualidade que você escolheu. Se não, escreva o que mudar e peça o ajuste. Desistiu no meio? Clique em **Cancelar a edição**: a sala para na hora e o vídeo fica em **Cancelados**, no fim da lista. Pra continuar, clique em **Voltar pra edição**.
 7. Escolha uma das três legendas e aprove. Com o Post for Me conectado, marque as redes e clique em **Publicar** (agora) ou em **Agendar**. Sem ele, copie o texto, baixe o vídeo e poste na mão.
 8. O vídeo fica guardado em **Vídeos prontos**, com a legenda, pra você assistir, copiar ou editar de novo quando quiser.
 

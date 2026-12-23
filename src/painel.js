@@ -11,6 +11,8 @@ import { iniciarEdicao, atualizarEdicao, abrirEstilo, esperaNaEdicao, pedidosCom
 import { iniciarPosts, esperaNaPostagem, naHora } from './posts.js';
 import { iniciarAnalise, abrirResumo, decidirAprendizado, resumoNovo } from './analise.js';
 import { iniciarHistorico, atualizarHistorico, abrirHistorico, fecharHistorico, jaExportado, prontos } from './historico.js';
+import { iniciarDuvidas } from './duvidas.js';
+import { iniciarPrevia, atualizarPrevia, abrirPrevia, fecharPrevia, botaoDaPrevia } from './previa.js';
 import { agir, conferirModal, fecharModal, ligarCaminhos } from './acoes.js';
 import { agendado, cuidarDasContas, redesDaPublicacao, temFalha } from './publicar.js';
 import { imagem } from './cartoes.js';
@@ -132,7 +134,7 @@ function cartao(v, estado) {
       <div class="acoes">${v.roteiro ? '<button data-acao="ler">Ler pra gravar</button>' : ''}<label class="botao forte">Enviar gravação<input type="file" accept="video/*" data-acao="enviar-bruto" hidden></label></div>`;
     if (v.etapa === 'escolhas-edicao') corpo += `<div class="acoes"><button class="forte" data-acao="painel">Escolher formato e estilo</button>${estado.estilos?.total ? '<button data-acao="estilos">Usar um estilo guardado</button>' : ''}${estado.ultimasEscolhas?.resumo ? `<button data-acao="mesmas">Usar as mesmas do último vídeo (${esc(estado.ultimasEscolhas.resumo)})</button>` : ''}</div>`;
     if (v.etapa === 'aprovacao-video') corpo += `${v.notaEdicao ? `<div class="etapa">${esc(v.notaEdicao)}</div>` : ''}${ajuste(v, 'O que mudar? Ex.: legenda maior, tira a música')}
-      <div class="acoes"><button data-acao="studio">Assistir no Studio</button><button data-acao="revisar">Pedir ajuste</button><button class="forte" data-acao="aprovar">Aprovar e exportar</button></div>`;
+      <div class="acoes">${botaoDaPrevia(v)}<button data-acao="revisar">Pedir ajuste</button><button${v.previaEm ? '' : ' class="forte"'} data-acao="aprovar">Aprovar e exportar</button></div>`;
     if (v.etapa === 'aprovacao-pacote') { const n = opcoesDaPostagem(v.postagem).filter(o => !o.recusada).length; corpo += `${v.postagem?.legenda ? `<div class="legenda">${esc(v.postagem.legenda)}</div>` : ''}<div class="acoes"><button class="forte" data-acao="legendas">${n > 1 ? `Ver as ${n} legendas e aprovar` : 'Ver a legenda e aprovar'}</button></div>`; }
     if (v.etapa === 'agendado') corpo += agendado(v);
     if (v.etapa === 'aguardando-numeros') corpo += redesDaPublicacao(v);
@@ -185,11 +187,15 @@ async function mesmasEmTodos(btn) {
 }
 
 // A video that just got its MP4: a notice with the way to watch it.
-let comMp4 = null;
+let comMp4 = null, comPrevia = null;
 function avisarProntos(e) {
   const agora = new Map(e.videos.filter(v => v.exportadoEm).map(v => [v.exportadoEm + v.tema, v]));
   if (comMp4) for (const [chave, v] of agora) if (!comMp4.has(chave)) avisar(`“${v.tema || 'O vídeo'}” ficou pronto.`, 'Assistir', () => abrirHistorico(v.id));
   comMp4 = new Set(agora.keys());
+  // The preview too: this is when the student is needed.
+  const previas = new Map(e.videos.filter(v => v.previaEm).map(v => [v.id + v.previaEm, v]));
+  if (comPrevia) for (const [chave, v] of previas) if (!comPrevia.has(chave)) avisar(`“${v.tema || 'O vídeo'}” está pronto pra você assistir.`, 'Assistir', () => abrirPrevia(v.id));
+  comPrevia = new Set(previas.keys());
 }
 
 // Room cards: the Oficina's compact department badge (main.js places them, the same way as there).
@@ -263,11 +269,11 @@ function verVideo(id) {
 export function iniciarPainel(ESC) {
   const pacotes = criarPacotes(ESC); ESC.aoTick(pacotes.tick);
   const placas = criarPlacas(ESC);
-  iniciarFormularios(); iniciarSecoes(); iniciarIdeias({ verVideo }); iniciarHistorico();
+  iniciarFormularios(); iniciarSecoes(); iniciarIdeias({ verVideo }); iniciarHistorico(); iniciarPrevia(); iniciarDuvidas();
   const edicao = iniciarEdicao(), posts = iniciarPosts(), analise = iniciarAnalise(), dasSalas = [edicao, posts, analise];
   // Going to a section takes the history out of the way.
-  const semHistorico = abrir => (...a) => { fecharHistorico(); abrir(...a); };
-  ligarCaminhos({ historico: abrirHistorico, edicao: semHistorico(edicao.abrir), postagem: semHistorico(posts.abrir), analise: semHistorico(analise.abrir), estilo: semHistorico(abrirEstilo) });
+  const semHistorico = abrir => (...a) => { fecharHistorico(); fecharPrevia(); abrir(...a); };
+  ligarCaminhos({ historico: abrirHistorico, previa: abrirPrevia, edicao: semHistorico(edicao.abrir), postagem: semHistorico(posts.abrir), analise: semHistorico(analise.abrir), estilo: semHistorico(abrirEstilo) });
   aoMudarSecao(() => { if (ESC.ultimoEstado) renderLista(ESC.ultimoEstado); });
   $('#ver-guia').addEventListener('click', () => abrirGuia(ESC).then(depoisDoGuia));
   guardarRascunhos($('#lista'));
@@ -307,7 +313,7 @@ export function iniciarPainel(ESC) {
     ESC.ultimoEstado = e;
     aplicarEstado(ESC, e, pacotes); ESC.aoEstado?.(e); placas(e);
     cuidarDasContas(e); avisarProntos(e);
-    renderLista(e); for (const s of dasSalas) s.desenhar(); atualizarHistorico(e);
+    renderLista(e); for (const s of dasSalas) s.desenhar(); atualizarHistorico(e); atualizarPrevia(e);
     document.body.classList.remove('carregando');
     primeiraVisita(ESC, e);
     contarSecoes({ videos: e.videos.filter(v => esperandoVoce(v) || v.erro).length, ideias: e.ideias?.novas.pesquisa, roteiros: e.ideias?.novas.roteiro,

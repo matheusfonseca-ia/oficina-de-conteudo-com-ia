@@ -13,7 +13,7 @@ import { resumoDasSalas } from './lib/resumo.mjs';
 import { FichasStore } from './lib/fichas-store.mjs';
 import { CaixaDeEntrada, EXTENSOES_VIDEO } from './lib/caixa-de-entrada.mjs';
 import { Orquestrador } from './lib/orquestrador.mjs';
-import { studioResponde } from './lib/studio.mjs';
+import { arqPrevia, previaEm } from './lib/previa.mjs';
 import { PaineisMaquina } from './lib/painel-maquina.mjs';
 import { checarFerramentas } from './lib/checagem.mjs';
 import { agenteDaChecagem } from './lib/agente-runner.mjs';
@@ -172,8 +172,9 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
         ideias.trabalhos.edicao = dosEstilos.trabalho; ideias.erros.edicao = dosEstilos.erro;
         // notaEdicao: o recado da Edição pro dono (ex.: "a gravação não segue o roteiro"), mostrado enquanto ele assiste.
         const videos = fichas.map(f => ({ ...f, andamento: orquestrador.andamento(f.id), painelUrl: paineis.aberto(f.id), trabalhando: orquestrador.ocupado(f.id), exportadoEm: exportadoEm(f.id), estiloSalvo: estilos.doVideo(f.id)?.id || null,
+          previaEm: f.etapa === 'aprovacao-video' ? previaEm(store.pasta(f.id)) : null,
           notaEdicao: f.etapa === 'aprovacao-video' ? (lerEstado(store.pasta(f.id))?.mensagem || null) : null }));
-        return json(res, 200, { versao, salas: resumoDasSalas(salas, fichas, ultimaChecagem, { resumos: semanas.length, ideias }), videos, checagem: ultimaChecagem,
+        return json(res, 200, { versao, salas: resumoDasSalas(salas, fichas.map(f => (orquestrador.previas.has(f.id) ? { ...f, etapa: 'editando' } : f)), ultimaChecagem, { resumos: semanas.length, ideias }), videos, checagem: ultimaChecagem,
           cerebro: { preenchido: cerebro.preenchido, completo: cerebro.completo }, inicio: inicio(cerebro),
           ideias: { rev: pesquisador.rev, novas: ideias.novas }, estilos: { rev: estilista.rev, total: dosEstilos.total }, conexoes: estadoConexoes(config.dados),
           avisos: relogio.avisos(), resumo: ultimoResumo(store.cerebroDir)?.semana || null, semanas,
@@ -250,7 +251,7 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
         const arq = estilos.idValido(me[1]) && path.join(estilos.pasta(me[1]), 'miniatura.jpg');
         return arq && fs.existsSync(arq) ? enviar(res, arq, { 'content-type': 'image/jpeg', 'cache-control': 'private, max-age=604800' }) : json(res, 404, { erro: 'Esse estilo não tem imagem.' });
       }
-      const m = url.pathname.match(/^\/api\/videos\/([^/]+)\/(mesmas-escolhas|fechar-painel|painel|evento|studio|bruto|cancelar|salvar-estilo|usar-estilo|editar-de-novo|final\.mp4|assistir\.mp4|miniatura\.jpg)$/);
+      const m = url.pathname.match(/^\/api\/videos\/([^/]+)\/(mesmas-escolhas|fechar-painel|painel|evento|previa|previa\.mp4|bruto|cancelar|salvar-estilo|usar-estilo|editar-de-novo|final\.mp4|assistir\.mp4|miniatura\.jpg)$/);
       if (m) {
         let id; try { id = decodeURIComponent(m[1]); } catch { return json(res, 404, { erro: 'Vídeo não encontrado.' }); }
         const ficha = store.idValido(id) ? store.carregar(id) : null;
@@ -269,6 +270,10 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
           if (m[2] === 'assistir.mp4') return enviarVideo(req, res, mp4Final(id));
           const imagem = await miniaturas.de(mp4Final(id));
           return imagem ? enviar(res, imagem, { 'content-type': 'image/jpeg', 'cache-control': 'private, max-age=604800' }) : json(res, 404, { erro: 'Não consegui tirar a imagem desse vídeo.' });
+        }
+        if (m[2] === 'previa.mp4') {
+          if (req.method !== 'GET') return json(res, 405, { erro: 'Método não permitido.' });
+          return previaEm(pasta) === null ? json(res, 404, { erro: 'A prévia ainda não está pronta.' }) : enviarVideo(req, res, arqPrevia(pasta));
         }
         if (req.method !== 'POST') return json(res, 405, { erro: 'Método não permitido.' });
         if (m[2] === 'bruto') {
@@ -331,11 +336,9 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
             return json(res, 200, { url: url_ });
           } catch (e) { return json(res, 409, { erro: e.message }); }
         }
-        if (m[2] === 'studio') {
+        if (m[2] === 'previa') {
           if (ficha.etapa !== 'aprovacao-video') return json(res, 409, { erro: 'Este vídeo não está esperando revisão.' });
-          if (ficha.edicao.studioUrl && await studioResponde(ficha.edicao.studioUrl)) return json(res, 200, { url: ficha.edicao.studioUrl });
-          try { const f = await orquestrador.reabrirStudio(id); return json(res, 200, { url: f.edicao.studioUrl }); }
-          catch (e) { return json(res, 409, { erro: `Não consegui abrir o Studio: ${e.message}` }); }
+          orquestrador.refazerPrevia(id); return json(res, 200, { ok: true });
         }
         if (m[2] === 'cancelar') {
           if (ficha.etapa !== 'agendado') return json(res, 409, { erro: 'Este vídeo não está agendado.' });

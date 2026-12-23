@@ -30,8 +30,8 @@ test('full etapa-1 path: bruto → … → pronto-pra-postar → publicado → c
   let f = novo();
   f = aplicar(f, { tipo: 'concluiu' });                       assert.equal(f.etapa, 'escolhas-edicao');
   f = aplicar(f, { tipo: 'escolhas-prontas' });               assert.equal(f.etapa, 'editando');
-  f = aplicar(f, { tipo: 'concluiu', dados: { studioUrl: 'http://localhost:3002' } });
-  assert.equal(f.etapa, 'aprovacao-video'); assert.equal(f.edicao.studioUrl, 'http://localhost:3002');
+  f = aplicar(f, { tipo: 'concluiu', dados: { sessao: 'S9' } });
+  assert.equal(f.etapa, 'aprovacao-video'); assert.equal(f.edicao.sessao, 'S9');
   f = aplicar(f, { tipo: 'aprovou' });                        assert.equal(f.etapa, 'exportando');
   f = aplicar(f, { tipo: 'concluiu' });                       assert.equal(f.etapa, 'postagem');
   const post = { legenda: 'oi', hashtags: ['#a'], horario: '2026-11-06T18:00:00-03:00' };
@@ -46,7 +46,7 @@ test('revisar on aprovacao-video goes back to editando and keeps the text', () =
   let f = { ...novo(), etapa: 'aprovacao-video' };
   f = aplicar(f, { tipo: 'revisar', texto: 'legenda maior' });
   assert.equal(f.etapa, 'editando'); assert.equal(f.revisao, 'legenda maior');
-  f = aplicar(f, { tipo: 'concluiu', dados: { studioUrl: 'http://x' } });
+  f = aplicar(f, { tipo: 'concluiu', dados: {} });
   assert.equal(f.revisao, null);
 });
 

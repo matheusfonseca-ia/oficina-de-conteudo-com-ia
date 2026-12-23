@@ -13,7 +13,7 @@ function montar(extra = {}) {
   const dados = fs.mkdtempSync(path.join(os.tmpdir(), 'ofc-versao-')), store = new FichasStore(dados); store.garantirPastas();
   const id = '2026-01-01-video', pasta = store.pasta(id); fs.mkdirSync(path.join(pasta, 'edit', 'projeto'), { recursive: true }); fs.mkdirSync(path.join(pasta, 'broll'));
   for (const [n, t] of [['bruto.mp4', 'gravação'], ['broll/a.mp4', 'clipe'], ['edit/final.mp4', 'versão 1'], ['edit/miniatura.jpg', 'jpg'], ['edit/resumo.md', 'resumo'], ['edit/escolhas.json', '{}'], ['edit/projeto/index.html', 'projeto']]) fs.writeFileSync(path.join(pasta, n), t);
-  const ficha = store.salvar({ ...criarFicha({ id, porta: 'bruto', tema: 'Meu vídeo', bruto: 'bruto.mp4' }), etapa: 'concluido', edicao: { sessao: 's-1', studioUrl: null }, postagem: POST, ...extra });
+  const ficha = store.salvar({ ...criarFicha({ id, porta: 'bruto', tema: 'Meu vídeo', bruto: 'bruto.mp4' }), etapa: 'concluido', edicao: { sessao: 's-1' }, postagem: POST, ...extra });
   const ler = (i, n) => { try { return fs.readFileSync(path.join(store.pasta(i), n), 'utf8'); } catch { return null; } };
   return { store, ficha, id, ler };
 }

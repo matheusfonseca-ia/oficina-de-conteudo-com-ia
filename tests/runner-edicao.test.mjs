@@ -11,7 +11,7 @@ const pasta = () => { const p = fs.mkdtempSync(path.join(os.tmpdir(), 'esc-ed-')
 
 test('argsEdicao: first run creates the session, later runs resume it; terminal on, MCP off', () => {
   const a = argsEdicao({ comando: 'PREPARAR', sessao: 'u-1', retomar: false, skillsDir: '/s', maquinaDir: '/m' });
-  assert.equal(a[0], '-p'); assert.equal(a[1], '/oficina-de-conteudo-motor PREPARAR');
+  assert.equal(a[0], '-p'); assert.match(a[1], /^\/oficina-de-conteudo-motor PREPARAR\n\n\(Recado da Oficina: não abra o Studio/);
   assert.ok(a.includes('--session-id') && a[a.indexOf('--session-id') + 1] === 'u-1');
   assert.ok(!a.includes('--resume'));
   assert.equal(a[a.indexOf('--permission-mode') + 1], 'dontAsk');
@@ -34,7 +34,7 @@ test('lerEstado: missing or corrupted file is null, fields get defaults', () => 
   const p = pasta(); assert.equal(lerEstado(p), null);
   fs.writeFileSync(path.join(p, 'edit', 'estado.json'), '{'); assert.equal(lerEstado(p), null);
   fs.writeFileSync(path.join(p, 'edit', 'estado.json'), '{"etapa":"montando"}');
-  assert.deepEqual(lerEstado(p), { etapa: 'montando', progresso: 0, mensagem: '', studioUrl: null, erro: null });
+  assert.deepEqual(lerEstado(p), { etapa: 'montando', progresso: 0, mensagem: '', erro: null });
 });
 
 test('rodarEdicao PREPARAR with a new session returns the state and the session id', async () => {
@@ -58,21 +58,15 @@ test('rodarEdicao fails clearly when estado.json is missing, corrupted or Claude
   }
 });
 
-test('REABRIR_STUDIO returns the new Studio URL', async () => {
-  const p = pasta();
-  const r = await rodarEdicao({ pastaVideo: p, ficha: { id: 'v1', edicao: { sessao: 's' } }, comando: COMANDOS.reabrir, config });
-  assert.equal(r.estado.etapa, 'revisao'); assert.equal(r.estado.studioUrl, 'http://127.0.0.1:9/');
-});
-
 test('rodarEdicao ignores a stale estado.json left by a previous run', async () => {
   const p = pasta();
   const antigo = path.join(p, 'edit', 'estado.json');
-  fs.writeFileSync(antigo, JSON.stringify({ etapa: 'revisao', studioUrl: 'http://velho' }));
+  fs.writeFileSync(antigo, JSON.stringify({ etapa: 'revisao' }));
   const velho = new Date('2020-01-01T00:00:00Z');
   fs.utimesSync(antigo, velho, velho);
   process.env.OFC_TEST_MODO = 'sem-estado';
   try {
-    await assert.rejects(rodarEdicao({ pastaVideo: p, ficha: { id: 'v1', edicao: { sessao: 's' } }, comando: COMANDOS.reabrir, config }), /não deixou o andamento/);
+    await assert.rejects(rodarEdicao({ pastaVideo: p, ficha: { id: 'v1', edicao: { sessao: 's' } }, comando: COMANDOS.montar, config }), /não deixou o andamento/);
   } finally { delete process.env.OFC_TEST_MODO; }
 });
 
@@ -106,8 +100,8 @@ test('argsEdicao: --tools carries the same list as --allowedTools, PowerShell on
 
 test('rodarEdicao runs the child without CLAUDECODE in its env', async () => {
   const p = pasta(); let env = null; const antes = process.env.CLAUDECODE; process.env.CLAUDECODE = '1';
-  const run = async (o) => { env = o.env; fs.writeFileSync(path.join(o.cwd, 'edit', 'estado.json'), JSON.stringify({ etapa: 'revisao', studioUrl: 'http://s' })); return { text: 'ok' }; };
-  try { await rodarEdicao({ pastaVideo: p, ficha: { id: 'v1', edicao: { sessao: 's' } }, comando: COMANDOS.reabrir, config, run }); }
+  const run = async (o) => { env = o.env; fs.writeFileSync(path.join(o.cwd, 'edit', 'estado.json'), JSON.stringify({ etapa: 'revisao' })); return { text: 'ok' }; };
+  try { await rodarEdicao({ pastaVideo: p, ficha: { id: 'v1', edicao: { sessao: 's' } }, comando: COMANDOS.montar, config, run }); }
   finally { if (antes === undefined) delete process.env.CLAUDECODE; else process.env.CLAUDECODE = antes; }
   assert.ok(env && !('CLAUDECODE' in env)); assert.equal(env.PATH ?? env.Path, process.env.PATH ?? process.env.Path);
 });

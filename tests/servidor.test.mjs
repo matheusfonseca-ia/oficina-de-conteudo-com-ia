@@ -28,7 +28,7 @@ async function subir(t, { runners, relogio = false, env = {} } = {}) {
   return { base, post, estado, ate, dados, app };
 }
 
-test('upload → edição prepara → painel → Studio → aprovar → postagem → pronto-pra-postar → postado', { timeout: 30000 }, async t => {
+test('upload → edição prepara → painel → prévia → aprovar → postagem → pronto-pra-postar → postado', { timeout: 30000 }, async t => {
   const { post, ate, base } = await subir(t);
   assert.equal((await post('/api/upload', new Uint8Array([1, 2, 3]), { 'x-nome-arquivo': encodeURIComponent('Minha aula.mp4'), 'content-type': 'application/octet-stream' })).status, 200);
   let e = await ate(e => e.videos[0]?.etapa === 'escolhas-edicao');
@@ -36,8 +36,7 @@ test('upload → edição prepara → painel → Studio → aprovar → postagem
   assert.equal(e.salas.find(s => s.chave === 'edicao').estado, 'esperando');
   const { url } = await (await post(`/api/videos/${id}/painel`)).json();
   assert.equal(url, 'http://localhost:4517/');
-  e = await ate(e => e.videos[0].etapa === 'aprovacao-video');
-  assert.equal(e.videos[0].edicao.studioUrl, 'http://127.0.0.1:9/');
+  e = await ate(e => e.videos[0].etapa === 'aprovacao-video' && !e.videos[0].trabalhando);
   assert.equal((await post(`/api/videos/${id}/evento`, { tipo: 'aprovou' })).status, 200);
   e = await ate(e => e.videos[0].etapa === 'aprovacao-pacote');
   assert.equal(e.videos[0].postagem.legenda, 'Legenda de teste');
@@ -68,19 +67,19 @@ test('an event that does not fit the etapa answers 409 with the pt-BR reason', a
   assert.equal(r.status, 409); assert.match((await r.json()).erro, /pronto pra postar/);
 });
 
-test('studio: a dead Studio URL is reopened with REABRIR_STUDIO', { timeout: 20000 }, async t => {
-  const { post, ate, dados } = await subir(t);
+test('preview: made by itself, plays in pieces; when it fails, asked again', { timeout: 20000 }, async t => {
+  let quebra = true;
+  const { base, post, ate } = await subir(t, { runners: { previa: async ({ pastaVideo }) => { if (quebra) throw new Error('quebrou'); fs.writeFileSync(path.join(pastaVideo, 'edit', 'previa.mp4'), '0123456789'); } } });
   await post('/api/upload', new Uint8Array([1]), { 'x-nome-arquivo': 'b.mp4', 'content-type': 'application/octet-stream' });
-  let e = await ate(e => e.videos[0]?.etapa === 'escolhas-edicao');
-  const id = e.videos[0].id;
+  let e = await ate(e => e.videos[0]?.etapa === 'escolhas-edicao'); const id = e.videos[0].id, mp4 = `${base}/api/videos/${id}/previa.mp4`;
+  assert.equal((await post(`/api/videos/${id}/previa`)).status, 409);
   await post(`/api/videos/${id}/painel`);
-  await ate(e => e.videos[0].etapa === 'aprovacao-video');
-  const log = path.join(dados, 'log.jsonl'); process.env.OFC_TEST_LOG = log;
-  try {
-    const { url } = await (await post(`/api/videos/${id}/studio`)).json();
-    assert.equal(url, 'http://127.0.0.1:9/'); // a porta 9 não responde → reabriu
-    assert.match(fs.readFileSync(log, 'utf8'), /REABRIR_STUDIO/);
-  } finally { delete process.env.OFC_TEST_LOG; }
+  e = await ate(e => e.videos[0].etapa === 'aprovacao-video' && !e.videos[0].trabalhando);
+  assert.equal(e.videos[0].previaEm, null); assert.equal(e.videos[0].erro, null); assert.equal((await fetch(mp4)).status, 404);
+  quebra = false; assert.equal((await post(`/api/videos/${id}/previa`)).status, 200);
+  e = await ate(e => e.videos[0].previaEm); assert.ok(e.videos[0].previaEm > 0);
+  const r = await fetch(mp4, { headers: { range: 'bytes=2-4' } }); assert.equal(r.status, 206); assert.equal(await r.text(), '234'); assert.equal(r.headers.get('content-disposition'), null);
+  assert.equal((await post(`/api/videos/${id}/studio`)).status, 404);
 });
 
 test('forbidden event and non-video upload are refused with 400', async t => {
@@ -107,21 +106,6 @@ test('an aborted upload leaves no .parcial file behind', async t => {
   await new Promise(r => setTimeout(r, 400));
   const sobras = fs.readdirSync(app.caixa.store.caixaDir).filter(n => n.startsWith('.parcial-'));
   assert.deepEqual(sobras, []);
-});
-
-test('two simultaneous /studio calls open the Studio only once', { timeout: 20000 }, async t => {
-  const { post, ate, dados } = await subir(t);
-  await post('/api/upload', new Uint8Array([1]), { 'x-nome-arquivo': 'd.mp4', 'content-type': 'application/octet-stream' });
-  const e = await ate(e => e.videos[0]?.etapa === 'escolhas-edicao');
-  const id = e.videos[0].id;
-  await post(`/api/videos/${id}/painel`);
-  await ate(e => e.videos[0].etapa === 'aprovacao-video');
-  const log = path.join(dados, 'log2.jsonl'); process.env.OFC_TEST_LOG = log;
-  try {
-    const [a, b] = await Promise.all([post(`/api/videos/${id}/studio`), post(`/api/videos/${id}/studio`)]);
-    assert.equal(a.status, 200); assert.equal(b.status, 200);
-    assert.equal((fs.readFileSync(log, 'utf8').match(/REABRIR_STUDIO/g) || []).length, 1);
-  } finally { delete process.env.OFC_TEST_LOG; }
 });
 
 test('Host must name this server: right port on 127.0.0.1 or localhost, anything else is refused', async t => {

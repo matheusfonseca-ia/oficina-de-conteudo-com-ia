@@ -19,9 +19,9 @@ if (modo === 'lento') { if (process.env.OFC_TEST_PID) fs.writeFileSync(process.e
 const cmd = modo === 'lento' ? null : prompt.match(/^\/oficina-de-conteudo-motor (\S+)/)?.[1];
 if (modo === 'lento') { /* sem resposta */ } else if (cmd) {
   const edit = path.join(process.cwd(), 'edit'); fs.mkdirSync(edit, { recursive: true });
-  const etapa = { PREPARAR: 'aguardando-escolhas', ESCOLHAS_PRONTAS: 'revisao', 'REVISAR:': 'revisao', EXPORTAR: 'exportado', REABRIR_STUDIO: 'revisao', CRIAR_ESTILO: 'estilo-pronto' }[cmd];
+  const etapa = { PREPARAR: 'aguardando-escolhas', ESCOLHAS_PRONTAS: 'revisao', 'REVISAR:': 'revisao', EXPORTAR: 'exportado', CRIAR_ESTILO: 'estilo-pronto' }[cmd];
   const estado = modo === 'erro' ? { etapa: 'erro', erro: 'Falta instalar o FFmpeg', progresso: 0, mensagem: '' }
-    : { etapa, progresso: 1, mensagem: 'ok', studioUrl: etapa === 'revisao' ? 'http://127.0.0.1:9/' : null, erro: null };
+    : { etapa, progresso: 1, mensagem: 'ok', erro: null };
   if (modo === 'corrompido') fs.writeFileSync(path.join(edit, 'estado.json'), '{');
   else if (modo !== 'sem-estado') fs.writeFileSync(path.join(edit, 'estado.json'), JSON.stringify(estado));
   // OFC_TEST_CONTEXTO: what the engine would have found out about the recording (orientation, formats, looks).

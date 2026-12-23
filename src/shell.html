@@ -168,7 +168,7 @@
   .pensando { display: flex; gap: 7px; padding: 22px 0; } .pensando i { width: 9px; height: 9px; border-radius: 50%; background: #D1DECD; animation: pensa 1.1s infinite ease-in-out; } .pensando i:nth-child(2) { animation-delay: .15s; } .pensando i:nth-child(3) { animation-delay: .3s; }
   @keyframes pensa { 0%, 70%, 100% { opacity: .25; transform: none; } 35% { opacity: 1; transform: translateY(-5px); } }
   /* "palco": the first visit. The scene and one box on the right; nothing else can be reached. */
-  body.palco #painel, body.palco .badge, body.palco .pill, body.palco #zoomCtl, body.palco #overviewBtn, body.palco #ver-guia, body.carregando #painel { display: none !important; }
+  body.palco #painel, body.palco .badge, body.palco .pill, body.palco #zoomCtl, body.palco #overviewBtn, body.palco #ajuda, body.carregando #painel { display: none !important; }
   .palco-caixa { position: fixed; right: 24px; top: 24px; bottom: 24px; width: min(500px, calc(100vw - 48px)); z-index: 40; display: flex; flex-direction: column; background: #1E1F24; border: 1px solid var(--hairline); border-radius: 18px; box-shadow: 0 24px 70px rgba(0,0,0,.45); }
   #onb-topo { padding: 20px 26px 0; }
   #onb-etapas { list-style: none; display: flex; justify-content: space-between; gap: 6px; margin: 0; padding: 0; font-size: 12px; font-weight: 600; color: #7D828D; }
@@ -193,8 +193,9 @@
   #guia-conta { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   #guia-fechar { position: absolute; right: 16px; top: 16px; }
   #guia-inicio { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 6px 26px 4px; } #guia-inicio button { padding: 13px; font-size: 14px; }
-  #ver-guia { position: fixed; left: 20px; bottom: 20px; z-index: 10; font-size: 12px; padding: 7px 12px; border-radius: 99px; background: #1E1F24; color: var(--grey); } #ver-guia:hover { color: var(--ink); }
-  body.limpo #ver-guia { display: none; }
+  #ajuda { position: fixed; left: 20px; bottom: 20px; z-index: 10; display: flex; gap: 6px; }
+  #ajuda button { font-size: 12px; padding: 7px 12px; border-radius: 99px; background: #1E1F24; color: var(--grey); } #ajuda button:hover { color: var(--ink); }
+  body.limpo #ajuda { display: none; }
   /* the sections of the panel */
   #secoes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px 4px; margin: 0 0 14px; border-bottom: 1px solid var(--hairline); }
   #secoes button { background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; padding: 8px 4px 10px; color: var(--grey); }
@@ -257,6 +258,16 @@
   .sem-video { width: 240px; min-height: 180px; display: grid; place-items: center; text-align: center; padding: 18px; font-size: 13px; line-height: 1.5; color: var(--grey); background: #0F1013; border-radius: 12px; }
   #hist-dados .grupo { display: flex; align-items: center; justify-content: space-between; } #hist-dados .grupo button { font-size: 13px; }
   #hist-dados { flex: 1 1 290px; min-width: 0; } #hist-dados h2 { font-size: 20px; letter-spacing: -.01em; overflow-wrap: anywhere; }
+  /* the frequent questions */
+  #duvidas .caixa { padding: 0; display: flex; flex-direction: column; overflow: hidden; } #duvidas-topo { display: flex; align-items: center; padding: 14px 18px; border-bottom: 1px solid var(--hairline); } #duvidas-topo h2 { margin: 0; } #duvidas-fechar { margin-left: auto; }
+  #duvidas-lista { overflow: auto; padding: 4px 18px 18px; }
+  #duvidas details { border-bottom: 1px solid var(--hairline); } #duvidas summary { padding: 11px 2px; font-size: 14px; font-weight: 600; line-height: 1.4; } #duvidas details p { margin: 0 2px 14px; font-size: 14px; line-height: 1.55; color: var(--grey); } #duvidas p b { color: var(--ink); } #duvidas code { font-size: 13px; color: var(--ink); background: #0F1013; border-radius: 5px; padding: 2px 5px; }
+  /* the preview of an edited video: the player and, next to it, what to do with it */
+  #previa .caixa { width: min(880px, 94vw); height: auto; max-height: 92vh; padding: 0; display: flex; flex-direction: column; overflow: hidden; }
+  #previa-topo { display: flex; align-items: center; gap: 10px; padding: 14px 18px; border-bottom: 1px solid var(--hairline); } #previa-topo h2 { margin: 0; overflow-wrap: anywhere; } #previa-fechar { margin-left: auto; }
+  #previa-corpo { overflow: auto; padding: 18px 20px 22px; display: flex; flex-wrap: wrap; justify-content: center; gap: 22px; }
+  #previa-video { flex: 0 1 auto; max-width: 100%; } #previa-video video { display: block; max-width: 100%; max-height: calc(92vh - 110px); border-radius: 12px; background: #000; }
+  #previa-dados { flex: 1 1 280px; min-width: 0; } #previa-dados .explica { margin-top: 12px; } #previa-dados textarea { min-height: 110px; } #previa-dados .grupo:first-child { margin-top: 0; }
   .legenda.inteira { max-height: none; font-size: 14px; line-height: 1.5; padding: 12px; }
   @media (max-width: 860px) { #hist-corpo { grid-template-columns: 1fr; grid-template-rows: 150px minmax(0, 1fr); } #hist-lista { border-right: 0; border-bottom: 1px solid var(--hairline); } }
   .jeito { border: 1px solid var(--hairline); border-radius: 12px; padding: 13px 14px; margin-top: 12px; } .jeito h3 { margin: 0 0 3px; font-size: 15px; }
@@ -335,7 +346,7 @@
   <div id="sec-postagem" role="tabpanel" hidden></div>
   <div id="sec-analise" role="tabpanel" hidden></div>
 </aside>
-<button id="ver-guia" type="button">Ver o guia</button>
+<div id="ajuda"><button id="ver-guia" type="button">Ver o guia</button><button id="ver-duvidas" type="button">Dúvidas</button></div>
 <div id="onboarding" class="palco-caixa" role="dialog" aria-modal="true" aria-label="Conversa com o chefe" hidden>
   <div id="onb-topo"><ol id="onb-etapas"></ol><div class="trilho"><b id="onb-barra"></b></div></div>
   <form id="onb-form" novalidate>
@@ -396,6 +407,14 @@
     <div id="conexoes-erro" role="alert"></div>
     <div class="acoes"><button type="button" id="conexoes-fechar">Fechar</button></div>
   </div>
+</div></div>
+<div id="duvidas" class="janela" role="dialog" aria-modal="true" aria-labelledby="duvidas-titulo"><div class="caixa">
+  <div id="duvidas-topo"><h2 id="duvidas-titulo">Dúvidas frequentes</h2><button type="button" id="duvidas-fechar">Fechar</button></div>
+  <div id="duvidas-lista"></div>
+</div></div>
+<div id="previa" class="janela" role="dialog" aria-modal="true" aria-labelledby="previa-titulo"><div class="caixa">
+  <div id="previa-topo"><h2 id="previa-titulo"></h2><button type="button" id="previa-fechar">Fechar</button></div>
+  <div id="previa-corpo"><div id="previa-video"></div><div id="previa-dados"></div></div>
 </div></div>
 <div id="historico" class="janela" role="dialog" aria-modal="true" aria-labelledby="hist-titulo"><div class="caixa">
   <div id="hist-topo"><h2 id="hist-titulo">Vídeos prontos</h2><span id="hist-conta" class="etapa"></span><button type="button" id="hist-fechar">Fechar</button></div>

@@ -16,7 +16,7 @@ for (const [n, tema] of [[1, 'Primeiro vídeo'], [2, 'Segundo vídeo']]) {
   w('bruto.mp4', 'gravação'); w('edit/resumo.md', 'Tema'); w('edit/plano.md', '# Plano\n- **[gosto]** Legenda 10% maior\n'); w('edit/escolhas.json', JSON.stringify(escolhas)); w('edit/painel-contexto.json', process.env.OFC_TEST_CONTEXTO); w('edit/cores.json', '{"destaque":"#D9822B"}');
   fs.copyFileSync(process.env.OFC_TEST_MP4, path.join(pasta, 'edit/final.mp4')); fs.utimesSync(path.join(pasta, 'edit/final.mp4'), 1767000000 + n, 1767000000 + n);
   const legenda = `Legenda do ${tema.toLowerCase()}`;
-  store.salvar({ ...criarFicha({ id, porta: 'bruto', tema, bruto: 'bruto.mp4' }), etapa: 'concluido', edicao: { sessao: 's', studioUrl: null },
+  store.salvar({ ...criarFicha({ id, porta: 'bruto', tema, bruto: 'bruto.mp4' }), etapa: 'concluido', edicao: { sessao: 's' },
     postagem: { opcoes: [{ numero: 1, angulo: '', titulo: 'T', legenda, hashtags: ['#a', '#b'], recusada: false }], escolhida: 0, titulo: 'T', legenda, hashtags: ['#a', '#b'], horario: '2099-01-01T18:00:00-03:00', motivoHorario: '' } });
 }
 await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);

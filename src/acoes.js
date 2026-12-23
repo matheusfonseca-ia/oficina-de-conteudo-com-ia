@@ -22,22 +22,6 @@ export async function copiarLegenda(btn, opcao) {
   const texto = btn.textContent; btn.textContent = 'Copiada!'; setTimeout(() => { if (btn.isConnected) btn.textContent = texto; }, 1600);
 }
 
-// A aba abre já no clique (senão o navegador bloqueia o pop-up, porque reabrir o Studio demora),
-// mostra "Abrindo o Studio…" e só depois vai pro endereço. Sem 'noopener' aqui: com ele window.open devolve null.
-async function abrirStudio(btn, base) {
-  const aba = window.open('about:blank', '_blank');
-  if (aba) {
-    aba.opener = null;
-    try { aba.document.title = 'Abrindo o Studio…'; aba.document.body.innerHTML = '<p style="font:16px system-ui,sans-serif;padding:24px">Abrindo o Studio…</p>'; } catch {}
-  }
-  const texto = btn.textContent; btn.textContent = 'Abrindo o Studio…';
-  try {
-    const { url } = await api.post(base + '/studio');
-    if (aba && !aba.closed) aba.location = url; else window.open(url, '_blank', 'noopener');
-  } catch (e) { aba?.close(); throw e; }
-  finally { btn.textContent = texto; }
-}
-
 const EVENTOS = { postado: 'postado', tentar: 'tentar-de-novo', 'voltar-pra-aprovacao': 'voltar-pra-aprovacao', 'voltar-pra-edicao': 'voltar-pra-edicao' };
 const LIMPAM = ['revisar', 'aprovar', 'aprovar-estilo', 'publicar', 'referencia', 'sem-referencia']; // what was being typed there is done
 export async function agir(btn) {
@@ -46,6 +30,7 @@ export async function agir(btn) {
   const evento = ev => api.post(base + '/evento', ev), opcao = el.dataset.opcao === undefined ? {} : { opcao: Number(el.dataset.opcao) };
   // What only opens something never waits for the server.
   if (acao === 'assistir') return ir.historico(id);
+  if (acao === 'previa') return ir.previa(id);
   if (acao === 'legendas') return ir.postagem(id);
   if (acao === 'estilos') return ir.edicao(id);
   if (acao === 'relatorio') return ir.analise(id);
@@ -54,9 +39,9 @@ export async function agir(btn) {
   try {
     if (EVENTOS[acao]) await evento({ tipo: EVENTOS[acao] });
     else if (acao === 'painel') { const { url } = await api.post(base + '/painel'); abrirModal(url, id); }
-    else if (acao === 'studio') await abrirStudio(btn, base);
+    else if (acao === 'montar-previa') await api.post(base + '/previa');
     else if (acao === 'mesmas') await api.post(base + '/mesmas-escolhas');
-    else if (acao === 'revisar') { const texto = el.querySelector('[data-campo="revisao"]').value.trim(); if (!texto) throw new Error('Escreva o que mudar.'); await evento({ tipo: 'revisar', texto }); }
+    else if (acao === 'revisar') { const texto = el.querySelector('[data-campo="revisao"]').value.trim(); if (!texto) { el.querySelector('[data-campo="revisao"]').focus(); throw new Error('Escreva o que mudar.'); } await evento({ tipo: 'revisar', texto }); }
     else if (acao === 'aprovar') await evento({ tipo: 'aprovou', ...opcao });
     else if (acao === 'aprovar-estilo') { await evento({ tipo: 'aprovou', comoEstilo: true }); avisar('Roteiro aprovado. Ele virou modelo, na aba Roteiros.', 'Ver', () => mostrarSecao('roteiros')); }
     else if (acao === 'publicar') await evento({ tipo: 'aprovou', ...opcao, publicar: pedidoDePublicacao(el, id) });
@@ -87,7 +72,7 @@ export async function agir(btn) {
     }
     if (LIMPAM.includes(acao)) esquecer('revisao-' + id);
     if (acao === 'aprovar' && window.Notification?.permission === 'default') Notification.requestPermission();
-    if (acao !== 'copiar' && acao !== 'studio') { document.activeElement?.blur(); await window.ESC.lerEstado(); }
+    if (acao !== 'copiar') { document.activeElement?.blur(); await window.ESC.lerEstado(); }
   } catch (e) { avisar(e.message); }
   finally { btn.disabled = false; }
 }

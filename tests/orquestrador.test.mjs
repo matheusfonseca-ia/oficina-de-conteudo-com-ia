@@ -6,6 +6,7 @@ import path from 'node:path';
 import { FichasStore } from '../lib/fichas-store.mjs';
 import { Orquestrador } from '../lib/orquestrador.mjs';
 import { ExecutionLimiter } from '../lib/execution.mjs';
+import { arqPrevia, previaEm } from '../lib/previa.mjs';
 import { criarFicha, aplicar } from '../lib/ficha.mjs';
 import { lerAprendizados } from '../lib/aprendizados.mjs';
 
@@ -31,7 +32,7 @@ test('bruto-recebido runs PREPARAR and stops at escolhas-edicao with the session
 test('escolhas → editando → aprovacao-video → revisar sends REVISAR: text → aprovar → exportando → postagem', async () => {
   const chamadas = [];
   const { store, o, nova } = montar({
-    edicao: async ({ comando }) => { chamadas.push(comando); return { estado: { etapa: comando === 'EXPORTAR' ? 'exportado' : 'revisao', studioUrl: 'http://s' }, sessao: 'S1' }; },
+    edicao: async ({ comando }) => { chamadas.push(comando); return { estado: { etapa: comando === 'EXPORTAR' ? 'exportado' : 'revisao' }, sessao: 'S1' }; },
     postagem: async () => ({ legenda: 'L', hashtags: [], horario: '2099-01-01T21:00:00.000Z', motivoHorario: '' }),
   });
   nova('a', 'escolhas-edicao');
@@ -70,8 +71,8 @@ test('naFila tells the video that waits for the room from the one being worked o
 
 test('retomar after a restart picks up fichas left in a work etapa', async () => {
   const chamadas = [];
-  const { store, o, nova } = montar({ edicao: async ({ comando }) => { chamadas.push(comando); return { estado: { etapa: 'revisao', studioUrl: 'http://s' }, sessao: 'S1' }; } });
-  const f = nova('a', 'editando'); store.salvar({ ...f, edicao: { sessao: 'S1', studioUrl: null } });
+  const { store, o, nova } = montar({ edicao: async ({ comando }) => { chamadas.push(comando); return { estado: { etapa: 'revisao' }, sessao: 'S1' }; } });
+  const f = nova('a', 'editando'); store.salvar({ ...f, edicao: { sessao: 'S1' } });
   o.retomar(); await o.esperarOcioso();
   assert.deepEqual(chamadas, ['ESCOLHAS_PRONTAS']); assert.equal(store.carregar('a').etapa, 'aprovacao-video');
 });
@@ -98,7 +99,7 @@ test('andamento ignores the estado.json left by the previous run until this run 
   const { o, nova } = montar({ edicao: async ({ pastaVideo }) => {
     await new Promise(r => { escrever = r; });
     fs.writeFileSync(path.join(pastaVideo, 'edit', 'estado.json'), JSON.stringify({ etapa: 'montando', progresso: 0.2, mensagem: 'Cortando' }));
-    await segura; return { estado: { etapa: 'revisao', studioUrl: 'http://s' }, sessao: 'S' };
+    await segura; return { estado: { etapa: 'revisao' }, sessao: 'S' };
   } });
   nova('a', 'editando');
   const arq = path.join(o.store.pasta('a'), 'edit', 'estado.json');
@@ -148,33 +149,37 @@ test('pararTudo kills the running Claude child and leaves the ficha without erro
   } finally { delete process.env.OFC_TEST_MODO; delete process.env.OFC_TEST_PID; fs.rmSync(arqPid, { force: true }); }
 });
 
-test('a Studio URL belongs to one video: a new run with the same URL clears it on the others', async () => {
-  const { store, o, nova } = montar({ edicao: async () => ({ estado: { etapa: 'revisao', studioUrl: 'http://s' }, sessao: 'S' }) });
-  const b = nova('b', 'aprovacao-video'); store.salvar({ ...b, edicao: { sessao: 'B', studioUrl: 'http://s' } });
-  const c = nova('c', 'aprovacao-video'); store.salvar({ ...c, edicao: { sessao: 'C', studioUrl: 'http://outra' } });
+test('an edited video gets its preview by itself, and a new one after each change; exported, it goes away', async () => {
+  const feitas = [];
+  const { store, o, nova } = montar({ edicao: async ({ comando }) => ({ estado: { etapa: comando === 'EXPORTAR' ? 'exportado' : 'revisao' }, sessao: 'S' }), postagem: async () => ({ legenda: 'L' }),
+    previa: async ({ pastaVideo, aoAndar }) => { aoAndar(0.5); feitas.push({ ...o.andamento('a'), naFila: o.naFila('a'), havia: previaEm(pastaVideo) }); fs.mkdirSync(path.join(pastaVideo, 'edit'), { recursive: true }); fs.writeFileSync(arqPrevia(pastaVideo), 'v'); } });
   nova('a', 'editando'); o.acordar(); await o.esperarOcioso();
-  assert.equal(store.carregar('a').edicao.studioUrl, 'http://s');
-  assert.equal(store.carregar('b').edicao.studioUrl, null);
-  assert.equal(store.carregar('c').edicao.studioUrl, 'http://outra');
-  o.runners.edicao = async () => ({ estado: { etapa: 'revisao', studioUrl: 'http://outra' }, sessao: 'S' });
-  await o.reabrirStudio('b');
-  assert.equal(store.carregar('b').edicao.studioUrl, 'http://outra');
-  assert.equal(store.carregar('c').edicao.studioUrl, null);
+  assert.equal(store.carregar('a').etapa, 'aprovacao-video'); assert.ok(previaEm(store.pasta('a')));
+  o.acordar(); assert.equal(o.ocupado('a'), false); // it is there: nothing to do
+  o.evento('a', { tipo: 'revisar', texto: 'legenda maior' }); await o.esperarOcioso();
+  const uma = { progresso: 0.5, mensagem: 'Montando a prévia pra você assistir', naFila: false, havia: null }; assert.deepEqual(feitas, [uma, uma]);
+  o.evento('a', { tipo: 'aprovou' }); await o.esperarOcioso();
+  assert.equal(store.carregar('a').etapa, 'aprovacao-pacote'); assert.equal(previaEm(store.pasta('a')), null); assert.equal(feitas.length, 2);
 });
 
-test('reabrirStudio: straight from the program, even with the room busy; the engine only when that fails', async () => {
-  let soltar; const comandos = [];
-  const { store, o, nova } = montar({
-    edicao: async ({ comando }) => { comandos.push(comando); if (comando === 'PREPARAR') { await new Promise(r => { soltar = r; }); return { estado: { etapa: 'aguardando-escolhas' }, sessao: 'S' }; } return { estado: { etapa: 'revisao', studioUrl: 'http://do-motor' }, sessao: 'S' }; },
-    studio: async ({ pastaVideo }) => (pastaVideo.endsWith('b') ? 'http://127.0.0.1:3002/?hf_key=2#project/projeto' : null) });
-  nova('b', 'aprovacao-video'); const c = nova('c', 'aprovacao-video'); store.salvar({ ...c, edicao: { sessao: 'C', studioUrl: 'http://127.0.0.1:3002/?hf_key=1#project/outro' } });
-  nova('a'); o.acordar(); await new Promise(r => setImmediate(r));
-  await o.reabrirStudio('b');
-  assert.equal(store.carregar('b').edicao.studioUrl, 'http://127.0.0.1:3002/?hf_key=2#project/projeto');
-  assert.equal(store.carregar('c').edicao.studioUrl, null); // same address, another key
-  assert.deepEqual(comandos, ['PREPARAR']);
-  soltar(); await o.esperarOcioso(); await o.reabrirStudio('c');
-  assert.deepEqual(comandos, ['PREPARAR', 'REABRIR_STUDIO']); assert.equal(store.carregar('c').edicao.studioUrl, 'http://do-motor');
+test('a preview that fails does not hold the video: no loop, try again when asked, approving still works', async () => {
+  let vezes = 0; const { store, o, nova } = montar({ edicao: async () => ({ estado: { etapa: 'exportado' }, sessao: 'S' }), postagem: async () => ({ legenda: 'L' }), previa: async () => { vezes++; throw new Error('sem projeto'); } });
+  nova('a', 'aprovacao-video'); o.acordar(); await o.esperarOcioso(); o.acordar(); await o.esperarOcioso();
+  assert.equal(vezes, 1); assert.equal(store.carregar('a').erro, null);
+  o.refazerPrevia('a'); await o.esperarOcioso(); assert.equal(vezes, 2);
+  nova('b', 'concluido'); assert.throws(() => o.refazerPrevia('b'), /não está esperando revisão/);
+  o.evento('a', { tipo: 'aprovou' }); await o.esperarOcioso(); assert.equal(store.carregar('a').etapa, 'aprovacao-pacote');
+});
+
+test('the preview does not wait for the Edição, and cancelling the edit stops it', async () => {
+  let soltar, parada = null;
+  const { store, o, nova } = montar({ edicao: async () => { await new Promise(r => { soltar = r; }); return { estado: { etapa: 'aguardando-escolhas' }, sessao: 'S' }; },
+    previa: ({ signal }) => new Promise((_, falha) => signal.addEventListener('abort', () => { parada = signal.reason.message; falha(signal.reason); })) });
+  nova('a'); nova('b', 'aprovacao-video'); o.acordar(); await new Promise(r => setImmediate(r));
+  assert.equal(o.naFila('a'), false); assert.equal(o.naFila('b'), false);
+  assert.throws(() => o.evento('b', { tipo: 'aprovou' }), /ainda está trabalhando/);
+  o.evento('b', { tipo: 'cancelou-edicao' }); await new Promise(r => setImmediate(r));
+  assert.match(parada, /cancelada/); assert.equal(store.carregar('b').etapa, 'cancelado'); soltar(); await o.esperarOcioso();
 });
 
 const REF = { titulo: 'A', url: 'https://a', porQueFuncionou: 'x' };
@@ -210,7 +215,7 @@ test('a failing pesquisa stops with the error and can be skipped to roteiro', as
 test('revisar records the adjustment for pesquisa, roteiro and postagem, never for edição', async () => {
   const { store, o, nova } = montar({
     pesquisa: async () => ({ referencias: [REF] }), roteiro: async () => ROT,
-    edicao: async () => ({ estado: { etapa: 'revisao', studioUrl: 'http://s' }, sessao: 'S' }),
+    edicao: async () => ({ estado: { etapa: 'revisao' }, sessao: 'S' }),
   });
   ideia(store); o.acordar(); await o.esperarOcioso();
   o.evento('i', { tipo: 'revisar', texto: 'só em português' }); await o.esperarOcioso();
@@ -345,7 +350,7 @@ const ateParar = (chamadas = []) => ({ comando, signal }) => new Promise((ok, fa
 
 test('cancelar no meio da edição para a sala, não marca erro e libera a vez do próximo', async () => {
   const chamadas = [], parar = ateParar(chamadas); let primeira = true;
-  const { store, o, nova } = montar({ edicao: a => (primeira ? (primeira = false, parar(a)) : (chamadas.push(a.comando), Promise.resolve({ estado: { studioUrl: 'http://s' }, sessao: 'S' }))) });
+  const { store, o, nova } = montar({ edicao: a => (primeira ? (primeira = false, parar(a)) : (chamadas.push(a.comando), Promise.resolve({ estado: {}, sessao: 'S' }))) });
   nova('a', 'editando'); o.acordar(); nova('b', 'editando'); o.acordar();
   await new Promise(r => setTimeout(r, 10));
   assert.equal(o.evento('a', { tipo: 'cancelou-edicao' }).etapa, 'cancelado');
