@@ -16,6 +16,11 @@ test('limite de uso e serviço instável têm texto próprio', () => {
   assert.match(mensagemAmigavel('API Error: 529 {"type":"error","error":{"type":"overloaded_error"}}'), /instável/);
 });
 
+test('modelo grátis do OpenCode: não manda esperar, manda conectar um provedor', () => {
+  const m = mensagemAmigavel('Free usage limit reached. Connect a provider or subscribe to OpenCode Go to keep going, or switch models.');
+  assert.match(m, /modelos grátis do OpenCode/); assert.match(m, /provedor/); assert.doesNotMatch(m, /Espere/);
+});
+
 test('mensagem desconhecida (ou já nossa) passa sem mudar', () => {
   assert.equal(mensagemAmigavel('O Claude não devolveu um resultado concluído.'), 'O Claude não devolveu um resultado concluído.');
   assert.equal(mensagemAmigavel(undefined), '');
