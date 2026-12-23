@@ -2,6 +2,7 @@
 // and asking which video a recording belongs to.
 import { api } from './api.js';
 import { validarPerfil } from '../lib/perfil.mjs';
+import { comoEditarDeNovo } from '../lib/ficha.mjs';
 import { ETAPAS, TELAS, preencher, lerRespostas, mostrarProdutos, editorDePastas, lerPastas } from './perfil-form.js';
 import { mostrarSecao } from './secoes.js';
 import { $, esc, avisar } from './util.js';
@@ -41,7 +42,7 @@ export function iniciarFormularios() {
     // What is missing may be in another part: go there.
     try { validarPerfil(dados); } catch (err) { mostrarBloco(TELAS.find(t => t.campos.includes(err.campo))?.etapa ?? 0); $('#cerebro-erro').textContent = err.message; $(`#cerebro-perguntas [name="${err.campo}"]`)?.focus(); return; }
     btn.disabled = true;
-    try { await api.post('/api/cerebro', dados); fechar('#cerebro'); avisar('Perfil salvo. As salas já usam no próximo trabalho.'); }
+    try { await api.post('/api/cerebro', dados); fechar('#cerebro'); dispatchEvent(new Event('perfil-salvo')); avisar('Perfil salvo. As salas já usam no próximo trabalho.'); }
     catch (err) { $('#cerebro-erro').textContent = err.message; }
     finally { btn.disabled = false; }
   });
@@ -113,6 +114,34 @@ async function agirConexao(btn) {
   finally { btn.disabled = false; }
 }
 
+// A small window that ends with an answer: `resposta()` reads the fields, Cancelar and Esc answer undefined.
+function perguntar(id, resposta) {
+  return new Promise(resolve => {
+    const el = $(id), fim = valor => { el.onsubmit = el.onclick = null; removeEventListener('keydown', esc, true); fechar(id); resolve(valor); };
+    const esc = e => { if (e.key === 'Escape') { e.stopImmediatePropagation(); fim(undefined); } };
+    el.onsubmit = e => { e.preventDefault(); const r = resposta(e.submitter); if (r !== undefined) fim(r); };
+    el.onclick = e => { if (e.target === el || e.target.closest('[data-cancelar]')) fim(undefined); };
+    addEventListener('keydown', esc, true); abrir(id);
+  });
+}
+// The name of the style that is being kept. '' = the Oficina gives one; undefined = gave up.
+export function nomearEstilo(v) {
+  $('#estilo-nome').value = ''; $('#estilo-titulo').textContent = v.estiloSalvo ? 'Atualizar o estilo guardado' : 'Guardar este estilo de edição';
+  $('#estilo-explica').textContent = v.estiloSalvo ? 'O estilo que saiu deste vídeo passa a ser como ele está agora. Deixe o nome em branco pra manter o que já tem.' : 'O formato, o visual, a música e os ajustes deste vídeo ficam guardados na aba Edição, pra usar nos próximos.';
+  const r = perguntar('#guardar-estilo', () => $('#estilo-nome').value.trim()); $('#estilo-nome').focus(); return r;
+}
+// "Editar de novo": one change on what exists, or another way from the recording. → { modo, texto } | undefined
+export function pedirOutraVersao(v) {
+  const como = comoEditarDeNovo(v), texto = $('#versao-texto'), aviso = $('#versao-aviso'); texto.value = ''; aviso.textContent = como.ajuste || '';
+  $('#versao-ajuste').hidden = v.etapa === 'aprovacao-video'; texto.disabled = $('#versao-pedir').disabled = !!como.ajuste; $('#versao-refazer').disabled = !!como.refazer;
+  $('#versao-fica').textContent = v.etapa === 'aprovacao-video' ? 'A tentativa de agora vai pra Cancelados.' : 'O vídeo de agora, a legenda e os números dele continuam em Vídeos prontos.';
+  const r = perguntar('#outra-versao', botao => {
+    if (botao?.id === 'versao-refazer') return { modo: 'refazer' };
+    if (texto.value.trim()) return { modo: 'ajuste', texto: texto.value.trim() };
+    aviso.textContent = 'Escreva o que mudar.'; texto.focus();
+  });
+  (como.ajuste ? $('#versao-refazer') : texto).focus(); return r;
+}
 export function abrirLeitura(roteiro) { abrirTexto(roteiro?.titulo || 'Roteiro', textoDoRoteiro(roteiro)); }
 
 // The same reading screen for any text (the weekly summary is smaller, so a long text fits).

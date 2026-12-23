@@ -1,7 +1,7 @@
-// The three sections of the panel: Vídeos, Ideias and Roteiros. One at a time; the counts say where something waits.
+// The sections of the panel: Vídeos, Ideias, Roteiros, Edição, Postagem and Análise. One at a time; the counts say where something waits.
 import { $ } from './util.js';
 
-const SECOES = ['videos', 'ideias', 'roteiros'];
+const SECOES = ['videos', 'ideias', 'roteiros', 'edicao', 'postagem', 'analise'];
 let atual = 'videos';
 const ouvintes = [];
 export const secaoAtual = () => atual;

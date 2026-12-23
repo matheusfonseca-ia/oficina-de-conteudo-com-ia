@@ -54,6 +54,12 @@ Se o Studio não responder, suba de novo. Grave `etapa: "revisao"` com o `studio
 `mensagem`, o que mudou em uma frase. Termine. Pedido vago: escolha a interpretação mais provável e
 diga qual foi na `mensagem`.
 
+O pedido pode chegar dias depois da exportação ("Editar de novo") ou numa conversa nova, sem memória do que foi
+feito. Se você não lembra desta edição, leia antes `edit/plano.md`, `edit/escolhas.json`, `edit/relatorio.md` (se
+existir) e a composição em `edit/`, e continue desse mesmo projeto: não recomece nem mude o que não foi pedido. O
+`edit/final.mp4` pode não estar mais lá (a versão anterior foi guardada em outro lugar): isso é normal, só o EXPORTAR
+faz outro.
+
 ### EXPORTAR
 É a aprovação explícita da fase 3. Faça a fase 4 (exportação, verificação final, Studio encerrado) com
 `etapa: "exportando"`, e depois a fase 5 (preferências). Não renomeie a pasta do vídeo (pule o passo 7

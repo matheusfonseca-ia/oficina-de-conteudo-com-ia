@@ -143,3 +143,9 @@ test('a run that ends without a result and a stale or wrong estado.json still fa
   const run = async ({ cwd }) => { fs.writeFileSync(path.join(cwd, 'edit', 'estado.json'), JSON.stringify({ etapa: 'montando' })); throw new Error('O Claude não devolveu um resultado concluído.'); };
   await assert.rejects(rodarEdicao({ pastaVideo: p, ficha: { id: 'v1', edicao: { sessao: 's' } }, comando: COMANDOS.montar, config, run }), /terminou sem resultado/);
 });
+
+test('conversa antiga que o Claude Code já apagou: continua do projeto numa conversa nova', async t => {
+  process.env.OFC_TEST_MODO = 'sem-conversa'; t.after(() => { delete process.env.OFC_TEST_MODO; });
+  const p = pasta(), r = await rodarEdicao({ pastaVideo: p, ficha: { id: 'v1', edicao: { sessao: 'velha' } }, comando: 'REVISAR: legenda maior', config });
+  assert.equal(r.estado.etapa, 'revisao'); assert.match(r.sessao, /^[0-9a-f-]{36}$/);
+});

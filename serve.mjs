@@ -33,7 +33,9 @@ import { criarApify } from './lib/apify.mjs';
 import { estadoConexoes, conectar, desconectar, chaveDe, redesPreferidas, salvarRedes, SERVICOS } from './lib/conexoes.mjs';
 import { criarPostForMe, ErroPostForMe } from './lib/postforme.mjs';
 import { criarRelogio } from './lib/relogio.mjs';
-import { escreverResumo, ultimoResumo, contarResumos } from './lib/resumo-da-semana.mjs';
+import { ajustarPronto, refazerVideo } from './lib/nova-versao.mjs';
+import { registrarAprendizado } from './lib/aprendizados.mjs';
+import { escreverResumo, ultimoResumo, semanasComResumo, resumoDa } from './lib/resumo-da-semana.mjs';
 import { lerEstado } from './lib/runner-edicao.mjs';
 import { guardarUltimas, lerUltimas, aplicarMesmas } from './lib/mesmas-escolhas.mjs';
 
@@ -71,6 +73,7 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
   const miniaturas = new Miniaturas();
   const mp4Final = id => path.join(store.pasta(id), 'edit', 'final.mp4');
   // When the video of this ficha was exported (null: there is none yet). The page uses it to ask for the right version of the picture.
+  const refazendo = new Set(); // videos whose recording is being copied to a new version
   const exportadoEm = id => { try { return Math.round(fs.statSync(mp4Final(id)).mtimeMs); } catch { return null; } };
   // The onboarding is done when today's questions are answered AND the content folders exist (closing in between continues from the folders).
   const inicio = cerebro => ({ onboarding: cerebro.completo && banco.pastas().length > 0, guia: lerInicio(config.dados).guia });
@@ -120,10 +123,11 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
   });
   const enviar = (res, arq, cabecalhos) => {
     const stream = fs.createReadStream(arq);
-    stream.on('error', e => { console.error(e.message); if (!res.headersSent) json(res, 500, { erro: 'Não consegui ler o arquivo: ' + e.message }); else res.destroy(); });
+    stream.on('error', e => { if (e.code === 'ERR_STREAM_PREMATURE_CLOSE') return; console.error(e.message); if (!res.headersSent) json(res, 500, { erro: 'Não consegui ler o arquivo: ' + e.message }); else res.destroy(); });
     stream.once('open', () => {
       res.writeHead(200, cabecalhos);
-      pipeline(stream, res, err => { if (err) { console.error(err.message); if (!res.writableEnded) res.destroy(); } });
+      // Premature close: the page gave up on the file.
+      pipeline(stream, res, err => { if (err) { if (err.code !== 'ERR_STREAM_PREMATURE_CLOSE') console.error(err.message); if (!res.writableEnded) res.destroy(); } });
     });
   };
   const nomeSeguro = bruto => {
@@ -167,15 +171,15 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
         return enviar(res, pagina, { 'content-type': 'text/html; charset=utf-8' });
       }
       if (req.method === 'GET' && url.pathname === '/api/estado') {
-        const fichas = store.listar(), cerebro = lerCerebro(store.cerebroDir), ideias = pesquisador.resumo(), dosEstilos = estilista.resumo();
+        const fichas = store.listar(), cerebro = lerCerebro(store.cerebroDir), ideias = pesquisador.resumo(), dosEstilos = estilista.resumo(), semanas = semanasComResumo(store.cerebroDir);
         ideias.trabalhos.edicao = dosEstilos.trabalho; ideias.erros.edicao = dosEstilos.erro;
         // notaEdicao: o recado da Edição pro dono (ex.: "a gravação não segue o roteiro"), mostrado enquanto ele assiste.
         const videos = fichas.map(f => ({ ...f, andamento: orquestrador.andamento(f.id), painelUrl: paineis.aberto(f.id), trabalhando: orquestrador.ocupado(f.id), exportadoEm: exportadoEm(f.id), estiloSalvo: estilos.doVideo(f.id)?.id || null,
           notaEdicao: f.etapa === 'aprovacao-video' ? (lerEstado(store.pasta(f.id))?.mensagem || null) : null }));
-        return json(res, 200, { versao, salas: resumoDasSalas(salas, fichas, ultimaChecagem, { resumos: contarResumos(store.cerebroDir), ideias }), videos, checagem: ultimaChecagem,
+        return json(res, 200, { versao, salas: resumoDasSalas(salas, fichas, ultimaChecagem, { resumos: semanas.length, ideias }), videos, checagem: ultimaChecagem,
           cerebro: { preenchido: cerebro.preenchido, completo: cerebro.completo }, inicio: inicio(cerebro),
           ideias: { rev: pesquisador.rev, novas: ideias.novas }, estilos: { rev: estilista.rev, total: dosEstilos.total }, conexoes: estadoConexoes(config.dados),
-          avisos: relogio.avisos(), resumo: ultimoResumo(store.cerebroDir)?.semana || null,
+          avisos: relogio.avisos(), resumo: ultimoResumo(store.cerebroDir)?.semana || null, semanas,
           ultimasEscolhas: (u => (u ? { resumo: u.resumo } : null))(lerUltimas(config.dados)) });
       }
       // The student's connected accounts (and the networks ticked last time). The key never leaves the server.
@@ -185,10 +189,8 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
         try { return json(res, 200, { contas: await criarPostForMe({ chave }).contas(AbortSignal.timeout(TEMPO_CHAMADA_MS)), redes: redesPreferidas(config.dados) }); }
         catch (e) { return json(res, 502, { erro: e.message }); }
       }
-      if (req.method === 'GET' && url.pathname === '/api/resumos/ultimo') {
-        const resumo = ultimoResumo(store.cerebroDir);
-        return resumo ? json(res, 200, resumo) : json(res, 404, { erro: 'Ainda não tem resumo da semana.' });
-      }
+      const ms = url.pathname.match(/^\/api\/resumos\/(\d{4}-\d{2}-\d{2})$/);
+      if (req.method === 'GET' && ms) { const r = resumoDa(store.cerebroDir, ms[1]); return r ? json(res, 200, r) : json(res, 404, { erro: 'Não achei o resumo dessa semana.' }); }
       if (req.method === 'POST' && url.pathname === '/api/conexoes') {
         let dados; try { dados = await corpo(req); } catch (e) { return json(res, e.status || 400, { erro: e.message }); }
         if (!SERVICOS.includes(dados?.servico)) return json(res, 400, { erro: 'Essa conexão eu não conheço.' });
@@ -249,9 +251,9 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
       const me = url.pathname.match(/^\/api\/estilos\/([a-z0-9-]+)\/miniatura\.jpg$/);
       if (me && req.method === 'GET') {
         const arq = estilos.idValido(me[1]) && path.join(estilos.pasta(me[1]), 'miniatura.jpg');
-        return arq && fs.existsSync(arq) ? enviar(res, arq, { 'content-type': 'image/jpeg', 'cache-control': 'no-cache' }) : json(res, 404, { erro: 'Esse estilo não tem imagem.' });
+        return arq && fs.existsSync(arq) ? enviar(res, arq, { 'content-type': 'image/jpeg', 'cache-control': 'private, max-age=604800' }) : json(res, 404, { erro: 'Esse estilo não tem imagem.' });
       }
-      const m = url.pathname.match(/^\/api\/videos\/([^/]+)\/(mesmas-escolhas|fechar-painel|painel|evento|studio|bruto|cancelar|salvar-estilo|usar-estilo|final\.mp4|assistir\.mp4|miniatura\.jpg)$/);
+      const m = url.pathname.match(/^\/api\/videos\/([^/]+)\/(mesmas-escolhas|fechar-painel|painel|evento|studio|bruto|cancelar|salvar-estilo|usar-estilo|editar-de-novo|final\.mp4|assistir\.mp4|miniatura\.jpg)$/);
       if (m) {
         let id; try { id = decodeURIComponent(m[1]); } catch { return json(res, 404, { erro: 'Vídeo não encontrado.' }); }
         const ficha = store.idValido(id) ? store.carregar(id) : null;
@@ -269,7 +271,7 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
           if (exportadoEm(id) === null) return json(res, 404, { erro: 'O MP4 ainda não foi exportado.' });
           if (m[2] === 'assistir.mp4') return enviarVideo(req, res, mp4Final(id));
           const imagem = await miniaturas.de(mp4Final(id));
-          return imagem ? enviar(res, imagem, { 'content-type': 'image/jpeg', 'cache-control': 'no-cache' }) : json(res, 404, { erro: 'Não consegui tirar a imagem desse vídeo.' });
+          return imagem ? enviar(res, imagem, { 'content-type': 'image/jpeg', 'cache-control': 'private, max-age=604800' }) : json(res, 404, { erro: 'Não consegui tirar a imagem desse vídeo.' });
         }
         if (req.method !== 'POST') return json(res, 405, { erro: 'Método não permitido.' });
         if (m[2] === 'bruto') {
@@ -298,6 +300,21 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
           if (!jaEditado(ficha)) return json(res, 409, { erro: 'Esse vídeo ainda não foi editado.' });
           let d; try { d = await corpo(req); } catch (e) { return json(res, e.status || 400, { erro: e.message }); }
           try { return json(res, 200, await estilista.salvarDoVideo(id, d.nome)); } catch (e) { return json(res, e.status || 409, { erro: e.message }); }
+        }
+        // Another version of a finished video; the current one stays in the history (lib/nova-versao.mjs).
+        if (m[2] === 'editar-de-novo') {
+          let d; try { d = await corpo(req); } catch (e) { return json(res, e.status || 400, { erro: e.message }); }
+          if (orquestrador.ocupado(id) || refazendo.has(id)) return json(res, 409, { erro: 'A sala ainda está trabalhando neste vídeo. Espere terminar.' });
+          refazendo.add(id);
+          try {
+            const atual = store.carregar(id), nova = d.modo === 'ajuste' ? ajustarPronto({ store, ficha: atual, texto: d.texto }) : await refazerVideo({ store, ficha: atual });
+            if (d.modo === 'ajuste') try { registrarAprendizado(store.cerebroDir, 'edicao', d.texto); } catch (e) { console.error('aprendizado:', e.message); }
+            // Not approved yet: the attempt left behind goes to Cancelados, or there would be two waiting for the same thing.
+            else if (store.carregar(id)?.etapa === 'aprovacao-video') orquestrador.evento(id, { tipo: 'cancelou-edicao' });
+            orquestrador.acordar();
+            return json(res, 200, nova);
+          } catch (e) { return json(res, e.status || 409, { erro: e.message }); }
+          finally { refazendo.delete(id); }
         }
         if (m[2] === 'usar-estilo') {
           let d; try { d = await corpo(req); } catch (e) { return json(res, e.status || 400, { erro: e.message }); }

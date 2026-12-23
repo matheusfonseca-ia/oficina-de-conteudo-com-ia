@@ -28,6 +28,12 @@ test('salvar is atomic and carregar/listar read it back, newest first', () => {
   assert.deepEqual(fs.readdirSync(s.pasta('a')).sort(), ['ficha.json']); // no temp leftovers
 });
 
+test('an English failure saved by an older version is read in pt-BR', () => {
+  const s = new FichasStore(tmp()); s.garantirPastas();
+  fs.mkdirSync(s.pasta('a')); s.salvar({ ...criarFicha({ id: 'a', porta: 'bruto', tema: 'A' }), erro: { sala: 'edicao', mensagem: 'Failed to authenticate: OAuth session expired and could not be refreshed' } });
+  assert.match(s.carregar('a').erro.mensagem, /sem login no Terminal/); assert.equal(s.carregar('a').erro.sala, 'edicao');
+});
+
 test('idValido rejects traversal and odd characters', () => {
   const s = new FichasStore(tmp());
   for (const bad of ['../x', 'a/b', 'A', '', 'a..b', 'a\\b']) assert.equal(s.idValido(bad), false, bad);

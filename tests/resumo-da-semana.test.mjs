@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { leiturasDaSemana, montarPromptResumo, lerRespostaResumo, resumoEmTexto, escreverResumo, ultimoResumo, contarResumos } from '../lib/resumo-da-semana.mjs';
+import { leiturasDaSemana, montarPromptResumo, lerRespostaResumo, resumoEmTexto, escreverResumo, ultimoResumo, semanasComResumo, resumoDa } from '../lib/resumo-da-semana.mjs';
 import { semanaParaResumir } from '../lib/relogio.mjs';
 
 const FAKE = path.resolve('tests/fixtures/claude-falso.mjs');
@@ -177,20 +177,20 @@ test('escreverResumo: o sinal de aborto chega ao Claude e nada é gravado', asyn
   assert.ok(!fs.existsSync(c.resumos));
 });
 
-test('ultimoResumo e contarResumos: leem o que foi gravado; contar só conta AAAA-MM-DD.md', async t => {
+test('ultimoResumo e semanasComResumo: leem o que foi gravado; contar só conta AAAA-MM-DD.md', async t => {
   const c = cenario(t);
   assert.equal(ultimoResumo(c.cerebroDir), null);
-  assert.equal(contarResumos(c.cerebroDir), 0);
+  assert.equal(semanasComResumo(c.cerebroDir).length, 0);
   await escreverResumo({ cerebroDir: c.cerebroDir, fichas: c.fichas, semana: SEMANA, config: c.config });
   const u = ultimoResumo(c.cerebroDir);
   assert.equal(u.semana, SEMANA);
   assert.match(u.texto, /Resumo da semana de 16\/11/);
-  assert.equal(contarResumos(c.cerebroDir), 1);
+  assert.equal(semanasComResumo(c.cerebroDir).length, 1);
   fs.writeFileSync(path.join(c.resumos, '2026-11-09.md'), '# antigo');
   fs.writeFileSync(path.join(c.resumos, 'rascunho.md'), 'x');
   fs.writeFileSync(path.join(c.resumos, '2026-11-02.md.tmp-1'), 'x');
   fs.mkdirSync(path.join(c.resumos, '2026-10-26.md'));
-  assert.equal(contarResumos(c.cerebroDir), 2);
+  assert.equal(semanasComResumo(c.cerebroDir).length, 2);
 });
 
 test('ultimoResumo: ultimo.json ilegível ou sem o .md vira null', t => {

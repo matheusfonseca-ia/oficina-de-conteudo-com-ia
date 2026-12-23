@@ -1,25 +1,11 @@
 // Smoke test of the first visit and of the ideas: onboarding → guide → search → scripts of every idea → approve one,
 // keep the others → a script as a model. Fake Claude, temp data folder, real Chrome/Edge.
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
-import { chromium } from 'playwright-core';
-import { criarServidor } from '../serve.mjs';
-import { loadConfig } from '../config.mjs';
+import { abrir, captura, pastaTemporaria } from './comum.mjs';
 
-const dados = fs.mkdtempSync(path.join(os.tmpdir(), 'ofc-inicio-'));
-const config = loadConfig({ OFC_DATA: dados, OFC_CLAUDE_COMMAND: process.execPath, OFC_CLAUDE_PREFIX_ARGS: JSON.stringify([path.resolve('tests/fixtures/claude-falso.mjs')]) });
-const app = criarServidor({ config, checagem: () => ({ ok: true, mensagem: null, itens: [] }), painelScript: path.resolve('tests/fixtures/painel-falso.mjs'), intervaloCaixa: 0 });
-await new Promise(r => app.server.listen(0, '127.0.0.1', r));
-app.iniciar();
-const url = `http://127.0.0.1:${app.server.address().port}/`;
-let browser;
-for (const channel of ['chrome', 'msedge']) { try { browser = await chromium.launch({ channel }); break; } catch {} }
-if (!browser) { console.error('Precisa do Chrome ou do Edge instalado pro teste de fumaça.'); process.exit(1); }
-const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
-page.setDefaultTimeout(15000);
-const erros = []; page.on('pageerror', e => erros.push(e.message)); page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) erros.push(m.text()); });
-const checks = [], ok = (cond, msg) => checks.push([cond, msg]);
+const dados = pastaTemporaria('inicio');
+const { app, page, ok, url, terminar } = await abrir({ dados, jaEntrou: false });
 const ideias = async () => (await (await fetch(url + 'api/ideias')).json());
 const visivel = s => page.locator(s).isVisible();
 let passo = 'abrir';
@@ -140,9 +126,6 @@ try {
   await page.fill('#cerebro-perguntas [name="quem"]', 'Nutricionista e mãe'); await page.click('#cerebro-salvar');
   await page.waitForSelector('#cerebro:not(.aberta)', { state: 'attached' });
   ok(JSON.parse(fs.readFileSync(path.join(dados, 'cerebro', 'perfil.json'), 'utf8')).quem === 'Nutricionista e mãe', 'editar o perfil pelo chefe salva');
-  await page.screenshot({ path: path.join(os.tmpdir(), 'oficina-fumaca-inicio.png') });
-} catch (e) { ok(false, `parou em "${passo}": ${String(e.message).split(/\r?\n/)[0]}`); await page.screenshot({ path: path.join(os.tmpdir(), 'oficina-fumaca-inicio.png') }).catch(() => {}); }
-finally { await browser.close(); await app.fechar(); fs.rmSync(dados, { recursive: true, force: true }); }
-ok(erros.length === 0, 'sem erros no console: ' + erros.join(' | '));
-for (const [c, m] of checks) console.log(c ? '✓' : '✗', m);
-process.exit(checks.every(([c]) => c) ? 0 : 1);
+  await page.screenshot({ path: captura('fumaca-inicio') });
+} catch (e) { ok(false, `parou em "${passo}": ${String(e.message).split(/\r?\n/)[0]}`); await page.screenshot({ path: captura('fumaca-inicio') }).catch(() => {}); }
+await terminar();

@@ -1,17 +1,16 @@
 # Oficina de Conteúdo com IA
 
-Uma oficina que roda no seu computador: seis salas com agentes de IA que levam o seu vídeo do bruto até o post pronto, usando a Máquina de Edição. Você vê tudo numa cena 3D no navegador e só é chamado quando precisa decidir alguma coisa.
+Uma oficina que roda no seu computador: cinco salas com agentes de IA que levam o seu vídeo do bruto até o post pronto, usando a Máquina de Edição. Você vê tudo numa cena 3D no navegador e só é chamado quando precisa decidir alguma coisa.
 
-## As seis salas
+## As cinco salas
 
 1. **Pesquisa** (funciona): traz ideias de vídeo pro seu conteúdo, cada uma com a abertura pronta e um vídeo que já deu certo como referência
 2. **Roteiro** (funciona): escreve o roteiro no seu tom de voz pra você gravar lendo, e aprende com os roteiros que você aprova como estilo
-3. **Edição** (funciona): edita o vídeo com a Máquina de Edição
-4. **Capa** (funciona): escolhe o melhor momento do vídeo e monta 2 ou 3 capas com título; com a sua chave do Higgsfield, faz mais uma com IA
-5. **Postagem** (funciona): escreve a legenda; com o Post for Me, publica ou agenda nas suas redes
-6. **Análise** (funciona, com o Post for Me): lê os números de 48 horas e 7 dias, conta o que funcionou e faz um resumo por semana
+3. **Edição** (funciona): edita o vídeo com a Máquina de Edição e aprende os estilos de edição que você gosta
+4. **Postagem** (funciona): escreve três legendas pra você escolher; com o Post for Me, publica ou agenda nas suas redes
+5. **Análise** (funciona, com o Post for Me): lê os números de 48 horas e 7 dias, conta o que funcionou e faz um resumo por semana
 
-Você pode começar de dois jeitos. **Tenho uma ideia**: a Pesquisa traz de 3 a 5 ideias com referência, você lê o roteiro das que quiser, aprova a melhor, grava lendo e manda a gravação pelo próprio cartão. As outras ideias continuam guardadas. **Já gravei**: você joga o vídeo e ele vai direto pra Edição. Nos dois casos, você escolhe o formato e o estilo, aprova o vídeo e, na aprovação do post, escolhe a capa e recebe a legenda pronta.
+Você pode começar de dois jeitos. **Tenho uma ideia**: a Pesquisa traz de 3 a 5 ideias com referência, você lê o roteiro das que quiser, aprova a melhor, grava lendo e manda a gravação pelo próprio cartão. As outras ideias continuam guardadas. **Já gravei**: você joga o vídeo e ele vai direto pra Edição. Nos dois casos, você escolhe o formato e o estilo, aprova o vídeo e escolhe uma das três legendas.
 
 Se você conectar o Post for Me, a Postagem publica (ou agenda) nas suas redes e a Análise volta nos posts depois de 48 horas e de 7 dias pra ler os números e contar o que funcionou. Sem o Post for Me, você copia a legenda, baixa o vídeo e posta na mão; a Análise fica parada, porque não tem de onde ler os números.
 
@@ -20,7 +19,7 @@ Se você conectar o Post for Me, a Postagem publica (ou agenda) nas suas redes e
 - **Máquina de Edição com IA Básico** instalada. Os formatos, os efeitos sonoros e os efeitos de vídeo vêm dela; com o Completo instalado, os formatos dele também aparecem. A Oficina traz o próprio motor de edição, então não é preciso mexer na Máquina.
 - **Node.js 22.13 ou mais novo**
 - **Um agente de IA** instalado e com login feito **no Terminal** (o login do aplicativo não vale pra Oficina; pra conferir, abra o Terminal, digite `claude` e veja se ele responde): o **Claude Code** (recomendado, é onde a Oficina foi testada), o **Codex** ou o **OpenCode**. Veja "Usar outro agente" mais abaixo
-- **Google Chrome** ou **Microsoft Edge**: a sala de Capa usa o navegador pra montar a imagem da capa
+- **yt-dlp** (opcional): só pra Edição aprender um estilo pelo link de um vídeo. No Mac, `brew install yt-dlp`; no Windows, `winget install yt-dlp`. Sem ele, você manda o arquivo do vídeo
 - **Post for Me** (opcional): só pra publicar daqui e pra Análise ler os números. Veja em Conexões.
 - **Apify** (opcional): só pra Pesquisa mostrar quantas views cada referência teve. Veja em Conexões.
 
@@ -41,13 +40,39 @@ O instalador confere tudo, prepara a Oficina e instala no seu Claude Code o coma
 4. Escolha como começar: **Tenho uma ideia** (a Pesquisa traz ideias e o Roteiro escreve o texto pra você gravar) ou **Já gravei** / solte o vídeo bruto na tela (ele vai direto pra Edição).
 5. Quando a Oficina pedir, escolha o **formato** e o **estilo** do vídeo.
 6. Assista o resultado no Studio (a janela onde você assiste e revisa o vídeo). Se gostou, aprove. Se não, peça ajustes. Desistiu no meio? Clique em **Cancelar a edição**: a sala para na hora e o vídeo fica em **Cancelados**, no fim da lista. Pra continuar, clique em **Voltar pra edição**.
-7. Aprove a legenda. Com o Post for Me conectado, marque as redes e clique em **Publicar** (agora) ou em **Agendar**. Sem ele, copie o texto, baixe o vídeo e poste na mão.
+7. Escolha uma das três legendas e aprove. Com o Post for Me conectado, marque as redes e clique em **Publicar** (agora) ou em **Agendar**. Sem ele, copie o texto, baixe o vídeo e poste na mão.
+8. O vídeo fica guardado em **Vídeos prontos**, com a legenda, pra você assistir, copiar ou editar de novo quando quiser.
 
 Se preferir, também dá pra abrir sem o Claude Code: `npm start` dentro da pasta.
 
-## Ideias e roteiros
+## As abas
 
-No topo da lista tem três abas: **Vídeos**, **Ideias** e **Roteiros**.
+No topo da lista tem seis abas. **Vídeos** mostra em que pé está cada vídeo e o que ele precisa de você. **Ideias**, **Roteiros**, **Edição**, **Postagem** e **Análise** guardam o trabalho de cada sala, sempre do mesmo jeito: pastas e, dentro delas, um cartão por vez, com setas pra passar e botões pra aprovar, modificar ou recusar. Clicar numa sala na cena abre a aba dela.
+
+## Vídeos prontos
+
+Todo vídeo exportado fica em **Vídeos prontos**, na aba Vídeos. Clique nele (ou em **Ver todos**) pra abrir o histórico. Ali você:
+
+- assiste o vídeo e baixa o arquivo
+- copia a legenda, mesmo depois de postar
+- vê os links do post e os números, se ele saiu pelo Post for Me
+- guarda o estilo de edição dele
+- clica em **Editar de novo**
+
+**Editar de novo** faz outra versão sem apagar a que existe. Dá pra pedir **uma mudança só** (a Edição continua do mesmo vídeo e mexe no que você pediu) ou fazer **de outro jeito** (volta pra sua gravação e você escolhe outro formato, outro visual ou um estilo guardado). A legenda que você já tinha vai junto, então ninguém escreve tudo de novo.
+
+## Estilos de edição
+
+Na aba **Edição** ficam os seus estilos, pra você usar nos próximos vídeos. Um estilo pode vir de dois lugares:
+
+- **De um vídeo seu:** no histórico, clique em **Guardar este estilo de edição**. Ficam guardados o formato, o visual, a música, as cores e os ajustes que você pediu.
+- **De um vídeo que você gosta:** cole o link do Reels, TikTok, Short ou vídeo do YouTube em **Estilo novo** e clique em **Aprender este estilo** (ou mande o arquivo). A Edição assiste, mede os cortes, a legenda e as cores e monta o estilo. O link tem que ser de um vídeo, não de um perfil, com até 15 minutos.
+
+Quando um vídeo novo pedir o formato, escolha o estilo guardado e clique em **Usar neste vídeo**. Você pode mudar o nome e as regras de cada estilo, ou excluir.
+
+Alguns vídeos a rede não deixa baixar sem login (acontece no Instagram). Nesse caso, baixe você mesmo e mande o arquivo. O estilo copia o jeito de editar, não o conteúdo: as falas, as imagens e a marca da outra pessoa não vêm junto.
+
+## Ideias e roteiros
 
 Em **Ideias**, clique em **Pesquisa nova** e escreva sobre o que você quer falar. Dentro de uma pasta dá pra deixar em branco, que a Pesquisa decide pelo seu perfil. Cada ideia cai numa das suas pastas e traz:
 
@@ -83,30 +108,31 @@ Tudo fica na pasta `~/.oficina-de-conteudo` (na pasta do seu usuário), fora des
 
 ## Conte pra Oficina quem você é
 
-Na primeira vez que você abre a Oficina, o chefe pergunta quem você é, o que a sua empresa faz, pra quem você fala, por que faz isso, os seus 3 pontos fortes e 3 fracos, a sua personalidade, até 3 referências de cada tipo e os seus produtos. No fim ele sugere as pastas de conteúdo, e você muda o que quiser. Pesquisa, Roteiro, Capa e Postagem usam isso. As referências de edição e de design ficam guardadas no seu perfil, mas nenhuma sala usa ainda.
+Na primeira vez que você abre a Oficina, o chefe pergunta quem você é, o que a sua empresa faz, pra quem você fala, por que faz isso, os seus 3 pontos fortes e 3 fracos, a sua personalidade, até 3 referências de cada tipo e os seus produtos. No fim ele sugere as pastas de conteúdo, e você muda o que quiser. Pesquisa, Roteiro e Postagem usam isso. As referências de edição que forem link de um vídeo aparecem na aba Edição, prontas pra virar estilo. As de design ficam guardadas no seu perfil, mas nenhuma sala usa ainda.
 
 O seu nome e o seu e-mail ficam só no seu computador: não vão pra IA nem pra mais ninguém.
 
 Pra mudar depois, clique no **chefe**, no meio da Oficina, nas abas **Perfil** e **Pastas**. Se você já usava a Oficina antes, essas perguntas aparecem uma vez, com o que você já tinha respondido.
 
-Cada vez que você pede um ajuste na Pesquisa, no Roteiro, na capa ou na legenda, a Oficina anota e leva em conta nos próximos vídeos (fica em `~/.oficina-de-conteudo/cerebro/aprendizados/`).
+Cada vez que você pede um ajuste na Pesquisa, no Roteiro ou na legenda, a Oficina anota e leva em conta nos próximos vídeos (fica em `~/.oficina-de-conteudo/cerebro/aprendizados/`).
 
 ## Conexões
 
-Clique no chefe e abra a aba **Conexões** (ou clique em **Conectar Higgsfield** na placa da Capa).
+Clique no chefe e abra a aba **Conexões** (ou clique em **Conectar Post for Me** na placa da Postagem).
 
-- **Higgsfield:** gera mais uma opção de capa com IA a partir do seu vídeo. Crie a chave em [cloud.higgsfield.ai](https://cloud.higgsfield.ai) e cole no formato `ID:SEGREDO`. Cada capa gerada usa crédito da sua conta do Higgsfield.
 - **Post for Me:** libera a publicação e o agendamento direto da Oficina, nas redes que você conectou, e deixa a Análise ler os números dos seus posts. Custa **US$ 10 por mês**, cobrados pelo próprio Post for Me (não pela Oficina). Crie a conta e a chave em [app.postforme.dev](https://app.postforme.dev) e cole na Oficina. Conecte as suas redes (Instagram, TikTok, YouTube e outras) lá no próprio Post for Me e, na hora de conectar, deixe marcada a permissão de **ler o feed**: sem ela a Análise não consegue ver os números. Dois avisos que a Oficina também mostra ao escolher as redes:
   - **Instagram:** pela API do Post for Me o Reels sai **sem música**, e sem música ele quase não entra na aba de Reels.
   - **TikTok:** o vídeo chega como **rascunho** no app do TikTok; você escolhe a música e publica de lá.
   - **YouTube:** o Short sai **público**, não privado, porque um Short privado não deixa a Análise ler os números.
 - **Apify:** faz a Pesquisa procurar direto no Instagram e mostrar quantas views cada referência teve e quantas vezes ela passou da média do perfil (ex.: "8,5x a média"). É opcional: sem ele, a Pesquisa procura na web e as ideias vêm sem números. Crie a conta em [apify.com](https://apify.com) e pegue o token em [Settings > Integrations](https://console.apify.com/settings/integrations). O plano grátis dá US$ 5 por mês, o que rende perto de 20 pesquisas (cada uma gasta até uns US$ 0,21). Quando o crédito acaba, a Pesquisa volta a procurar na web.
 
-As chaves ficam só no seu computador, em `~/.oficina-de-conteudo/config.json`, e a Oficina testa cada uma antes de salvar. Sem a do Higgsfield, a Capa continua funcionando com as capas de frame e título. Sem a do Post for Me, você posta na mão e a Análise fica parada. Sem o token do Apify, as ideias vêm sem números.
+As chaves ficam só no seu computador, em `~/.oficina-de-conteudo/config.json`, e a Oficina testa cada uma antes de salvar. Sem a do Post for Me, você posta na mão e a Análise fica parada. Sem o token do Apify, as ideias vêm sem números.
 
-## A Análise precisa da Oficina aberta
+## A Análise
 
-Os números são lidos 48 horas e 7 dias depois do post, e quem faz essa conferência é a própria Oficina (a janela do Claude Code que a abriu). Se ela estiver fechada na hora, a leitura acontece quando você abrir de novo. Se você ficar muitos dias sem abrir, a Oficina faz só a leitura de 7 dias. Quando um post nem aparece no feed da rede, a Análise anota "post não encontrado" e conclui. Uma vez por semana ela também escreve um resumo da semana anterior, que aparece no topo da lista.
+Cada post que sai pela Oficina ganha dois relatórios na aba **Análise**: com 48 horas e com 7 dias. No fim de cada um tem **o que levar pros próximos vídeos**. Aprove, mude o texto ou recuse: as outras salas só passam a usar o que você aprovar. Os resumos da semana ficam guardados na mesma aba.
+
+**Ela precisa da Oficina aberta.** Os números são lidos 48 horas e 7 dias depois do post, e quem faz essa conferência é a própria Oficina (a janela do Claude Code que a abriu). Se ela estiver fechada na hora, a leitura acontece quando você abrir de novo. Se você ficar muitos dias sem abrir, a Oficina faz só a leitura de 7 dias. Quando um post nem aparece no feed da rede, a Análise anota "post não encontrado" e conclui. Uma vez por semana ela também escreve um resumo da semana anterior, que aparece no topo da lista.
 
 ## Atualizar
 
@@ -114,4 +140,4 @@ Se você baixou com git, dentro da pasta rode `git pull` e depois o instalador d
 
 ## O que vem nas próximas versões
 
-Calendário, números sem o Post for Me e as referências de edição e de design usadas pelas salas de Edição e de Capa.
+Calendário e números sem o Post for Me.

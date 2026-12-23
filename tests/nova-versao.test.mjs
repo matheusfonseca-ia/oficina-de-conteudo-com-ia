@@ -1,0 +1,71 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { FichasStore } from '../lib/fichas-store.mjs';
+import { aplicar, comoEditarDeNovo, criarFicha, nomeDaVersao } from '../lib/ficha.mjs';
+import { ajustarPronto, refazerVideo } from '../lib/nova-versao.mjs';
+
+const POST = { opcoes: [{ numero: 1, angulo: '', titulo: 'T', legenda: 'Legenda aprovada', hashtags: ['#a'], recusada: false }], escolhida: 0, titulo: 'T', legenda: 'Legenda aprovada', hashtags: ['#a'], horario: '2026-01-05T18:00:00.000Z', motivoHorario: '' };
+const PUB = { pedido: { contas: [], quando: null }, tentativas: 2, postIds: ['p'], contas: { a: { plataforma: 'instagram', status: 'publicado', link: 'https://x' } }, publicadoEm: '2026-01-05T18:00:00.000Z' };
+function montar(extra = {}) {
+  const dados = fs.mkdtempSync(path.join(os.tmpdir(), 'ofc-versao-')), store = new FichasStore(dados); store.garantirPastas();
+  const id = '2026-01-01-video', pasta = store.pasta(id); fs.mkdirSync(path.join(pasta, 'edit', 'projeto'), { recursive: true }); fs.mkdirSync(path.join(pasta, 'broll'));
+  for (const [n, t] of [['bruto.mp4', 'gravação'], ['broll/a.mp4', 'clipe'], ['edit/final.mp4', 'versão 1'], ['edit/miniatura.jpg', 'jpg'], ['edit/resumo.md', 'resumo'], ['edit/escolhas.json', '{}'], ['edit/projeto/index.html', 'projeto']]) fs.writeFileSync(path.join(pasta, n), t);
+  const ficha = store.salvar({ ...criarFicha({ id, porta: 'bruto', tema: 'Meu vídeo', bruto: 'bruto.mp4' }), etapa: 'concluido', edicao: { sessao: 's-1', studioUrl: null }, postagem: POST, ...extra });
+  const ler = (i, n) => { try { return fs.readFileSync(path.join(store.pasta(i), n), 'utf8'); } catch { return null; } };
+  return { store, ficha, id, ler };
+}
+
+test('nomeDaVersao conta as versões que já existem', () => {
+  assert.equal(nomeDaVersao('Meu vídeo', ['Meu vídeo', 'Outro (versão 9)']), 'Meu vídeo (versão 2)');
+  assert.equal(nomeDaVersao('Meu vídeo (versão 2)', ['Meu vídeo', 'Meu vídeo (versão 2)', 'Meu vídeo (versão 3)', null]), 'Meu vídeo (versão 4)');
+});
+
+test('comoEditarDeNovo diz o que dá pra fazer em cada etapa', () => {
+  const de = (etapa, extra = {}) => { const r = comoEditarDeNovo({ etapa, ...extra }); return [!r.ajuste, !r.refazer]; };
+  assert.deepEqual(de('editando'), [false, false]); assert.deepEqual(de('cancelado'), [false, false]); assert.deepEqual(de('exportando'), [false, false]);
+  assert.deepEqual(de('aprovacao-video'), [false, true]); assert.deepEqual(de('agendado'), [false, true]); assert.deepEqual(de('postagem'), [false, true]); assert.deepEqual(de('postagem', { erro: {} }), [true, true]);
+  for (const e of ['aprovacao-pacote', 'pronto-pra-postar', 'aguardando-numeros', 'concluido']) assert.deepEqual(de(e), [true, true], e);
+});
+
+test('ajuste: a versão pronta vira um vídeo próprio e o projeto continua na mesma pasta e conversa', () => {
+  const m = montar({ publicacao: PUB, analise: { proxima: null, leituras: [{ marco: '7d' }] } }), nova = ajustarPronto({ store: m.store, ficha: m.ficha, texto: ' legenda maior ' });
+  assert.deepEqual([nova.id, nova.tema, nova.etapa, nova.revisao, nova.edicao.sessao, nova.publicacao, nova.analise, nova.tentativasPublicacao], [m.id, 'Meu vídeo (versão 2)', 'editando', 'legenda maior', 's-1', null, null, 2]);
+  assert.equal(m.ler(m.id, 'edit/final.mp4'), null); assert.equal(m.ler(m.id, 'edit/projeto/index.html'), 'projeto');
+  const g = m.store.listar().find(f => f.id !== m.id); assert.deepEqual([g.tema, g.etapa, g.versaoDe, g.publicacao.publicadoEm, g.analise.leituras.length, g.postagem.legenda], ['Meu vídeo', 'concluido', m.id, PUB.publicadoEm, 1, 'Legenda aprovada']);
+  assert.equal(m.ler(g.id, 'edit/final.mp4'), 'versão 1'); assert.equal(m.ler(g.id, 'edit/resumo.md'), 'resumo'); assert.equal(m.ler(g.id, 'edit/projeto/index.html'), null);
+  // Exported again: the caption that was approved comes back, with a time in the future, and the Postagem does not write.
+  let f = aplicar(nova, { tipo: 'concluiu', dados: {} }); f = aplicar(f, { tipo: 'aprovou' }); const agora = Date.parse('2026-02-01T12:00:00Z'); f = aplicar(f, { tipo: 'concluiu', dados: {} }, agora);
+  assert.equal(f.etapa, 'aprovacao-pacote'); assert.equal(f.postagem.legenda, 'Legenda aprovada'); assert.equal(f.postagem.horario, '2026-02-02T18:00:00.000Z');
+});
+
+test('a versão guardada também dá pra refazer: a gravação e os clipes estão na pasta da versão nova', async () => {
+  const m = montar(); ajustarPronto({ store: m.store, ficha: m.ficha, texto: 'x' }); const g = m.store.listar().find(f => f.id !== m.id);
+  assert.match(comoEditarDeNovo(g).ajuste, /versão mais nova/); assert.throws(() => ajustarPronto({ store: m.store, ficha: g, texto: 'y' }), /versão mais nova/);
+  const nova = await refazerVideo({ store: m.store, ficha: g });
+  assert.deepEqual([nova.tema, nova.semProjeto, m.ler(nova.id, 'bruto.mp4'), m.ler(nova.id, 'broll/a.mp4')], ['Meu vídeo (versão 3)', undefined, 'gravação', 'clipe']);
+});
+
+test('ajuste: esperando os números, a leitura continua na versão guardada; sem texto ou agendado, nada muda', () => {
+  const m = montar({ etapa: 'aguardando-numeros', publicacao: PUB });
+  assert.throws(() => ajustarPronto({ store: m.store, ficha: m.ficha, texto: ' ' }), /Escreva o que mudar/);
+  assert.throws(() => ajustarPronto({ store: m.store, ficha: { ...m.ficha, etapa: 'agendado' }, texto: 'x' }), /agendado/);
+  assert.equal(m.store.listar().length, 1); assert.equal(fs.readdirSync(m.store.videosDir).length, 1); assert.equal(m.ler(m.id, 'edit/final.mp4'), 'versão 1');
+  ajustarPronto({ store: m.store, ficha: m.ficha, texto: 'x' }); assert.equal(m.store.listar().find(f => f.id !== m.id).etapa, 'aguardando-numeros');
+});
+
+test('ajuste: se não der pra gravar, o vídeo pronto volta pro lugar', () => {
+  const m = montar(), salvar = m.store.salvar.bind(m.store); m.store.salvar = () => { throw new Error('disco cheio'); };
+  assert.throws(() => ajustarPronto({ store: m.store, ficha: m.ficha, texto: 'x' }), /disco cheio/); m.store.salvar = salvar;
+  assert.equal(m.ler(m.id, 'edit/final.mp4'), 'versão 1'); assert.equal(fs.readdirSync(m.store.videosDir).length, 1);
+});
+
+test('refazer: vídeo novo com a mesma gravação e os clipes, sem nada da edição; o original não muda', async () => {
+  const m = montar({ etapa: 'agendado', publicacao: PUB }), antes = JSON.stringify(m.store.carregar(m.id)), nova = await refazerVideo({ store: m.store, ficha: m.ficha });
+  assert.deepEqual([nova.tema, nova.etapa, nova.versaoDe, nova.edicao.sessao, nova.publicacao, nova.postagem.legenda], ['Meu vídeo (versão 2)', 'bruto-recebido', m.id, null, null, 'Legenda aprovada']);
+  assert.equal(m.ler(nova.id, 'bruto.mp4'), 'gravação'); assert.equal(m.ler(nova.id, 'broll/a.mp4'), 'clipe'); assert.equal(fs.existsSync(path.join(m.store.pasta(nova.id), 'edit')), false);
+  assert.equal(JSON.stringify(m.store.carregar(m.id)), antes); assert.equal(m.ler(m.id, 'edit/final.mp4'), 'versão 1');
+  fs.rmSync(path.join(m.store.pasta(m.id), 'bruto.mp4')); await assert.rejects(refazerVideo({ store: m.store, ficha: m.ficha }), /gravação original/); assert.equal(fs.readdirSync(m.store.videosDir).length, 2);
+});

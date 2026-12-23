@@ -1,7 +1,7 @@
 // The Ideias and Roteiros sections of the panel: the idea bank (lib/banco-de-ideias.mjs), read again only when its `rev` changes.
 // An idea never leaves its folder: approved ones stay marked, refused ones go to "Recusadas".
 import { api } from './api.js';
-import { $, esc, urlSegura, pintar, guardarRascunhos, rascunho, esquecer, avisar } from './util.js';
+import { $, esc, urlSegura, pintar, guardarRascunhos, rascunho, esquecer, avisar, dois, plural } from './util.js';
 import { abrirLeitura, abrirChefe } from './formularios.js';
 import { mostrarSecao, secaoAtual, aoMudarSecao } from './secoes.js';
 
@@ -14,8 +14,6 @@ const novasAqui = new Set();            // unseen ideas of the folder that is op
 const esperandoRoteiro = new Set();     // scripts the student asked for: a notice when they are ready
 let irPraVideo = () => {};              // set by the panel
 
-const dois = n => String(n).padStart(2, '0');
-const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
 const chaveDa = i => i.pastaId ?? ESTILO;
 const daPasta = chave => banco.ideias.filter(i => chaveDa(i) === chave).sort((a, b) => a.numero - b.numero);
 const nomeDa = i => (i.pastaId === null ? 'Roteiro ' : 'Ideia ') + dois(i.numero);

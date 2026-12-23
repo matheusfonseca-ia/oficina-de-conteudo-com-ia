@@ -196,13 +196,13 @@
   #ver-guia { position: fixed; left: 20px; bottom: 20px; z-index: 10; font-size: 12px; padding: 7px 12px; border-radius: 99px; background: #1E1F24; color: var(--grey); } #ver-guia:hover { color: var(--ink); }
   body.limpo #ver-guia { display: none; }
   /* the sections of the panel */
-  #secoes { display: flex; gap: 4px; margin: 0 0 14px; border-bottom: 1px solid var(--hairline); }
-  #secoes button { flex: 1; background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; padding: 8px 4px 10px; color: var(--grey); }
+  #secoes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px 4px; margin: 0 0 14px; border-bottom: 1px solid var(--hairline); }
+  #secoes button { background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; padding: 8px 4px 10px; color: var(--grey); }
   #secoes button.ativa { color: var(--ink); border-bottom-color: #D1DECD; }
   .conta { display: inline-block; font-size: 11px; font-weight: 700; line-height: 1; color: #15161A; background: #F2B84B; border-radius: 99px; padding: 3px 7px; margin-left: 4px; }
   .nova-pesquisa textarea { margin-top: 2px; resize: vertical; }
   .modelo input { width: 100%; font: 13px var(--ui); color: var(--ink); background: #1B1C21; border: 1px solid var(--hairline); border-radius: 8px; padding: 8px; margin-top: 8px; }
-  .pastas { display: grid; gap: 8px; }
+  .pastas { display: grid; gap: 8px; margin-bottom: 14px; }
   .pasta { text-align: left; padding: 13px 14px; border-radius: 12px; display: grid; gap: 4px; font-weight: 500; }
   .pasta-topo { display: flex; justify-content: space-between; align-items: center; } .pasta b { font-size: 15px; } .pasta small { font-size: 12px; line-height: 1.4; color: var(--grey); } .pasta .etapa { font-size: 12px; }
   button.link.voltar { margin: 0 0 10px; font-size: 13px; text-decoration: none; }
@@ -220,6 +220,47 @@
   .trabalho { font-size: 13px; font-weight: 600; color: #F2D38B; margin-top: 6px; } .andando .trabalho, .ideia .trabalho { animation: respira 1.6s infinite alternate ease-in-out; } @keyframes respira { to { opacity: .55; } }
   .recusada { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; color: var(--grey); padding: 7px 0; border-bottom: 1px solid var(--hairline); } .recusada button { flex-shrink: 0; padding: 6px 9px; font-size: 12px; }
   .explica { line-height: 1.5; margin-bottom: 10px; } .explica b { color: var(--ink); }
+  /* pictures of the videos: the box keeps its size before the picture arrives, so nothing jumps */
+  .mini { position: relative; display: block; flex-shrink: 0; width: 64px; height: 88px; border-radius: 8px; overflow: hidden; background: #0F1013; border: 1px solid var(--hairline); padding: 0; }
+  .mini img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .tocar::after { content: ''; position: absolute; left: 50%; top: 50%; width: 28px; height: 28px; transform: translate(-50%, -50%); border-radius: 50%; background: rgba(15,16,19,.72) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Cpath d='M11 8.5v11l9-5.5z' fill='%23F0F1F4'/%3E%3C/svg%3E"); }
+  .video-do-post { display: flex; gap: 12px; align-items: center; margin: 10px 0; } .video-do-post .acoes { margin: 0; }
+  .vitrine { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
+  .vitrine button { padding: 0; border: 0; background: none; text-align: left; } .vitrine .mini { width: 100%; height: 148px; } .vitrine button:hover .mini { border-color: rgba(236,234,227,.45); }
+  .vitrine small { display: block; margin-top: 5px; font-size: 12px; font-weight: 500; color: var(--grey); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .hora { color: #F2B84B; font-weight: 700; font-size: 14px; margin-top: 8px; }
+  .pasta.espera { border-color: #F2B84B; background: rgba(242,184,75,.06); }
+  .pasta.com-imagem { grid-template-columns: 48px minmax(0, 1fr); column-gap: 12px; align-content: center; padding: 9px 12px 9px 9px; } .com-imagem .mini { width: 48px; height: 64px; grid-row: 1 / 4; } .com-imagem .pasta-topo { align-self: end; }
+  .pasta-topo { gap: 8px; } .pasta-topo b { overflow-wrap: anywhere; } .pasta-topo .conta { flex-shrink: 0; }
+  .largo { display: block; width: 100%; margin-top: 6px; }
+  .texto-post { background: #0F1013; border-radius: 8px; padding: 9px 10px; margin-top: 3px; }
+  .titulo-bloco { font: 700 11px var(--ui); letter-spacing: .08em; color: var(--grey); text-transform: uppercase; margin: 8px 0 4px; }
+  .ficha > .publicar { margin-top: 0; border-top: 0; padding-top: 0; }
+  .campo ul { margin: 2px 0 0; padding-left: 18px; } .campo li { margin-bottom: 3px; }
+  .capa-estilo { display: block; width: 100%; max-height: 230px; object-fit: contain; background: #0F1013; border-radius: 9px; margin-bottom: 12px; }
+  .cores { display: flex; flex-wrap: wrap; gap: 6px 12px; font-size: 13px; } .cores span { display: flex; align-items: center; gap: 6px; } .cores i { width: 18px; height: 18px; border-radius: 50%; border: 1px solid rgba(236,234,227,.3); }
+  .mudanca label { display: block; font-size: 13px; color: var(--grey); margin-top: 8px; }
+  .ficha input[type=text] { width: 100%; font: 13px var(--ui); color: var(--ink); background: #1B1C21; border: 1px solid var(--hairline); border-radius: 8px; padding: 9px 8px; margin-top: 8px; }
+  .sugestoes { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; } .sugestoes small { width: 100%; color: var(--grey); font-size: 12px; } .sugestoes button { font-size: 12px; font-weight: 500; padding: 6px 9px; border-radius: 99px; }
+  .placar { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 6px; margin: 4px 0 12px; } .placar div { background: #0F1013; border-radius: 9px; padding: 8px 10px; } .placar b { display: block; font-size: 18px; letter-spacing: -.02em; } .placar small { font-size: 11px; color: var(--grey); }
+  .estrelas { color: #EADC8F; letter-spacing: 2px; font-size: 15px; }
+  .aprendizado { border-top: 1px solid var(--hairline); padding-top: 6px; } .aprendizado p { margin: 2px 0 10px; font-size: 14px; line-height: 1.5; } .aprendizado.ok p { color: #9BE3A8; }
+  /* the history: the list on the left, the video and what goes with it on the right */
+  #historico .caixa { width: min(1080px, 94vw); height: min(820px, 90vh); max-height: none; padding: 0; display: flex; flex-direction: column; overflow: hidden; }
+  #hist-topo { display: flex; align-items: baseline; gap: 10px; padding: 14px 18px; border-bottom: 1px solid var(--hairline); } #hist-topo h2 { margin: 0; } #hist-fechar { margin-left: auto; }
+  #hist-corpo { flex: 1; min-height: 0; display: grid; grid-template-columns: 290px minmax(0, 1fr); }
+  #hist-lista { overflow: auto; padding: 10px; border-right: 1px solid var(--hairline); }
+  .item { display: flex; gap: 11px; align-items: center; width: 100%; text-align: left; background: none; border-color: transparent; border-radius: 11px; padding: 8px; font-weight: 500; } .item.aqui { background: var(--surface-soft); border-color: var(--hairline); }
+  .item .mini { width: 46px; height: 62px; } .item > span:last-child { min-width: 0; } .item b { display: block; font-size: 14px; overflow-wrap: anywhere; } .item small { display: block; font-size: 12px; color: var(--grey); margin-top: 1px; }
+  #hist-detalhe { overflow: auto; padding: 18px 20px 24px; display: flex; flex-wrap: wrap; gap: 20px; align-content: flex-start; }
+  #hist-video { flex: 0 1 auto; max-width: 100%; } #hist-video video { display: block; max-width: 100%; max-height: min(640px, calc(90vh - 110px)); border-radius: 12px; background: #000; }
+  .sem-video { width: 240px; min-height: 180px; display: grid; place-items: center; text-align: center; padding: 18px; font-size: 13px; line-height: 1.5; color: var(--grey); background: #0F1013; border-radius: 12px; }
+  #hist-dados .grupo { display: flex; align-items: center; justify-content: space-between; } #hist-dados .grupo button { font-size: 13px; }
+  #hist-dados { flex: 1 1 290px; min-width: 0; } #hist-dados h2 { font-size: 20px; letter-spacing: -.01em; overflow-wrap: anywhere; }
+  .legenda.inteira { max-height: none; font-size: 14px; line-height: 1.5; padding: 12px; }
+  @media (max-width: 860px) { #hist-corpo { grid-template-columns: 1fr; grid-template-rows: 150px minmax(0, 1fr); } #hist-lista { border-right: 0; border-bottom: 1px solid var(--hairline); } }
+  .jeito { border: 1px solid var(--hairline); border-radius: 12px; padding: 13px 14px; margin-top: 12px; } .jeito h3 { margin: 0 0 3px; font-size: 15px; }
+  #guardar-estilo, #outra-versao { z-index: 65; }
   #aviso { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); z-index: 80; display: flex; align-items: center; gap: 12px; max-width: min(560px, 92vw); background: var(--ink); color: #15161A; border-radius: 12px; padding: 11px 14px; font-size: 14px; font-weight: 600; box-shadow: 0 14px 40px rgba(0,0,0,.45); }
   #aviso button { background: #15161A; color: var(--ink); border: 0; flex-shrink: 0; }
   :is(button, a, summary):focus-visible { outline: 2px solid #D1DECD; outline-offset: 2px; }
@@ -239,7 +280,6 @@
   button.link { background: none; border: 0; padding: 0; margin-top: 8px; color: var(--grey); font: 500 12px var(--ui); text-decoration: underline; cursor: pointer; display: block; }
   button.link:hover { color: var(--ink); }
   .publicar { margin-top: 10px; border-top: 1px solid var(--hairline); padding-top: 8px; }
-  .publicar .titulo-bloco { font: 700 11px var(--ui); letter-spacing: .08em; color: var(--grey); text-transform: uppercase; margin: 8px 0 4px; }
   .publicar .rede { display: flex; gap: 8px; align-items: center; font-size: 13px; padding: 3px 0; cursor: pointer; }
   .publicar .rede input, .publicar .quando input[type=radio] { width: auto; margin: 0; }
   .publicar .aviso-rede { font-size: 11px; color: #E8C35A; margin: 0 0 4px 24px; line-height: 1.35; }
@@ -252,12 +292,6 @@
   .redes-agendadas .erro { margin: 2px 0 4px; }
   .redes-agendadas a, .links-posts a { color: var(--ink); }
   .links-posts { font-size: 13px; margin-top: 6px; color: var(--grey); }
-  .leitura-numeros { border-top: 1px solid var(--hairline); margin-top: 10px; padding-top: 8px; font-size: 13px; }
-  .leitura-numeros h4 { margin: 0 0 4px; font-size: 13px; }
-  .leitura-numeros .numeros { color: var(--grey); }
-  .leitura-numeros .estrelas { color: #EADC8F; letter-spacing: 2px; font-size: 15px; margin: 4px 0; }
-  .leitura-numeros ul { margin: 2px 0 4px; padding-left: 18px; }
-  .leitura-numeros .rotulo { font-weight: 700; margin-top: 4px; }
   #leitura-texto.compacto { font-size: 17px; line-height: 1.6; }
   #cerebro .caixa { width: min(680px, 94vw); padding: 22px; }
   #cerebro .blocos { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 4px; } #cerebro .blocos button { border-radius: 99px; padding: 7px 13px; font-size: 12px; color: var(--grey); } #cerebro .blocos .ativa { background: var(--ink); color: #15161A; border-color: var(--ink); }
@@ -292,11 +326,14 @@
     <button id="tenho-ideia">Tenho uma ideia</button>
     <button id="ja-gravei" class="forte">Já gravei</button>
   </div>
-  <div id="secoes" role="tablist"><button data-secao="videos" class="ativa" role="tab" aria-selected="true">Vídeos <span class="conta" hidden></span></button><button data-secao="ideias" role="tab" aria-selected="false">Ideias <span class="conta" hidden></span></button><button data-secao="roteiros" role="tab" aria-selected="false">Roteiros <span class="conta" hidden></span></button></div>
+  <div id="secoes" role="tablist"><button data-secao="videos" class="ativa" role="tab" aria-selected="true">Vídeos <span class="conta" hidden></span></button><button data-secao="ideias" role="tab" aria-selected="false">Ideias <span class="conta" hidden></span></button><button data-secao="roteiros" role="tab" aria-selected="false">Roteiros <span class="conta" hidden></span></button><button data-secao="edicao" role="tab" aria-selected="false">Edição <span class="conta" hidden></span></button><button data-secao="postagem" role="tab" aria-selected="false">Postagem <span class="conta" hidden></span></button><button data-secao="analise" role="tab" aria-selected="false">Análise <span class="conta" hidden></span></button></div>
   <input id="arquivo" type="file" accept="video/*" hidden>
   <div id="sec-videos" role="tabpanel"><div id="lista"></div></div>
   <div id="sec-ideias" role="tabpanel" hidden></div>
   <div id="sec-roteiros" role="tabpanel" hidden></div>
+  <div id="sec-edicao" role="tabpanel" hidden></div>
+  <div id="sec-postagem" role="tabpanel" hidden></div>
+  <div id="sec-analise" role="tabpanel" hidden></div>
 </aside>
 <button id="ver-guia" type="button">Ver o guia</button>
 <div id="onboarding" class="palco-caixa" role="dialog" aria-modal="true" aria-label="Conversa com o chefe" hidden>
@@ -360,6 +397,21 @@
     <div class="acoes"><button type="button" id="conexoes-fechar">Fechar</button></div>
   </div>
 </div></div>
+<div id="historico" class="janela" role="dialog" aria-modal="true" aria-labelledby="hist-titulo"><div class="caixa">
+  <div id="hist-topo"><h2 id="hist-titulo">Vídeos prontos</h2><span id="hist-conta" class="etapa"></span><button type="button" id="hist-fechar">Fechar</button></div>
+  <div id="hist-corpo"><div id="hist-lista"></div><div id="hist-detalhe"><div id="hist-video"></div><div id="hist-dados"></div></div></div>
+</div></div>
+<div id="guardar-estilo" class="janela" role="dialog" aria-modal="true" aria-labelledby="estilo-titulo"><form class="caixa">
+  <h2 id="estilo-titulo"></h2><div class="etapa" id="estilo-explica"></div>
+  <label>Nome do estilo<input type="text" id="estilo-nome" maxlength="60" placeholder="Ex.: Reels rápido com letra amarela"></label>
+  <div class="acoes"><button type="button" data-cancelar>Cancelar</button><button class="forte">Guardar</button></div>
+</form></div>
+<div id="outra-versao" class="janela" role="dialog" aria-modal="true" aria-labelledby="versao-titulo"><form class="caixa">
+  <h2 id="versao-titulo">Editar de novo</h2><div class="etapa" id="versao-fica"></div>
+  <div class="jeito" id="versao-ajuste"><h3>Mudar só uma coisa</h3><div class="etapa">A Edição continua deste mesmo vídeo e mexe só no que você pedir.</div><textarea id="versao-texto" rows="3" placeholder="Ex.: legenda maior, tira a música do final" aria-label="O que mudar"></textarea><div class="erro" id="versao-aviso" role="alert"></div><div class="acoes"><button class="forte" id="versao-pedir">Pedir a mudança</button></div></div>
+  <div class="jeito"><h3>Fazer de outro jeito</h3><div class="etapa">Volta pra sua gravação. Você escolhe outro formato, outro visual ou um estilo guardado.</div><div class="acoes"><button id="versao-refazer">Escolher outro jeito</button></div></div>
+  <div class="acoes"><button type="button" data-cancelar>Deixar como está</button></div>
+</form></div>
 <div id="leitura" class="janela"><div class="caixa">
   <div class="acoes" style="justify-content:space-between;align-items:center;margin:0"><h2 id="leitura-titulo"></h2><button type="button" id="leitura-fechar">Fechar</button></div>
   <div id="leitura-texto"></div>

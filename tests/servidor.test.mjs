@@ -448,18 +448,18 @@ test('Análise que adia por chave recusada liga o aviso "reconectar" na página,
   assert.equal(e.videos[0].etapa, 'aguardando-numeros'); assert.equal(e.videos[0].erro, null); assert.equal(e.videos[0].analise.leituras.length, 0);
 });
 
-test('GET /api/resumos/ultimo: 404 sem resumo; com resumo traz a semana e o texto; o estado e o contador da Análise acompanham', async t => {
+test('GET /api/resumos/<semana>: 404 sem resumo; com resumo traz a semana e o texto; o estado e o contador da Análise acompanham', async t => {
   const { base, estado, dados } = await subir(t);
-  const nada = await fetch(base + '/api/resumos/ultimo');
+  const nada = await fetch(base + '/api/resumos/2026-11-16');
   assert.equal(nada.status, 404); assert.match((await nada.json()).erro, /resumo/i);
   const pasta = path.join(dados, 'cerebro', 'resumos'); fs.mkdirSync(pasta, { recursive: true });
   const texto = '# Resumo da semana de 16/11\n\nTexto do resumo.';
   fs.writeFileSync(path.join(pasta, '2026-11-16.md'), texto);
   fs.writeFileSync(path.join(pasta, 'ultimo.json'), JSON.stringify({ semana: '2026-11-16' }));
-  const r = await fetch(base + '/api/resumos/ultimo');
+  const r = await fetch(base + '/api/resumos/2026-11-16');
   assert.equal(r.status, 200); assert.deepEqual(await r.json(), { semana: '2026-11-16', texto });
   const e = await estado();
-  assert.equal(e.resumo, '2026-11-16');
+  assert.equal(e.resumo, '2026-11-16'); assert.deepEqual(e.semanas, ['2026-11-16']);
   assert.equal(e.salas.find(s => s.chave === 'analise').contador, 1);
 });
 
@@ -469,10 +469,10 @@ test('o relógio do servidor escreve o resumo da semana pelo Claude falso e a ro
   const store = app.orquestrador.store; fs.mkdirSync(store.pasta('r1'));
   store.salvar({ ...criarFicha({ id: 'r1', porta: 'bruto', bruto: 'b.mp4', agora: 1 }), etapa: 'concluido', tema: 'IA no varejo',
     analise: { proxima: null, leituras: [{ marco: '7d', em: new Date(2026, 10, 18, 12).toISOString(), numeros: { porRede: {}, total: { visualizacoes: 10 } }, links: {}, resumo: 'ok', funcionou: [], melhorar: [], nota: 4 }] } });
-  assert.equal((await fetch(base + '/api/resumos/ultimo')).status, 404);
+  assert.equal((await fetch(base + '/api/resumos/2026-11-16')).status, 404);
   await conectarPostForMe(post); // sem a chave guardada o relógio nem sai de casa
   await app.relogio.volta();
-  const r = await (await fetch(base + '/api/resumos/ultimo')).json();
+  const r = await (await fetch(base + '/api/resumos/2026-11-16')).json();
   assert.equal(r.semana, '2026-11-16'); assert.match(r.texto, /Post A/);
 });
 
@@ -776,4 +776,14 @@ test('estilo de referência: por link e por arquivo, com a sala de Edição most
   const { estilos, pedidos } = await (await fetch(`${base}/api/estilos`)).json(); assert.equal(pedidos.length, 0); assert.deepEqual(estilos.map(s => s.nome), ['Cortes secos 2', 'Cortes secos']); assert.equal(estilos[1].regras, 'Corte a cada 2 segundos\nLegenda com 2 palavras por vez');
   assert.equal((await fetch(`${base}/api/estilos/${estilos[0].id}/miniatura.jpg`)).headers.get('content-type'), 'image/jpeg');
   assert.deepEqual(fs.readdirSync(path.join(dados, 'maquina', 'estilos-visuais')).length, 2);
+});
+
+test('editar de novo pela página: ajuste continua do projeto, outro jeito volta pra escolha do formato', async t => {
+  const { post, dados, app, estado } = await subir(t); const { id, pasta } = pronto(app, dados); fs.writeFileSync(path.join(pasta, 'bruto.mp4'), 'x'); fs.writeFileSync(path.join(pasta, 'edit', 'resumo.md'), 'Tema');
+  assert.equal((await post(`/api/videos/${id}/editar-de-novo`, { modo: 'ajuste', texto: '' })).status, 409);
+  let r = await post(`/api/videos/${id}/editar-de-novo`, { modo: 'ajuste', texto: 'legenda maior' }); assert.equal(r.status, 200); await app.orquestrador.esperarOcioso();
+  let e = await estado(); assert.equal(e.videos.length, 2); assert.equal(e.videos.find(v => v.id === id).etapa, 'aprovacao-video'); const guardado = e.videos.find(v => v.id !== id); assert.ok(guardado.exportadoEm); assert.equal(guardado.tema, 'Vídeo');
+  // Ainda não aprovado: tentar de outro jeito manda a tentativa atual pra Cancelados.
+  r = await post(`/api/videos/${id}/editar-de-novo`, { modo: 'refazer' }); assert.equal(r.status, 200); const nova = await r.json(); await app.orquestrador.esperarOcioso();
+  e = await estado(); assert.equal(e.videos.find(v => v.id === id).etapa, 'cancelado'); assert.equal(e.videos.find(v => v.id === nova.id).etapa, 'escolhas-edicao'); assert.equal(nova.tema, 'Vídeo (versão 3)');
 });

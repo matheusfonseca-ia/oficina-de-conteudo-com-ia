@@ -122,7 +122,7 @@ test('referência por link: vira um estilo com o visual na pasta da Máquina, e 
   const s = estilos[0]; assert.deepEqual([s.nome, s.origem, s.link, s.formato.id, s.regras, s.cores], ['Cortes secos', 'referencia', 'https://youtu.be/abc', 'reels-com-broll', 'a\nb', { destaque: '#F7C948' }]);
   assert.equal(m.vistos[0].comando, 'CRIAR_ESTILO'); assert.deepEqual(m.vistos[0].pedido.formatos.map(f => f.id).sort(), ['reels-com-broll', 'reels-de-negocio']); assert.equal(m.vistos[0].pedido.orientacao, 'vertical');
   const arq = path.join(m.maquinaDir, 'estilos-visuais', `${s.id}.md`); assert.match(fs.readFileSync(arq, 'utf8'), /^# Cortes secos\n/);
-  assert.deepEqual(fs.readdirSync(path.join(m.dados, 'estilos', 'estudando')), []); assert.equal(m.e.estado().estilos[0].temImagem, true); assert.ok(Array.isArray(m.e.estado().estilos[0].escolhas));
+  assert.deepEqual(fs.readdirSync(path.join(m.dados, 'estilos', 'estudando')), []); assert.equal(m.e.estado().estilos[0].imagem > 0, true); assert.ok(Array.isArray(m.e.estado().estilos[0].escolhas));
   // Usar, renomear e excluir.
   const f = video(m, 'v1', 'escolhas-edicao', { escolhas: null, plano: null }); m.e.usar(s.id, f);
   assert.deepEqual(ler(m.store.pasta('v1'), 'escolhas.json').estiloVisual, { id: s.id, nome: 'Cortes secos' });
@@ -158,7 +158,7 @@ test('fechar a Oficina no meio não perde o pedido; dispensar no meio para o tra
 
 test('salvar o estilo de um vídeo: uma vez cria, de novo atualiza, sem perder o nome e as regras do dono', async () => {
   const m = montar(); video(m, 'v1', 'concluido'); fs.writeFileSync(path.join(m.store.pasta('v1'), 'edit', 'final.mp4'), 'x');
-  const a = await m.e.salvarDoVideo('v1', ''); assert.equal(a.nome, 'Reels de Negócio + Pixelado'); assert.equal(m.e.estado().estilos[0].temImagem, true);
+  const a = await m.e.salvarDoVideo('v1', ''); assert.equal(a.nome, 'Reels de Negócio + Pixelado'); assert.equal(m.e.estado().estilos[0].imagem > 0, true);
   m.e.modificar(a.id, { nome: 'Meu jeito', regras: '- legenda grande\n- sem zoom' });
   const b = await m.e.salvarDoVideo('v1', ''); assert.equal(b.id, a.id); assert.equal(b.nome, 'Meu jeito'); assert.equal(b.regras, 'legenda grande\nsem zoom'); assert.equal(m.banco.estilos().length, 1);
   video(m, 'v2', 'concluido'); assert.equal((await m.e.salvarDoVideo('v2', 'meu jeito')).nome, 'meu jeito 2');

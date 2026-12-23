@@ -11,6 +11,8 @@ if (process.env.OFC_TEST_LOG) fs.appendFileSync(process.env.OFC_TEST_LOG, JSON.s
 const emit = e => process.stdout.write(JSON.stringify(e) + '\n');
 emit({ type: 'system', subtype: 'init', session_id: val('--session-id') || val('--resume') || 'x' });
 const modo = process.env.OFC_TEST_MODO || 'ok';
+// sem-conversa: the old conversation is gone (what Claude Code answers to --resume after it was cleaned up).
+if (modo === 'sem-conversa' && val('--resume')) { emit({ type: 'result', subtype: 'error_during_execution', is_error: true, errors: ['No conversation found with session ID: ' + val('--resume')] }); process.exit(1); }
 if (modo === 'sem-resultado') process.exit(0);
 // lento: grava o próprio PID em OFC_TEST_PID e fica rodando (pra testar o fechamento da Oficina).
 if (modo === 'lento') { if (process.env.OFC_TEST_PID) fs.writeFileSync(process.env.OFC_TEST_PID, String(process.pid)); setTimeout(() => {}, 120000); }

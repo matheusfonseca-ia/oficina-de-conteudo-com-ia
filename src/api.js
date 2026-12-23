@@ -7,5 +7,6 @@ export const api = {
   post: (caminho, corpo = {}) => fetch(caminho, { method: 'POST', headers: H, body: JSON.stringify(corpo) }).then(ler),
   del: caminho => fetch(caminho, { method: 'DELETE', headers: H }).then(ler),
   upload: file => arquivo('/api/upload', file),
+  uploadEstilo: file => arquivo('/api/estilos/arquivo', file),
   uploadBruto: (id, file) => arquivo(`/api/videos/${encodeURIComponent(id)}/bruto`, file),
 };
