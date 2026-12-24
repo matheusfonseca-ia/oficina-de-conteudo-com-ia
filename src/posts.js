@@ -51,13 +51,15 @@ function doVideo(v) {
 }
 
 // The buttons of the bar take turns in the same place ("Aprovar", then "Já postei"): the one that just arrived waits a moment before
-// it answers, so the second click of who approved does not go on by itself. It looks the same meanwhile.
+// it answers, so the second click of who approved does not go on by itself. It looks the same meanwhile. Only when there was another
+// one to click there a moment ago: after "Carregando suas redes…", or on opening a post, it answers at once.
 const DESCANSO = 600;
-let naBarra = { id: null, acao: '' }, ate = 0;
+let naBarra = { id: null, acao: '', ate: 0 }, ate = 0; // the last button that could be clicked, and until when it was there
 function descansar(el, v) {
-  const b = el.querySelector('.barra-do-post button'), acao = b?.dataset.acao || b?.dataset.post || '', falta = () => ate - performance.now();
-  if (naBarra.id !== v?.id) ate = 0; else if (acao && acao !== naBarra.acao) ate = performance.now() + DESCANSO;
-  naBarra = { id: v?.id, acao };
+  const b = el.querySelector('.barra-do-post button'), acao = b?.dataset.acao || b?.dataset.post || '', agora = performance.now(), falta = () => ate - performance.now();
+  if (naBarra.id !== v?.id) { ate = 0; naBarra = { id: v?.id, acao: '', ate: 0 }; }
+  if (acao && naBarra.acao && acao !== naBarra.acao && (naBarra.ate === null || agora - naBarra.ate < DESCANSO)) ate = agora + DESCANSO;
+  if (acao) naBarra = { id: v?.id, acao, ate: null }; else if (naBarra.ate === null) naBarra.ate = agora;
   if (b && falta() > 0) { b.ariaDisabled = 'true'; setTimeout(() => { b.ariaDisabled = null; }, falta()); }
 }
 

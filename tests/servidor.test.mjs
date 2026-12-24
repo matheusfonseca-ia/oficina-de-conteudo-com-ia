@@ -706,6 +706,11 @@ test('histórico: o vídeo concluído toca na página, em pedaços, e continua b
   let r = await fetch(`${base}/api/videos/${id}/assistir.mp4`, { headers: { range: 'bytes=2-4' } });
   assert.equal(r.status, 206); assert.equal(await r.text(), '234'); assert.equal(r.headers.get('content-disposition'), null);
   r = await fetch(`${base}/api/videos/${id}/assistir.mp4`); assert.equal(r.status, 200); assert.equal(await r.text(), '0123456789');
+  // The page is closed while the file is still being opened: the server goes on.
+  app.server.prependListener('request', (req, res) => { if (req.headers['x-desistiu']) res.destroy(); });
+  for (const n of ['assistir.mp4', 'final.mp4']) await assert.rejects(fetch(`${base}/api/videos/${id}/${n}`, { headers: { 'x-desistiu': '1' } }));
+  await new Promise(r => setTimeout(r, 50));
+  r = await fetch(`${base}/api/videos/${id}/final.mp4`); assert.equal(r.status, 200); await r.text();
   r = await fetch(`${base}/api/videos/${id}/final.mp4`); assert.match(r.headers.get('content-disposition'), /attachment/); await r.text();
   r = await fetch(`${base}/api/videos/${id}/miniatura.jpg`); assert.equal(r.status, 404); assert.match((await r.json()).erro, /imagem/);
   fs.rmSync(path.join(dados, 'videos', id, 'edit', 'final.mp4'));

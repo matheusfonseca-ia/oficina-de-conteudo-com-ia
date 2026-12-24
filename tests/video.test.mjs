@@ -57,6 +57,12 @@ test('lerFaixa entende os pedidos do player', () => {
   assert.equal(lerFaixa('bytes=100-', 100), false); assert.equal(lerFaixa('bytes=5-2', 100), false); assert.equal(lerFaixa('bytes=0-', 0), false);
 });
 
+test('enviarVideo: a página desistiu antes de o arquivo abrir, e o servidor continua de pé', async t => {
+  const arq = path.join(pasta(), 'v.mp4'); fs.writeFileSync(arq, '0123456789');
+  const server = http.createServer((req, res) => { if (req.url === '/desiste') res.destroy(); enviarVideo(req, res, arq); }); await new Promise(r => server.listen(0, '127.0.0.1', r)); t.after(() => server.close());
+  const base = `http://127.0.0.1:${server.address().port}`; await assert.rejects(fetch(`${base}/desiste`)); await new Promise(r => setTimeout(r, 50));
+  assert.equal(await (await fetch(base)).text(), '0123456789');
+});
 test('enviarVideo: inteiro, em pedaços e fora do arquivo', async t => {
   const arq = path.join(pasta(), 'v.mp4'); fs.writeFileSync(arq, '0123456789');
   const server = http.createServer((req, res) => enviarVideo(req, res, arq)); await new Promise(r => server.listen(0, '127.0.0.1', r)); t.after(() => server.close());

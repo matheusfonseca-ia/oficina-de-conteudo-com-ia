@@ -1,0 +1,126 @@
+// Smoke test of how the windows are laid out: the two columns of the rooms at every size, the main button of the Postagem always in
+// view, the player, what a failure leaves on the screen and publishing through Post for Me. Fake Claude, Post for Me and renderer, temp
+// data folder, real Chrome/Edge. What each room does is in scripts/fumaca-lugares.mjs.
+import path from 'node:path';
+import { renderFalso } from '../tests/fixtures/carrossel.mjs';
+import { CHAVE_PFM, iniciarPostForMeFalso } from '../tests/fixtures/postforme-falso.mjs';
+import { TAMANHOS, abrir, abrirNaSala, estiloPronto, fecharASala, ferramentas, fichasDeTeste, pastaTemporaria, videoDeTeste } from './comum.mjs';
+
+const dados = pastaTemporaria('janelas'), pfm = await iniciarPostForMeFalso({ modo: 'processando' }), MP4 = videoDeTeste(path.join(dados, 'teste.mp4'));
+const contexto = JSON.stringify({ videos: [{ arquivo: 'bruto.mp4', orientacao: 'vertical' }], formatos: ['reels-com-broll'], estilosVisuais: [{ id: 'claro', nome: 'Claro', resumo: '', origem: 'maquina' }], preferencias: null });
+Object.assign(process.env, { OFC_TEST_MP4: MP4, OFC_TEST_CONTEXTO: contexto, OFC_POSTFORME_URL: pfm.base });
+const { app, page, novaPagina, ok, ate, url, terminar } = await abrir({ dados });
+app.carrosseis.renderizar = app.desenhista.runners.renderizar = renderFalso();
+const { store, roteiro, referencias, opcao, postagem, conta, publicacao, leitura, por } = fichasDeTeste(app, dados, MP4, contexto);
+const { captar, nota, chamar, etapaNaTela, acao, visivel, clicar, aceitar, foco, caixa, cabe, inteiro, conferirBarra, passo } = ferramentas({ nome: 'janelas', store, ok, ate, url });
+const V = {
+  longo: por('Roteiro comprido pra ler', 'aprovacao-roteiro', { roteiro: { ...roteiro, desenvolvimento: [...Array.from({ length: 9 }, (_, i) => `Bloco ${i + 1}: ${'explica com calma o que a pessoa faz de errado e mostra o jeito certo, com um exemplo do dia a dia. '.repeat(2)}`), 'Último bloco do roteiro'] } }),
+  longa: por('Legenda comprida pra aprovar', 'aprovacao-pacote', { postagem: { ...postagem, opcoes: [opcao(1, 'Uma linha da legenda que conta a história inteira.\n\n'.repeat(14)), opcao(2, 'Legenda dois')] } }),
+  paraPostar: por('Falta só postar', 'pronto-pra-postar', { postagem }),
+  fica: por('Fica na Pesquisa', 'escolha-referencia', { pesquisa: { referencias } }),
+  publicar: por('Post pra publicar', 'aprovacao-pacote', { postagem }),
+  duasRedes: por('Duas redes que falharam', 'aguardando-numeros', { postagem, analise: { proxima: null, leituras: [] }, publicacao: publicacao({ spc_yt: conta('falhou'), spc_ig: conta('falhou', { plataforma: 'instagram' }) }, { publicadoEm: new Date().toISOString() }) }),
+  redeA: por('Rede que falhou', 'aguardando-numeros', { postagem, analise: { proxima: null, leituras: [] }, publicacao: publicacao({ spc_yt: conta('falhou', { erro: 'Vídeo curto' }), spc_ig: conta('publicado', { plataforma: 'instagram', link: 'https://example.com/ig' }) }, { publicadoEm: new Date().toISOString() }) }),
+  redeB: por('Outra rede que falhou', 'aguardando-numeros', { postagem, analise: { proxima: null, leituras: [] }, publicacao: publicacao({ spc_yt: conta('falhou'), spc_ig: conta('publicado', { plataforma: 'instagram' }) }, { publicadoEm: new Date().toISOString() }) }),
+  agendado: por('Post agendado', 'agendado', { postagem, publicacao: publicacao({ spc_yt: conta('esperando') }) }),
+  numeros: por('Post com relatório', 'concluido', { postagem, analise: { proxima: null, leituras: [leitura('48h'), leitura('7d', { aprendizado: 'Comece com um número.', decisao: null })] } }),
+  pronto: por('Vídeo pronto', 'concluido', { postagem }),
+};
+por('Outro roteiro', 'aprovacao-roteiro', { roteiro }); por('Pra gravar', 'aguardando-gravacao', { roteiro }); por('Escolher o estilo', 'escolhas-edicao'); por('Editado', 'aprovacao-video', {}, { previa: true }); por('Outra referência', 'escolha-referencia', { pesquisa: { referencias } });
+const banco = app.pesquisador.banco;
+// A folder of its own, for the ideas side by side: three already seen, one of them with a mistake from before it became a carousel.
+const { id: autoridade } = banco.salvarPastas([...banco.pastas(), { nome: 'Autoridade' }])[1], daAutoridade = titulo => ({ pastaId: autoridade, titulo, abertura: 'Você ainda faz isso?', porQueDeuCerto: 'Fala de um erro que todo mundo comete.', porQueServe: 'O seu público vive isso.', referencia: null, vista: true });
+{ const [a, b, c] = banco.entregar(banco.criarPedido({ tipo: 'ideias', pastaId: autoridade, texto: 'x' }).id, ['Primeira do lado', 'Segunda do lado', 'Virou carrossel com erro'].map(daAutoridade)); void a; void b;
+  banco.mudarIdeia(c.id, { status: 'aprovada', destinos: { video: null, carrossel: 'x' }, erro: { trabalho: 'roteiro', mensagem: 'O roteiro não saiu.' } }); }
+
+async function largas(p) {
+  // The other pages make notices all the time, and one of them may be over the row that is clicked here.
+  await p.addInitScript(() => addEventListener('DOMContentLoaded', () => document.head.insertAdjacentHTML('beforeend', '<style>#aviso { display: none !important; }</style>'))); await p.reload(); await p.waitForSelector('#lista [data-abrir]');
+  const soCom = async (...ids) => p.route('**/api/estado', async x => { const j = await (await x.fetch()).json(); if (ids.length) j.videos = j.videos.filter(v => ids.includes(v.id)); await x.fulfill({ json: j }); });
+  for (const [w, h] of [[1440, 900], [960, 800], [800, 700]]) {
+    const largo = w >= 900, onde = `em ${w}x${h}`; await fecharASala(p); await p.setViewportSize({ width: w, height: h });
+    const ladoALado = async (sala, aberto = true) => { const [l, d] = await Promise.all(['.lado-lista', '.lado-detalhe'].map(s => caixa(p, `#sec-${sala} ${s}`)));
+      const juntos = l && d && Math.abs(l.width - 280) <= 2 && l.x + l.width <= d.x + 1 && d.width > l.width && Math.abs(l.y - d.y) <= 1, so = c => c && c.width >= w - 40;
+      ok(largo ? juntos : aberto ? !l && so(d) : so(l) && !d, `${sala} ${onde}: ${largo ? 'a lista e o item ao mesmo tempo' : aberto ? 'só o item' : 'só a lista'}`); };
+    await abrirNaSala(p, 'pesquisa', `pasta:${autoridade}`); await ladoALado('pesquisa');
+    const cartoes = await p.evaluate(() => [...document.querySelectorAll('#sec-pesquisa .ideia')].map(c => c.getBoundingClientRect()).map(r => [Math.round(r.top), Math.round(r.left)])); ok(cartoes.length === 3 && cartoes[0][0] === cartoes[1][0] && cartoes[0][1] !== cartoes[1][1], `pesquisa ${onde}: ideias lado a lado`);
+    ok(!(await p.locator('#sec-pesquisa .ideia:has-text("Virou carrossel com erro") [data-ideia="de-novo"]').count()), 'ideia que já virou carrossel não oferece "Tentar de novo"'); await cabe(p, `pesquisa ${onde}`);
+    await abrirNaSala(p, 'roteiro', V.longo); await ladoALado('roteiro'); await cabe(p, `roteiro ${onde}`);
+    ok((await p.innerText('#sec-roteiro .folha')).includes('Último bloco do roteiro') && await inteiro(p, 'roteiro', '.folha'), `roteiro ${onde}: o texto inteiro, sem rolagem dentro de caixa`);
+    { const f = await caixa(p, '#sec-roteiro .folha'), b = await caixa(p, acao('roteiro', 'aprovar')); ok(f.x + f.width <= b.x && b.y + b.height <= h, `roteiro ${onde}: Aprovar fica ao lado do texto, à vista`); }
+    await abrirNaSala(p, 'postagem', V.agendado); await ladoALado('postagem'); await cabe(p, `postagem ${onde}`);
+    { const v = await caixa(p, '#sec-postagem .post-midia'), t = await caixa(p, '#sec-postagem .texto-post'); ok(await p.locator('#sec-postagem .post-midia video').count() === 1 && v.x + v.width <= t.x && v.y < t.y + t.height && t.y < v.y + v.height, `postagem ${onde}: o vídeo ao lado da legenda`); }
+    await abrirNaSala(p, 'analise', V.numeros); await ladoALado('analise'); await cabe(p, `analise ${onde}`); ok(await visivel(p, '#sec-analise .placar'), `analise ${onde}: o relatório aparece`);
+    { const t = await caixa(p, '#sec-analise .relatorio'), l = await caixa(p, '#sec-analise .aprendizado'), c = await caixa(p, '#sec-analise .ficha.ideia'); ok(t.x + t.width <= l.x && Math.abs(t.y - l.y) < 20 && l.x + l.width <= c.x + c.width - 10, `analise ${onde}: o que decidir ao lado do relatório`); }
+    if (!largo) {
+      ok(await p.evaluate(() => { const r = document.querySelector('.sala-caixa').getBoundingClientRect(); return r.width === innerWidth && r.height === innerHeight; }), 'em 800 px a janela ocupa tudo');
+      await p.click('#sec-analise .voltar'); await ladoALado('analise', false); await ate(foco(p, '#sec-analise .pasta'), 'e o Voltar devolve o foco pra lista'); 
+      for (const s of ['pesquisa', 'roteiro', 'postagem', 'analise']) { await abrirNaSala(p, s); if (await visivel(p, `#sec-${s} .voltar`)) await p.click(`#sec-${s} .voltar`); await ladoALado(s, false); await cabe(p, `lista de ${s} ${onde}`); }
+      await p.focus('#sec-analise .pasta'); await p.keyboard.press('Enter'); await ate(foco(p, '#sec-analise .voltar'), 'abrir pelo teclado põe o foco no Voltar');
+    }
+  }
+  // What is on the right stays as it is when the list changes: the video does not start again and the scroll does not move.
+  await fecharASala(p); await p.setViewportSize({ width: 1280, height: 720 }); await abrirNaSala(p, 'postagem', V.agendado);
+  await p.evaluate(async () => { const v = document.querySelector('#sec-postagem video'); v.muted = true; v.loop = true; v.dataset.eu = '1'; await v.play(); const d = document.querySelector('#sec-postagem .rolagem'); d.scrollTop = 40; window.__rolagem = d.scrollTop; });
+  por('Chegou com o vídeo tocando', 'pronto-pra-postar', { postagem }); await p.waitForSelector('#sec-postagem .lado-lista :text("Chegou com o vídeo tocando")');
+  store.salvar({ ...store.carregar(V.agendado), etapa: 'pronto-pra-postar', publicacao: null }); await p.waitForSelector('#sec-postagem [data-acao="postado"]');
+  ok(await p.evaluate(() => { const v = document.querySelector('#sec-postagem video'); return v.dataset.eu === '1' && !v.paused && document.querySelector('#sec-postagem .rolagem').scrollTop === window.__rolagem; }), 'a lista e a etapa mudaram: o vídeo continua tocando e a rolagem fica no lugar');
+  store.salvar({ ...store.carregar(V.agendado), etapa: 'agendado', publicacao: publicacao({ spc_yt: conta('esperando') }) }); await p.click('#sala-fechar'); ok(await p.evaluate(() => [...document.querySelectorAll('#sec-postagem video')].every(v => v.paused)), 'fechar a janela para o vídeo');
+  // No sound without a picture: going to the list of the narrow window, or another window on top.
+  const tocar = () => p.evaluate(async () => { const v = document.querySelector('#sec-postagem video'); v.muted = true; v.loop = true; await v.play(); }), parou = () => p.waitForFunction(() => document.querySelector('#sec-postagem video')?.paused ?? true, null, { timeout: 2500 });
+  await p.setViewportSize({ width: 800, height: 700 }); await abrirNaSala(p, 'postagem', V.agendado); await tocar(); await p.click('#sec-postagem .voltar'); await ate(parou(), 'Voltar pra lista para o vídeo');
+  await abrirNaSala(p, 'postagem', V.longa); await tocar(); await p.click(acao('postagem', 'conectar-pfm')); await p.waitForSelector('#cerebro.aberta'); await ate(parou(), 'abrir o chefe por cima para o vídeo'); await p.keyboard.press('Escape');
+  // A player that failed tries again when the post is opened again.
+  await fecharASala(p); await p.route('**/assistir.mp4*', x => x.abort()); await abrirNaSala(p, 'postagem', V.longa); await p.evaluate(() => document.querySelector('#sec-postagem video')?.load()); await ate(p.waitForSelector('#sec-postagem .sem-video:has-text("não conseguiu tocar")', { state: 'visible' }), 'vídeo que não toca diz por quê'); await p.unroute('**/assistir.mp4*');
+  await fecharASala(p); await p.click(`#lista [data-item="${V.longa}"]`); await ate(p.waitForFunction(() => { const v = document.querySelector('#sec-postagem video'); return v?.checkVisibility() && v.readyState > 0; }, null, { timeout: 5000 }), 'e reabrir o post tenta de novo');
+  // The main thing to do, at every size.
+  for (const [w, h] of TAMANHOS) { await p.setViewportSize({ width: w, height: h }); await abrirNaSala(p, 'postagem', V.longa); await conferirBarra(p, 'post pra aprovar', `em ${w}x${h}`); await abrirNaSala(p, 'postagem', V.paraPostar); await conferirBarra(p, 'post pra postar', `em ${w}x${h}`); }
+  // Without the idea bank, the videos of the Pesquisa are still there, and it says what is missing.
+  await fecharASala(p); await p.setViewportSize({ width: 1440, height: 900 }); await p.route('**/api/ideias', x => x.fulfill({ status: 500, json: { erro: 'Caiu.' } })); await p.reload(); await p.waitForSelector('#lista [data-abrir]'); await abrirNaSala(p, 'pesquisa');
+  await ate(p.waitForSelector(`#sec-pesquisa [data-pasta="${V.fica}"]`, { state: 'visible', timeout: 4000 }), 'sem o banco de ideias, os vídeos da Pesquisa continuam lá'); await ate(p.waitForSelector('#sec-pesquisa :text("Não consegui abrir as suas pastas")', { timeout: 4000 }), 'e a sala diz que não abriu as pastas');
+  await p.unrouteAll({ behavior: 'wait' }); await ate(p.waitForSelector(`#sec-pesquisa [data-pasta="pasta:${autoridade}"]`, { timeout: 5000 }), 'voltou a responder: as pastas aparecem sozinhas');
+  // In the Roteiro, what was refused (or a request that failed) is reached in the narrow window even when there is nothing else.
+  await fecharASala(p); await p.setViewportSize({ width: 800, height: 700 });
+  await p.route('**/api/estado', async x => { const j = await (await x.fetch()).json(); j.videos = []; await x.fulfill({ json: j }); });
+  await p.route('**/api/ideias', async x => { const j = await (await x.fetch()).json(); j.modelos = []; j.pedidos = [{ id: 'p1', tipo: 'estilo', modeloId: 'm', pastaId: null, texto: 'sobre preço', estado: 'erro', erro: 'O Claude parou.' }]; j.ideias = [{ id: 'i1', numero: 1, pastaId: null, titulo: 'Recusada sozinha', abertura: '', porQueDeuCerto: '', porQueServe: '', referencia: null, roteiro: null, status: 'recusada', vista: true, destinos: { video: null, carrossel: null }, trabalho: null, erro: null, criadaEm: 1 }]; await x.fulfill({ json: j }); });
+  await p.reload(); await p.waitForFunction(() => window.ESC?.ultimoEstado?.videos.length === 0); await p.waitForTimeout(400); await abrirNaSala(p, 'roteiro'); await p.waitForTimeout(300);
+  ok(await visivel(p, '#sec-roteiro .pedido .erro') && await visivel(p, '#sec-roteiro summary:has-text("Recusadas (1)")'), 'roteiro em 800 px: pedido com erro e Recusadas aparecem mesmo sem mais nada'); await fecharASala(p); await p.unrouteAll({ behavior: 'wait' }); await p.reload(); await p.waitForSelector('#lista [data-abrir]');
+  // A room with a single item opens on it, also when it does not wait for the person.
+  for (const w of [1440, 800]) { await p.setViewportSize({ width: w, height: 800 }); await soCom(V.pronto); await p.waitForFunction(() => window.ESC.ultimoEstado.videos.length === 1); await abrirNaSala(p, 'postagem'); ok(await visivel(p, `#sec-postagem [data-id="${V.pronto}"]`), `sala com um item só abre nele (${w} px)`); if (w === 800) { await p.click('#sec-postagem .voltar'); ok(await visivel(p, '#sec-postagem .lado-lista') && !(await visivel(p, '#sec-postagem .lado-detalhe')), 'e o Voltar mostra a lista'); } await fecharASala(p); await p.unrouteAll({ behavior: 'wait' }); }
+}
+// With Post for Me connected.
+async function comPostForMe(p) {
+  await chamar('api/conexoes', { servico: 'postForMe', chave: CHAVE_PFM });
+  // Two networks failed: solved the first one, the button of the second moves up under the mouse. It is another decision.
+  await abrirNaSala(p, 'postagem', V.duasRedes); { const c = await caixa(p, acao('postagem', 'postar-na-mao')), x = c.x + c.width / 2, y = c.y + c.height * 0.88; await p.mouse.click(x, y); await p.waitForTimeout(250);
+    ok(await p.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest('[data-acao="postar-na-mao"]')?.dataset.conta, [x, y]) === 'spc_ig', 'o botão da outra rede sobe pra baixo do mouse'); await p.mouse.down({ clickCount: 2 }); await p.mouse.up({ clickCount: 2 }); await p.waitForTimeout(700); }
+  { const { spc_yt: a, spc_ig: b } = store.carregar(V.duasRedes).publicacao.contas; ok(a.status === 'manual' && b.status === 'falhou', `dois cliques numa rede que falhou não resolvem a outra (${a.status}, ${b.status})`); }
+  await p.click(acao('postagem', 'postar-na-mao')); await ate((async () => { for (let i = 0; i < 50; i++) { if (store.carregar(V.duasRedes).publicacao.contas.spc_ig.status === 'manual') return; await p.waitForTimeout(100); } throw 0; })(), 'e um clique de verdade resolve a segunda');
+  // The networks finished loading: nobody could have been clicking there, so the button answers at once.
+  await p.route('**/api/postforme/contas', async x => { await new Promise(r => setTimeout(r, 1500)); await x.continue(); }); await p.reload(); await p.click(`#lista [data-item="${V.publicar}"]`); await p.waitForSelector('#sec-postagem .barra-do-post button:text-is("Carregando suas redes…")');
+  ok(await p.waitForFunction(() => { const b = document.querySelector('#sec-postagem .barra-do-post [data-acao="publicar"]'); return b && { espera: b.ariaDisabled === 'true' }; }).then(async r => !(await r.jsonValue()).espera), 'carregadas as redes, o botão responde na hora'); await p.unrouteAll({ behavior: 'wait' });
+  await abrirNaSala(p, 'postagem', V.publicar); await p.waitForSelector('#sec-postagem .publicar input[data-conta]');
+  for (const [w, h] of TAMANHOS) { await p.setViewportSize({ width: w, height: h }); await conferirBarra(p, 'post pra publicar', `em ${w}x${h}`); }
+  await p.click('#sec-postagem .barra-do-post button:text-is("Escolher onde postar")'); ok(await p.evaluate(() => { const r = document.activeElement.getBoundingClientRect(), c = document.querySelector('#sec-postagem .rolagem').getBoundingClientRect(); return document.activeElement.matches('.publicar input[data-conta]') && r.top >= c.top && r.bottom <= c.bottom; }) && store.carregar(V.publicar).etapa === 'aprovacao-pacote', 'sem rede marcada, o botão leva até "Onde postar" e não publica'); await p.setViewportSize({ width: 1440, height: 900 }); await p.check('#sec-postagem .publicar .rede:has-text("YouTube") input'); ok(await visivel(p, '#sec-postagem .barra-do-post button:text-is("Publicar")'), 'marcada a rede, o botão publica');
+  await p.check('#sec-postagem [data-quando="agendar"]'); await p.fill('#sec-postagem [data-campo="quando"]', ''); await p.click('#sec-postagem .barra-do-post button:text-is("Escolher dia e hora")'); ok(await p.evaluate(() => document.activeElement.matches('[data-campo="quando"]')) && store.carregar(V.publicar).etapa === 'aprovacao-pacote', 'agendar sem hora leva até o campo da hora');
+  await p.fill('#sec-postagem [data-campo="quando"]', '2020-01-01T10:00'); ok(await visivel(p, '#sec-postagem .barra-do-post button:text-is("Escolher dia e hora")'), 'com a data no passado, o botão pede outra'); await p.click('#sec-postagem .barra-do-post button'); ok(await p.evaluate(() => document.activeElement.matches('[data-campo="quando"]')) && store.carregar(V.publicar).etapa === 'aprovacao-pacote', 'e leva até ela'); await p.check('#sec-postagem [data-quando="agora"]'); await captar(p, 'postagem');
+  await clicar(p, 'postagem', V.publicar, 'publicar', () => nota(V.publicar, 'aprovado pra publicar'));
+  // A carousel that no connected network takes, and one whose pictures failed.
+  if (!app.desenhista.banco.ler().estilos.some(e => e.versao)) estiloPronto(app, 'Caderno');
+  await p.route('**/api/postforme/contas', async x => { const j = await (await x.fetch()).json(); await x.fulfill({ json: { ...j, contas: j.contas.filter(c => c.plataforma === 'youtube') } }); });
+  const { id } = await chamar('api/carrosseis', { de: 'tema', texto: 'Só no YouTube', objetivo: 'ensinar', chamada: { para: 'seguir' } }); await etapaNaTela(p, id, 'aprovacao-pacote'); await abrirNaSala(p, 'postagem', id); await p.waitForSelector('#sec-postagem .rede.desligada');
+  ok(await visivel(p, '#sec-postagem .barra-do-post button:text-is("Postar na mão")') && await p.locator('#sec-postagem button:text-is("Postar na mão")').count() === 1, 'nenhuma rede aceita o carrossel: o botão principal é Postar na mão');
+  await p.route(`**/api/carrosseis/${id}`, async x => { const j = await (await x.fetch()).json(); await x.fulfill({ json: { ...j, erro: 'As imagens não saíram.', pendente: true, revisao: j.revisao + 1 } }); }); await p.reload(); await p.click(`#lista [data-item="${id}"]`); await p.waitForSelector(acao('postagem', 'refazer-imagens')); await p.waitForTimeout(300);
+  ok(await p.evaluate(() => [...document.querySelectorAll('#sec-postagem .forte')].filter(x => x.checkVisibility()).map(x => x.textContent).join()) === 'Tentar de novo', 'imagens que falharam: só o Tentar de novo é forte'); await p.unrouteAll({ behavior: 'wait' });
+  aceitar(p); await clicar(p, 'postagem', V.agendado, 'cancelar-agendamento', () => nota(V.agendado, 'agendamento cancelado'));
+  await clicar(p, 'postagem', V.redeA, 'tentar-rede', () => nota(V.redeA, 'tentar de novo numa rede')); await clicar(p, 'postagem', V.redeB, 'postar-na-mao', () => nota(V.redeB, 'postado na mão'));
+}
+// Every room, with everything it has.
+async function salas(p) {
+  for (const [w, h] of [[1440, 900], [800, 700]]) { await p.setViewportSize({ width: w, height: h }); for (const s of ['pesquisa', 'roteiro', 'edicao', 'postagem', 'analise']) { await abrirNaSala(p, s); await p.waitForTimeout(150); await captar(p, `${s}-${w}`); await cabe(p, `${s} em ${w}x${h}`); } await fecharASala(p); await captar(p, `coluna-${w}`); }
+}
+
+const partes = { largas, salas }, so = process.argv[2]?.split(',');
+await Promise.all(Object.entries(partes).filter(([k]) => !so || so.includes(k)).map(async ([k, fn]) => passo(k, fn, await novaPagina())));
+if (!so || so.includes('pfm')) await passo('pfm', comPostForMe, page);
+await pfm.fechar(); await terminar();

@@ -152,6 +152,7 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
     const stream = fs.createReadStream(arq);
     stream.on('error', e => { if (e.code === 'ERR_STREAM_PREMATURE_CLOSE') return; console.error(e.message); if (!res.headersSent) json(res, 500, { erro: 'Não consegui ler o arquivo: ' + e.message }); else res.destroy(); });
     stream.once('open', () => {
+      if (res.destroyed) return void stream.destroy(); // the page left before the file opened: writing now would take the server down
       res.writeHead(200, cabecalhos);
       // Premature close: the page gave up on the file.
       pipeline(stream, res, err => { if (err) { if (err.code !== 'ERR_STREAM_PREMATURE_CLOSE') console.error(err.message); if (!res.writableEnded) res.destroy(); } });
