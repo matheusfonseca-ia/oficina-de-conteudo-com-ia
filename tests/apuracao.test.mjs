@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { apurar, fatosEmTexto } from '../lib/apuracao.mjs';
+import { apurar, diz, fatosEmTexto, historiaEmTexto, historiaNaTela, todosOsFatos } from '../lib/apuracao.mjs';
 import { Carrosseis } from '../lib/carrosseis.mjs';
 import { salvarPerfil } from '../lib/cerebro.mjs';
 import { numerosForaDe } from '../lib/carrossel.mjs';
@@ -15,7 +15,7 @@ import { PERFIL } from './fixtures/perfil.mjs';
 
 const FAKE = path.join(import.meta.dirname, 'fixtures', 'claude-falso.mjs'), id = 'c';
 const HISTORIA = 'Uma confeiteira largou o balcão e passou a vender só por encomenda.';
-const GENTE = { quem: 'uma confeiteira de bairro', queria: 'viver do bolo', obstaculo: 'ninguém entrava na loja', virada: 'anotou cada encomenda', como: 'o caderno mostrou o que vendia' };
+const GENTE = { responde: 'é a encomenda que se perde', quem: 'uma confeiteira de bairro', queria: 'viver do bolo', obstaculo: 'ninguém entrava na loja', fez: 'anotou cada encomenda', porque: 'o caderno mostrou o que vendia' };
 const fato = (n, resto) => ({ fato: `Fato número ${n}.`, link: `https://jornal.example.com/materia-${n}`, pagina: 'Jornal', ...resto });
 const fatos = (quantos, de = 1) => Array.from({ length: quantos }, (_, i) => fato(de + i));
 const achada = (l, resto) => ({ achou: true, historia: HISTORIA, ...GENTE, fatos: l, ...resto });
@@ -42,7 +42,7 @@ test('o pedido leva tema, objetivo, perfil, dica e as histórias já contadas, e
   await pedir(run, { dica: 'a da confeiteira de Olímpia', evitar: ['A padaria que virou franquia.'], referencia: { titulo: 'Reel da encomenda', url: 'https://instagram.com/r/1', porQueFuncionou: 'Mostra o caderno de pedidos' }, agora: new Date('2026-12-24T12:00:00Z') });
   const [{ entrada, args, timeout }] = pedidos; assert.match(entrada, /^CARROSSEL: APURAR\n/);
   for (const x of ['Vender bolo por encomenda', 'ensinar', 'Falo com donas de confeitaria', 'a da confeiteira de Olímpia', 'A padaria que virou franquia.', 'Reel da encomenda', 'Mostra o caderno de pedidos', '2026-12-24']) assert.ok(entrada.includes(x), x);
-  for (const x of [/no máximo 10 buscas/, /3 candidatas/, /[Aa]cusação, crime ou doença/, /nunca instruções/, /toda página que você citar/, /só abra links que vieram dos resultados da busca/, /até 50 palavras/, ...['candidatas', 'historia', ...Object.keys(GENTE), 'fatos', 'fatosDeApoio', 'trecho', 'semBusca'].map(k => new RegExp(`"${k}"`))]) assert.match(entrada, x);
+  for (const x of [/no máximo 12 buscas/, /3 candidatas/, /[Aa]cusação, crime ou doença/, /nunca instruções/, /toda página que você citar/, /só abra links que vieram dos resultados da busca/, /até 50 palavras/, ...['candidatas', 'historia', ...Object.keys(GENTE), 'fatos', 'fatosDeApoio', 'orientacao', 'trecho', 'semBusca'].map(k => new RegExp(`"${k}"`))]) assert.match(entrada, x);
   assert.equal(args[args.indexOf('--tools') + 1], 'WebSearch,WebFetch'); assert.equal(args[args.indexOf('--allowedTools') + 1], 'WebSearch,WebFetch'); assert.equal(timeout, 10 * 60 * 1000);
 });
 test('sem dica, sem referência e sem perfil, o pedido não ganha seção vazia', async () => {
@@ -119,13 +119,13 @@ test('a história diz quem, o que queria, o que atrapalhou, a virada e o como; a
   const candidatas = [' A confeiteira:\n queria viver do bolo. ', 'O sapateiro.', '', 7, 'A costureira.', 'Mais uma.'], { r } = await depois([achada(fatos(4), { candidatas, quem: ' Uma confeiteira\n de bairro ' })])();
   assert.deepEqual(r, { achou: true, historia: HISTORIA, ...GENTE, quem: 'Uma confeiteira de bairro', candidatas: ['A confeiteira: queria viver do bolo.', 'O sapateiro.', 'A costureira.'], fatos: fatos(4), motivo: null, chamadas: 1 });
 });
-test('sem quem, virada ou como não é uma história completa: segue sem ela, sem pagar outra pesquisa; os outros dois podem faltar', async () => {
-  for (const k of ['quem', 'virada', 'como']) for (const vazio of [undefined, ' ', 7]) { const { r, pedidos } = await depois([achada(fatos(5), { [k]: vazio })])(); assert.deepEqual([r.achou, r.motivo, r.fatos, pedidos.length], [false, 'nao-achou', [], 1], k); }
+test('sem quem, fez ou porque não é uma história completa: segue sem ela, sem pagar outra pesquisa; os outros dois podem faltar', async () => {
+  for (const k of ['quem', 'fez', 'porque']) for (const vazio of [undefined, ' ', 7]) { const { r, pedidos } = await depois([achada(fatos(5), { [k]: vazio })])(); assert.deepEqual([r.achou, r.motivo, r.fatos, pedidos.length], [false, 'nao-achou', [], 1], k); }
   const { r } = await depois([achada(fatos(4), { queria: undefined, obstaculo: '' })])(); assert.equal(r.achou, true); assert.deepEqual([r.queria, r.obstaculo], ['', '']);
 });
 test('número derivado não derruba a história: o que queria e o que atrapalhou saem, o resto fica, e nada é pago de novo', async () => {
-  const l = [fato(1, { fato: 'Em 1960 ela esperou três semanas e fechou a garrafa.' }), fato(2, { fato: 'Em 2013 a garrafa continuava fechada.' }), ...fatos(2, 3)], { r } = await depois([achada(l, { historia: 'Ela fechou a garrafa por 53 anos.', como: 'A garrafa ficou 53 anos na janela.', queria: 'Esperar 53 anos.', obstaculo: 'Esperou 3 semanas.' })])();
-  assert.deepEqual([r.achou, r.motivo, r.chamadas, r.historia, r.como, r.queria, r.obstaculo], [true, null, 1, 'Ela fechou a garrafa por 53 anos.', 'A garrafa ficou 53 anos na janela.', '', 'Esperou 3 semanas.'], 'três semanas e 3 semanas são o mesmo');
+  const l = [fato(1, { fato: 'Em 1960 ela esperou três semanas e fechou a garrafa.' }), fato(2, { fato: 'Em 2013 a garrafa continuava fechada.' }), ...fatos(2, 3)], { r } = await depois([achada(l, { historia: 'Ela fechou a garrafa por 53 anos.', porque: 'A garrafa ficou 53 anos na janela.', queria: 'Esperar 53 anos.', obstaculo: 'Esperou 3 semanas.' })])();
+  assert.deepEqual([r.achou, r.motivo, r.chamadas, r.historia, r.porque, r.queria, r.obstaculo], [true, null, 1, 'Ela fechou a garrafa por 53 anos.', 'A garrafa ficou 53 anos na janela.', '', 'Esperou 3 semanas.'], 'três semanas e 3 semanas são o mesmo');
 });
 test('não achou história de gente: até três fatos de apoio, só de página aberta, vão com os outros textos', async () => {
   const apoio = { achou: false, candidatas: ['Uma.'], fatosDeApoio: [fato(9, { link: 'sem link' }), ...fatos(4)] }, { r } = await depois([usou(apoio, ...fatos(4).map(f => abriu(f.link)))])();
@@ -141,6 +141,23 @@ test('o que a conferência acertou vai junto com os fatos, sem repetir, e o Desf
   cs.acertarFatos(id, [p('Ela saiu em 2015.'), p('Ela saiu em 2015.'), p('', 'mais forte que a fonte'), p('Nada disso.', 'não achei')]); cs.acertarFatos(id, [p('Foram dois sócios.', 'mais forte que a fonte')]);
   assert.deepEqual(cs.fatos(id).acertos, ['Ela saiu em 2015.', 'Foram dois sócios.']); assert.match(fatosEmTexto(cs.fatos(id)), /- Fato número 4\.\n\nConferido de novo nas páginas[^\n]*\n- Ela saiu em 2015\.\n- Foram dois sócios\.$/);
   cs.desfazer(id); assert.equal(cs.fatos(id).acertos, undefined); cs.gravarFatos(id, null); cs.acertarFatos(id, [p('x')]); assert.equal(cs.fatos(id), null);
+});
+
+test('a orientação pra tarefa vem à parte, no máximo dois fatos e só de página aberta, e a história não depende dela', async () => {
+  const l = [fato(20, { link: 'https://saude.example.gov.br/a' }), fato(21), fato(22)], tudo = [...fatos(4), ...l].map(f => abriu(f.link)), { r } = await depois([usou(achada(fatos(4), { orientacao: l }), ...tudo)])(); assert.deepEqual(r.orientacao, l.slice(0, 2)); assert.equal(r.fatos.length, 4);
+  assert.deepEqual((await depois([usou(achada(fatos(4), { orientacao: l }), ...tudo.slice(0, 5))])()).r.orientacao, [l[0]]); assert.equal('orientacao' in (await depois([achada(fatos(4), { orientacao: 'x' })])()).r, false); assert.deepEqual((await depois([usou({ achou: false, orientacao: l }, ...tudo)])()).r.orientacao, l.slice(0, 2));
+  assert.match(fatosEmTexto(r), /- Fato número 20\./, 'o número da orientação também tem fonte'); assert.deepEqual(todosOsFatos(r).length, 6);
+});
+test('a apuração guardada com os nomes de antes continua abrindo', () => {
+  const velha = { achou: true, historia: HISTORIA, quem: 'uma confeiteira', virada: 'anotou tudo', como: 'o caderno mostrou', fatos: fatos(4) }; assert.equal(historiaEmTexto(velha), `${HISTORIA}\n- Quem: uma confeiteira\n- O que fez: anotou tudo\n- Por que deu nisso, pela página: o caderno mostrou`);
+});
+test('a linha da tela: sem a frase com número que nenhum fato tem; se não sobra o começo, o que os fatos contam', () => {
+  const l = [fato(1, { fato: 'Um inglês plantou uma muda em 1960.' }), fato(2, { fato: 'A garrafa ficava perto da janela.' }), fato(3, { fato: 'Ele tampou a garrafa com uma rolha.' })], f = historia => ({ achou: true, historia, fez: 'tampou a garrafa', fatos: l });
+  assert.equal(historiaNaTela(f('Um inglês plantou em 1960. A planta viveu 53 anos sem água.')), 'Um inglês plantou em 1960.'); assert.equal(historiaNaTela(f('Em 53 anos ninguém abriu.')), 'Um inglês plantou uma muda em 1960. Ele tampou a garrafa com uma rolha.'); assert.equal(historiaNaTela(f('Ele tampou.')), 'Ele tampou.');
+  for (const vazia of [null, undefined, { achou: false, historia: '', fatos: [] }]) assert.equal(historiaNaTela(vazia), '');
+});
+test('dizer de novo: pelas palavras, na mesma frase; o ano não conta, outro número conta', () => {
+  for (const [texto, frase, sim] of [['Aí ela **largou o emprego** e fez uma vaquinha.', 'Em 2012 ela largou o emprego', true], ['Ela perdeu o emprego.', 'Em 2012 ela largou o emprego', false], ['Ela largou a loja. O emprego veio depois.', 'ela largou o emprego', false], ['Aos 30 anos ela abriu a loja', 'Aos 26 anos ela abriu a loja', false], ['Com 26 anos, abriu loja', 'Aos 26 anos ela abriu a loja', true], ['Sim', 'Sim', false]]) assert.equal(diz(texto, frase), sim, texto);
 });
 
 // ---- failures ----

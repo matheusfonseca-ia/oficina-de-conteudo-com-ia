@@ -1,0 +1,134 @@
+{
+ "de": "as respostas de verdade da rodada 4 (24/12/2026), carrossel da loja de plantas: CONFERIR reprovou uma frase, CORRIGIR tirou e REVISAR devolveu",
+ "tema": "A loja de plantas que começou pequena vendendo pra quem achava que matava tudo",
+ "apuracao": {
+  "candidatas": [
+   "Eliza Blank, fundadora da The Sill (Nova York): queria ter plantas no apartamento, mas matava todas, assim como as amigas. Ela transformou isso numa loja que manda a planta junto com as instruções pra não matá-la. Chega no público porque é a mesma 'mão ruim' de quem mora em apartamento.",
+   "Lyara Moraes, da loja Espaço Verde Amiga das Plantinhas (Três Lagoas, MS): deixava as plantas morrerem no começo e acabou abrindo uma loja em 2023. Descartada: a história passa pela depressão dela, que é doença de pessoa real, e a fala sobre as plantas mortas só aparece no vídeo, não no texto.",
+   "Justin Mast, da Bloomscape: neto de família dona de estufa, abriu um negócio de plantas entregues em casa com orientação de cuidados. Descartada: ele nunca teve a 'mão ruim', então o problema não é o do público, e não abri a página."
+  ],
+  "achou": true,
+  "historia": "Uma moça de 26 anos chegou em Nova York, comprou planta no Home Depot e no Kmart e matou todas, porque o aquecedor do apartamento secava tudo e as dicas da mãe não serviam. Aí ela largou o emprego, fez uma vaquinha de cerca de 12 mil dólares e montou uma loja que manda a planta junto com o jeito de não matá-la.",
+  "quem": "Eliza Blank, que fundou a The Sill em Nova York em 2012, quando tinha 26 anos.",
+  "queria": "Ter plantas vivas no apartamento em Nova York.",
+  "obstaculo": "Ela matava toda planta que comprava: o aquecedor do apartamento soltava ar seco o inverno todo, as dicas da mãe não serviam pra apartamento e as amigas tinham o mesmo problema.",
+  "virada": "Com uma vaquinha no Kickstarter de cerca de 12 mil dólares, ela abriu um negócio que manda duas coisas: a planta e as instruções de como não matá-la. Nos primeiros anos, ela mesma escolhia cada planta que saía.",
+  "como": "Ela queria uma marca que explicasse tudo simples, 'na minha língua', e passou a vender a planta já com o jeito de cuidar, porque quem achava que matava tudo não sabia nem o que comprar nem como regar.",
+  "fatos": [
+   {
+    "fato": "Morando em Nova York, Eliza Blank comprava plantas no Home Depot e no Kmart, e ela mesma conta que matou muitas.",
+    "trecho": "and then I killed a lot of plants",
+    "link": "https://heragenda.com/power-agenda/eliza-blank",
+    "pagina": "Her Agenda"
+   },
+   {
+    "fato": "As dicas de jardinagem da mãe não funcionavam no apartamento dela em Nova York, onde, como ela diz, 'o meu aquecedor soltava ar seco direto, o inverno inteiro'.",
+    "trecho": "my radiator was pumping dry heat straight into the winter",
+    "link": "https://heragenda.com/power-agenda/eliza-blank",
+    "pagina": "Her Agenda"
+   },
+   {
+    "fato": "Eliza contou ao Guardian: 'Eu simplesmente matava todas, uma por uma.'",
+    "trecho": "\"I would just kill every single one of them,\" she told the Guardian.",
+    "link": "https://www.pymnts.com/news/retail/2019/houseplants-the-sill-subscription/",
+    "pagina": "PYMNTS"
+   },
+   {
+    "fato": "Ela não era a única: outras pessoas que ela conhecia tinham o mesmo problema.",
+    "trecho": "She wasn't the only person she knew who was having this problem.",
+    "link": "https://www.pymnts.com/news/retail/2019/houseplants-the-sill-subscription/",
+    "pagina": "PYMNTS"
+   },
+   {
+    "fato": "Comprar planta na cidade dava trabalho: era preciso levar de metrô e depois subir vários lances de escada carregando a planta.",
+    "trecho": "buying plants in a city, transporting them by subway and then hauling them up multiple flights of steps",
+    "link": "https://www.pymnts.com/news/retail/2019/houseplants-the-sill-subscription/",
+    "pagina": "PYMNTS"
+   },
+   {
+    "fato": "Ela queria uma marca que explicasse os cuidados de forma simples, 'falando a minha língua'.",
+    "trecho": "dumb it down, speak my language",
+    "link": "https://heragenda.com/power-agenda/eliza-blank",
+    "pagina": "Her Agenda"
+   },
+   {
+    "fato": "Eliza fundou a The Sill em 2012 e diz que começou o negócio aos 26 anos.",
+    "trecho": "I started this business when I was 26",
+    "link": "https://heragenda.com/power-agenda/eliza-blank",
+    "pagina": "Her Agenda"
+   },
+   {
+    "fato": "A empresa começou com uma apresentação da ideia e uma vaquinha no Kickstarter que juntou cerca de 12 mil dólares.",
+    "trecho": "The firm sprouted from humble beginnings, with a pitch and a Kickstarter campaign that brought in about $12,000.",
+    "link": "https://www.pymnts.com/news/retail/2019/houseplants-the-sill-subscription/",
+    "pagina": "PYMNTS"
+   },
+   {
+    "fato": "Nos primeiros anos, a própria Eliza escolhia cada planta e cada vaso que a empresa mandava.",
+    "trecho": "for the first few years Blank picked every plant the firm shipped, and every artisanal planter",
+    "link": "https://www.pymnts.com/news/retail/2019/houseplants-the-sill-subscription/",
+    "pagina": "PYMNTS"
+   },
+   {
+    "fato": "A The Sill manda duas coisas pros clientes: plantas e as instruções de como não matá-las aos poucos.",
+    "trecho": "sending customers two things — plants and information on how not to slowly murder them.",
+    "link": "https://www.pymnts.com/news/retail/2019/houseplants-the-sill-subscription/",
+    "pagina": "PYMNTS"
+   }
+  ]
+ },
+ "slides": [
+  "Ela tinha 26 anos e **matava toda planta** que comprava.\n\nNum apartamento em Nova York.\n\nAí ela abriu **uma loja de plantas**. E o motivo de ter dado certo foi justamente esse.",
+  "O nome dela é **Eliza Blank**.\n\nComprava planta no Home Depot e no Kmart, levava de metrô e subia vários lances de escada abraçada no vaso.\n\nE depois? \"Eu simplesmente **matava todas**, uma por uma.\"",
+  "Ela tentou as **dicas de jardinagem da mãe**. Não serviam pra apartamento.\n\nO vilão estava na parede: \"o meu aquecedor soltava **ar seco** direto, o inverno inteiro\".\n\nE ela não era a única. Gente que ela conhecia tinha o mesmo problema.",
+  "O que a Eliza queria era uma marca que explicasse o cuidado simples, **\"falando a minha língua\"**.\n\nPorque quem acha que mata tudo não sabe nem **o que comprar**.\n\nQue dirá **como regar**.",
+  "Em 2012 ela largou o emprego e fez uma vaquinha no Kickstarter. Juntou **cerca de 12 mil dólares**.\n\nNasceu a **The Sill**.\n\nE cada caixa saía com duas coisas dentro.",
+  "A planta.\n\nE as **instruções de como não matá-la**.\n\nNos primeiros anos, era a própria Eliza que **escolhia cada planta** e cada vaso que saía.",
+  "Eu converso com as minhas plantas, todo mundo aqui sabe. Às vezes **falo demais** com elas.\n\nMas conversa não rega ninguém.\n\nPra mim, \"mão ruim\" quase sempre é **planta que chegou sem bula**. A Eliza só fez questão de mandar a bula junto.",
+  "Então faz isso hoje: pega a planta que você tem, ou lembra da que morreu, e **descobre o nome dela**.\n\nCom o nome, anota duas coisas: **quanta luz** ela quer e de **quanto em quanto tempo** regar.\n\nPronto. Você já tem o que a Eliza mandava na caixa.",
+  "Bora tentar de novo? No **link da bio**, a sua planta já chega com o jeito de não matá-la, escrito na sua língua."
+ ],
+ "CONFERIR": {
+  "problemas": [
+   {
+    "slide": "s1",
+    "frase": "Ela tinha 26 anos e **matava toda planta** que comprava.",
+    "oQueAPaginaDiz": "Ela tinha 26 anos quando fundou a The Sill, em 2012. As plantas morriam antes disso, quando ela morava num apartamento em Nova York, e a página não diz a idade dela nessa época.",
+    "gravidade": "mais forte que a fonte"
+   },
+   {
+    "slide": "s5",
+    "frase": "Em 2012 ela largou o emprego",
+    "oQueAPaginaDiz": "As páginas dizem que ela fundou a The Sill em 2012 e que antes trabalhou com marketing na Living Proof, mas nenhuma diz que ela largou um emprego pra abrir a empresa.",
+    "gravidade": "não achei"
+   }
+  ],
+  "naoAbriu": []
+ },
+ "CORRIGIR": {
+  "slides": [
+   {
+    "id": "s1",
+    "campos": {
+     "texto": "Ela **matava toda planta** que comprava.\n\nNum apartamento em Nova York.\n\nAos 26 anos, abriu **uma loja de plantas**. E o motivo de ter dado certo foi justamente esse."
+    }
+   },
+   {
+    "id": "s5",
+    "campos": {
+     "texto": "Em 2012 ela fez uma vaquinha no Kickstarter. Juntou **cerca de 12 mil dólares**.\n\nNasceu a **The Sill**.\n\nE cada caixa saía com duas coisas dentro."
+    }
+   }
+  ]
+ },
+ "REVISAR": {
+  "slides": [
+   {
+    "id": "s5",
+    "campos": {
+     "texto": "Aí ela largou o emprego e fez uma vaquinha no Kickstarter. Juntou **cerca de 12 mil dólares**.\n\nNasceu a **The Sill**.\n\nE cada caixa saía com duas coisas dentro."
+    }
+   }
+  ]
+ }
+}
