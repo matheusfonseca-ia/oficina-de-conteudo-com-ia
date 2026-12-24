@@ -218,6 +218,16 @@ test('fechou no meio: o carrossel criado é achado e a ideia volta a apontar pra
 test('ideia usada num destino não pode ser modificada nem recusada', async t => {
   const { p, id } = await comDestinos(t); p.aprovar(id, PEDIDO); assert.throws(() => p.modificar(id, 'x'), /já virou carrossel/); assert.throws(() => p.recusar(id), /já virou carrossel/); p.aprovar(id); assert.throws(() => p.recusar(id), /já virou vídeo e carrossel/);
 });
+test('roteiro que deu errado só espera o aluno enquanto dá pra tentar de novo', async t => {
+  let quebrar; const { p, ideias, id } = await comDestinos(t, { escrever: () => new Promise((_, no) => { quebrar = () => no(new Error('caiu')); }) }), outra = ideias()[1].id, erros = () => p.resumo().ideiasComErro.pesquisa;
+  const falhar = async () => { await ate(() => quebrar); quebrar(); quebrar = null; await p.esperarOcioso(); };
+  // Failed, then approved as a carousel: the retry is refused from here on.
+  p.pedirRoteiro(id); await falhar(); assert.equal(erros(), 1); p.aprovar(id, PEDIDO); assert.ok(ideias()[0].erro); assert.throws(() => p.pedirRoteiro(id), /já virou carrossel/); assert.equal(erros(), 0);
+  // Approved while the script was being written, and it failed later.
+  p.pedirRoteiro(outra); await ate(() => quebrar); p.aprovar(outra, PEDIDO); await falhar(); assert.ok(ideias()[1].erro); assert.equal(erros(), 0);
+  // Approved as a video too: nothing left to try again.
+  p.aprovar(id); assert.equal(ideias()[0].erro, null); assert.equal(erros(), 0);
+});
 test('carrossel com pedido errado não cria nada', async t => {
   const { p, store, id } = await comDestinos(t); for (const [d, m] of [[{ ...PEDIDO, objetivo: 'xx' }, /objetivo/], [{ ...PEDIDO, chamada: { para: 'comentar' } }, /palavra/], [{ tipo: 'podcast' }, /vídeo ou carrossel/]]) assert.throws(() => p.aprovar(id, d), e => e.status === 400 && m.test(e.message)); assert.equal(store.listar().length, 0);
 });
