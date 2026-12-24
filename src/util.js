@@ -4,6 +4,17 @@ export const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;',
 // Only http(s) links go into an href (already escaped for the double-quoted attribute).
 export const urlSegura = u => (typeof u === 'string' && /^https?:\/\//i.test(u) ? esc(u) : null);
 
+// The first sentence of a text. The dot of a number (1.5) or of an abbreviation (ex., máx. 3) does not end one, nor one that goes on in lower case.
+const SEMPRE_SEGUE = /(?:^|[\s(“"])(?:ex|p|sr|sra|dr|dra|prof|vs|cf|obs|fig)\.$/i, ANTES_DE_NUMERO = /(?:^|[\s(“"])(?:aprox|máx|mín|pág|nº|n)\.$/i;
+export function primeiraFrase(texto) {
+  const t = String(texto ?? '').trim();
+  for (const m of t.matchAll(/[.!?…]+["”’')]*(?=\s)/g)) {
+    const fim = m.index + m[0].length, ate = t.slice(0, fim), depois = t.slice(fim).trimStart();
+    if (/\p{L}{2}/u.test(ate) && !/^\p{Ll}/u.test(depois) && !SEMPRE_SEGUE.test(ate) && !(/^\d/.test(depois) && ANTES_DE_NUMERO.test(ate))) return ate;
+  }
+  return t;
+}
+
 export const dois = n => String(n).padStart(2, '0');
 export const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
 export const horaTexto = iso => new Date(iso).toLocaleString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });

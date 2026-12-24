@@ -6,7 +6,7 @@ import { agir } from './acoes.js';
 import { registrarCamada, aoAbrir, aoFechar, cuidarDoFoco } from './camadas.js';
 import { campo, selo } from './cartoes.js';
 import { cliqueSemQuerer, telaQueMuda } from './cliques.js';
-import { $, avisar, esc, guardarRascunhos, pintar, plural, preencherRascunho, rascunho, urlSegura } from './util.js';
+import { $, avisar, esc, guardarRascunhos, pintar, plural, preencherRascunho, primeiraFrase, rascunho, urlSegura } from './util.js';
 
 // ---- what a card says, in the gallery and here ----
 export const comoFica = c => [c.formato?.nome || 'Do zero', c.visual?.nome].filter(Boolean).join(' + ');
@@ -16,7 +16,8 @@ export const videoDo = c => (c.videoId && window.ESC.ultimoEstado?.videos.find(v
 export const amostra = c => `<span class="amostra" style="${Object.entries(c).map(([k, v]) => `--${esc(k)}:${esc(v)}`).join(';')}"><i></i><b></b><b></b></span>`;
 const NOME_COR = { fundo: 'Fundo', destaque: 'Destaque', texto: 'Texto', card: 'Cards' };
 const cores = c => (c ? `<div class="cores">${Object.entries(c).map(([k, v]) => `<span><i style="background:${esc(v)}"></i>${NOME_COR[k] || esc(k)}</span>`).join('')}</div>` : '');
-const lista = texto => (texto ? `<ul>${texto.split('\n').filter(Boolean).map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '');
+// What the edit receives is the whole rule; after its first sentence come the notes of the engine about that video (sizes, checks).
+const lista = texto => (texto ? `<ul>${texto.split('\n').filter(Boolean).map(x => `<li>${esc(primeiraFrase(x))}</li>`).join('')}</ul>` : '');
 const semHttp = l => l.replace(/^https?:\/\/(www\.)?/i, '').replace(/\?.*$/, '');
 
 // Set by the room: `achar(id, video)` → the card as it is now; `guardado(id)` → what the bank knows about a saved style;
