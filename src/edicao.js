@@ -3,12 +3,12 @@
 // choices, each card is a style that can be used right there. A new style comes from the link (or the file) of a video the student
 // likes, or from one of their own finished videos.
 import { api } from './api.js';
-import { esperaNaEdicao, estiloSaindo, fazendoNaEdicao, salaDoVideo } from '../lib/esperando.mjs';
+import { estiloSaindo, fazendoNaEdicao, itensEsperando, salaDoVideo } from '../lib/esperando.mjs';
 import { textoDaMedia } from '../lib/estimativa.mjs';
 import { ehCarrossel, textoDaEspera } from '../lib/ficha.mjs';
 import { agir } from './acoes.js';
 import { barra, blocoDeErro, comBarra, comecarPor, criarSecao, cuidarDosPlayers, duas, leitura, nadaAberto, pastaDoVideo, pastas, pularPostagem, selo, seloDoTipo, trilha, voltar, leitor, grupo, decisao, campo } from './cartoes.js';
-import { cliqueNosEstilosDeCarrossel, dosEstilosDeCarrossel, estiloAndando, estiloQuePede, htmlDosEstilosDeCarrossel, iniciarEstilosDeCarrossel, pastaDosEstilosDeCarrossel } from './estilos-de-carrossel.js';
+import { cliqueNosEstilosDeCarrossel, dosEstilosDeCarrossel, estiloAndando, estiloQuePede, htmlDosEstilosDeCarrossel, iniciarEstilosDeCarrossel, pastaDosEstilosDeCarrossel, PASTA as CARROSSEL } from './estilos-de-carrossel.js';
 import { aoAbrirItem } from './janela.js';
 import { $, comAviso, esc, urlSegura, avisar, plural, rascunho, esquecer, preencherRascunho } from './util.js';
 
@@ -46,15 +46,16 @@ function umTrabalho({ ir, nome, tipo, fazendo, andamento = null, tempo = null, p
     <div class="como" data-parte="como"><div class="mensagem">${esc(fazendo.replace(/[.…]+$/, ''))}…</div>${barra({ andamento: { progresso: andamento?.progresso ?? null } })}${passos}${primeira ? '<div class="primeira">Sua primeira edição medida: depois dela eu consigo estimar</div>' : ''}</div></section>`;
 }
 const irPara = id => `data-pasta="${esc(id)}" data-foco="agora-${esc(id)}"`;
-const oQueFaz = (v, e, s) => umTrabalho({ nome: v.tema || v.id, tipo: ehCarrossel(v) ? 'Carrossel' : '', fazendo: v.andamento?.mensagem || textoDaEspera(v), andamento: v.andamento, tempo: v.tempo, aqui: v.id === s.aberta,
-  ir: daEdicao(v) ? irPara(v.id) : `data-abrir="${salaDoVideo(v)}" data-item="${esc(v.id)}" data-foco="agora-${esc(v.id)}"`, primeira: v.etapa === 'editando' && !v.revisao && !v.tempo && !e.edicao.medidas });
-function doAgora(s, e, fazendo, { espera, livre }) {
+const oQueFaz = (v, s) => umTrabalho({ nome: v.tema || v.id, tipo: ehCarrossel(v) ? 'Carrossel' : '', fazendo: v.andamento?.mensagem || textoDaEspera(v), andamento: v.andamento, tempo: v.tempo, aqui: v.id === s.aberta,
+  ir: daEdicao(v) ? irPara(v.id) : `data-abrir="${salaDoVideo(v)}" data-item="${esc(v.id)}" data-foco="agora-${esc(v.id)}"`, primeira: v.primeiraMedida });
+// `aoLado`: something else is on the screen and asks for the height (src/shell.html takes from here when there is little).
+function doAgora(s, e, fazendo, { espera, livre, aoLado }) {
   const estilo = banco.pedidos.find(p => p.estado !== 'erro' && p.passo), slides = estiloAndando();
-  const lista = [...fazendo.map(v => oQueFaz(v, e, s)), ...(estilo ? [umTrabalho({ ir: irPara(ESTILOS), nome: nomeDoPedido(estilo), tipo: 'Estilo de vídeo', fazendo: estilo.passo, aqui: s.aberta === ESTILOS })] : []), ...(slides ? [umTrabalho({ ir: irPara(slides.id), nome: slides.nome, tipo: 'Estilo de carrossel', fazendo: slides.passo, aqui: s.aberta === slides.id })] : [])];
+  const lista = [...fazendo.map(v => oQueFaz(v, s)), ...(estilo ? [umTrabalho({ ir: irPara(ESTILOS), nome: nomeDoPedido(estilo), tipo: 'Estilo de vídeo', fazendo: estilo.passo, aqui: s.aberta === ESTILOS })] : []), ...(slides ? [umTrabalho({ ir: irPara(slides.id), nome: slides.nome, tipo: 'Estilo de carrossel', fazendo: slides.passo, aqui: s.aberta === slides.id })] : [])];
   const mandar = `<button${livre ? ' class="forte"' : ''} data-acao-lista="mandar-gravacao" data-foco="mandar-gravacao">Mandar gravação</button>`;
   const parado = `<div class="parado"><div><b>${espera ? 'Nada em edição agora' : 'Mande uma gravação'}</b><span>${espera ? 'O próximo passo é seu: veja o que está esperando você.' : 'Você escolhe o estilo e aprova no fim. O resto é com a Edição.'}</span></div>${mandar}</div>`;
   const { noMes, naFila, mediaMs } = e.edicao, media = textoDaMedia(mediaMs), numero = (n, texto) => `<p><b>${n || '–'}</b> ${texto}</p>`;
-  return `<div class="agora-na-sala${lista.length ? '' : ' sem-nada'}" data-parte="agora"><div class="trabalhos" data-parte="trabalhos">${lista.join('') || parado}</div><div class="tres-numeros" data-parte="numeros">${numero(noMes, noMes === 1 ? 'editado no mês' : 'editados no mês')}${numero(naFila, 'na fila')}${numero(media, media ? 'por vídeo' : 'min por vídeo')}</div></div>`;
+  return `<div class="agora-na-sala${lista.length ? '' : ' sem-nada'}${aoLado ? ' ao-lado' : ''}" data-parte="agora"><div class="trabalhos" data-parte="trabalhos">${lista.join('') || parado}</div><div class="tres-numeros" data-parte="numeros">${numero(noMes, noMes === 1 ? 'editado no mês' : 'editados no mês')}${numero(naFila, 'na fila')}${numero(media, media ? 'por vídeo' : 'min por vídeo')}</div></div>`;
 }
 
 // ---- a carousel ----
@@ -125,20 +126,25 @@ function pastaDosEstilos(s) {
   return pastas([{ id: ESTILOS, nome: 'Estilos de vídeo', espera: erro, aqui: s.aberta === ESTILOS, etapa: erro ? 'Precisa de você' : andando ? 'Aprendendo um estilo' : n ? plural(n, 'guardado', 'guardados') : 'Aprenda um com o link de um vídeo' }]);
 }
 
+// Where what waits without being a video is solved (`chave` of lib/esperando.mjs).
+const lugarDe = chave => (chave === 'erro-estilo' ? ESTILOS : chave === 'estilo-de-carrossel' ? estiloQuePede('pra-ver') : chave === 'erro-estilo-de-carrossel' ? estiloQuePede('erro') : null);
+
 function html(s, e, foi) {
   const daqui = e.videos.filter(x => daEdicao(x) && !cancelado(x)), cancelados = e.videos.filter(cancelado), fazendo = fazendoNaEdicao(e.videos);
-  const espera = daqui.filter(x => esperaNaEdicao(x, e)), resto = daqui.filter(x => !espera.includes(x) && !fazendo.includes(x)), slides = resto.filter(ehCarrossel), fila = resto.filter(x => x.naFila && !ehCarrossel(x));
+  // Everything that waits here, the same that the column and the count of the room say. The styles have their own place on the list.
+  const faltam = itensEsperando(e).filter(i => i.sala === 'edicao'), total = faltam.reduce((n, i) => n + i.quantos, 0), espera = daqui.filter(x => faltam.some(i => i.item === x.id)), lugares = [...espera.map(x => x.id), ...faltam.filter(i => !i.item).map(i => lugarDe(i.chave))].filter(Boolean);
+  const resto = daqui.filter(x => !espera.includes(x) && !fazendo.includes(x)), slides = resto.filter(ehCarrossel), fila = resto.filter(x => x.naFila && !ehCarrossel(x));
   const existe = s.aberta === ESTILOS || (s.aberta === CANCELADOS && cancelados.length) || dosEstilosDeCarrossel(s.aberta) || [...daqui, ...cancelados].some(x => x.id === s.aberta);
-  if (!foi) s.escolher(existe ? [s.aberta] : espera.map(x => x.id));
-  const v = [...daqui, ...cancelados].find(x => x.id === s.aberta), lista = (l, sim = false) => pastas(l.map(x => ({ ...pastaDoVideo(x, sim), aqui: x === v, ...(x.naFila ? { etapa: '' } : estiloSaindo(x, e) && !x.erro ? { etapa: 'A Edição está desenhando o seu estilo' } : {}) })));
+  if (!foi) s.escolher(existe ? [s.aberta] : lugares);
+  const v = [...daqui, ...cancelados].find(x => x.id === s.aberta), lista = (l, sim = false) => pastas(l.map(x => ({ ...pastaDoVideo(x, sim), aqui: x === v, ...(x.naFila ? { etapa: ehCarrossel(x) ? 'Na fila' : '' } : estiloSaindo(x, e) && !x.erro ? { etapa: 'A Edição está desenhando o seu estilo' } : {}) })));
   const nMesmas = e.ultimasEscolhas ? esperandoEscolha(e).length : 0;
   const mesmas = nMesmas >= 2 ? `<button class="largo" data-acao-lista="mesmas-todos"${mesmasTodosRodando ? ' disabled' : ''}>Usar as mesmas em todos (${nMesmas})</button>` : '';
-  const nada = () => (espera.length ? nadaAberto(`${espera.length} esperam você`, 'Abra um por vez: o que falta em cada um aparece aqui.', comecarPor(espera))
+  const nada = () => (total ? nadaAberto(total === 1 ? 'Um estilo espera você' : `${total} esperam você`, 'Abra um por vez: o que falta em cada um aparece aqui.', lugares.length ? comecarPor(lugares.map(id => ({ id }))) : '')
     : fazendo.length || fila.length ? nadaAberto('Você não precisa fazer nada agora', 'A Edição está cuidando de tudo. Quando precisar de você, aparece aqui e eu aviso na tela.')
     : nadaAberto('Como funciona', '<ol><li><b>Mande a gravação</b>, do jeito que saiu da câmera.</li><li><b>Escolha o estilo</b> da edição.</li><li><b>Assista e aprove.</b> Se quiser mudar algo, é só pedir.</li></ol>'));
   const detalhe = foi || (v ? (cancelado(v) ? `${voltar('Cancelados', '', CANCELADOS)}${cartaoCancelado(v)}` : ehCarrossel(v) ? doCarrossel(v, e) : doVideo(s, v, e))
     : s.aberta === ESTILOS ? osEstilos(s, e) : s.aberta === CANCELADOS ? voltar('Cancelados', 'Nada foi apagado. Dá pra voltar de onde parou.') + cancelados.map(cartaoCancelado).join('') : htmlDosEstilosDeCarrossel() || nada());
-  return doAgora(s, e, fazendo, { espera: espera.length, livre: !foi && !s.aberta && !espera.length }) + duas({ aberto: !s.naLista && !!s.aberta, detalhe,
+  return doAgora(s, e, fazendo, { espera: total, livre: !foi && !s.aberta && !total, aoLado: s.vendo(s.aberta) && !!s.aberta && !fazendo.some(x => x.id === s.aberta) }) + duas({ aberto: !s.naLista && !!s.aberta, detalhe,
     lista: grupo('Esperando você', (l => l && l + mesmas)(lista(espera, true))) + grupo('Na fila', lista(fila)) + grupo('Parados', lista(resto.filter(x => !slides.includes(x) && !fila.includes(x)))) + grupo('Estilos', pastaDosEstilos(s)) + grupo('Carrosséis', lista(slides) + pastaDosEstilosDeCarrossel())
       + (cancelados.length ? grupo('Cancelados', pastas([{ id: CANCELADOS, nome: plural(cancelados.length, 'conteúdo cancelado', 'conteúdos cancelados'), etapa: 'Dá pra voltar de onde parou', aqui: s.aberta === CANCELADOS || (!!v && cancelado(v)) }])) : '') });
 }
@@ -212,7 +218,7 @@ export function iniciarEdicao() {
   });
   iniciarEstilosDeCarrossel(s); cuidarDosPlayers(s);
   aoAbrirItem('edicao', ({ item, chave }) => {
-    s.chegar(item || (chave === CANCELADOS ? CANCELADOS : chave === 'erro-estilo' ? ESTILOS : ['estilo-de-carrossel', 'erro-estilo-de-carrossel'].includes(chave) ? estiloQuePede(chave === 'estilo-de-carrossel' ? 'pra-ver' : 'erro') : null), chave);
+    s.chegar(item || (chave === CANCELADOS ? CANCELADOS : lugarDe(chave) || (/estilo-de-carrossel$/.test(chave || '') ? CARROSSEL : null)), chave);
     return chave === 'erro-estilo' ? '.pedido:has(.erro)' : null;
   });
   lerReferencias(); addEventListener('perfil-salvo', () => lerReferencias().then(s.desenhar));

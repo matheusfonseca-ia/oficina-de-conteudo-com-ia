@@ -92,7 +92,7 @@ export function pastaDosEstilosDeCarrossel() {
   return pastas([{ id: PASTA, nome: 'Estilos de carrossel', etapa: espera || andando ? situacao(espera || andando) : padrao ? `Padrão: ${padrao.nome}` : 'Crie o seu a partir da sua marca', espera: !!espera, aqui: dosEstilosDeCarrossel(s.aberta), img: padrao ? `<img src="${esc(imagemDo(padrao, 'capa'))}" alt="">` : '' }]);
 }
 // Where the style that waits for the student is (`estado`: 'pra-ver' or 'erro').
-export const estiloQuePede = estado => { const e = (dados?.estilos || []).find(x => x.rascunho?.estado === estado); return e ? doEstilo(e.id) : PASTA; };
+export const estiloQuePede = estado => { const e = (dados?.estilos || []).find(x => x.rascunho?.estado === estado); return e ? doEstilo(e.id) : null; }; // null: not read yet
 // From a carousel that waits: straight to the style that needs the student, or to where one is created.
 export function abrirEstilosDeCarrossel(id = null) { const l = dados?.estilos || [], e = l.find(x => x.id === id) || (id ? null : l.find(x => x.rascunho)) || null; s.abrir(e ? doEstilo(e.id) : PASTA); }
 

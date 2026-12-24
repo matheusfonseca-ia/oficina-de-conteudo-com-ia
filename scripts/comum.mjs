@@ -104,7 +104,7 @@ export function fichasDeTeste(app, dados, MP4, contexto) {
   }
   return { store, escolhas, roteiro, referencias, opcao, postagem, conta, publicacao, falha, leitura, por };
 }
-export const TAMANHOS = [[1440, 900], [1280, 720], [960, 800], [800, 700]];
+export const TAMANHOS = [[1440, 900], [1366, 650], [1280, 720], [960, 800], [800, 700]];
 // What the checks do on a page (`p`) and how they look at it.
 export function ferramentas({ nome, store, ok, ate, url }) {
   const captar = (p, qual) => p.screenshot({ path: captura(`fumaca-${nome}-${qual}`) });

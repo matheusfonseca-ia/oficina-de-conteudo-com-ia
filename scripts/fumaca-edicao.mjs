@@ -24,6 +24,16 @@ const fortes = () => p.evaluate(() => [...document.querySelectorAll('#sec-edicao
 const tv = () => p.evaluate(() => window.ESC.salas.edicao.tela.tex.version);
 // What is on the scene: the texts the TV was asked to draw.
 const daTv = () => p.evaluate(() => JSON.stringify(window.ESC.salas.edicao.tela.mostrando()));
+// The button of the player that Chrome itself draws (it drops it when there is no room): found inside the video and clicked for real.
+const cdp = await p.context().newCDPSession(p);
+async function tocaAli() {
+  await p.evaluate(() => { const v = document.querySelector('#sec-edicao .post-midia video'); v.pause(); v.muted = true; v.loop = true; document.querySelector('#sec-edicao .rolagem').scrollTop = 0; });
+  const { result } = await cdp.send('Runtime.evaluate', { expression: 'document.querySelector("#sec-edicao .post-midia video")' }), { node } = await cdp.send('DOM.describeNode', { objectId: result.objectId, depth: -1, pierce: true });
+  const acha = n => ((n.attributes || []).includes('-webkit-media-controls-play-button') ? n : [...(n.children || []), ...(n.shadowRoots || [])].map(acha).find(Boolean)), botao = acha(node), c = botao && await cdp.send('DOM.getBoxModel', { backendNodeId: botao.backendNodeId }).then(r => r.model.border, () => null);
+  if (!c) return false; await p.mouse.click((c[0] + c[4]) / 2, (c[1] + c[5]) / 2);
+  return p.waitForFunction(() => !document.querySelector('#sec-edicao .post-midia video').paused, null, { timeout: 1500 }).then(() => true, () => false);
+}
+const maiorAVista = () => p.evaluate(() => { const b = document.querySelector('#sec-edicao [data-acao="previa"]').getBoundingClientRect(), r = document.querySelector('#sec-edicao .rolagem').getBoundingClientRect(); return b.top >= r.top && b.bottom <= r.bottom; });
 const amostras = (...ms) => { app.orquestrador.cronometro.feitas.edicao = ms.map(n => ({ ms: n, gravacaoSeg: 60, em: Date.now() })); };
 let passo = 'sala vazia';
 try {
@@ -32,6 +42,11 @@ try {
   ok(await numeros() === '– editados no mês | – na fila | – min por vídeo', `sem dado, os três números são um traço (${await numeros()})`);
   ok(await fortes() === 'Mandar gravação', `e o botão é o único forte (${await fortes()})`);
   { const [f] = await Promise.all([p.waitForEvent('filechooser', { timeout: 4000 }).catch(() => null), p.click(`${agora} button:text-is("Mandar gravação")`)]); ok(!!f, 'o botão abre a escolha do arquivo'); }
+
+  passo = 'um estilo que falhou'; const nadaPedido = async () => !/Você não precisa fazer nada|Mande uma gravação/.test(await texto(E));
+  const pedido = app.estilista.banco.criarPedido({ link: 'https://www.instagram.com/reel/XYZ/', nome: 'Estilo quebrado' }); app.estilista.banco.mudarPedido(pedido.id, { estado: 'erro', erro: 'Não deu pra baixar.' }); app.estilista.giro++;
+  await ate(p.waitForSelector(`${E} .pedido .erro`, { state: 'visible', timeout: 5000 }), 'com a sala aberta, o estilo de vídeo que falhou aparece sozinho'); ok(await nadaPedido() && !(await fortes()).includes('Mandar gravação'), 'e a sala não diz que não tem nada pra fazer');
+  if (await visivel(p, `${E} [data-pedido="dispensar"]`)) await p.click(`${E} [data-pedido="dispensar"]`); else { app.estilista.banco.tirarPedido(pedido.id); app.estilista.giro++; }
 
   passo = 'a primeira edição';
   andar({ passo: 'graficos', progresso: 0.42, mensagem: 'Colocando os gráficos na tela' });
@@ -65,22 +80,51 @@ try {
   ok(/2 na fila/.test(await numeros()), 'o número da fila'); const daFila = await p.evaluate(() => { const g = [...document.querySelectorAll('#sec-edicao .lado-lista .grupo')].find(x => /na fila/i.test(x.textContent)); return [...g.nextElementSibling.querySelectorAll('[data-pasta]')].map(b => b.dataset.pasta).sort().join(); });
   ok(daFila === [...outros].sort().join(), `a fila tem só quem espera a vez (${daFila})`);
   await p.click(`${agora} [data-pasta="${id}"]`); ok(await visivel(p, `${E} .lado-detalhe [data-id="${id}"] [data-acao="cancelar-edicao"]`), 'clicar no vídeo do Agora abre ele, com o cancelar'); await ate(foco(p, `${agora} [data-pasta="${id}"]`), 'e o foco continua nele');
+  // Nothing of a video waits, but a style does: it became ready with the room open, and then there are two things.
+  await fecharASala(p); await abrirNaSala(p, 'edicao'); ok(/Você não precisa fazer nada agora/.test(await texto(E)), 'só trabalhando, diz que não precisa fazer nada');
+  const caderno = app.desenhista.banco.ler().estilos[0].id, rascunho = r => { app.desenhista.banco.mudarEstilo(caderno, { rascunho: r }); app.desenhista.giro++; };
+  rascunho({ versao: 1, base: 1, estado: 'pra-ver', pedido: null, erro: null, sessao: null, feitas: 0 }); await ate(p.waitForSelector(`${E} [data-carrossel="aprovar"]`, { state: 'visible', timeout: 5000 }), 'com a sala aberta, o estilo de carrossel pra aprovar aparece sozinho'); ok(await nadaPedido(), 'e a sala para de dizer que não precisa fazer nada');
+  const outroPedido = app.estilista.banco.criarPedido({ link: 'https://www.instagram.com/reel/ZYX/', nome: 'Outro quebrado' }); app.estilista.banco.mudarPedido(outroPedido.id, { estado: 'erro', erro: 'Não deu pra baixar.' }); app.estilista.giro++; await p.waitForFunction(() => window.ESC.ultimoEstado.estilos.comErro === 1);
+  await fecharASala(p); await abrirNaSala(p, 'edicao'); await ate(naTela('2 esperam você', E), 'duas coisas que não são vídeo: diz quantas esperam'); if (await visivel(p, `${E} .nada-aberto .forte`)) await p.click(`${E} .nada-aberto .forte`); ok(await visivel(p, `${E} .pedido .erro`), 'e o botão leva pra primeira');
+  rascunho(null); await abrirNaSala(p, 'edicao', 'estilos'); await p.click(`${E} [data-pedido="dispensar"]`);
+  const segundo = (await chamar('api/carrosseis', { de: 'tema', texto: 'Dicas de medida', objetivo: 'ensinar', chamada: { para: 'seguir' } })).id; await p.waitForFunction(i => window.ESC.ultimoEstado.videos.find(v => v.id === i)?.etapa === 'montando-carrossel' && window.ESC.ultimoEstado.videos.find(v => v.id === i).naFila, segundo);
+  ok(/Na fila/.test(await texto(`${E} .lado-lista [data-pasta="${segundo}"]`)), 'carrossel esperando a vez diz que está na fila'); aceitar(p); await p.click(`${E} [data-pasta="${segundo}"]`); await p.click(`${E} .lado-detalhe [data-acao="cancelar-edicao"]`); await etapaNaTela(p, segundo, 'cancelado'); await p.click(`${agora} [data-pasta="${id}"]`);
   for (const [w, h] of TAMANHOS) { await p.setViewportSize({ width: w, height: h }); await p.waitForTimeout(120); await cabe(p, `trabalhando em ${w}x${h}`); const a = await caixa(p, agora), j = await caixa(p, '.sala-caixa'); ok(a.height < j.height * 0.5 && await visivel(p, `${agora} .quanto-falta`), `em ${w}x${h} o Agora deixa lugar pro resto e o tempo aparece`); }
   await p.setViewportSize({ width: 1440, height: 900 }); aceitar(p); await p.click(`${agora} [data-pasta="${slides}"]`); await p.click(`${E} .lado-detalhe [data-acao="cancelar-edicao"]`); await etapaNaTela(p, slides, 'cancelado'); render.esperar = 0;
 
   passo = 'pronto pra assistir'; await p.click(`${agora} [data-pasta="${id}"]`); fs.rmSync(ANDAR);
   await ate(p.waitForSelector(`${E} [data-id="${id}"] .post-midia video`, { timeout: 20_000 }), 'terminou com ele aberto: o vídeo aparece ali mesmo pra assistir'); await p.waitForFunction(() => window.ESC.ultimoEstado.edicao.medidas >= 5); // the three of here were measured
   ok(await fortes() === 'Aprovar e exportar', `e o botão forte é só ele (${await fortes()})`);
-  for (const [w, h] of TAMANHOS) { await p.setViewportSize({ width: w, height: h }); await p.waitForTimeout(120); await cabe(p, `assistir em ${w}x${h}`);
-    const r = await p.evaluate(() => { const c = s => document.querySelector(`#sec-edicao ${s}`).getBoundingClientRect(), j = document.querySelector('.sala-caixa').getBoundingClientRect(), b = c('.barra-do-post button.forte'), v = c('.post-midia video'), rola = c('.rolagem'); return { barra: b.bottom <= j.bottom && b.right <= j.right && b.top >= rola.bottom - 1, video: v.height >= 200 && v.top >= rola.top && v.bottom <= rola.bottom }; });
-    ok(r.barra && r.video, `em ${w}x${h} o vídeo inteiro e o botão ficam à vista (${JSON.stringify(r)})`); }
+  // To watch and approve with other things going on: the player always has its button, and "Ver maior" and the main one are in sight.
+  const JUNTO = [{ id: 'j1', tema: 'Outro vídeo que está sendo editado agora, com nome comprido', etapa: 'editando', andamento: { progresso: 0.4, mensagem: 'Colocando as legendas', passos: ['Transcrição', 'Cortes', 'Gráficos', 'Legendas', 'Som', 'Conferência'].map((nome, i) => ({ nome, situacao: i < 3 ? 'feito' : i === 3 ? 'agora' : 'falta' })) }, tempo: { texto: 'Está demorando mais que o costume' } },
+    { id: 'j2', tema: 'Vídeo montando a prévia', etapa: 'aprovacao-video', andamento: { progresso: 0.2, mensagem: 'Montando a prévia pra você assistir' }, tempo: { texto: 'Faltam uns 2 min' } }, { id: 'j3', tipo: 'carrossel', tema: 'Como organizar a semana', etapa: 'montando-carrossel', andamento: { progresso: null, mensagem: 'Conferindo os slides' }, tempo: null }];
+  for (const [quantos, nome] of [[0, 'sozinho'], [1, 'com outro em edição'], [3, 'com edição, prévia e carrossel']]) {
+    await p.route('**/api/estado', async x => { const j = await (await x.fetch()).json(); j.videos.push(...JUNTO.slice(0, quantos).map(v => ({ pular: [], historico: [], criadaEm: 1, erro: null, trabalhando: true, ...v }))); await x.fulfill({ json: j }); }); await p.waitForFunction(n => document.querySelectorAll('#sec-edicao .fazendo').length === n, quantos);
+    for (const [w, h] of [...TAMANHOS, [1440, 790]]) { await p.setViewportSize({ width: w, height: h }); await p.waitForTimeout(400); const onde = `assistir ${nome} em ${w}x${h}`; await cabe(p, onde);
+      const r = await p.evaluate(() => { const c = s => document.querySelector(`#sec-edicao ${s}`).getBoundingClientRect(), j = document.querySelector('.sala-caixa').getBoundingClientRect(), b = c('.barra-do-post button.forte'); return b.bottom <= j.bottom && b.right <= j.right && b.top >= c('.rolagem').bottom - 1; });
+      ok(r, `${onde}: o botão principal à vista`); ok(await maiorAVista(), `${onde}: Ver maior à vista`); ok(await tocaAli(), `${onde}: dá pra tocar o vídeo ali`); if (quantos && w >= 900) ok(await visivel(p, `${agora} .nome`) && await visivel(p, `${agora} .quanto-falta`) && await visivel(p, `${agora} .barra`), `${onde}: o Agora continua com nome, tempo e barra`);
+      if (quantos === 3 && w >= 900) ok(await p.evaluate(() => new Set([...document.querySelectorAll('#sec-edicao .fazendo')].map(x => Math.round(x.getBoundingClientRect().top))).size === 1), `${onde}: os três lado a lado`);
+      if (quantos) ok(await p.evaluate(() => [...document.querySelectorAll('#sec-edicao .fazendo .quem')].every(x => x.getBoundingClientRect().width >= 90)), `${onde}: o tempo comprido deixa lugar pro nome`); }
+    await p.unrouteAll({ behavior: 'wait' });
+  }
   await p.setViewportSize({ width: 1440, height: 900 });
+
+  passo = 'o Agora anda com a prévia tocando'; andar({ passo: 'cortes', progresso: 0.3, mensagem: 'Cortando as pausas' }); const terceiro = por('Visita na casa do cliente', 'escolhas-edicao'); await chamar(`api/videos/${terceiro}/mesmas-escolhas`); await naTela('Cortando as pausas');
+  await p.click(`${E} [data-modificar]`); await p.locator(`${E} [data-campo="revisao"]`).pressSequentially('legenda mai'); await p.evaluate(() => { const v = document.querySelector('#sec-edicao .post-midia video'); v.dataset.eu = '1'; v.muted = true; v.loop = true; window.__pausas = 0; v.addEventListener('pause', () => window.__pausas++); return v.play(); });
+  andar({ passo: 'legendas', progresso: 0.7, mensagem: 'Colocando as legendas' }); await naTela('Colocando as legendas');
+  ok(await p.evaluate(() => { const v = document.querySelector('#sec-edicao .post-midia video'); return v.dataset.eu === '1' && !v.paused && !window.__pausas; }), 'a barra andou e a prévia continua tocando');
+  await p.keyboard.type('or'); ok(await p.inputValue(`${E} [data-campo="revisao"]`) === 'legenda maior', 'e o ajuste que você está escrevendo continua lá, com o cursor no lugar');
+  await p.click(`${E} [data-desistir]`); fs.rmSync(ANDAR); await etapaNaTela(p, terceiro, 'aprovacao-video');
 
   passo = 'ajuste'; andar({ passo: 'legendas', progresso: 0.5, mensagem: 'Aumentando a legenda' });
   await p.click(`${E} [data-modificar]`); await p.fill(`${E} [data-campo="revisao"]`, 'legenda maior'); ok(await fortes() === 'Pedir a mudança', `pedindo uma mudança, o forte é o pedido (${await fortes()})`); amostras(); await p.click(acao('edicao', 'revisar'));
   await ate(naTela('Aumentando a legenda'), 'o ajuste mostra a mensagem'); ok(await p.locator(`${agora} .passos, ${agora} .primeira`).count() === 0 && await p.locator(`${agora} .barra`).count() === 1, 'e a barra, sem passos nem a frase da primeira edição');
   fs.rmSync(ANDAR); await p.waitForSelector(`${E} [data-id="${id}"] .post-midia video`, { timeout: 20_000 });
   await p.click(acao('edicao', 'aprovar')); await etapaNaTela(p, id, 'aprovacao-pacote'); await ate(naTela('1 editado no mês'), 'exportado, conta 1 editado no mês'); ok(/– na fila \| – min por vídeo/.test(await numeros()), `e o que não tem dado continua com o traço (${await numeros()})`);
-  await captar(p, 'fim'); await fecharASala(p);
+  await captar(p, 'fim');
+  // The estimate goes on to the moment the student can watch: so does the first measurement.
+  passo = 'a prévia da primeira edição'; amostras(); const previa = app.orquestrador.runners.previa; let soltar; app.orquestrador.runners.previa = async a => { await new Promise(r => { soltar = r; }); return previa(a); };
+  const primeiro = por('Primeiro vídeo de todos', 'escolhas-edicao'); await chamar(`api/videos/${primeiro}/mesmas-escolhas`); await naTela('Montando a prévia'); ok(/Sua primeira edição medida: depois dela eu consigo estimar/.test(await texto(agora)), 'montando a prévia da primeira edição, a frase continua'); soltar(); await p.waitForFunction(i => window.ESC.ultimoEstado.videos.find(v => v.id === i)?.previaEm, primeiro);
+  amostras(); await chamar(`api/videos/${primeiro}/evento`, { tipo: 'revisar', texto: 'maior' }); await naTela('Montando a prévia'); await p.waitForTimeout(200); ok(!/Sua primeira edição medida/.test(await texto(agora)), 'na prévia de um ajuste, não'); soltar(); await p.waitForFunction(i => window.ESC.ultimoEstado.videos.find(v => v.id === i)?.previaEm, primeiro); await fecharASala(p);
 } catch (e) { ok(false, `parou em "${passo}": ${String(e.message).split(/\r?\n/)[0]}`); await captar(p, 'erro').catch(() => {}); }
 fs.rmSync(ANDAR, { force: true }); await terminar();

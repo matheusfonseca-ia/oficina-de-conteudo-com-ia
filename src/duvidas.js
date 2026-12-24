@@ -11,8 +11,8 @@ export const DUVIDAS = [
   ]],
   ['Edição', [
     ['Quanto tempo demora pra editar um vídeo?', 'Depende do tamanho do vídeo e do formato. Um vídeo de 15 segundos levou cerca de 20 minutos no nosso teste. Você pode fazer outra coisa enquanto isso, mas deixe o computador ligado e a Oficina aberta.'],
-    ['Como eu vejo o vídeo antes de aprovar?', 'Quando a edição termina, a Oficina monta uma prévia. Abra o vídeo na sala <b>Edição</b> e clique em <b>Assistir a prévia</b>. Ela é mais leve que o vídeo final, que só é gerado quando você aprova.'],
-    ['Não gostei de alguma coisa. Como eu peço pra mudar?', 'Escreva embaixo de <b>Quer mudar algo?</b>, ao lado da prévia, e clique em <b>Pedir ajuste</b>. Quanto mais direto, melhor: “legenda maior”, “tira a música”, “corta a primeira frase”.'],
+    ['Como eu vejo o vídeo antes de aprovar?', 'Quando a edição termina, a Oficina monta uma prévia. Abra o vídeo na sala <b>Edição</b>: ela toca ali mesmo, e <b>Ver maior</b> abre em tamanho grande. Ela é mais leve que o vídeo final, que só é gerado quando você aprova.'],
+    ['Não gostei de alguma coisa. Como eu peço pra mudar?', 'Ao lado da prévia, clique em <b>Modificar</b>, escreva o que mudar e clique em <b>Pedir a mudança</b>. Quanto mais direto, melhor: “legenda maior”, “tira a música”, “corta a primeira frase”.'],
     ['Já exportei. Ainda dá pra mudar?', 'Dá. Abra o vídeo em <b>Prontos</b>, na coluna da direita, e clique em <b>Editar de novo</b>. A versão que existe continua guardada.'],
     ['Como eu uso o mesmo estilo nos próximos vídeos?', 'Abra o vídeo em <b>Prontos</b> e clique em <b>Guardar este estilo de edição</b>. Pra copiar o estilo de um vídeo de outra pessoa, cole o link dele na sala <b>Edição</b>, em <b>Estilo de vídeo novo</b>.'],
     ['O link do vídeo de referência não funcionou.', 'Algumas redes não deixam baixar sem login (acontece no Instagram). Baixe o vídeo você mesmo e use <b>Mandar o arquivo</b>, na sala <b>Edição</b>.'],
