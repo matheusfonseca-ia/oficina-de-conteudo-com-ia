@@ -2,21 +2,22 @@
 // clicking on a card: the student watches first and only then uses it. The player lives apart from the rest, so a new reading of the
 // state never stops it. `video`: the one that is waiting for the choices; without it (Estilos) the style can also be kept and changed.
 import { api } from './api.js';
-import { agir, cliqueSemQuerer, telaQueMuda } from './acoes.js';
+import { agir } from './acoes.js';
 import { registrarCamada, aoAbrir, aoFechar, cuidarDoFoco } from './camadas.js';
 import { campo, selo } from './cartoes.js';
-import { $, avisar, comeco, esc, guardarRascunhos, pintar, plural, preencherRascunho, rascunho, urlSegura } from './util.js';
+import { cliqueSemQuerer, telaQueMuda } from './cliques.js';
+import { $, avisar, comeco, esc, guardarRascunhos, pintar, plural, preencherRascunho, primeiraFrase, rascunho, urlSegura } from './util.js';
 
 // ---- what a card says, in the gallery and here ----
-export const nomeDoEstilo = c => comeco(c.tipo === 'video' ? c.nome.replace(/^o de "(.*)"$/, '$1') : c.nome);
 export const comoFica = c => [c.formato?.nome || 'Do zero', comeco(c.visual?.nome)].filter(Boolean).join(' + ');
-const falado = c => (c.tipo === 'ultima' ? 'a mesma escolha do último vídeo' : c.tipo === 'video' ? `o estilo do vídeo “${nomeDoEstilo(c)}”` : `o estilo “${nomeDoEstilo(c)}”`);
+const falado = c => (c.tipo === 'ultima' ? 'a mesma escolha do último vídeo' : c.tipo === 'video' ? `o estilo do vídeo “${comeco(c.nome)}”` : `o estilo “${comeco(c.nome)}”`);
 export const videoDo = c => (c.videoId && window.ESC.ultimoEstado?.videos.find(v => v.id === c.videoId)) || null;
 // The colours in the place of a picture that is gone: a frame of a video, with a card and a caption.
 export const amostra = c => `<span class="amostra" style="${Object.entries(c).map(([k, v]) => `--${esc(k)}:${esc(v)}`).join(';')}"><i></i><b></b><b></b></span>`;
 const NOME_COR = { fundo: 'Fundo', destaque: 'Destaque', texto: 'Texto', card: 'Cards' };
 const cores = c => (c ? `<div class="cores">${Object.entries(c).map(([k, v]) => `<span><i style="background:${esc(v)}"></i>${NOME_COR[k] || esc(k)}</span>`).join('')}</div>` : '');
-const lista = texto => (texto ? `<ul>${texto.split('\n').filter(Boolean).map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '');
+// What the edit receives is the whole rule; after its first sentence come the notes of the engine about that video (sizes, checks).
+const lista = texto => (texto ? `<ul>${texto.split('\n').filter(Boolean).map(x => `<li>${esc(primeiraFrase(x))}</li>`).join('')}</ul>` : '');
 const semHttp = l => l.replace(/^https?:\/\/(www\.)?/i, '').replace(/\?.*$/, '');
 
 // Set by the room: `achar(id, video)` → the card as it is now; `guardado(id)` → what the bank knows about a saved style;
@@ -82,7 +83,7 @@ const oQueDeu = ({ aplicados, pulados }) => `<div class="o-que-deu" role="status
 function desenhar() {
   if (!aberto) return false;
   const c = aberto.cartao; acompanhar(sala.esperando());
-  $('#ver-estilo-titulo').textContent = c.tipo === 'video' ? `Estilo do vídeo “${nomeDoEstilo(c)}”` : nomeDoEstilo(c); pintar($('#ver-estilo-selo'), `${c.ultimo ? selo('Último') : ''}${c.tipo === 'guardado' ? selo('Guardado') : ''}`);
+  $('#ver-estilo-titulo').textContent = c.tipo === 'video' ? `Estilo do vídeo “${comeco(c.nome)}”` : comeco(c.nome); pintar($('#ver-estilo-selo'), `${c.ultimo ? selo('Último') : ''}${c.tipo === 'guardado' ? selo('Guardado') : ''}`);
   mostrar(aberto);
   const mudou = pintar($('#ver-estilo-dados'), `<div data-id="${esc(c.videoId || '')}">${resultado ? oQueDeu(resultado) : dados(aberto)}</div>`);
   const outroPe = pintar($('#ver-estilo-pe'), `${erro ? `<p class="erro" role="alert">${esc(erro)}</p>` : ''}${resultado ? `<div>${botao('entendi', 'Entendi', { forte: true, classe: 'fim' })}</div>` : pe(aberto)}`);
@@ -135,7 +136,7 @@ function clicar(b) {
   else if (faz === 'mudar') { const g = sala.guardado(id); preencherRascunho('nome-' + id, g.nome); preencherRascunho('regras-' + id, g.regras || ''); mudando.add(c.id); desenhar(); $('#ver-estilo-dados input').focus(); }
   else if (faz === 'desistir') { mudando.delete(c.id); desenhar(); $('#ver-estilo-dados [data-ve="mudar"]')?.focus(); }
   else if (faz === 'salvar') fazer(async () => { await api.post(`${cada}/modificar`, { nome: rascunho('nome-' + id), regras: rascunho('regras-' + id) }); mudando.delete(c.id); return 'fica'; });
-  else if (faz === 'excluir' && confirm(`Excluir o estilo “${nomeDoEstilo(c)}”?\n\nOs vídeos feitos com ele continuam aqui. O estilo não volta.`)) fazer(() => api.del(cada));
+  else if (faz === 'excluir' && confirm(`Excluir o estilo “${comeco(c.nome)}”?\n\nOs vídeos feitos com ele continuam aqui. O estilo não volta.`)) fazer(() => api.del(cada));
 }
 export function iniciarVerEstilo(daSala) {
   sala = daSala; const el = $('#ver-estilo'); let noFundo = false; // a text selection that ends outside does not close it

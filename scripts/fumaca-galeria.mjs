@@ -36,7 +36,7 @@ try {
 
   passo = 'os cartões';
   const cores = { fundo: '#102030', destaque: '#F7C948', texto: '#FFFFFF' };
-  const loja = pronto('3 automações pra loja', { base: NEGOCIO, gosto: 'Legenda 10% maior', cores }); pronto('Vendas de março', { base: NEGOCIO }); const semArquivo = pronto('Cliente indeciso', { muda: { musica: 'Sem música' } }), soCores = pronto('Bastidores', { muda: { efeitos: 'Nenhum' }, cores });
+  const loja = pronto('3 automações pra loja', { base: NEGOCIO, gosto: 'Legenda 10% maior. Frase acumulando: 54 → 65 px.', cores }); pronto('Vendas de março', { base: NEGOCIO }); const semArquivo = pronto('Cliente indeciso', { muda: { musica: 'Sem música' } }), soCores = pronto('Bastidores', { muda: { efeitos: 'Nenhum' }, cores });
   pronto('Formato que sumiu', { base: { ...escolhas, formato: { id: 'cards-em-orbita', nome: 'Cards em Órbita' } } }); fs.copyFileSync(path.resolve('tests/fixtures/ponto.png'), edit(semArquivo, 'miniatura.jpg')); fs.rmSync(edit(semArquivo, 'final.mp4')); fs.rmSync(edit(soCores, 'final.mp4'));
   ultima(NEGOCIO); await ate(p.waitForFunction(() => document.querySelectorAll('#sec-edicao .lado-detalhe .estilo').length === 4), 'os vídeos exportados entram sozinhos, um cartão por estilo');
   ok((await nomes())[0] === '3 automações pra loja' && await p.locator(`${E} .estilo`).first().locator('.ultimo').innerText() === 'Último', `o primeiro leva o selo Último (${await nomes()})`); ok(/Usado em 2 vídeos/.test(await p.innerText(cartao('3 automações pra loja'))), 'e diz em quantos vídeos foi usado');
@@ -48,7 +48,7 @@ try {
 
   passo = 'ver um estilo';
   await abrirCartao('3 automações pra loja'); await ate(p.waitForFunction(() => { const v = document.querySelector('#ver-estilo-video video'); return v && !v.paused && v.currentTime > 0; }, null, { timeout: 5000 }), 'clicar no cartão toca o vídeo'); const texto = await p.innerText(`${J}-dados`);
-  ok(/Reels de Negócio/.test(texto) && /Pixelado/.test(texto) && /Legenda 10% maior/.test(texto) && await p.locator(`${J} .cores span`).count() === 3, 'e mostra formato, visual, cores e o que ele sempre faz'); ok(etapa(novo) === 'escolhas-edicao', 'ver não começa nada');
+  ok(/Reels de Negócio/.test(texto) && /Pixelado/.test(texto) && /Legenda 10% maior\./.test(texto) && !/65 px/.test(texto) && await p.locator(`${J} .cores span`).count() === 3, 'e mostra formato, visual, cores e o que ele sempre faz, sem as notas técnicas'); ok(etapa(novo) === 'escolhas-edicao', 'ver não começa nada');
   ok(!(await p.locator(ve('esconder')).count()), 'o Último não tem "Não mostrar este"'); ok(await p.locator(`${J} .forte`).allInnerTexts().then(l => l.join()) === 'Usar este estilo' && /Gravação nova/.test(await p.innerText(`${J}-pe`)), 'o botão forte é Usar este estilo, e diz em qual vídeo');
   await p.evaluate(() => { const v = document.querySelector('#ver-estilo-video video'); v.muted = true; v.loop = true; v.dataset.eu = '1'; window.__pausas = 0; v.addEventListener('pause', () => window.__pausas++); return v.play(); }); await p.waitForTimeout(3300);
   ok(await p.evaluate(() => { const v = document.querySelector('#ver-estilo-video video'); return v.dataset.eu === '1' && !v.paused && !window.__pausas; }), 'a tela se atualiza sem parar o vídeo');

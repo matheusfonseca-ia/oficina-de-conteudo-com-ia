@@ -35,11 +35,23 @@ test('Oficina fechada do jeito certo: ao abrir, continua de onde parou e vira am
 test('erro ou cancelamento descarta, e tentar de novo também não vira amostra', () => {
   const dir = pasta(); let t = 0; const c = new Cronometro(dir, { agora: () => t });
   c.comecar('v', 'edicao'); t = MIN; c.descartar('v'); t = 9 * MIN;
-  assert.deepEqual(c.andando('v'), { tipo: 'edicao', ms: MIN }); // stopped: it does not go on counting
+  assert.deepEqual(c.andando('v'), { tipo: 'edicao', ms: 0 }); // stopped, and what it took does not count for the next try
   const depois = new Cronometro(dir, { agora: () => t }); // remembered after closing too
-  depois.comecar('v', 'edicao'); t = 10 * MIN; depois.terminar('v', { gravacaoSeg: 60 });
+  depois.comecar('v', 'edicao'); t = 10 * MIN; assert.deepEqual(depois.andando('v'), { tipo: 'edicao', ms: MIN }); depois.terminar('v', { gravacaoSeg: 60 });
   assert.deepEqual(depois.amostras('edicao'), []); assert.equal(depois.andando('v'), null);
   c.descartar('n'); c.comecar('n', 'edicao'); c.terminar('n'); assert.deepEqual(c.amostras('edicao'), []); // cancelled before it started
+});
+
+test('até onde o trabalho chegou fica com a medida: vale depois de fechar, e não passa pra outra nem pra nova tentativa', () => {
+  const dir = pasta(); let t = 0; const abrir = () => new Cronometro(dir, { agora: () => t }), c = abrir(), novo = { vistos: [], usados: null, progresso: 0, desde: 0 };
+  assert.equal(c.marca('v'), null); c.comecar('v', 'edicao'); assert.deepEqual(c.marca('v'), novo);
+  t = 2 * MIN; c.anotar('v', { vistos: ['cortes'], usados: ['cortes', 'som'], progresso: 0.3, desde: 2 * MIN }); t = 3 * MIN; c.pausar('v'); t = 90 * MIN;
+  const d = abrir(); d.comecar('v', 'edicao'); assert.deepEqual(d.marca('v'), { vistos: ['cortes'], usados: ['cortes', 'som'], progresso: 0.3, desde: 2 * MIN }); assert.equal(d.andando('v').ms, 3 * MIN);
+  d.descartar('v'); d.comecar('v', 'edicao'); assert.deepEqual(d.marca('v'), novo);
+  d.anotar('v', { progresso: 0.5 }); d.terminar('v'); d.comecar('v', 'ajuste'); assert.deepEqual(d.marca('v'), novo);
+  // What is on the disk may have been touched: nothing that does not make sense gets in.
+  fs.writeFileSync(path.join(dir, 'tempos.json'), JSON.stringify({ abertas: { v: { tipo: 'edicao', ms: 5, marca: { vistos: ['x', 'som', 3], usados: 'y', progresso: 7, desde: -1 } } } }));
+  assert.deepEqual(abrir().marca('v'), { vistos: ['som'], usados: null, progresso: 0, desde: 0 });
 });
 
 test('cada tipo tem a sua conta, e o descarte de um não passa pro outro', () => {

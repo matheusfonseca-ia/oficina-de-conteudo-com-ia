@@ -125,7 +125,7 @@ test('a failure keeps the idea and says what happened; the search can be tried a
   p.pedirRoteiro(ideias()[0].id); await p.esperarOcioso();
   assert.equal(ideias()[0].erro.trabalho, 'roteiro'); assert.match(ideias()[0].erro.mensagem, /limite de uso/); assert.deepEqual(p.resumo().ideiasComErro, { pesquisa: 1, roteiro: 0 });
   const pedido = p.pesquisar({ texto: 'x' }); await p.esperarOcioso();
-  assert.equal(banco.pedido(pedido.id).erro, 'não achou'); assert.equal(p.resumo().erros.pesquisa, 'não achou');
+  assert.equal(banco.pedido(pedido.id).erro, 'não achou'); assert.deepEqual(p.resumo().pedidosComErro, { pesquisa: 1, roteiro: 0 });
   quebra = false; p.tentar(pedido.id); await p.esperarOcioso();
   assert.equal(banco.pedido(pedido.id), null); assert.equal(ideias().length, 2);
 });

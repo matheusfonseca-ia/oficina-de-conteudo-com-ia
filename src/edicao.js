@@ -5,15 +5,16 @@
 import { api } from './api.js';
 import { botaoDeArquivo, campoDeArquivo } from './arquivo.js';
 import { estiloSaindo, fazendoNaEdicao, itensEsperando, salaDoVideo } from '../lib/esperando.mjs';
-import { textoDaMedia } from '../lib/estimativa.mjs';
+import { textoPorVideo } from '../lib/estimativa.mjs';
 import { ehCarrossel, textoDaEspera } from '../lib/ficha.mjs';
 import { PASSOS } from '../lib/passos.mjs';
-import { agir, cliqueSemQuerer, telaQueMuda } from './acoes.js';
+import { agir } from './acoes.js';
 import { barra, blocoDeErro, comBarra, comecarPor, criarSecao, cuidarDosPlayers, duas, leitura, nadaAberto, pastaDoVideo, pastas, pularPostagem, selo, seloDoTipo, trilha, voltar, grupo, decisao, campo } from './cartoes.js';
+import { telaQueMuda } from './cliques.js';
 import { cliqueNosEstilosDeCarrossel, dosEstilosDeCarrossel, estiloAndando, estiloQuePede, htmlDosEstilosDeCarrossel, iniciarEstilosDeCarrossel, pastaDosEstilosDeCarrossel, PASTA as CARROSSEL } from './estilos-de-carrossel.js';
 import { aoAbrirItem, salaAberta } from './janela.js';
 import { comAviso, comeco, esc, avisar, plural, rascunho, esquecer, preencherRascunho } from './util.js';
-import { abrirEstilo, amostra, atualizarEstilo, comoFica, iniciarVerEstilo, nomeDoEstilo, videoDo } from './ver-estilo.js';
+import { abrirEstilo, amostra, atualizarEstilo, comoFica, iniciarVerEstilo, videoDo } from './ver-estilo.js';
 
 const TRABALHO = ['bruto-recebido', 'editando', 'exportando', 'montando-carrossel'];
 const daEdicao = v => salaDoVideo(v) === 'edicao', cancelado = v => v.etapa === 'cancelado', CANCELADOS = 'cancelados', ESTILOS = 'estilos';
@@ -39,7 +40,7 @@ async function lerGaleria(id, rev = null) {
 function cartaoDaGaleria(c) {
   const id = esc(c.id), figura = c.imagem ? `<img src="${esc(c.imagem)}" alt="" loading="lazy">` : c.cores ? amostra(c.cores) : `<span class="sem-imagem">${c.tipo === 'ultima' ? 'Ainda sem vídeo pronto' : 'Sem imagem'}</span>`;
   const sobre = c.tipo === 'ultima' ? 'A sua última escolha' : c.origem === 'referencia' ? 'Aprendido de um vídeo que você mandou' : comoFica(c);
-  return `<button class="estilo${c.motivo ? ' apagado' : ''}" data-ver-estilo="${id}" data-foco="estilo-${id}"><span class="capa${videoDo(c)?.exportadoEm ? ' tocar' : ''}">${figura}${c.ultimo ? '<span class="ultimo">Último</span>' : ''}</span><b>${esc(comeco(nomeDoEstilo(c), 45))}</b><small>${esc(sobre)}</small>${c.usos > 1 ? `<small>Usado em ${c.usos} vídeos</small>` : ''}${c.motivo ? `<small class="motivo">${esc(c.motivo)}</small>` : ''}</button>`;
+  return `<button class="estilo${c.motivo ? ' apagado' : ''}" data-ver-estilo="${id}" data-foco="estilo-${id}"><span class="capa${videoDo(c)?.exportadoEm ? ' tocar' : ''}">${figura}${c.ultimo ? '<span class="ultimo">Último</span>' : ''}</span><b>${esc(comeco(c.nome, 45))}</b><small>${esc(sobre)}</small>${c.usos > 1 ? `<small>Usado em ${c.usos} vídeos</small>` : ''}${c.motivo ? `<small class="motivo">${esc(c.motivo)}</small>` : ''}</button>`;
 }
 const grade = g => `<div class="galeria" data-parte="galeria">${g.cartoes.map(cartaoDaGaleria).join('')}</div>`;
 
@@ -64,8 +65,8 @@ function doAgora(s, e, fazendo, { espera, livre, aoLado }) {
   const lista = [...fazendo.map(v => oQueFaz(v, s)), ...(estilo ? [umTrabalho({ ir: irPara(ESTILOS), nome: nomeDoPedido(estilo), tipo: 'Estilo de vídeo', fazendo: estilo.passo, aqui: s.aberta === ESTILOS })] : []), ...(slides ? [umTrabalho({ ir: irPara(slides.id), nome: slides.nome, tipo: 'Estilo de carrossel', fazendo: slides.passo, aqui: s.aberta === slides.id })] : [])];
   const mandar = `<button${livre ? ' class="forte"' : ''} data-arquivo="video" data-foco="mandar-gravacao">Mandar gravação</button>`;
   const parado = `<div class="parado"><div><b>${espera ? 'Nada em edição agora' : 'Mande uma gravação'}</b><span>${espera ? 'O próximo passo é seu: veja o que está esperando você.' : 'Você escolhe o estilo e aprova no fim. O resto é com a Edição.'}</span></div>${mandar}</div>`;
-  const { noMes, naFila, mediaMs } = e.edicao, media = textoDaMedia(mediaMs), numero = (n, texto) => `<p><b>${n || '–'}</b> ${texto}</p>`;
-  return `<div class="agora-na-sala${lista.length ? '' : ' sem-nada'}${aoLado ? ' ao-lado' : ''}" data-parte="agora"><div class="trabalhos" data-parte="trabalhos">${lista.join('') || parado}</div><div class="tres-numeros" data-parte="numeros">${numero(noMes, noMes === 1 ? 'editado no mês' : 'editados no mês')}${numero(naFila, 'na fila')}${numero(media, media ? 'por vídeo' : 'min por vídeo')}</div></div>`;
+  const { noMes, naFila, porVideoMs } = e.edicao, porVideo = textoPorVideo(porVideoMs), numero = (n, texto) => `<p><b>${n || '–'}</b> ${texto}</p>`;
+  return `<div class="agora-na-sala${lista.length ? '' : ' sem-nada'}${aoLado ? ' ao-lado' : ''}" data-parte="agora"><div class="trabalhos" data-parte="trabalhos">${lista.join('') || parado}</div><div class="tres-numeros" data-parte="numeros">${numero(noMes, noMes === 1 ? 'editado no mês' : 'editados no mês')}${numero(naFila, 'na fila')}${numero(porVideo, porVideo ? 'por vídeo' : 'min por vídeo')}</div></div>`;
 }
 
 // ---- a carousel ----
@@ -222,7 +223,7 @@ export function iniciarEdicao() {
       if (d.acaoLista === 'estilo-pra-todos') return void (tela.cedo() || s.abrir(ESTILOS));
       if (d.verEstilo) {
         const video = queEscolhe(), c = galeriaDe(video || GERAL)?.cartoes.find(x => x.id === d.verEstilo);
-        if (c && !cliqueSemQuerer(b) && !tela.cedo()) abrirEstilo(c, { video, deitado: !!b.querySelector('.deitada'), quem: b }); return;
+        if (c && !tela.cedo()) abrirEstilo(c, { video, deitado: !!b.querySelector('.deitada'), quem: b }); return;
       }
       if (d.acao) return void (async () => {
         const v = b.closest('[data-id]').dataset.id; await agir(b); if (d.acao === 'revisar') s.modificando.delete(v);

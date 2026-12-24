@@ -5,6 +5,17 @@ export const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;',
 // Only http(s) links go into an href (already escaped for the double-quoted attribute).
 export const urlSegura = u => (typeof u === 'string' && /^https?:\/\//i.test(u) ? esc(u) : null);
 
+// The first sentence of a text. The dot of a number (1.5) or of an abbreviation (ex., máx. 3) does not end one, nor one that goes on in lower case.
+const SEMPRE_SEGUE = /(?:^|[\s(“"])(?:ex|p|sr|sra|dr|dra|prof|vs|cf|obs|fig)\.$/i, ANTES_DE_NUMERO = /(?:^|[\s(“"])(?:aprox|máx|mín|pág|nº|n)\.$/i;
+export function primeiraFrase(texto) {
+  const t = String(texto ?? '').trim();
+  for (const m of t.matchAll(/[.!?…]+["”’')]*(?=\s)/g)) {
+    const fim = m.index + m[0].length, ate = t.slice(0, fim), depois = t.slice(fim).trimStart();
+    if (/\p{L}{2}/u.test(ate) && !/^\p{Ll}/u.test(depois) && !SEMPRE_SEGUE.test(ate) && !(/^\d/.test(depois) && ANTES_DE_NUMERO.test(ate))) return ate;
+  }
+  return t;
+}
+
 export const dois = n => String(n).padStart(2, '0');
 export const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
 export const horaTexto = iso => new Date(iso).toLocaleString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
@@ -43,22 +54,53 @@ export const oMesmo = (raiz, quem) => (quem ? oUnico(iguais(raiz, quem)) : null)
 // The same thing, of the same owner, now in another part of the page (a card that went to another room). With neither an owner nor a key it
 // would only be one that says the same. `serve`: which ones count.
 export const emOutraParte = (quem, serve) => (quem?.marcado ? oUnico(iguais(document, quem, true).filter(serve)) : null);
+// ---- the scroll ----
+// What is drawn again may be taller, or shorter, above what the person is looking at. `segurar(el)`, before, takes note of where things are in
+// each column that scrolls; what it answers, after, puts one of them back where it was: what has the focus of the keyboard, when it is in
+// view, or the first thing in view that is still there. Reading from the top there is nothing to hold: what is new shows up there.
+// Nothing moved, nothing is touched: writing the scroll would stop the one the person is in the middle of.
+const ROLAM = '.rolagem, .lado-detalhe, .lado-lista, #sala-corpo', COISAS = 'button, a, input, textarea, select, summary, label, h2, h3, h4, p, li, dd, img';
+const nomeDa = c => (c.dataset.foco ? c.tagName + c.dataset.foco : c.outerHTML), topoDe = c => c.getBoundingClientRect().top;
+const daColuna = r => { const unicas = new Map(); for (const c of r.querySelectorAll(COISAS)) if (c.closest(ROLAM) === r) { const n = nomeDa(c); unicas.set(n, unicas.has(n) ? null : c); } return unicas; };
+const preso = (c, r) => { for (let e = c; e !== r; e = e.parentElement) if (getComputedStyle(e).position === 'sticky') return true; return false; }; // it does not go along with the scroll
+const vemAntes = (a, b) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+function segurar(el) {
+  const foco = document.activeElement, colunas = [...el.querySelectorAll(ROLAM), el.closest(ROLAM)].filter(r => r?.clientHeight && /auto|scroll/.test(getComputedStyle(r).overflowY)).map(r => {
+    const { top, bottom } = r.getBoundingClientRect(), naVista = (c, desde) => { const b = c.getBoundingClientRect(); return b.height > 0 && b.top < bottom && desde(b) >= top - 1; };
+    const comFoco = foco.closest(ROLAM) === r && foco.matches(':focus-visible') && naVista(foco, b => b.bottom) && !preso(foco, r) ? topoDe(foco) : null;
+    return { r, comFoco, vistas: r.scrollTop > 0 ? [...daColuna(r)].filter(([, c]) => c && naVista(c, b => b.top) && !preso(c, r)).map(([nome, c]) => ({ nome, c, y: topoDe(c) })) : [] };
+  });
+  return () => { for (const { r, comFoco, vistas } of colunas) {
+    if (!r.isConnected) continue; // something else was opened there
+    const agora = foco.isConnected ? foco : document.activeElement; let anda = comFoco !== null && r.contains(agora) && agora.checkVisibility() ? topoDe(agora) - comFoco : null;
+    if (anda === null && vistas.length) {
+      const novas = daColuna(r), ficaram = vistas.map(v => ({ ...v, c: v.c.isConnected ? v.c : novas.get(v.nome) })).filter(v => v.c?.checkVisibility());
+      // One that went to another place of the list is not to be followed: the first one that keeps its order among the others is.
+      const certas = ficaram.map((v, i) => ficaram.filter((o, k) => k !== i && vemAntes(o.c, v.c) === k < i).length), v = ficaram[certas.indexOf(Math.max(...certas))]; if (v) anda = topoDe(v.c) - v.y;
+    }
+    if (Math.abs(anda) >= 1) r.scrollTop += anda;
+  } };
+}
 const rascunhos = new Map(), ultimos = new WeakMap();
 export const rascunho = chave => rascunhos.get(chave) || '';
 export const esquecer = chave => rascunhos.delete(chave);
 export const preencherRascunho = (chave, valor) => rascunhos.set(chave, valor); // a field that opens already filled
-export function pintar(el, html) {
-  if (ultimos.get(el) === html) return false;
-  const foco = document.activeElement, dentro = el.contains(foco), chave = dentro ? foco.dataset.rascunho : null, quem = dentro && !chave ? quemE(foco) : null;
+// `arrumar`: what still changes in it by hand, before anyone sees it.
+export function pintar(el, html, arrumar = () => {}) {
+  if (ultimos.get(el) === html) { arrumar(); return false; }
+  const soltar = segurar(el), foco = document.activeElement, dentro = el.contains(foco), chave = dentro ? foco.dataset.rascunho : null, quem = dentro && !chave ? quemE(foco) : null;
   const cursor = chave ? [foco.selectionStart, foco.selectionEnd, foco.scrollTop] : null;
   const mudaram = trocar(el, molde(ultimos.get(el) || ''), molde(html)); ultimos.set(el, html);
   for (const p of mudaram) for (const c of p.querySelectorAll('[data-rascunho]')) if (rascunhos.has(c.dataset.rascunho)) c.value = rascunhos.get(c.dataset.rascunho);
-  if (!dentro || foco.isConnected) return true; // what had the focus was not touched
-  const novo = chave && el.querySelector(`[data-rascunho="${CSS.escape(chave)}"]`);
-  if (novo) { novo.focus({ preventScroll: true }); if (cursor[0] != null) novo.setSelectionRange(cursor[0], cursor[1]); novo.scrollTop = cursor[2]; }
-  oMesmo(el, quem)?.focus({ preventScroll: true });
-  return true;
+  if (dentro && !foco.isConnected) { // otherwise what had the focus was not touched
+    const novo = chave && el.querySelector(`[data-rascunho="${CSS.escape(chave)}"]`);
+    if (novo) { novo.focus({ preventScroll: true }); if (cursor[0] != null) novo.setSelectionRange(cursor[0], cursor[1]); novo.scrollTop = cursor[2]; }
+    oMesmo(el, quem)?.focus({ preventScroll: true });
+  }
+  arrumar(); soltar(); return true;
 }
+// Something written and not sent yet, on the screen or kept for when its window opens again.
+export const temTextoDigitado = () => [...rascunhos.values()].some(t => t?.trim()) || [...document.querySelectorAll('textarea, input[type="text"], input[type="password"], input[type="email"]')].some(c => c.checkVisibility() && c.value.trim() && c.value !== c.defaultValue);
 export const guardarRascunhos = el => el.addEventListener('input', e => { const c = e.target.dataset?.rascunho; if (c) rascunhos.set(c, e.target.value); });
 
 // "Enviando…" while a file goes up.

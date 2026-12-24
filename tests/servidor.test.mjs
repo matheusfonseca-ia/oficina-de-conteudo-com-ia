@@ -8,12 +8,14 @@ import { FichasStore } from '../lib/fichas-store.mjs';
 import { criarServidor } from '../serve.mjs';
 import { loadConfig } from '../config.mjs';
 import { criarFicha } from '../lib/ficha.mjs';
-import { contarPorSala, itensEsperando } from '../lib/esperando.mjs';
+import { contarPorSala, itensEsperando, salasComoEstao } from '../lib/esperando.mjs';
 import { guardarUltimas } from '../lib/mesmas-escolhas.mjs';
 import { PERFIL } from './fixtures/perfil.mjs';
 import { iniciarPostForMeFalso, CHAVE_PFM } from './fixtures/postforme-falso.mjs';
 
 const FAKE = path.resolve('tests/fixtures/claude-falso.mjs');
+// The room as the page shows it.
+const naTela = (e, sala) => salasComoEstao(e, itensEsperando(e)).find(s => s.chave === sala);
 const PAINEL = path.resolve('tests/fixtures/painel-falso.mjs');
 // `relogio: false`: o relógio não anda sozinho nestes testes (os que precisam dele chamam app.relogio.volta()).
 async function subir(t, { runners, relogio = false, env = {} } = {}) {
@@ -35,7 +37,7 @@ test('upload → edição prepara → painel → prévia → aprovar → postage
   assert.equal((await post('/api/upload', new Uint8Array([1, 2, 3]), { 'x-nome-arquivo': encodeURIComponent('Minha aula.mp4'), 'content-type': 'application/octet-stream' })).status, 200);
   let e = await ate(e => e.videos[0]?.etapa === 'escolhas-edicao');
   const id = e.videos[0].id;
-  assert.equal(e.salas.find(s => s.chave === 'edicao').estado, 'esperando');
+  assert.equal(naTela(e, 'edicao').estado, 'esperando');
   const { url } = await (await post(`/api/videos/${id}/painel`)).json();
   assert.equal(url, 'http://localhost:4517/');
   e = await ate(e => e.videos[0].etapa === 'aprovacao-video' && !e.videos[0].trabalhando);
@@ -313,7 +315,7 @@ test('aprovar com publicar: a ficha vai pra agendado pelo Post for Me, as redes 
   assert.deepEqual(lerJson(path.join(dados, 'config.json')).redes, ['spc_tt']);
   assert.equal(pfm.posts.length, 1); assert.deepEqual(pfm.posts[0].social_accounts, ['spc_tt']); assert.equal(pfm.posts[0].external_id, `${id}:1`);
   assert.ok(!JSON.stringify(e).includes(CHAVE_PFM));
-  assert.equal(e.salas.find(s => s.chave === 'postagem').estado, 'esperando');
+  assert.deepEqual([naTela(e, 'postagem').estado, naTela(e, 'postagem').texto], ['ocioso', 'Agendado no Post for Me']); // it waits for the network, not for the student
   assert.equal(e.salas.find(s => s.chave === 'analise').ativa, true);
 });
 
@@ -800,7 +802,7 @@ test('estilo de referência: por link e por arquivo, com a sala de Edição most
   const formato = path.join(dados, 'skills', 'reels-de-negocio'); fs.mkdirSync(formato, { recursive: true }); for (const n of ['SKILL.md', 'formato.md']) fs.writeFileSync(path.join(formato, n), 'x');
   assert.equal((await post('/api/estilos/link', { link: 'https://instagram.com/fulano' })).status, 400);
   assert.equal((await post('/api/estilos/link', { link: 'https://www.instagram.com/reel/ABC/' })).status, 200);
-  const sala = e => e.salas.find(s => s.chave === 'edicao'); assert.equal(sala(await (await fetch(`${base}/api/estado`)).json()).texto, 'Estudando um estilo de edição');
+  assert.equal(naTela(await (await fetch(`${base}/api/estado`)).json(), 'edicao').texto, 'Estudando um estilo de edição');
   await ate(e => e.estilos.total === 1);
   assert.equal((await post('/api/estilos/arquivo', fs.readFileSync(mp4), { 'content-type': 'video/mp4', 'x-nome-arquivo': 'refer%C3%AAncia.mp4' })).status, 200);
   assert.equal((await post('/api/estilos/arquivo', new Uint8Array(3), { 'content-type': 'video/mp4', 'x-nome-arquivo': 'x.exe' })).status, 400);
@@ -822,7 +824,7 @@ test('editar de novo pela página: ajuste continua do projeto, outro jeito volta
 
 test('/api/estado: tempo de cada vídeo e os números da Edição', { timeout: 20000 }, async t => {
   let soltar = null; const s = await subir(t, { runners: { edicao: async ({ comando }) => { if (comando === 'ESCOLHAS_PRONTAS') await new Promise(r => { soltar = r; }); return { estado: {}, sessao: 'S' }; }, previa: async ({ pastaVideo }) => fs.writeFileSync(path.join(pastaVideo, 'edit', 'previa.mp4'), 'v') } });
-  assert.deepEqual((await s.estado()).edicao, { noMes: 0, mediaMs: null, naFila: 0, medidas: 0 });
+  assert.deepEqual((await s.estado()).edicao, { noMes: 0, porVideoMs: null, naFila: 0, medidas: 0 });
   const { store, cronometro } = s.app.orquestrador;
   for (const id of ['a', 'b']) {
     fs.mkdirSync(path.join(store.pasta(id), 'edit'), { recursive: true }); fs.writeFileSync(path.join(store.pasta(id), 'edit', 'painel-contexto.json'), JSON.stringify({ videos: [{ duracao: 60 }] }));
@@ -833,7 +835,7 @@ test('/api/estado: tempo de cada vídeo e os números da Edição', { timeout: 2
   let e = await s.ate(() => soltar && true); const de = (e, id) => e.videos.find(v => v.id === id);
   e = await s.estado(); const [fazendo, espera] = de(e, 'a').naFila ? ['b', 'a'] : ['a', 'b'];
   assert.deepEqual(de(e, fazendo).tempo, { texto: 'Faltam uns 10 min' }); assert.equal(de(e, espera).tempo, null);
-  assert.deepEqual(e.edicao, { noMes: 0, mediaMs: 600e3, naFila: 1, medidas: 1 });
+  assert.deepEqual(e.edicao, { noMes: 0, porVideoMs: 600e3, naFila: 1, medidas: 1 });
   const um = soltar; um(); await s.ate(() => soltar !== um); soltar(); e = await s.ate(e => e.videos.every(v => v.etapa === 'aprovacao-video' && !v.trabalhando));
   assert.deepEqual([e.edicao.naFila, e.edicao.medidas, ...e.videos.map(v => v.tempo)], [0, 3, null, null]);
 });

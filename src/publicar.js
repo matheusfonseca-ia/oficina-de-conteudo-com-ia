@@ -37,7 +37,6 @@ export function cuidarDasContas(estado) {
     api.get('/api/postforme/contas').then(r => contasPFM.set(v.id, { contas: r.contas || [], redes: r.redes || [] })).catch(err => contasPFM.set(v.id, { erro: err.message })).finally(() => aoCarregar());
   }
 }
-export const contasDe = id => contasPFM.get(id);
 
 // "Onde postar" + "Quando". Ticks and the date are painted after the render (pintarPublicar), so toggling them never
 // changes the HTML that the section compares.

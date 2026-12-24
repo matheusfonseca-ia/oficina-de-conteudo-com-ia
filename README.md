@@ -63,9 +63,9 @@ Cada sala abre numa janela grande: a lista fica na esquerda e o que você escolh
 
 ## Acompanhar uma edição
 
-No topo da sala **Edição** aparece o vídeo que está sendo editado, em que passo ele está (Transcrição, Cortes, Gráficos, Legendas, Som e Conferência) e quanto falta. Embaixo, três números: quantos vídeos você editou no mês, quantos estão na fila e quanto tempo leva cada um, em média.
+No topo da sala **Edição** aparece o vídeo que está sendo editado, em que passo ele está (Transcrição, Cortes, Gráficos, Legendas, Som e Conferência) e quanto falta. Embaixo, três números: quantos vídeos você editou no mês, quantos estão na fila e quanto tempo cada um costuma levar.
 
-O tempo é um palpite. A Oficina mede quanto demoram as suas edições e aprende com elas, por isso a primeira não mostra quanto falta. Se passar do previsto, aparece "Está demorando mais que o costume", e a edição continua normalmente. Com o Codex ou o OpenCode, os passos podem não aparecer.
+O tempo é um palpite. A Oficina mede quanto demoram as suas edições e aprende com elas, por isso a primeira não mostra quanto falta. Ela conta com o tamanho da gravação e com o que a barra já andou. Se passar do previsto, aparece "Está demorando mais que o costume", e a edição continua normalmente. Com o Codex ou o OpenCode, os passos podem não aparecer.
 
 ## Carrosséis
 
@@ -103,10 +103,10 @@ Quando uma gravação pede o formato e o estilo, a sala **Edição** mostra uma 
 
 Um estilo pode vir de dois lugares:
 
-- **De um vídeo seu:** todo vídeo exportado entra sozinho na galeria, com o formato, o visual, a música, as cores e os ajustes que você pediu. Vídeos com as mesmas escolhas viram um cartão só. Se quiser dar um nome e mudar as regras, clique em **Guardar este estilo de edição**, em Prontos. Se não quiser ver um deles, abra o cartão e clique em **Não mostrar este**.
+- **De um vídeo seu:** todo vídeo exportado entra sozinho na galeria, com o formato, o visual, a música, as cores e os ajustes que você pediu. Vídeos com as mesmas escolhas viram um cartão só. Se quiser dar um nome a um estilo, clique em **Guardar este estilo de edição**, em Prontos. Se não quiser ver um deles, abra o cartão em **Estilos de vídeo** e clique em **Não mostrar este** (o que tem o selo **Último** fica sempre).
 - **De um vídeo que você gosta:** em **Estilos de vídeo**, cole o link do Reels, TikTok, Short ou vídeo do YouTube e clique em **Aprender este estilo** (ou mande o arquivo). A Edição assiste, mede os cortes, a legenda e as cores e monta o estilo. O link tem que ser de um vídeo, não de um perfil, com até 15 minutos.
 
-Em **Estilos de vídeo** fica a mesma galeria. Lá você muda o nome e as regras dos estilos guardados, ou exclui.
+Em **Estilos de vídeo**, na sala **Edição**, fica a mesma galeria. Lá você abre um estilo guardado e clica em **Mudar nome e regras** ou em **Excluir**.
 
 Alguns vídeos a rede não deixa baixar sem login (acontece no Instagram). Nesse caso, baixe você mesmo e mande o arquivo. O estilo copia o jeito de editar, não o conteúdo: as falas, as imagens e a marca da outra pessoa não vêm junto.
 

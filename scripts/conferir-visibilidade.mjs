@@ -156,7 +156,7 @@ async function volta(p, nome, raiz) {
   ok(!r.fora.length, `${nome}: e não sai da janela (${r.fora})`); ok(!r.apagados.length, `${nome}: o foco sempre aparece${r.apagados.map(x => `\n    ${x}`).join('')}`);
 }
 async function porTeclado(p, nome, abre, raiz, { dentro = null, fechar = 'Escape', gira = true } = {}) {
-  // In the gallery, a key right after the screen changed by itself does not count (telaQueMuda in src/acoes.js), and then the person presses again.
+  // In the gallery, a key right after the screen changed by itself does not count (telaQueMuda in src/cliques.js), and then the person presses again.
   for (let i = 0; i < 12; i++) { await p.focus(abre); await p.keyboard.press('Enter'); if (raiz !== '#ver-estilo' || await p.waitForSelector(raiz, { state: 'visible', timeout: 1200 }).then(() => true, () => false)) break; }
   await p.waitForSelector(raiz, { state: 'visible' }); await p.waitForTimeout(80); if (gira) await volta(p, nome, raiz);
   await dentro?.(); await redesenhar(p); if (fechar === 'Escape') await p.keyboard.press('Escape'); else { await p.focus(fechar); await p.keyboard.press('Enter'); } await p.waitForSelector(raiz, { state: 'hidden' });
@@ -228,6 +228,10 @@ const TECLADO = {
     const naCor = s => ate(foco(p, `#sec-edicao ${s}`), `cores da marca: o foco fica em ${s}`), assentar = async () => { await leitura(); await p.waitForTimeout(300); };
     await p.focus('#sec-edicao [data-tirar-cor="1"]'); await p.keyboard.press('Enter'); await p.waitForSelector('#sec-edicao [data-tirar-cor="1"]', { state: 'detached' }); await assentar(); await naCor('[data-carrossel="nova-cor"]');
     cores = ['#111111', '#222222', '#333333']; revDaMarca += 'z'; await lerDeNovo(p); await p.waitForSelector('#sec-edicao [data-tirar-cor="2"]');
+    // The same key again while the state is slow: the row on the screen is still the one that was taken away.
+    { const antes = cores; const devagar = async x => { await new Promise(k => setTimeout(k, 300)); await x.fallback().catch(() => {}); }; await p.route('**/api/estado', devagar);
+      await p.focus('#sec-edicao [data-tirar-cor="0"]'); await p.keyboard.press('Enter'); for (let i = 0; i < 40 && cores === antes; i++) await p.waitForTimeout(5); await p.waitForTimeout(30); await p.keyboard.press('Enter'); await p.waitForTimeout(900); await p.unroute('**/api/estado', devagar); await assentar();
+      ok(cores.join() === '#222222,#333333', `cores da marca, Enter de novo com o estado demorando: a próxima cor fica como era (${cores})`); cores = antes; revDaMarca += 'x'; await lerDeNovo(p); await p.waitForSelector('#sec-edicao [data-tirar-cor="2"]'); }
     await p.focus('#sec-edicao [data-cor-texto="1"]'); await p.keyboard.press(process.platform === 'darwin' ? 'Meta+A' : 'Control+A'); await p.keyboard.type('#ABCDEF'); await p.keyboard.press('Tab'); await p.waitForTimeout(200); await assentar(); ok(cores[1] === '#ABCDEF', `cores da marca: o código digitado é guardado (${cores})`); await naCor('[data-tirar-cor="1"]'); await p.keyboard.press('Tab'); await naCor('[data-cor="2"]');
     await p.focus('#sec-edicao [data-carrossel="nova-cor"]'); await p.keyboard.press('Enter'); await naCor('[data-cor-texto="3"]'); await p.keyboard.type('#445566'); await p.keyboard.press('Tab'); await p.waitForTimeout(200); await assentar(); ok(cores.length === 4, `cores da marca: a cor nova é guardada (${cores})`); await naCor('[data-tirar-cor="3"]'); await p.unroute('**/api/estilos-de-carrossel'); await p.unroute('**/api/marca');
     // Two styles of carousel waiting for the approval: the notice of one opens it in the place of the other.
@@ -289,7 +293,7 @@ async function provas(p) {
   ok((await girar('<div style="display:contents" inert><button>Fora do alcance</button></div>')).perdidos.some(x => /Fora do alcance/.test(x)), 'prova: acusa o botão que o Tab não alcança');
   ok((await girar('<button onfocus="document.querySelector(\'#ver-guia\').focus()">Foge</button>')).fora.length > 0, 'prova: acusa o foco que sai da janela');
   ok((await girar('<button id="apagado">Sem sinal</button>', '#apagado:focus-visible { outline: none; }')).apagados.some(x => /destaque/.test(x)), 'prova: acusa o foco que não aparece');
-  ok((await girar('<span style="position:relative"><button>Debaixo</button><i style="position:absolute;inset:0;background:var(--ink)"></i></span>')).apagados.some(x => /coberto/.test(x)), 'prova: acusa o foco coberto');
+  ok((await girar('<span style="position:relative"><button>Debaixo</button><i style="position:absolute;inset:0;background:var(--ink)"></i></span>')).apagados.some(x => /coberto/.test(x) && /por cima: .*\n.*400 ms depois: por cima/.test(x)), 'prova: acusa o foco coberto, e diz por quem');
   // Two that say the same, with nothing to tell them apart. The one with the focus goes away: the Oficina does not choose the other, and the check
   // that looks for that (noGemeo) sees when somebody does.
   await p.evaluate(() => { document.querySelector('#duvidas-topo').insertAdjacentHTML('beforeend', '<span id="plantado"><button>Desligar</button><button>Desligar</button></span>'); }); await p.focus('#plantado button'); await p.evaluate(() => { window.__olho.guardar(); document.querySelector('#plantado button').remove(); }); await lerDeNovo(p);

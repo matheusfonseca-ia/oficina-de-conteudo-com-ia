@@ -14,7 +14,7 @@ import { fazerPNG } from './fixtures/png.mjs';
 import { baixarImagem as baixarDeVerdade } from '../lib/baixar-imagem.mjs';
 import { renderFalso } from './fixtures/carrossel.mjs';
 import { criarFicha } from '../lib/ficha.mjs';
-import { itensEsperando } from '../lib/esperando.mjs';
+import { itensEsperando, salasComoEstao } from '../lib/esperando.mjs';
 
 const FAKE = path.join(import.meta.dirname, 'fixtures', 'claude-falso.mjs');
 const postagem = async () => ({ opcoes: [1, 2, 3].map(n => ({ angulo: `A${n}`, titulo: `T${n}`, legenda: `Legenda ${n}`, hashtags: ['#ia'] })), horario: '2099-01-01T21:00:00.000Z', motivoHorario: '' });
@@ -477,7 +477,7 @@ test('estilo por referência: juntar os prints, ver, tirar um e mandar desenhar 
   }
   assert.equal((await dele()).prints.length, 2); assert.deepEqual(sobras(dados), []);
   // Nothing about it counts, and the carousel still asks for a style to be created.
-  const e = await estado(), { rev, ...contas } = e.estilosDeCarrossel; assert.deepEqual(contas, { total: 0, aprovados: 0, desenhando: 0, praVer: 0, comErro: 0 }); assert.equal(e.salas.find(x => x.chave === 'edicao').estado, 'esperando'); assert.deepEqual(itensEsperando(e).map(i => i.falta), ['Criar estilo']);
+  const e = await estado(), { rev, ...contas } = e.estilosDeCarrossel; assert.deepEqual(contas, { total: 0, aprovados: 0, desenhando: 0, praVer: 0, comErro: 0 }); assert.equal(salasComoEstao(e, itensEsperando(e)).find(x => x.chave === 'edicao').estado, 'esperando'); assert.deepEqual(itensEsperando(e).map(i => i.falta), ['Criar estilo']);
   assert.equal((await ler('/api/marca')).ultimoVisual, 'estilo');
   await post(`${u}/prints`, PRINT(3)); await post(`${u}/prints`, PRINT(4)); const tirou = await chamar('DELETE', `${u}/prints/2`); assert.equal(tirou.status, 200); assert.deepEqual((await tirou.json()).prints.map(p => p.n), [1, 3, 4]); assert.equal((await chamar('DELETE', `${u}/prints/2`)).status, 404);
   const { prints } = await dele(), img = await get(`${u}/prints/3?v=${prints[1].em}`); assert.equal(img.status, 200); assert.equal(img.headers.get('content-type'), 'image/png'); assert.match(img.headers.get('cache-control'), /max-age/); assert.deepEqual(new Uint8Array(await img.arrayBuffer()), PRINT(3));

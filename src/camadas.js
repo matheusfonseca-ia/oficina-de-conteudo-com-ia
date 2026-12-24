@@ -24,7 +24,6 @@ const focaveis = el => [...el.querySelectorAll('a[href], button, input, textarea
 const naTela = c => !!c?.isConnected && c !== document.body && c.checkVisibility({ visibilityProperty: true });
 
 function neutroDe(c) {
-  if (c.id === 'sala') return focaveis(c.el())[0];
   const alvo = c.el().querySelector(c.neutro || '.caixa'); if (alvo.tabIndex < 0) alvo.tabIndex = -1; // on purpose: now it can have the focus, still out of the Tab
   return alvo;
 }

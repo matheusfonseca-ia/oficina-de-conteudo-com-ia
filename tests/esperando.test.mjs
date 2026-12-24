@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { CHAMADAS, contarPorSala, esperandoVoce, fazendoNaEdicao, itensEsperando, salaDoVideo } from '../lib/esperando.mjs';
+import { CHAMADAS, contarPorSala, esperandoVoce, fazendoNaEdicao, itensEsperando, salaDoVideo, salasSemVideo } from '../lib/esperando.mjs';
 import { ETAPAS, criarCarrossel, criarFicha } from '../lib/ficha.mjs';
 
 const video = (etapa, extra = {}) => ({ ...criarFicha({ id: etapa, porta: 'ideia', tema: `Tema ${etapa}`, agora: 1 }), etapa, ...extra });
@@ -117,4 +117,12 @@ test('texto curto novo em CHAMADAS não faz uma etapa esperar', t => {
 
 test('a página pode importar: nada de node:* nem de tela', () => {
   const codigo = fs.readFileSync(new URL('../lib/esperando.mjs', import.meta.url), 'utf8').replace(/^\s*\/\/.*$/gm, ''); assert.doesNotMatch(codigo, /node:|window|document|localStorage/);
+});
+
+test('uma sala trabalhando sem nenhum vídeo dela na lista tem a própria linha', () => {
+  const sala = (chave, estado = 'trabalhando') => ({ chave, estado }), quais = (salas, ...videos) => salasSemVideo(salas, videos).map(s => s.chave).join();
+  assert.equal(quais([sala('pesquisa'), sala('roteiro'), sala('edicao', 'ocioso'), sala('postagem', 'esperando')]), 'pesquisa,roteiro');
+  assert.equal(quais([sala('pesquisa'), sala('edicao')], video('editando')), 'pesquisa');
+  // A carousel whose slides are being changed opens in the Postagem, and it is still what the other room is doing.
+  assert.equal(quais([sala('roteiro'), sala('edicao')], carrossel('montando-carrossel', { postagem: { legenda: 'x' } })), 'roteiro');
 });

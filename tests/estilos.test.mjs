@@ -158,7 +158,7 @@ test('excluir o estilo de um link não estraga o estilo guardado de um vídeo qu
 test('referência: resposta ruim ou download recusado viram erro no pedido, e "Tentar de novo" não baixa outra vez', async () => {
   const m = montar({ json: null }); let downloads = 0; const baixar = m.runners.baixar; m.e.runners.baixar = async a => { downloads++; return baixar(a); };
   const p = m.e.aprenderDoLink({ link: 'https://youtu.be/abc' }); await m.e.esperarOcioso();
-  assert.match(m.banco.pedido(p.id).erro, /sem escrever o estilo/); assert.equal(m.e.resumo().erro !== null, true);
+  assert.match(m.banco.pedido(p.id).erro, /sem escrever o estilo/); assert.equal(m.e.resumo().comErro, 1);
   m.e.tentar(p.id); await m.e.esperarOcioso(); assert.equal(downloads, 1);
   await m.e.dispensar(p.id); assert.equal(m.banco.ler().pedidos.length, 0); assert.throws(() => m.e.tentar(p.id), /não está mais aqui/);
   assert.throws(() => m.e.aprenderDoLink({ link: 'https://instagram.com/x' }), e => e.status === 400 && /perfil/.test(e.message));

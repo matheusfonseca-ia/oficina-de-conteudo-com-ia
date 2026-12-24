@@ -6,6 +6,7 @@ import { ETAPAS, ehCarrossel, podeDesfazer, podeVoltarPraAprovacao, salaDaEtapa,
 import { salaDoVideo } from '../lib/esperando.mjs';
 import { NOMES, ORDEM } from './layout.js';
 import { camadaDeCima } from './camadas.js';
+import { segurarSegundoClique } from './cliques.js';
 import { aoMudarSala, mostrarSala, salaAberta } from './janela.js';
 
 export const campo = (rotulo, html) => (html ? `<div class="campo"><dt>${rotulo}</dt><dd>${html}</dd></div>` : '');
@@ -40,7 +41,7 @@ export const nadaAberto = (titulo, texto, botao = '') => `<div class="nada-abert
 export const comecarPor = (lista, texto = lista.length === 1 ? 'Abrir' : 'Começar pelo primeiro') => `<button class="forte" data-pasta="${esc(lista[0].id)}">${texto}</button>`;
 
 // An item with one thing to do now: it scrolls, and the bar with the main button stays under it, always in view (`barra`: '' for none).
-export const comBarra = (id, corpo, barra) => `<div class="post"${id ? ` data-id="${esc(id)}"` : ''}><div class="rolagem">${corpo}</div><div class="barra-do-post" data-parte="barra">${barra}</div></div>`;
+export const comBarra = (id, corpo, barra) => `<div class="post"${id ? ` data-id="${esc(id)}"` : ''}><div class="rolagem" data-parte="corpo">${corpo}</div><div class="barra-do-post" data-parte="barra">${barra}</div></div>`;
 
 // ---- a player inside a room (.post-midia) ----
 // `dica`: what to do when the browser cannot play it.
@@ -116,7 +117,7 @@ export function criarSecao(secao, { html, clique, tem, colunas = false, depois =
     if (!estado || salaAberta() !== secao || compondo) return;
     if (el.contains(document.activeElement) && document.activeElement.matches('input[type="datetime-local"], input[type="color"]')) return; // choosing the time or the colour: wait
     const v = estado.videos.find(x => x.id === s.aberta), era = el.contains(document.activeElement) ? document.activeElement : clicado?.b, quem = era && era === clicado?.b ? clicado.quem : quemE(era);
-    pintar(el, html(s, estado, v && !tem(v) ? foiPraOutraSala(v) : null)); calar(); depois?.(el, estado); acolherFoco(era, quem);
+    pintar(el, html(s, estado, v && !tem(v) ? foiPraOutraSala(v) : null), () => { calar(); depois?.(el, estado); }); acolherFoco(era, quem);
   };
   // The keyboard goes on from somewhere: a repaint takes away the button that was clicked, or the field of a video that left.
   // `era`: who had the focus. The same button drawn again, or Voltar, or the folder the student came from.
@@ -141,6 +142,7 @@ export function criarSecao(secao, { html, clique, tem, colunas = false, depois =
     finally { if (btn) btn.disabled = false; }
   };
   guardarRascunhos(el);
+  segurarSegundoClique(el);
   // Enter held down presses the button once, and not whatever takes its place.
   el.addEventListener('keydown', e => { if (e.repeat && e.key === 'Enter' && e.target.matches('button')) e.preventDefault(); });
   el.addEventListener('compositionstart', () => { compondo = true; }); el.addEventListener('compositionend', () => { compondo = false; });

@@ -1,0 +1,23 @@
+// One click, one decision: the screen changes by itself under the mouse, and the second click of a double click lands on whatever showed up
+// there. The time is the one of the click, not of when a busy page got to it.
+const PRESSA = 600;
+// Which button is this one, for who is clicking: the same after it is drawn again, and another one when it does something else or belongs to
+// something else (the next network, another idea). An arrow stays the same one, wherever it leads now: that is its `data-foco`.
+function oQueDecide(b) {
+  if (!b) return null;
+  const { foco, ...faz } = b.dataset;
+  return JSON.stringify([foco ?? faz, foco || Object.keys(faz).length ? '' : b.id || b.textContent, b.closest('[data-id]')?.dataset.id]);
+}
+let ultimoClique = 0; // when
+let rajada = null; // clicks in a row on the same point: what the first one decided
+if (typeof document !== 'undefined') document.addEventListener('click', e => {
+  const quando = ultimoClique = e.timeStamp, segue = rajada && quando - rajada.quando < PRESSA && Math.hypot(e.clientX - rajada.x, e.clientY - rajada.y) < 12;
+  if (e.detail) rajada = { quando, x: e.clientX, y: e.clientY, em: segue ? rajada.em : oQueDecide(e.target.closest?.('button')), segue }; else rajada = null; // the keyboard
+}, true);
+// `b`: the button under the second click, or null.
+export const cliqueSemQuerer = b => !!rajada?.segue && rajada.em !== oQueDecide(b);
+// Holds, in all of `el`, the second click that got to another button. The arrows, the numbers and any button clicked fast go on answering.
+export const segurarSegundoClique = el => el.addEventListener('click', e => { const b = e.target.closest('button'); if (b && cliqueSemQuerer(b)) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+// A reading of the state may change what is under the mouse right before the click gets there: for a moment after that, what was
+// clicked is not what the person saw. `mudou()`: something was redrawn by itself. `cedo()`: the click being handled came too soon.
+export function telaQueMuda() { let em = -Infinity; return { mudou() { em = performance.now(); }, cedo: () => ultimoClique - em < PRESSA }; }

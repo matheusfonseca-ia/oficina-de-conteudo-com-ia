@@ -223,7 +223,7 @@ async function noMeioDoVoo(p) {
 async function programaFaltando(p) {
   const exec = quais => cmd => ({ ok: !quais.includes(cmd), naoAchou: quais.includes(cmd) }), nada = path.join(dados, 'nada'), tudo = quais => checarFerramentas({ exec: exec(quais), skillsDir: nada, maquinaDir: nada, windows: true });
   const todas = [['claude'], ['ffmpeg'], ['ffprobe'], ['python3', 'python'], ['hyperframes'], []].map(tudo), maior = todas.reduce((a, b) => (b.mensagem.length > a.mensagem.length ? b : a)), doMotor = { ok: false, mensagem: 'Rode de novo o instalador da Oficina (instalar.ps1 no Windows, instalar.sh no Mac).', itens: [{ nome: 'Motor da Oficina', ok: false }] };
-  let falta = maior, instalado = null; await p.route('**/api/estado', async x => { const j = await (await x.fetch()).json(); j.checagem = falta; if (!falta.ok) Object.assign(j.salas.find(s => s.chave === 'edicao'), { estado: 'problema', texto: falta.mensagem, fazendo: resumoDasSalas(carregarSalas(), [], falta).find(s => s.chave === 'edicao').fazendo }); await x.fulfill({ json: j }); });
+  let falta = maior, instalado = null; await p.route('**/api/estado', async x => { const j = await (await x.fetch()).json(); j.checagem = falta; if (!falta.ok) Object.assign(j.salas.find(s => s.chave === 'edicao'), { fazendo: resumoDasSalas(carregarSalas(), [], falta).find(s => s.chave === 'edicao').fazendo }); await x.fulfill({ json: j }); });
   await p.route('**/api/checagem', x => { falta = instalado || falta; return x.fulfill({ json: falta }); }); // only looking again finds what was installed
   const claude = todas[0], placa = '.badge[data-sala="edicao"]', bloco = '#sala-reparo';
   ok(claude.mensagem === maior.mensagem || maior.mensagem.length >= claude.mensagem.length, `a mensagem mais comprida tem ${maior.mensagem.length} letras`);
@@ -253,9 +253,22 @@ async function deAcordo(p) {
   await p.click(placa); ok(await visivel(p, `#sec-postagem [data-id="${id}"] .erro`), 'a placa leva pra ele'); await fecharASala(p);
 }
 
+// The opening view, with the balloon on each of the five rooms: whole, on its card and over no other one. The server is left as it is: what
+// waits is taken out of what it answers.
+async function balaoNasCinco(p) {
+  const quem = { roteiro: por('Só o roteiro', 'aprovacao-roteiro', { roteiro }), edicao: por('Só o estilo', 'escolhas-edicao'), postagem: por('Só postar', 'pronto-pra-postar', { postagem }), analise: por('Só o aprendizado', 'concluido', { postagem, analise: { proxima: null, leituras: [{ marco: '48h', em: new Date().toISOString(), numeros: { total: {} }, resumo: 'Foi bem.', funcionou: [], melhorar: [], nota: 4, links: {}, aprendizado: 'Comece com um número.', decisao: null }] } }) };
+  let sala = 'pesquisa'; await p.route('**/api/estado', async x => { const j = await (await x.fetch()).json(); j.videos = j.videos.filter(v => v.id === quem[sala]); j.ideias = { ...j.ideias, novas: {}, erros: {}, ideiasComErro: {} }; j.resumo = null; j.inicio.convite = true; await x.fulfill({ json: j }); });
+  for (const [width, height] of [[800, 700], [1024, 700], [1280, 720], [1440, 900]]) for (sala of ['pesquisa', 'roteiro', 'edicao', 'postagem', 'analise']) {
+    await p.setViewportSize({ width, height }); await p.evaluate(() => window.ESC.lerEstado()); await quieta(p); await p.waitForTimeout(80); const b = await balao(p);
+    ok(b?.sala === sala && b.inteiro && b.livre, `${width}x${height}: o balão na placa da ${sala}, inteiro e sem cobrir outra (${JSON.stringify(b)})`); if (width === 800) await captar(p, `balao-800-${sala}`);
+  }
+  await p.unrouteAll({ behavior: 'ignoreErrors' });
+}
+
 const so = process.argv[2]?.split(',');
 const parte = async (nome, fn, p) => { try { await pronta(p); await fn(p); } catch (e) { ok(false, `parou em "${nome}": ${String(e.message || e).split(/\r?\n/)[0]}`); await captar(p, `erro-${nome}`).catch(() => {}); } };
 if (!so || so.includes('convite')) await parte('convite', convite, page);
 await Promise.all([['cliques', cliques], ['placas', placas], ['mouse', mouse], ['menosMovimento', menosMovimento], ['tamanhos', tamanhos], ['beiradas', beiradas], ['reconectar', reconectar], ['noMeioDoVoo', noMeioDoVoo], ['leituraAtrasada', leituraAtrasada], ['programaFaltando', programaFaltando]].filter(([nome]) => !so || so.includes(nome)).map(async ([nome, fn]) => { const p = await novaPagina(); await parte(nome, fn, p); await p.close(); }));
 if (!so || so.includes('deAcordo')) await parte('deAcordo', deAcordo, page);
+if (!so || so.includes('balaoNasCinco')) { const p = await novaPagina(); await parte('balaoNasCinco', balaoNasCinco, p); await p.close(); } // last: its videos would be waiting in the others too
 await terminar();

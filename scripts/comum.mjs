@@ -50,7 +50,7 @@ export async function escolherArquivo(p, onde, arquivos) {
   await escolha.setFiles(typeof arquivos === 'function' ? await arquivos() : arquivos);
 }
 // Opens a style of the gallery, or uses one, like a person: a click that comes right after the screen changed by itself does not count
-// (telaQueMuda in src/acoes.js), and then they click again.
+// (telaQueMuda in src/cliques.js), and then they click again.
 // `apareceu`: a selector that says it worked. Without it: the window opened or, for a button of its own, closed (or tells how it went).
 export async function clicarNoEstilo(p, botao, apareceu = null) {
   const feito = () => p.waitForFunction(([a, s]) => { if (s) return !!document.querySelector(s)?.checkVisibility(); const j = document.querySelector('#ver-estilo'); return a ? j.classList.contains('aberta') : !j.classList.contains('aberta') || !!j.querySelector('.o-que-deu'); }, [!botao.startsWith('#ver-estilo'), apareceu], { timeout: 750 }).then(() => true, () => false);
