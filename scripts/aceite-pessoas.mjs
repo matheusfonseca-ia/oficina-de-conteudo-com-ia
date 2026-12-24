@@ -1,7 +1,7 @@
 // The three made-up people of the acceptance (aceite-carrossel.mjs) and what each one asks for. Nobody here exists: what the pasted texts and the
 // video tell are cases in the person's own words, and the themes are open enough for the Oficina to find a real story on the web.
 //   estilo: the three of the 0.8.0, in "Meu estilo" · tweets: two by theme and one by pasted text · soTexto: two more by theme, of the person's everyday,
-//   only asked with --so-texto · video, referencia: only one person has each
+//   only asked with --so-texto · entrega, in half of the calls: what the person receives · video, referencia: only one person has each
 export function pessoas() {
   const semReferencias = { formatos: [], pessoas: [], edicao: [], estatico: [], carrossel: [] };
   return {
@@ -27,7 +27,7 @@ Eu deixei essa lista pronta pra levar no celular. Quem quiser, eu mando.` },
       ],
       tweets: [
         { objetivo: 'ensinar', de: 'tema', texto: 'A cidade que tirou o ultraprocessado da merenda das escolas e colocou comida feita na hora', chamada: { para: 'salvar' } },
-        { objetivo: 'contato', de: 'tema', texto: 'Como o arroz com feijão virou o prato de todo dia do brasileiro', chamada: { para: 'comentar', palavra: 'PRATO' } },
+        { objetivo: 'contato', de: 'tema', texto: 'Como o arroz com feijão virou o prato de todo dia do brasileiro', chamada: { para: 'comentar', palavra: 'PRATO', entrega: 'uma lista de sete jantares de arroz com feijão, um pra cada dia, com o que muda no prato' } },
         { objetivo: 'vender', de: 'texto', chamada: { para: 'direct' }, texto: `Uma paciente minha trabalha em loja de shopping e sai às dez da noite. Vou chamar ela de C., porque ela não gosta de aparecer.
 
 Ela chegou na primeira consulta com uma pasta. Dentro tinha quatro dietas impressas, de quatro lugares diferentes. Todas mandavam jantar às sete. Às sete ela está atendendo cliente.
@@ -43,7 +43,7 @@ No terceiro mês a gente já mexia no fim de semana, que era o que faltava. Ela 
 É assim que eu trabalho no acompanhamento: são três meses, uma consulta por mês, e o plano muda conforme a sua semana muda. Se você sai às dez da noite, o plano sai às dez da noite também.` },
       ],
       soTexto: [
-        { objetivo: 'vender', de: 'tema', texto: 'Por que a dieta que começa na segunda acaba na quarta', chamada: { para: 'direct' } },
+        { objetivo: 'vender', de: 'tema', texto: 'Por que a dieta que começa na segunda acaba na quarta', chamada: { para: 'direct', entrega: 'uma conversa de dez minutos, de graça, pra ver em que dia da semana o plano costuma cair' } },
         { objetivo: 'ensinar', de: 'tema', texto: 'O que fazer quando a criança só quer comer a mesma coisa todo dia', chamada: { para: 'seguir' } },
       ],
     },
@@ -68,9 +68,9 @@ Custa R$ 450 por mês, sem taxa de abertura e sem fidelidade.` },
         { objetivo: 'contato', de: 'tema', texto: 'Cinco papéis que todo médico devia guardar desde o primeiro plantão', chamada: { para: 'comentar', palavra: 'PLANTAO' } },
       ],
       tweets: [
-        { objetivo: 'vender', de: 'tema', texto: 'Como a declaração pré-preenchida do imposto de renda começou no Brasil e o que ela mudou pra quem recebe de vários lugares', chamada: { para: 'bio' } },
+        { objetivo: 'vender', de: 'tema', texto: 'Como a declaração pré-preenchida do imposto de renda começou no Brasil e o que ela mudou pra quem recebe de vários lugares', chamada: { para: 'bio', entrega: 'um diagnóstico gratuito: eu digo por escrito o que falta conferir na sua declaração' } },
         { objetivo: 'ensinar', de: 'tema', texto: 'O hospital que colocou uma lista de papel na UTI e o que aconteceu depois', chamada: { para: 'seguir' } },
-        { objetivo: 'contato', de: 'texto', chamada: { para: 'comentar', palavra: 'INFORME' }, texto: `Um médico me procurou em abril com uma sacola de farmácia. Dentro tinha papel de sete lugares onde ele tinha dado plantão no ano anterior.
+        { objetivo: 'contato', de: 'texto', chamada: { para: 'comentar', palavra: 'INFORME', entrega: 'a folha de quatro colunas, pronta pra preencher no celular' }, texto: `Um médico me procurou em abril com uma sacola de farmácia. Dentro tinha papel de sete lugares onde ele tinha dado plantão no ano anterior.
 
 Ele achava que eram cinco. Dois ele nem lembrava, porque tinha coberto a escala de um colega em janeiro e nunca mais voltou lá.
 
@@ -85,7 +85,7 @@ No ano seguinte ele me mandou a folha em março. Eram nove lugares. Não faltou 
 Eu uso essa folha com todo mundo que atendo. Quem quiser, eu mando.` },
       ],
       soTexto: [
-        { objetivo: 'contato', de: 'tema', texto: 'Por que médico que não esconde nada também cai na malha fina', chamada: { para: 'comentar', palavra: 'MALHA' } },
+        { objetivo: 'contato', de: 'tema', texto: 'Por que médico que não esconde nada também cai na malha fina', chamada: { para: 'comentar', palavra: 'MALHA', entrega: 'a lista do que comparar com cada informe antes de mandar a declaração' } },
         { objetivo: 'ensinar', de: 'tema', texto: 'O que custa deixar a papelada pra resolver depois', chamada: { para: 'salvar' } },
       ],
       // One carousel in the style made from the prints.
@@ -112,7 +112,7 @@ Se já deu ruim: tira do vaso, corta a raiz preta e mole, põe em terra seca nov
         { objetivo: 'contato', de: 'tema', texto: 'Qual planta combina com o canto mais escuro da sua casa', chamada: { para: 'comentar', palavra: 'CANTO' } },
       ],
       tweets: [
-        { objetivo: 'contato', de: 'tema', texto: 'A planta que passou décadas viva dentro de uma garrafa fechada', chamada: { para: 'comentar', palavra: 'GARRAFA' } },
+        { objetivo: 'contato', de: 'tema', texto: 'A planta que passou décadas viva dentro de uma garrafa fechada', chamada: { para: 'comentar', palavra: 'GARRAFA', entrega: 'a lista das plantas que aguentam ficar numa garrafa e o passo a passo pra montar a sua' } },
         { objetivo: 'vender', de: 'tema', texto: 'A loja de plantas que começou pequena vendendo pra quem achava que matava tudo', chamada: { para: 'bio' } },
         { objetivo: 'ensinar', de: 'texto', chamada: { para: 'salvar' }, texto: `Dona Célia entrou na loja com um vaso no colo, igual quem leva cachorro no veterinário. Era uma espada-de-são-jorge, tombada pro lado.
 
@@ -130,7 +130,7 @@ O que eu aprendi com a Dona Célia: dia de regar não existe. Cada planta tem a 
       ],
       soTexto: [
         { objetivo: 'ensinar', de: 'tema', texto: 'Por que tanta planta morre de excesso de cuidado', chamada: { para: 'salvar' } },
-        { objetivo: 'contato', de: 'tema', texto: 'A planta que você herdou de alguém e tem medo de perder', chamada: { para: 'direct' } },
+        { objetivo: 'contato', de: 'tema', texto: 'A planta que você herdou de alguém e tem medo de perder', chamada: { para: 'direct', entrega: 'uma olhada na foto da sua planta, e eu digo o que fazer primeiro' } },
       ],
       // A finished video, already exported: what she says in it (edit/transcricao.md) and the summary (edit/resumo.md).
       video: {

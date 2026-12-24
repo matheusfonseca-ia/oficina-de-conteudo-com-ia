@@ -2,7 +2,7 @@
 // leitura.html. The two reports are made from the folders alone, so they always have everything that is in --pasta, also from earlier runs.
 import fs from 'node:fs';
 import path from 'node:path';
-import { historiaEmTexto } from '../lib/apuracao.mjs';
+import { historiaEmTexto, orientacaoEmTexto, todosOsFatos } from '../lib/apuracao.mjs';
 import { ehDaWeb, textoDaChamada, visualDe } from '../lib/carrossel.mjs';
 import { opcoesDaPostagem } from '../lib/postagem.mjs';
 
@@ -68,21 +68,22 @@ export function guardarCarrossel({ app, id, v, destino }) {
   gravarJSON(path.join(destino, 'carrossel.json'), { tema: ficha.tema, de: c.de, assunto: c.assunto, pedido: cs.origem(id), visual: v.visual, objetivo: v.objetivo, chamada: v.chamada, estilo: v.estilo?.nome ?? null, historia: v.historia, recado: v.recado, conferencia, jeito: c.jeito ?? null,
     slides: v.slides.map(s => ({ tipo: s.tipo, campos: s.campos, foto: s.foto, segunda: s.segunda?.foto ?? null, fotoSua: s.fotoSua, desenho: s.desenho, avisos: s.avisos })), postagem: ficha.postagem });
   // The words of each page, which the screen never gets, go along: whoever checks the facts starts from them.
-  const trechos = new Map((cs.fatos(id)?.fatos || []).map(f => [`${f.fato}\n${f.link}`, f.trecho])); gravarJSON(path.join(destino, 'fatos.json'), v.fatos.map(f => ({ ...f, trecho: trechos.get(`${f.fato}\n${f.link}`) }))); gravarJSON(path.join(destino, 'imagens.json'), daWeb);
+  const trechos = new Map(todosOsFatos(cs.fatos(id)).map(f => [`${f.fato}\n${f.link}`, f.trecho])); gravarJSON(path.join(destino, 'fatos.json'), v.fatos.map(f => ({ ...f, trecho: trechos.get(`${f.fato}\n${f.link}`) }))); gravarJSON(path.join(destino, 'imagens.json'), daWeb);
   fs.writeFileSync(path.join(destino, 'legendas.md'), legendas.map((o, i) => `## ${i + 1}. ${o.angulo || o.titulo || 'Legenda'}\n\n${o.legenda}\n\n${(o.hashtags || []).join(' ')}\n`).join('\n'));
   return { visual: v.visual, slides: v.slides.length, avisos: v.slides.reduce((n, s) => n + s.avisos.length, 0), fatos: v.fatos.length, achados: conferencia?.achados.length ?? null, lembretes: v.slides.filter(s => s.fotoSua).length, imagens: daWeb.filter(i => i.uso === 'no slide').length, medicao: c.medicao, problemas };
 }
 
 // Only the text, before any image (--so-texto): what there is to read, in one file, and the facts as above. → the numbers of it
 export function guardarTexto({ app, id, destino }) {
-  const cs = app.carrosseis, c = cs.exigir(id), f = cs.fatos(id), ficha = app.orquestrador.store.carregar(id), fatos = f?.fatos || [], conferencia = conferenciaDe(c), partes = [`# ${ficha.tema}`, [c.objetivo, textoDaChamada(c.chamada), `${c.slides.length} slides`, c.jeito?.entrada && `capa pedida: ${c.jeito.entrada}`].filter(Boolean).join(' · ')], por = (titulo, ...l) => partes.push(`## ${titulo}`, ...l);
+  const cs = app.carrosseis, c = cs.exigir(id), f = cs.fatos(id), ficha = app.orquestrador.store.carregar(id), fatos = todosOsFatos(f), conferencia = conferenciaDe(c), partes = [`# ${ficha.tema}`, [c.objetivo, textoDaChamada(c.chamada), `${c.slides.length} slides`, c.jeito?.entrada && `capa pedida: ${c.jeito.entrada}`, c.chamada.entrega ? `entrega: ${c.chamada.entrega}` : 'sem entrega'].filter(Boolean).join(' · ')], por = (titulo, ...l) => partes.push(`## ${titulo}`, ...l);
   if (c.recado) partes.push(`Recado na tela: ${c.recado}`);
   por('Slides', ...c.slides.flatMap((s, i) => [`### ${i + 1}`, Object.values(s.campos).flat().filter(Boolean).join('\n\n')]));
   if (c.de === 'texto') por('O que o dono escreveu', cs.origem(id));
   if (f?.achou) por('A história', historiaEmTexto(f));
   if (f?.candidatas?.length) por('Candidatas', f.candidatas.map((x, i) => `${i + 1}. ${x}`).join('\n'));
-  if (fatos.length) por(f.achou ? 'Fatos' : 'Fatos de apoio', fatos.map((x, i) => `${i + 1}. ${x.fato}\n   ${x.link}${x.trecho ? `\n   Na página: ${x.trecho}` : ''}`).join('\n'));
-  if (conferencia) por('Conferência nas páginas', conferencia.falhou ? 'Não deu pra conferir.' : conferencia.achados.map(a => `- Slide ${a.slide || 'que saiu'}, ${a.gravidade}: “${a.frase}” ${a.oQueAPaginaDiz ? `A página diz: ${a.oQueAPaginaDiz}` : 'Nenhuma página fala disso.'}`).join('\n') || 'Nada a corrigir.');
+  const listar = l => l.map((x, i) => `${i + 1}. ${x.fato}\n   ${x.link}${x.trecho ? `\n   Na página: ${x.trecho}` : ''}`).join('\n');
+  if (f?.fatos.length) por(f.achou ? 'Fatos' : 'Fatos de apoio', listar(f.fatos)); if (orientacaoEmTexto(f)) por('Orientação pra tarefa', listar(f.orientacao));
+  if (conferencia) por('Conferência nas páginas', conferencia.falhou ? 'Não deu pra conferir.' : conferencia.achados.map(a => `- Slide ${a.slide || 'que saiu'}${a.sobre ? ` (${a.sobre})` : ''}, ${a.gravidade}: “${a.frase}” ${a.oQueAPaginaDiz ? `A página diz: ${a.oQueAPaginaDiz}` : 'Nenhuma página fala disso.'}`).join('\n') || 'Nada a corrigir.');
   fs.mkdirSync(destino, { recursive: true }); fs.writeFileSync(path.join(destino, 'texto.md'), `${partes.join('\n\n')}\n`); gravarJSON(path.join(destino, 'fatos.json'), fatos);
   return { slides: c.slides.length, fatos: fatos.length, achados: conferencia?.achados.length ?? null };
 }
