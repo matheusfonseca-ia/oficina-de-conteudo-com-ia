@@ -18,6 +18,12 @@ test('asterisco sozinho, sobrando ou em sequência não quebra nada', () => {
   assert.deepEqual(partesDoTweet('**a** e **b'), [[n('a'), c(' e **b')]]); assert.deepEqual(partesDoTweet('****'), [[c('****')]]);
   assert.deepEqual(partesDoTweet(''), [[]]);
 });
+test('todo ** que o slide mostraria é avisado, também colado em outro; contagem e texto seguem o que aparece', () => {
+  const mostra = t => partesDoTweet(t).map(l => l.map(p => p.texto).join('')).join('\n');
+  for (const [texto, aberto, visto] of [['Oi ****b** fim', true, 'Oi **b fim'], ['**** **', true, '** '], ['a******', true, 'a**'], ['a **b', true, 'a **b'], ['**a** e **b', true, 'a e **b'], ['***a***', false, '*a*'], ['**a****b**', false, 'ab'], ['**a\n\nb**', false, 'a\n\nb'], ['2 * 3', false, '2 * 3']]) {
+    assert.equal(mostra(texto), visto, texto); assert.equal(negritoAberto(texto), aberto, texto); assert.equal(semNegrito(texto), visto, texto); assert.equal(letrasDoTweet(texto), visto.length, texto);
+  }
+});
 test('emoji composto, bandeira e número com moldura contam uma letra cada', () => {
   for (const e of ['👩🏽‍🍳', '🇧🇷', '1️⃣', '👨‍👩‍👧‍👦', '❤️']) assert.equal(letrasDoTweet(e), 1, e);
   assert.equal(letrasDoTweet('a\n\nb'), 4); assert.equal(semNegrito('A **IA** voltou\n\n**Agora**'), 'A IA voltou\n\nAgora');

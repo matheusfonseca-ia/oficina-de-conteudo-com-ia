@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { digital, lerEstilo, montarPagina } from '../lib/pagina-de-slides.mjs';
 import { contrasteEm, lerPNG } from '../lib/png.mjs';
 import { defeitosDe } from '../lib/medir-slides.mjs';
@@ -212,4 +213,20 @@ test('defeitos do Tweet, com a frase que o aluno lê', () => {
   assert.deepEqual(de({ visual: v(), segunda: v({ escala: 1.5 }) }), [['imagem-pequena', 'segunda', 'A segunda imagem é pequena pra esse espaço e vai sair sem nitidez.']]); assert.match(de({ visual: v({ escala: 1.5 }), segunda: v() })[0][2], /^A primeira imagem é pequena/);
   assert.deepEqual(de({}, { texto: 'a **b' }), [['negrito-aberto', 'texto', 'Tem um negrito que não fechou.']]); assert.deepEqual(de({}, { texto: 'a **b**' }), []);
   assert.deepEqual(defeitosDe(medida({ px: 28 }), liso(0)).map(d => d.codigo), ['letra-pequena'], 'nos oito tipos nada mudou');
+});
+test('Tweet enorme: só o que prova que não coube é desenhado; o texto guardado e a digital são os inteiros', () => {
+  const de = texto => { const s = tweet(texto), { html } = paginaDoTweet(s), corpo = html.slice(html.indexOf('<body>')); return { s, corpo, linhas: corpo.match(/<p>/g).length / 2, negritos: (corpo.match(/<b>/g) || []).length / 2, demais: /class="texto demais"/.test(corpo) }; }; // each slide goes in twice
+  const normal = de(Array(17).fill('**ab** c').join('\n')); assert.deepEqual([normal.linhas, normal.negritos, normal.demais], [17, 17, false]);
+  const muitas = de(Array(20_000).fill('ab').join('\n')); assert.equal(muitas.linhas, 20); assert.equal(muitas.demais, true); assert.equal(muitas.s.campos.texto.length, 59_999);
+  const pedacos = de('**a** b '.repeat(20_000)); assert.ok(pedacos.negritos <= 1000 && pedacos.demais, String(pedacos.negritos)); const reta = de('palavra '.repeat(20_000)); assert.ok(reta.corpo.length < 12_000 && reta.demais); const vazia = de('\u200b'.repeat(50_000) + 'fim'); assert.ok(vazia.demais, 'letra sem largura não esconde o corte');
+  const [a, b] = ['x', 'y'].map(fim => digital(tweet('ab\n'.repeat(5000) + fim), { estilo: ESTILO_DO_TWEET, fixos: doTweet, posicao: 1, total: 1 })); assert.notEqual(a, b);
+});
+test('sem o arquivo da Inter, a Oficina ainda abre: a versão do Tweet só é calculada no primeiro uso', () => {
+  const codigo = `import fs from 'node:fs'; const ler = fs.readFileSync; fs.readFileSync = (a, ...r) => { if (/Inter\\.ttf/.test(String(a))) throw new Error('sem a fonte'); return ler(a, ...r); };
+    const { ESTILO_DO_TWEET: e } = await import(${JSON.stringify(new URL('../lib/desenho-do-tweet.mjs', import.meta.url).href)}); try { e.versao; } catch (x) { console.log(e.dados.nome, x.message); }`;
+  assert.equal(execFileSync(process.execPath, ['--input-type=module', '-e', codigo], { encoding: 'utf8' }).trim(), 'Tweet sem a fonte');
+});
+test('mudar a conta do tamanho da imagem, no medidor, também refaz os Tweets', async t => {
+  const ler = fs.readFileSync, outra = async muda => { t.mock.method(fs, 'readFileSync', (a, ...r) => { const d = ler(a, ...r); return muda && /medidor-de-slides\.js$/.test(String(a)) ? Buffer.concat([d, Buffer.from('//')]) : d; }); const { ESTILO_DO_TWEET: e } = await import(`../lib/desenho-do-tweet.mjs?${muda}`), v = e.versao; t.mock.restoreAll(); return v; };
+  assert.equal(await outra(false), ESTILO_DO_TWEET.versao); assert.notEqual(await outra(true), ESTILO_DO_TWEET.versao);
 });
