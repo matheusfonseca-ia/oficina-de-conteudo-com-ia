@@ -77,17 +77,17 @@ test('the guide is seen once and stays seen', () => {
 
 test('novidade dos carrosséis: só pra quem viu o guia de antes, uma vez', () => {
   const novo = path.join(tmp(), 'novo'), antigo = tmp(), quebrado = tmp();
-  assert.deepEqual(lerInicio(novo), { guia: false, novidade: false, convite: true }, 'quem está chegando vê o guia, não a novidade');
-  marcarGuiaVisto(novo); assert.deepEqual(lerInicio(novo), { guia: true, novidade: false, convite: true }, 'o guia novo já fala de carrossel');
+  assert.deepEqual(lerInicio(novo), { guia: false, novidade: false, convite: true, tema: 'escuro' }, 'quem está chegando vê o guia, não a novidade');
+  marcarGuiaVisto(novo); assert.deepEqual(lerInicio(novo), { guia: true, novidade: false, convite: true, tema: 'escuro' }, 'o guia novo já fala de carrossel');
   fs.writeFileSync(path.join(antigo, 'inicio.json'), JSON.stringify({ guiaVistoEm: '2026-11-20T10:00:00.000Z' })); // written by 0.7.0
-  assert.deepEqual(lerInicio(antigo), { guia: true, novidade: true, convite: true });
-  marcarNovidadeVista(antigo); marcarNovidadeVista(antigo); assert.deepEqual(lerInicio(antigo), { guia: true, novidade: false, convite: true });
+  assert.deepEqual(lerInicio(antigo), { guia: true, novidade: true, convite: true, tema: 'escuro' });
+  marcarNovidadeVista(antigo); marcarNovidadeVista(antigo); assert.deepEqual(lerInicio(antigo), { guia: true, novidade: false, convite: true, tema: 'escuro' });
   assert.equal(JSON.parse(fs.readFileSync(path.join(antigo, 'inicio.json'), 'utf8')).guiaVistoEm, '2026-11-20T10:00:00.000Z', 'o que já estava lá fica');
-  fs.writeFileSync(path.join(quebrado, 'inicio.json'), '{'); assert.deepEqual(lerInicio(quebrado), { guia: false, novidade: false, convite: true });
+  fs.writeFileSync(path.join(quebrado, 'inicio.json'), '{'); assert.deepEqual(lerInicio(quebrado), { guia: false, novidade: false, convite: true, tema: 'escuro' });
 });
 test('quem revê o guia por conta própria também já viu a novidade', () => {
   const d = tmp(); fs.writeFileSync(path.join(d, 'inicio.json'), JSON.stringify({ guiaVistoEm: '2026-11-20T10:00:00.000Z' }));
-  marcarGuiaVisto(d); assert.deepEqual(lerInicio(d), { guia: true, novidade: false, convite: true });
+  marcarGuiaVisto(d); assert.deepEqual(lerInicio(d), { guia: true, novidade: false, convite: true, tema: 'escuro' });
 });
 
 test('aprendizados: one dated line per adjustment, only for rooms that learn, last N read back', () => {

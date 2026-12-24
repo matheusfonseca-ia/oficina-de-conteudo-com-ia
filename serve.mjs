@@ -200,7 +200,10 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
       if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/oficina.html')) {
         const pagina = path.join(ROOT, 'dist', 'oficina.html');
         if (!fs.existsSync(pagina)) return json(res, 500, { erro: 'Página não construída. Rode: npm run build' });
-        return enviar(res, pagina, { 'content-type': 'text/html; charset=utf-8' });
+        // Already in the mode that was chosen: the page is never drawn in the other one first. `no-store`: nor by the "back" of the browser.
+        const html = fs.readFileSync(pagina, 'utf8'), claro = lerInicio(config.dados).tema === 'claro';
+        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
+        return res.end(claro ? html.replace('<body class="', '<body class="claro ') : html);
       }
       if (req.method === 'GET' && url.pathname === '/api/estado') {
         const fichas = store.listar().map(f => (orquestrador.naFila(f.id) ? { ...f, naFila: true } : f)), cerebro = lerCerebro(store.cerebroDir), ideias = pesquisador.resumo(), dosEstilos = estilista.resumo(), deCarrossel = desenhista.resumo(), estilosDeCarrossel = desenhista.banco.ler().estilos, semanas = semanasComResumo(store.cerebroDir);

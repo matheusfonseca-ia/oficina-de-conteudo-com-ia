@@ -850,3 +850,13 @@ test('/api/estado: diz quantos estilos, pedidos de ideias e ideias deram errado'
   assert.deepEqual(await ver(), [2, 1, { pesquisa: 2, roteiro: 0 }, { pesquisa: 1, roteiro: 1 }]);
   const e = await estado(); assert.deepEqual(contarPorSala(itensEsperando(e)), { pesquisa: 3, roteiro: 1, edicao: 4, postagem: 0, analise: 0 });
 });
+
+test('a página já sai do servidor no modo escolhido, pra não piscar', async t => {
+  const { base, post, estado } = await subir(t), corpo = async (p = '/') => (await (await fetch(base + p)).text()).match(/<body[^>]*>/)[0];
+  assert.equal(await corpo(), '<body class="carregando">'); assert.equal((await estado()).inicio.tema, 'escuro');
+  assert.equal((await post('/api/tema', { tema: 'claro' })).status, 200);
+  assert.equal(await corpo(), '<body class="claro carregando">'); assert.equal(await corpo('/oficina.html'), '<body class="claro carregando">'); assert.equal((await estado()).inicio.tema, 'claro');
+  assert.equal((await post('/api/tema', { tema: 'azul' })).status, 400); assert.equal(await corpo(), '<body class="claro carregando">');
+  const r = await fetch(base); assert.equal(r.headers.get('cache-control'), 'no-store', 'voltar pra página não traz o modo de antes'); assert.match(r.headers.get('content-type'), /text\/html/);
+  const html = await r.text(); assert.equal(html, fs.readFileSync('dist/oficina.html', 'utf8').replace('<body class="', '<body class="claro '), 'e nada mais muda nela');
+});

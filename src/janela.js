@@ -1,7 +1,7 @@
 // The window of the rooms: a single one, over the scene, that changes what it shows. Each room is a section inside it
 // (`criarSecao` in src/cartoes.js) and draws itself when its turn comes. Opening a room brings the camera to it; closing goes back.
 import { registrarCamada, aoAbrir, aoFechar, camadaDeCima } from './camadas.js';
-import { CORES, NOMES, ORDEM } from './layout.js';
+import { coresDaSala, NOMES, ORDEM } from './layout.js';
 import { $, esc, pintar } from './util.js';
 
 let ESC = null, atual = null, contas = {}, faltavam = 0, acabou = false, abertaEm = 0, noFundo = false;
@@ -28,7 +28,7 @@ export function abrirSala(sala, { item = null, chave = null } = {}) {
 export function mostrarSala(sala) {
   const el = $('#sala'), abriu = !atual, trocou = !abriu && atual !== sala, mesma = atual === sala;
   if (!mesma) acabou = false;
-  atual = sala; el.dataset.sala = sala; el.style.setProperty('--sala', CORES[sala].chip);
+  atual = sala; el.dataset.sala = sala; el.style.cssText = coresDaSala(sala);
   $('#sala-nome').textContent = NOMES[sala];
   for (const b of el.querySelectorAll('#sala-topo [data-sala]')) b.hidden = b.dataset.sala === sala;
   for (const s of ORDEM) $(`#sec-${s}`).hidden = s !== sala;
@@ -85,7 +85,7 @@ function contar() {
 export function iniciarJanela(cena, { esperando = () => [], vistas = () => 0 } = {}) {
   ESC = cena; queEsperam = esperando; soVistas = vistas;
   const el = $('#sala');
-  $('#sala-atalhos').innerHTML = ORDEM.map(s => `<button type="button" data-sala="${s}" style="--sala: ${CORES[s].chip}"><i></i>${esc(NOMES[s])}<span class="conta" hidden></span></button>`).join('');
+  $('#sala-atalhos').innerHTML = ORDEM.map(s => `<button type="button" class="da-sala" data-sala="${s}" style="${coresDaSala(s)}"><i></i>${esc(NOMES[s])}<span class="conta" hidden></span></button>`).join('');
   $('#sala-fechar').addEventListener('click', fecharSala);
   el.addEventListener('pointerdown', e => { noFundo = e.target === el; });
   el.addEventListener('click', e => {

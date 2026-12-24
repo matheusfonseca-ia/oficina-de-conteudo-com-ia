@@ -17,9 +17,11 @@ void main() {
   gl_FragColor = vec4(uCor, max(linha, brilho) * uNivel);
 }`;
 // As the LEDs do: the colour goes out as it is written, without a colour-space pass.
-const cores = Object.fromEntries(Object.entries(CORES).map(([k, c]) => { const n = parseInt((c.led.startsWith('#') ? c.led : c.chip).slice(1), 16); return [k, new THREE.Vector3((n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255)]; }));
+// The neon of the LEDs glows on the dark floor; on the light page it is the dark one of the room that shows.
+const rgb = hex => { const n = parseInt(hex.slice(1), 16); return new THREE.Vector3((n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255); };
+const cores = Object.fromEntries(Object.entries(CORES).map(([k, c]) => [k, { escuro: rgb(c.led.startsWith('#') ? c.led : c.chip), claro: rgb(c.ink) }]));
 
-export function criarContorno(ESC) {
+export function criarContorno(ESC, { claro = false } = {}) {
   const uniforms = { uCor: { value: new THREE.Vector3() }, uNivel: { value: 0 }, uCanto: { value: CANTO }, uMeia: { value: new THREE.Vector2() } };
   const plano = new THREE.Mesh(undefined, new THREE.ShaderMaterial({ uniforms, vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false }));
   plano.name = 'contorno'; plano.visible = false; plano.renderOrder = 2; ESC.cena.add(plano);
@@ -30,14 +32,16 @@ export function criarContorno(ESC) {
     return formas.get(lado);
   }
   let sala = null, pulsa = false, desde = 0;
+  const pintar = () => { if (sala) uniforms.uCor.value.copy(cores[sala][claro ? 'claro' : 'escuro']); };
   return {
     acender(nova, { pulsar = false } = {}) {
       pulsa = pulsar; if (nova === sala) return;
       sala = nova; plano.visible = !!sala; desde = performance.now(); if (!sala) return;
       const L = LAYOUT[sala];
       plano.geometry = forma(L); plano.position.set(L.pos[0], 0.14, L.pos[1]); // a hair over the glow of the LEDs
-      uniforms.uMeia.value.set(L.w / 2, L.d / 2); uniforms.uCanto.value = L.raio || CANTO; uniforms.uCor.value.copy(cores[sala]);
+      uniforms.uMeia.value.set(L.w / 2, L.d / 2); uniforms.uCanto.value = L.raio || CANTO; pintar();
     },
+    tema(novo) { claro = novo; pintar(); },
     tick(agora) {
       if (!sala) return;
       const t = Math.max(0, agora - desde);

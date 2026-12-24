@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { makePlinth, makeDesk, makeChair, makeRobot, poseWork, makeWalkway, makeWarnSprite, makePlant, makeServerRack, PLINTH_H } from './builders.js';
-import { LAYOUT, ORDEM, CORES, NOMES, ROBOS, LADO_PLACA, LARGURA_COLUNA } from './layout.js';
+import { LAYOUT, ORDEM, CORES, coresDaSala, NOMES, ROBOS, LADO_PLACA, LARGURA_COLUNA } from './layout.js';
 import { camadaDeCima } from './camadas.js';
 import { criarContorno } from './contorno.js';
 import { criarTela } from './tela.js';
@@ -9,7 +9,7 @@ import { initLeds } from './leds.js';
 import { makeIlhaRedonda, makeDomo } from './chefe.js';
 
 // The scene, camera, zoom and focus are the Oficina's (projetos/agents-office/src/main.js), trimmed to
-// five rooms with one desk each. The Oficina de Conteúdo only runs in the Oficina's dark mode.
+// five rooms with one desk each.
 const DEPTS = Object.fromEntries(Object.entries(CORES).map(([k, c]) => [k, { chip: c.chip, ink: c.ink, floor: c.piso, led: c.led }]));
 // "palco": the first visit (onboarding and guide). No panel, no cards; one box on the right takes its place.
 const noPalco = () => document.body.classList.contains('palco');
@@ -107,10 +107,10 @@ function tickTween(now) {
   }
 }
 
-/* ---------- lights (Oficina main.js 108–129, then setDark(true) below) ---------- */
-const hemi = new THREE.HemisphereLight(0xfdfff8, 0xd8d4c8, 0.85);
+/* ---------- lights (Oficina main.js 108–129; setTema below gives them the mode) ---------- */
+const hemi = new THREE.HemisphereLight();
 scene.add(hemi);
-const key = new THREE.DirectionalLight(0xfff1dd, 2.2);
+const key = new THREE.DirectionalLight();
 key.position.set(-60, 90, 20);
 key.castShadow = true;
 key.shadow.mapSize.set(2048, 2048);
@@ -124,7 +124,7 @@ scene.add(key);
 // shadow catcher — makes the pods float over the page
 const ground = new THREE.Mesh(
   new THREE.PlaneGeometry(500, 500),
-  new THREE.ShadowMaterial({ opacity: 0.13 })
+  new THREE.ShadowMaterial()
 );
 ground.rotation.x = -Math.PI / 2;
 ground.position.y = -7;
@@ -288,9 +288,8 @@ const chefe = (() => {
 const placas = {};
 for (const k of ORDEM) {
   const b = document.createElement('div');
-  b.className = 'badge badge--compact';
+  b.className = 'badge badge--compact da-sala'; b.style.cssText = coresDaSala(k);
   b.dataset.dept = k; b.dataset.sala = k;
-  b.style.setProperty('--sw', CORES[k].chip);
   b.setAttribute('role', 'group'); b.setAttribute('aria-label', NOMES[k]); b.tabIndex = -1;
   b.innerHTML = '<div class="b-corpo"></div><button type="button" class="b-abrir">Abrir ›</button>';
   b.addEventListener('keydown', e => { if (e.target !== b) return; if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); clicarNaPlaca(k); } });
@@ -317,18 +316,18 @@ const volumes = Object.entries(LAYOUT).flatMap(([k, L]) => {
 });
 
 /* ---------- focus dim: unfocused rooms genuinely darken in-scene (Oficina main.js 280–314) ---------- */
-let focusDimTarget = 0, focusDim = 0;
+let focusDimTarget = 0, focusDim = 0, temaClaro = false;
 const dimSwapped = [];
-const dimCache = new Map();
+const dimCache = new Map(); // material → its twin that darkens
 function dimTwin(m) {
-  if (!dimCache.has(m.uuid)) {
-    const d = m.clone();
-    d.userData.baseColor = m.color.clone();
-    const l = (m.color.r + m.color.g + m.color.b) / 3;
-    d.userData.dimColor = new THREE.Color(l * 0.40 + 0.10, l * 0.40 + 0.10, l * 0.38 + 0.09);
-    dimCache.set(m.uuid, d);
-  }
-  return dimCache.get(m.uuid);
+  if (!dimCache.has(m)) { const d = m.clone(); d.userData = { baseColor: new THREE.Color(), dimColor: new THREE.Color() }; dimCache.set(m, d); coresDoGemeo(m, d); }
+  return dimCache.get(m);
+}
+function coresDoGemeo(m, d) {
+  const l = (m.color.r + m.color.g + m.color.b) / 3;
+  d.userData.baseColor.copy(m.color);
+  // Away from the eye is towards the page: darker on the dark one (as in the Oficina), paler on the light one.
+  if (temaClaro) d.userData.dimColor.setRGB(l * 0.30 + 0.42, l * 0.30 + 0.42, l * 0.30 + 0.39); else d.userData.dimColor.setRGB(l * 0.40 + 0.10, l * 0.40 + 0.10, l * 0.38 + 0.09);
 }
 function applySceneDim(deptKey) {
   restoreSceneDim();
@@ -351,25 +350,28 @@ function tickDim(dt) {
     m.color.copy(m.userData.baseColor).lerp(m.userData.dimColor, focusDim);
 }
 
-/* ---------- dark mode, always on (Oficina main.js 551–575) ---------- */
-const DARK = { plinth: 0x2c2d2b, walkway: 0x303230, ground: 0x1b1c1a, floor: 0x09090a }; // floor: black — the island's colour lives in its LED strip
-function setDark() {
-  document.body.classList.add('dark');
-  scene.traverse(o => {
-    if (!o.isMesh || !o.userData.part) return;
-    // own material first: builders' mat() cache shares it by colour, and the rooms' decor uses the same colours
-    o.material = o.material.clone();
-    const m = o.material; if (!m.userData.base) m.userData.base = m.color.clone();
-    if (o.userData.part === 'plinth') m.color.set(DARK.plinth);
-    else if (o.userData.part === 'walkway') m.color.set(DARK.walkway);
-    else if (o.userData.part === 'floor') m.color.set(DARK.floor);
-  });
-  leds.setDark(true);
-  hemi.color.set(0x8e95a3); hemi.groundColor.set(0x14151a); hemi.intensity = 0.75;
-  key.color.set(0xe4e9f2); key.intensity = 1.5;
-  ground.material.opacity = 0.35;
+/* ---------- dark and light (Oficina main.js 545–571) ----------
+   The materials of the islands and walkways are cloned once, here: builders' mat() shares them by colour with the decor of the rooms.
+   Changing the mode only writes colours, also in the twins of a room in focus: nothing is created, and going back gives the same ones.
+   The TVs and the monitors stay dark in both, like real screens. */
+const ESCURO = { plinth: 0x2c2d2b, walkway: 0x303230, floor: 0x09090a }; // floor: black — the island's colour lives in its LED strip
+const LUZ = {
+  escuro: { ceu: 0x8e95a3, chao: 0x14151a, hemi: 0.75, sol: 0xe4e9f2, key: 1.5, sombra: 0.35 },
+  claro: { ceu: 0xfdfff8, chao: 0xd8d4c8, hemi: 0.85, sol: 0xfff1dd, key: 2.2, sombra: 0.13 },
+};
+const doChao = [];
+scene.traverse(o => { if (!o.isMesh || !o.userData.part) return; const m = o.material = o.material.clone(); doChao.push({ m, claro: m.color.clone(), escuro: new THREE.Color(ESCURO[o.userData.part]) }); });
+let contorno = null; // made below, with ESC
+function setTema(claro) {
+  const luz = LUZ[claro ? 'claro' : 'escuro']; temaClaro = claro;
+  document.body.classList.toggle('claro', claro);
+  for (const c of doChao) c.m.color.copy(claro ? c.claro : c.escuro);
+  for (const [m, d] of dimCache) coresDoGemeo(m, d);
+  leds.setDark(!claro); domo.tema(claro); contorno?.tema(claro);
+  hemi.color.set(luz.ceu); hemi.groundColor.set(luz.chao); hemi.intensity = luz.hemi;
+  key.color.set(luz.sol); key.intensity = luz.key; ground.material.opacity = luz.sombra;
 }
-setDark();
+setTema(document.body.classList.contains('claro')); // the page comes from the server with the one that was chosen
 
 /* ---------- wheel zoom, drag pan, click (Oficina main.js 419–546) ---------- */
 const ray = new THREE.Raycaster();
@@ -653,13 +655,13 @@ function tickLOD() {
 
 const ticks = [];
 window.ESC = { salas, cena: scene, camera, toScreen, portas, ilhas, placas: Object.fromEntries(ORDEM.map(k => [k, placas[k].el])),
-  aoClicarSala: f => ouvintesClique.push(f), clicarNaPlaca, placaMudou: k => { placas[k].caso = null; }, caixaDaPlaca: k => placas[k].caixa, convidar: k => { convidada = k; }, aoTick: f => ticks.push(f), enquadrar, entrar: enterFocus, visaoGeral: zoomOut,
+  aoClicarSala: f => ouvintesClique.push(f), clicarNaPlaca, placaMudou: k => { placas[k].caso = null; }, caixaDaPlaca: k => placas[k].caixa, convidar: k => { convidada = k; }, aoTick: f => ticks.push(f), tema: setTema, enquadrar, entrar: enterFocus, visaoGeral: zoomOut,
   focada: () => focused, parada: () => !tween, view,
   // For the onboarding and the guide: lock the camera, show a room (null = the whole Oficina) and make its robot wave.
   travar: sim => { travada = sim; drag = null; },
   apresentar: k => { acenando = k; if (k) enterFocus(k); else if (focused) exitFocus(true); else enquadrar(); } };
 let convidada = null; // the room the invitation points to (src/convite.js)
-const contorno = window.ESC.contorno = criarContorno(window.ESC);
+contorno = window.ESC.contorno = criarContorno(window.ESC, { claro: document.body.classList.contains('claro') });
 
 /* ---------- boot ---------- */
 function resize() {

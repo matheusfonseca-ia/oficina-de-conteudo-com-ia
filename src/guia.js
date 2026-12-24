@@ -1,7 +1,7 @@
 // The guide: the camera goes to each room, its robot waves and says what it does.
 // First time: mandatory, right after the onboarding. Afterwards: the small "Ver o guia" button, and it can be closed.
 import { api } from './api.js';
-import { CORES, ROBOS } from './layout.js';
+import { coresDaSala, ROBOS } from './layout.js';
 import { $ } from './util.js';
 
 const PASSOS = [
@@ -26,7 +26,7 @@ export function abrirGuia(ESC, { obrigatorio = false } = {}) {
   const mostrar = i => {
     atual = Math.max(0, Math.min(PASSOS.length - 1, i));
     const p = PASSOS[atual], ultimo = atual === PASSOS.length - 1;
-    caixa.style.setProperty('--sala', CORES[p.sala]?.chip || '#D1DECD');
+    caixa.style.cssText = coresDaSala(p.sala || 'cerebro');
     $('#guia-nome').textContent = p.nome || ROBOS[p.sala].nome.toLowerCase();
     $('#guia-titulo').textContent = p.titulo; $('#guia-texto').textContent = p.texto;
     $('#guia-voce').hidden = !p.voce; $('#guia-voce-texto').textContent = p.voce || '';

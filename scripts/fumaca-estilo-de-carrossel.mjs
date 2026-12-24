@@ -37,7 +37,7 @@ try {
   for (const [i, cor] of ['#112233', '#ddeeff', '#445566'].entries()) { await page.click(`${E} [data-carrossel="nova-cor"]`); await page.fill(`${E} [data-cor="${i + 1}"]`, cor); await marcaSalva(`m.cores.length === ${i + 2}`); await page.waitForSelector(`${E} [data-cor="${i + 1}"][value="${cor}"]`); }
   ok(!(await page.locator(`${E} [data-carrossel="nova-cor"]`).count()), 'até quatro cores');
   await page.click(`${E} [data-tirar-cor="2"]`); await marcaSalva('m.cores.join() === "#b3361b,#112233,#445566"'); ok(true, 'dá pra tirar uma cor');
-  await page.click(`${E} label:has([data-fonte="playfair"])`); await marcaSalva('m.fonte === "playfair"');
+  await page.click(`${E} label:has([data-fonte="playfair"])`); await marcaSalva('m.fonte === "playfair"'); await page.waitForSelector(`${E} [data-fonte="playfair"][checked]`); // the attribute comes with the repaint: before it, a file would go to a field about to be replaced
   ok(await page.evaluate(async () => { await document.fonts.ready; return [...document.fonts].some(f => /ofc-playfair/.test(f.family) && f.status === 'loaded'); }), 'cada fonte aparece desenhada com ela mesma');
   await page.setInputFiles(`${E} [data-arquivo-fonte]`, FONTES[0].arquivo); await marcaSalva('m.fonte === "minha"'); await ate(page.waitForSelector(`${E} [data-fonte="minha"]:checked`), 'mandou a própria fonte, ela fica escolhida');
   await page.setInputFiles(`${E} [data-arquivo-logo]`, logo); await ate(page.waitForSelector(`${E} .logo-da-marca`), 'o logo aparece');

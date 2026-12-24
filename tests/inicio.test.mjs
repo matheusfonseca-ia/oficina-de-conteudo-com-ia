@@ -13,7 +13,7 @@ test('o convite vale até a primeira sala aberta, também pra quem já viu o gui
   assert.equal(lerInicio(novo).convite, true);
   fs.writeFileSync(path.join(antigo, 'inicio.json'), JSON.stringify({ guiaVistoEm: '2026-11-20T10:00:00.000Z', novidade: '0.8.0' }));
   assert.equal(lerInicio(antigo).convite, true, 'quem já usa também vê uma vez');
-  marcarSalaAberta(antigo); assert.deepEqual(lerInicio(antigo), { guia: true, novidade: false, convite: false });
+  marcarSalaAberta(antigo); assert.deepEqual(lerInicio(antigo), { guia: true, novidade: false, convite: false, tema: 'escuro' });
   const gravado = fs.readFileSync(path.join(antigo, 'inicio.json'), 'utf8'); marcarSalaAberta(antigo);
   assert.equal(fs.readFileSync(path.join(antigo, 'inicio.json'), 'utf8'), gravado, 'abrir outra sala não grava de novo');
   marcarGuiaVisto(antigo); marcarNovidadeVista(antigo); assert.equal(lerInicio(antigo).convite, false, 'rever o guia não traz o convite de volta');
