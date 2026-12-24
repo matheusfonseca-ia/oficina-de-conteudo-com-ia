@@ -20,7 +20,7 @@ if (modo === 'sem-resultado') process.exit(0);
 if (modo === 'limite') { emit({ type: 'result', subtype: 'success', is_error: true, result: 'Claude AI usage limit reached|1790000000' }); process.exit(1); }
 // lento: grava o próprio PID em OFC_TEST_PID e fica rodando (pra testar o fechamento da Oficina).
 if (modo === 'lento') { if (process.env.OFC_TEST_PID) fs.writeFileSync(process.env.OFC_TEST_PID, String(process.pid)); setTimeout(() => {}, 120000); }
-const cmd = modo === 'lento' ? null : prompt.match(/^\/oficina-de-conteudo-motor (\S+)/)?.[1];
+const cmd = modo === 'lento' ? null : prompt.match(/^\/oficina-de-conteudo-motor (\S+)/m)?.[1];
 if (modo === 'lento') { /* sem resposta */ } else if (cmd) {
   const edit = path.join(process.cwd(), 'edit'); fs.mkdirSync(edit, { recursive: true });
   const etapa = { PREPARAR: 'aguardando-escolhas', ESCOLHAS_PRONTAS: 'revisao', 'REVISAR:': 'revisao', EXPORTAR: 'exportado', CRIAR_ESTILO: 'estilo-pronto', CRIAR_ESTILO_CARROSSEL: 'estilo-pronto', CORRIGIR_ESTILO_CARROSSEL: 'estilo-pronto' }[cmd];
