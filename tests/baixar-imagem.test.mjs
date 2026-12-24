@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { baixarImagem, enderecoPublico, RecusaDeImagem, redePublica } from '../lib/baixar-imagem.mjs';
@@ -13,9 +14,15 @@ const FRASES = {
   pequena: 'Essa imagem é pequena demais pro slide.', grande: 'Essa imagem passa de 15 MB.',
 };
 const png = (l = 900, a = 4) => fazerPNG(l, a, () => [10, 20, 30]);
-const webp = (l, a) => { const b = Buffer.alloc(30); b.write('RIFF', 0); b.writeUInt32LE(22, 4); b.write('WEBPVP8X', 8); b.writeUIntLE(l - 1, 24, 3); b.writeUIntLE(a - 1, 27, 3); return b; };
+const pedaco = (nome, dados) => { const n = Buffer.alloc(4); n.writeUInt32LE(dados.length); return Buffer.concat([Buffer.from(nome), n, dados, Buffer.alloc(dados.length % 2)]); };
+const riff = (...pedacos) => { const c = Buffer.concat([Buffer.from('WEBP'), ...pedacos]), n = Buffer.alloc(4); n.writeUInt32LE(c.length); return Buffer.concat([Buffer.from('RIFF'), n, c]); };
+const vp8x = (l, a) => { const d = Buffer.alloc(10); d.writeUIntLE(l - 1, 4, 3); d.writeUIntLE(a - 1, 7, 3); return pedaco('VP8X', d); };
+const webp = (l, a) => riff(vp8x(l, a), pedaco('VP8 ', Buffer.alloc(41, 5)));
 const seg = (m, d) => Buffer.concat([Buffer.from([0xff, m, (d.length + 2) >> 8, (d.length + 2) & 255]), d]);
-const jpeg = (l, a) => Buffer.concat([Buffer.from([0xff, 0xd8]), seg(0xc0, Buffer.from([8, a >> 8, a & 255, l >> 8, l & 255, 1, 1, 17, 0])), seg(0xda, Buffer.from([1, 1, 0, 0, 63, 0])), Buffer.alloc(300, 7), Buffer.from([0xff, 0xd9])]);
+const jpeg = (l, a, antes = []) => Buffer.concat([Buffer.from([0xff, 0xd8]), ...antes, seg(0xc0, Buffer.from([8, a >> 8, a & 255, l >> 8, l & 255, 1, 1, 17, 0])), seg(0xda, Buffer.from([1, 1, 0, 0, 63, 0])), Buffer.alloc(300, 7), Buffer.from([0xff, 0xd9])]);
+const comMiniatura = (l, a) => jpeg(l, a, [seg(0xe1, Buffer.concat([Buffer.from('Exif\0\0MM\0*\0\0\0\x08\0\0', 'latin1'), jpeg(160, 120)]))]);
+// Only the size in the header changes: nothing here opens the picture.
+const pngDe = (l, a) => { const b = png(); b.writeUInt32BE(l, 16); b.writeUInt32BE(a, 20); return b; };
 
 const tmp = t => { const p = fs.mkdtempSync(path.join(os.tmpdir(), 'ofc-web-')); t.after(() => fs.rmSync(p, { recursive: true, force: true })); return p; };
 // The fake internet: `rotas` is { '/path': [type, body] | (req, res) => void }.
@@ -32,6 +39,12 @@ async function falso(t, rotas) {
   s.url = `http://127.0.0.1:${s.address().port}`;
   s.vazio = async () => { const ate = performance.now() + 5000; while (await new Promise((ok, no) => s.getConnections((e, n) => (e ? no(e) : ok(n))))) { assert.ok(performance.now() < ate, 'ficou conexão aberta'); await new Promise(ok => setImmediate(ok)); } };
   return s;
+}
+// A server that speaks by hand: what node:http would never send. `fala(socket, path)`.
+async function cru(t, fala) {
+  const abertos = new Set(), s = net.createServer(c => { abertos.add(c); c.on('close', () => abertos.delete(c)); c.on('error', () => {}); c.once('data', d => fala(c, String(d).split(' ')[1])); });
+  await new Promise(ok => s.listen(0, '127.0.0.1', ok)); t.after(() => { for (const c of abertos) c.destroy(); s.close(); });
+  s.url = `http://127.0.0.1:${s.address().port}`; return s;
 }
 const responde = (...enderecos) => (_nome, _opcoes, cb) => cb(null, enderecos.map(address => ({ address, family: address.includes(':') ? 6 : 4 })));
 const REDE = { portaPermitida: () => true, ipPermitido: ip => ip === '127.0.0.1' || enderecoPublico(ip), resolver: responde('127.0.0.1') };
@@ -154,15 +167,32 @@ test('sem imagem: página sem nenhuma, SVG, GIF, vazio, arquivo estragado e pág
     '/nada': ['text/html', '<title>oi</title><img src="/a.png">'], '/svg': ['image/svg+xml', '<svg xmlns="http://www.w3.org/2000/svg" width="900" height="900"></svg>'], '/gif': ['image/gif', Buffer.concat([Buffer.from('GIF89a'), Buffer.alloc(80, 3)])],
     '/vazio': ['image/png', ''], '/a.png': ['image/png', inteira], '/outra': ['text/html', '<meta property="og:image" content="/a.png">'], '/pagina-pagina': ['text/html', '<meta property="og:image" content="/outra">'],
     '/og-svg': ['text/html', '<meta property="og:image" content="/svg">'], '/og-vazio': ['text/html', '<meta property="og:image" content="/vazio">'],
-    '/partida.png': ['image/png', inteira.subarray(0, -14)], '/partida.jpg': ['image/jpeg', foto.subarray(0, -40)], '/partida.webp': ['image/webp', (b => { b.writeUInt32LE(900, 4); return b; })(webp(900, 700))], '/sem-medida.jpg': ['image/jpeg', Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(60)])],
+    '/partida.png': ['image/png', inteira.subarray(0, -14)], '/partida.jpg': ['image/jpeg', foto.subarray(0, -40)], '/partida.webp': ['image/webp', webp(900, 700).subarray(0, -10)], '/so-cabecalho.webp': ['image/webp', riff(vp8x(900, 700), pedaco('EXIF', Buffer.from('VP8 ANMF')))], '/miniatura.jpg': ['image/jpeg', comMiniatura(1000, 600).subarray(0, -40)], '/progressiva.jpg': ['image/jpeg', Buffer.concat([foto.subarray(0, -2), seg(0xc4, Buffer.from([0xff, 0xd9, 1])), seg(0xda, Buffer.alloc(6)), Buffer.alloc(9, 7)])],
+    '/iend.png': ['image/png', Buffer.concat([inteira.subarray(0, 33), Buffer.from('\0\0\0\x08tEXtIEND\0abc0000', 'latin1'), inteira.subarray(33, -14)])], '/sem-medida.jpg': ['image/jpeg', Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(60)])],
   });
-  for (const c of ['/nada', '/svg', '/gif', '/vazio', '/pagina-pagina', '/og-svg', '/og-vazio', '/partida.png', '/partida.jpg', '/partida.webp', '/sem-medida.jpg']) await recusa('sem-imagem', baixar(s.url + c, pasta), pasta);
+  for (const c of ['/nada', '/svg', '/gif', '/vazio', '/pagina-pagina', '/og-svg', '/og-vazio', '/partida.png', '/partida.jpg', '/partida.webp', '/so-cabecalho.webp', '/sem-medida.jpg', '/miniatura.jpg', '/iend.png', '/progressiva.jpg']) await recusa('sem-imagem', baixar(s.url + c, pasta), pasta);
   assert.ok(!s.pedidos.some(p => p.url === '/a.png'));
 });
 test('largura mínima: 799 não passa, 800 passa, e quem chama escolhe', async t => {
   const pasta = tmp(t), s = await falso(t, { '/799': ['image/png', png(799)], '/800': ['image/png', png(800)], '/500': ['image/png', png(500)] });
   await recusa('pequena', baixar(s.url + '/799', pasta), pasta); await recusa('pequena', baixar(s.url + '/500', pasta), pasta);
   assert.equal((await baixar(s.url + '/800', pasta)).largura, 800); assert.equal((await baixar(s.url + '/500', pasta, { larguraMinima: 500 })).largura, 500);
+});
+
+test('imagem inteira passa: com miniatura dentro, em partes, com sobra no fim e nos três jeitos de WEBP', async t => {
+  const pasta = tmp(t), foto = jpeg(1000, 600), sobra = Buffer.from('\r\n<!-- cache -->\xff\xda', 'latin1'), quadro = Buffer.alloc(24);
+  const vp8 = Buffer.alloc(20); vp8.writeUInt16LE(900, 6); vp8.writeUInt16LE(700, 8); const vp8l = Buffer.alloc(20); vp8l[0] = 0x2f; vp8l.writeUInt32LE(899 | (699 << 14), 1);
+  const s = await falso(t, Object.fromEntries(Object.entries({
+    miniatura: comMiniatura(1000, 600), 'sobra-jpg': Buffer.concat([foto, sobra]), 'sobra-png': Buffer.concat([png(), sobra]), 'sobra-webp': Buffer.concat([webp(900, 700), sobra]),
+    partes: Buffer.concat([foto.subarray(0, -2), Buffer.from([0xff, 0, 0xff, 0xd3, 1, 0xff, 0xff]), seg(0xc4, Buffer.from([0xff, 0xd9, 1])), seg(0xda, Buffer.alloc(6)), Buffer.alloc(9, 7), seg(0xfe, Buffer.from('fim')), foto.subarray(-2)]),
+    simples: riff(pedaco('VP8 ', vp8)), 'sem-perda': riff(pedaco('VP8L', vp8l)), animado: riff(vp8x(900, 700), pedaco('ANIM', Buffer.alloc(6)), pedaco('ANMF', quadro)),
+  }).map(([n, b]) => [`/${n}`, ['image/x', b]])));
+  for (const c of ['miniatura', 'sobra-jpg', 'sobra-png', 'sobra-webp', 'partes', 'simples', 'sem-perda', 'animado']) assert.ok((await baixar(`${s.url}/${c}`, pasta)).largura >= 900, c);
+});
+test('até 50 milhões de pontos; acima disso o arquivo pequeno não engana', async t => {
+  const pasta = tmp(t), s = await falso(t, { '/16000': ['image/png', pngDe(16000, 16000)], '/passou': ['image/png', pngDe(10000, 5001)], '/certo': ['image/png', pngDe(10000, 5000)] });
+  await recusa('sem-imagem', baixar(s.url + '/16000', pasta), pasta); await recusa('sem-imagem', baixar(s.url + '/passou', pasta), pasta);
+  assert.equal((await baixar(s.url + '/certo', pasta)).altura, 5000);
 });
 
 // ---- limits, refusals and giving up
@@ -207,6 +237,25 @@ test('resposta que não interessa é largada na hora, mesmo sem fim', async t =>
   const s = await falso(t, { '/vai': aberta(302, { location: '/a.png' }), '/403': aberta(403), '/a.png': ['image/png', png()] });
   assert.equal((await baixar(s.url + '/vai', pasta)).largura, 900); await s.vazio();
   await recusa('recusado', baixar(s.url + '/403', pasta)); await s.vazio();
+});
+test('site que troca de protocolo (101) é recusado, e abortar também solta', { timeout: 10_000 }, async t => {
+  const pasta = tmp(t), troca = 'HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n';
+  let chegou; const s = await cru(t, (c, caminho) => { c.write(caminho === '/seco' ? 'HTTP/1.1 101 Oi\r\n\r\n' : troca); chegou?.(); });
+  for (const c of ['/', '/seco']) await recusa('recusado', baixar(s.url + c, pasta), pasta);
+  const motivo = new Error('A Oficina foi fechada.'), ctrl = new AbortController(), espera = new Promise(ok => { chegou = ok; });
+  const pedido = baixar(s.url + '/', pasta, { signal: ctrl.signal }); pedido.catch(() => {}); await espera; ctrl.abort(motivo);
+  await assert.rejects(pedido, e => e === motivo); assert.deepEqual(fs.readdirSync(pasta), []);
+});
+test('sem tamanho declarado, o que chegou até o prazo ou o aborto não vale como inteiro', { timeout: 10_000 }, async t => {
+  const pasta = tmp(t), ok = 'HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n'; let chegou;
+  // Everything needed is already there, and the site keeps the connection open: a page dripping and an image stalled.
+  const s = await cru(t, (c, caminho) => { c.write(ok); c.write(caminho === '/pagina' ? '<title>oi</title>' + ' '.repeat(100) : caminho === '/com-imagem' ? '<meta property="og:image" content="/a.png">' : png()); setImmediate(chegou); });
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  for (const caminho of ['/pagina', '/com-imagem', '/a.png']) for (const jeito of ['prazo', 'aborto']) {
+    const espera = new Promise(r => { chegou = r; }), ctrl = new AbortController(), motivo = new Error('fechou'), pedido = baixar(s.url + caminho, pasta, { signal: ctrl.signal }); pedido.catch(() => {});
+    await espera; for (let i = 0; i < 20; i++) await new Promise(r => setImmediate(r));
+    if (jeito === 'prazo') { t.mock.timers.tick(20_000); await recusa('recusado', pedido, pasta); } else { ctrl.abort(motivo); await assert.rejects(pedido, e => e === motivo, caminho); assert.deepEqual(fs.readdirSync(pasta), []); }
+  }
 });
 test('os 20 segundos valem pra tudo junto', async t => {
   const chegou = {}, espera = Object.fromEntries(['pagina', 'imagem'].map(k => [k, new Promise(ok => { chegou[k] = ok; })]));
