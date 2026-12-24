@@ -86,3 +86,10 @@ test('milhão e bilhão valem pelo número inteiro, por extenso e em algarismos'
   for (const [texto, fonte] of [['Fez 300 bolos', 'Fez dois milhões e trezentos.'], ['Fez 2 milhões', 'Fez dois milhões e meio.'], ['Vale 300 milhões', 'Vale dois bilhões e trezentos milhões.']]) assert.equal(afirma(texto, fonte).length, 1, `${texto} <- ${fonte}`);
   assert.deepEqual(afirma('Fez 1 milhão e 200 mil vendas'), ['1 milhão e 200 mil vendas']); assert.deepEqual(afirma('Fez 2 milhões, 300 mil por mês'), ['2 milhões', '300 mil']); assert.deepEqual(numerosSemFonte('10 mil e 12%', []), ['10 mil', '12%']);
 });
+test('de um valor a outro são dois números, com a unidade dita duas vezes', () => {
+  for (const fonte of ['Entre 1 milhão e 2 milhões.', 'Entre um milhão e dois milhões.', 'Entre 1 milhão e dois milhões de reais.']) { assert.deepEqual(afirma('Faturou R$ 3 milhões', fonte), ['R$ 3 milhões'], fonte); for (const x of ['Faturou R$ 1 milhão', 'Faturou R$ 2 milhões', 'Entre 1 milhão e 2 milhões', 'De R$ 1 milhão a R$ 2 milhões']) assert.deepEqual(afirma(x, fonte), [], `${x} <- ${fonte}`); }
+  assert.deepEqual(afirma('Entre 1 milhão e 2 milhões', 'Fez 1 milhão num ano, 2 milhões no outro.'), []); assert.deepEqual(afirma('Entre 1 milhão e 2 milhões'), ['1 milhão', '2 milhões']);
+  const f = 'Custa entre cinco mil e dez mil reais.'; assert.deepEqual(afirma('Custa R$ 5.010', f), ['R$ 5.010']); for (const x of ['Custa R$ 5 mil', 'Custa R$ 10 mil']) assert.deepEqual(afirma(x, f), [], x);
+  assert.deepEqual(afirma('Vale R$ 1 milhão', 'Entre cem mil e um milhão.'), []); for (const x of ['Vale R$ 100 mil', 'Vale R$ 200 mil']) assert.deepEqual(afirma(x, 'Entre cem mil e duzentos mil.'), [], x);
+  assert.deepEqual(afirma('Foram 3 mil e duzentos', 'Foram três mil e duzentos.'), []); assert.deepEqual(afirma('Foram R$ 2,5 mil', 'Foram dois vírgula cinco mil reais.'), []);
+});
