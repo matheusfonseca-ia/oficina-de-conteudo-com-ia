@@ -15,7 +15,7 @@ import path from 'node:path';
 import { CHAMADAS } from '../lib/esperando.mjs';
 import { escreverPNG } from '../lib/png.mjs';
 import { renderFalso } from '../tests/fixtures/carrossel.mjs';
-import { abrir, abrirNaSala, estiloPronto, fecharASala, ferramentas, fichasDeTeste, pastaTemporaria, videoDeTeste } from './comum.mjs';
+import { abrir, abrirNaSala, escolherArquivo, estiloPronto, fecharASala, ferramentas, fichasDeTeste, pastaTemporaria, videoDeTeste } from './comum.mjs';
 import { olho } from './medir-na-tela.mjs';
 
 const dados = pastaTemporaria('visibilidade'), MP4 = videoDeTeste(path.join(dados, 'teste.mp4'));
@@ -48,6 +48,11 @@ const modelo = banco.guardarModelo({ roteiro });
 const estilo = estiloPronto(app, 'Caderno'); estiloPronto(app, 'Noite'); const carrossel = async texto => (await chamar('api/carrosseis', { de: 'tema', texto, objetivo: 'ensinar', chamada: { para: 'seguir' } })).id, slides = await carrossel('Organizar a semana'), slidesB = await carrossel('Perde um slide'); // the second one is changed by a page
 { const arq = path.join(dados, 'foto.png'); fs.writeFileSync(arq, escreverPNG(400, 500, () => [250, 250, 250])); for (const n of ['foto', 'mesa']) await fetch(`${url}api/fotos`, { method: 'POST', headers: { 'x-oficina': '1', 'content-type': 'application/octet-stream', 'x-nome-arquivo': `${n}.png` }, body: fs.readFileSync(arq) }); }
 for (let i = 0; i < 200 && [slides, slidesB].some(id => store.carregar(id)?.etapa !== 'aprovacao-pacote'); i++) await new Promise(r => setTimeout(r, 100));
+// The profile photo of the Tweets, and the same page as if there were none yet: the window that asks for a carousel asks for it.
+const RETRATO = path.join(dados, 'retrato.png'); fs.writeFileSync(RETRATO, escreverPNG(400, 600, (x, y) => [200, y >> 2, 120])); await fetch(`${url}api/marca/foto`, { method: 'POST', headers: { 'x-oficina': '1', 'content-type': 'application/octet-stream', 'x-nome-arquivo': 'retrato.png' }, body: fs.readFileSync(RETRATO) });
+const DA_MARCA = ['**/api/marca', '**/api/estilos-de-carrossel'], NC = '#pedir-carrossel';
+async function semFoto(p) { for (const rota of DA_MARCA) await trocar(p, rota, j => { (j.marca || j).foto = null; }); p.mexer = j => { j.estilosDeCarrossel.aprovados = 0; }; await p.reload(); await p.waitForFunction(() => !!window.ESC?.ultimoEstado); await quieta(p); }
+async function mandarRetrato(p) { for (const rota of DA_MARCA) await p.unroute(rota); await escolherArquivo(p, `${NC} [data-arquivo="foto-de-perfil"]`, RETRATO); await p.waitForFunction(() => document.querySelector('#pedir-carrossel [data-enquadrar] img')?.naturalWidth); }
 // What only lasts while a room works, put in the readings of the page.
 const PASSOS = ['Transcrição', 'Cortes', 'Gráficos', 'Legendas', 'Som', 'Conferência'].map((nome, i) => ({ nome, situacao: i < 3 ? 'feito' : i === 3 ? 'agora' : 'falta' }));
 const TRABALHANDO = [{ id: 'j1', tema: '3 automações pra loja', etapa: 'editando', primeiraMedida: true, andamento: { progresso: 0.4, mensagem: 'Colocando as legendas', passos: PASSOS }, tempo: { texto: 'Faltam uns 9 min' } }, { id: 'j2', tipo: 'carrossel', tema: 'Como organizar a semana', etapa: 'montando-carrossel', andamento: { progresso: null, mensagem: 'Conferindo os slides' }, tempo: null }, { id: 'j3', tema: 'Espera a vez', etapa: 'editando', naFila: true, andamento: null, tempo: null }];
@@ -133,6 +138,8 @@ const LEITURAS = {
     await clicar(p, '#cerebro [data-aba="pastas"]', '#pastas-form'); await tela(p, 'chefe: pastas', '#cerebro'); await clicar(p, '#cerebro [data-aba="conexoes"]', '#conexoes'); await tela(p, 'chefe: conexões', '#cerebro'); await p.keyboard.press('Escape'); await quieta(p);
     await clicar(p, '#ver-duvidas', '#duvidas.aberta'); for (let i = 0, n = await p.locator('#duvidas summary').count(); i < n; i++) await p.evaluate(k => { const d = document.querySelectorAll('#duvidas details')[k]; d.removeAttribute('name'); d.open = true; }, i); await tela(p, 'Dúvidas', '#duvidas'); await p.keyboard.press('Escape');
     await clicar(p, '#tenho-ideia', '#ideia.aberta'); await tela(p, 'tenho uma ideia', '#ideia'); await p.keyboard.press('Escape'); await clicar(p, '#novo-carrossel', '#pedir-carrossel.aberta'); await p.click('[data-chamada="comentar"]'); await p.click('#nc-criar'); await tela(p, 'novo carrossel', '#pedir-carrossel'); await p.keyboard.press('Escape');
+    await semFoto(p); await clicar(p, '#novo-carrossel', `${NC}.aberta`); await p.click(`${NC} [data-visual="tweet"]`); await p.click('[data-chamada="direct"]'); await tela(p, 'novo carrossel: Tweet sem foto', NC); await mandarRetrato(p); await tela(p, 'novo carrossel: recorte da foto', NC);
+    await p.keyboard.press('Escape'); await semFoto(p); await clicar(p, '#novo-carrossel', `${NC}.aberta`); await p.click(`${NC} [data-visual="tweet"]`); await p.click(`${NC} [data-sem-foto]`); await tela(p, 'novo carrossel: seguir sem foto', NC); await p.keyboard.press('Escape'); await quieta(p);
     await p.evaluate(() => { document.querySelector('#aviso').innerHTML = '<span>Um aviso.</span><button type="button">Ver</button>'; for (const [s, t] of [['#aviso'], ['#envio', 'Enviando gravação.mp4…'], ['#fechado']]) { const el = document.querySelector(s); el.hidden = false; if (t) el.textContent = t; } document.body.classList.add('soltando'); });
     await tela(p, 'avisos soltos', '#aviso', '#envio', '#fechado', '#soltar'); await p.evaluate(() => { for (const s of ['#aviso', '#envio', '#fechado']) document.querySelector(s).hidden = true; document.body.classList.remove('soltando'); });
     await clicar(p, '#ver-guia', '#guia'); for (let i = 0; i < 7; i++) { await quieta(p); await tela(p, `guia ${i + 1}`, '#guia'); if (i < 6) await p.click('#guia-seguir'); }
@@ -276,6 +283,7 @@ const TECLADO = {
     await abrirNaSala(p, 'edicao', V.assistir); await porTeclado(p, 'prévia', '#sec-edicao [data-acao="previa"]', '#previa'); await abrirNaSala(p, 'edicao', V.escolher); await porTeclado(p, 'estilo', '#sec-edicao .lado-detalhe .estilo', '#ver-estilo'); await fecharASala(p); await quieta(p);
     await porTeclado(p, 'chefe', '.do-chefe', '#cerebro', { async dentro() { for (const [aba, nome] of [['conexoes', 'chefe: conexões'], ['pastas', 'chefe: pastas']]) { await p.focus(`#cerebro [data-aba="${aba}"]`); await p.keyboard.press('Enter'); await p.waitForSelector(`#cerebro [data-painel="${aba}"]`, { state: 'visible' }); await p.waitForTimeout(80); await volta(p, nome, '#cerebro'); } } });
     for (const [nome, abre, raiz, fechar] of [['Dúvidas', '#ver-duvidas', '#duvidas'], ['tenho uma ideia', '#tenho-ideia', '#ideia'], ['novo carrossel', '#novo-carrossel', '#pedir-carrossel'], ['guia', '#ver-guia', '#guia', '#guia-fechar']]) await porTeclado(p, nome, abre, raiz, { fechar });
+    await semFoto(p); await tema(p, modo); await porTeclado(p, 'novo carrossel: Tweet', '#novo-carrossel', NC, { gira: false, async dentro() { await p.focus(`${NC} [name="nc-visual"]:checked`); await p.keyboard.press('ArrowLeft'); if (!await p.isChecked(`${NC} [data-visual="tweet"]`)) await p.keyboard.press('ArrowLeft'); await p.waitForSelector(`${NC} [data-sem-foto]`); await volta(p, 'novo carrossel: Tweet sem foto', NC); await mandarRetrato(p); await volta(p, 'novo carrossel: recorte da foto', NC); } });
     p.mexer = j => { j.inicio.onboarding = j.cerebro.completo = false; }; await p.reload(); await p.waitForSelector('#onboarding:not([hidden])'); await tema(p, modo); await p.waitForTimeout(150); await volta(p, 'onboarding', '#onboarding');
   },
 };

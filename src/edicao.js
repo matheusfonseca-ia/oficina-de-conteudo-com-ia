@@ -13,6 +13,7 @@ import { barra, blocoDeErro, comBarra, comecarPor, criarSecao, cuidarDosPlayers,
 import { telaQueMuda } from './cliques.js';
 import { cliqueNosEstilosDeCarrossel, dosEstilosDeCarrossel, estiloAndando, estiloQuePede, htmlDosEstilosDeCarrossel, iniciarEstilosDeCarrossel, pastaDosEstilosDeCarrossel, PASTA as CARROSSEL } from './estilos-de-carrossel.js';
 import { aoAbrirItem, salaAberta } from './janela.js';
+import { aoMudarPerfil, pedirFoto, pintarRetratos } from './perfil-do-tweet.js';
 import { comAviso, comeco, esc, avisar, plural, rascunho, esquecer, preencherRascunho } from './util.js';
 import { abrirEstilo, amostra, atualizarEstilo, comoFica, iniciarVerEstilo, videoDo } from './ver-estilo.js';
 
@@ -79,7 +80,8 @@ function doCarrossel(v, e) {
   if (v.erro) return `<div data-id="${esc(v.id)}">${topo('Precisa de você')}<div class="ficha">${blocoDeErro(v)}</div>${cancelar}</div>`;
   if (v.etapa !== 'esperando-estilo' || v.trabalhando) return `<div data-id="${esc(v.id)}">${topo(v.andamento ? `${v.andamento.mensagem}…` : textoDaEspera(v))}${semFazerNada(v, 'Quando os slides ficarem prontos, o carrossel aparece na Postagem pra você ver e aprovar.')}${cancelar}</div>`;
   const saindo = estiloSaindo(v, e), botao = forte => `<button${forte ? ' class="forte"' : ''} data-acao="estilo-de-carrossel">${e.estilosDeCarrossel?.total ? 'Ver o meu estilo' : 'Criar o meu estilo'}</button>`;
-  return comBarra(v.id, `${topo(saindo ? 'A Edição está desenhando o seu estilo' : textoDaEspera(v))}<div class="ficha"><div class="etapa explica">O texto dos slides já está escrito. Quando você aprovar o seu estilo, ele é montado sozinho.</div>${saindo ? `<div class="acoes">${botao(false)}</div>` : ''}</div>${cancelar}`, saindo ? '' : daBarra('Falta só o estilo.', botao(true)));
+  return comBarra(v.id, `${topo(saindo ? 'A Edição está desenhando o seu estilo' : textoDaEspera(v))}<div class="ficha"><div class="etapa explica">O texto dos slides já está escrito. Quando você aprovar o seu estilo, ele é montado sozinho.</div>${saindo ? `<div class="acoes">${botao(false)}</div>` : ''}</div>
+    <div class="ficha"><h3>Não quer esperar o estilo?</h3><div class="etapa explica">O Roteiro escreve de novo, como uma história contada em tweets, com a sua foto e o seu nome.</div>${pedirFoto()}<div class="acoes"><button data-acao="virar-tweet">Fazer no visual Tweet</button></div></div>${cancelar}`, saindo ? '' : daBarra('Falta só o estilo.', botao(true)));
 }
 // ---- cancelled: while the room is still stopping there is nothing to click ----
 const cartaoCancelado = v => `<div class="ficha" data-id="${esc(v.id)}"><div class="topo-cartao"><h3>${esc(comeco(v.tema || v.id))}</h3>${seloDoTipo(v)}</div>${trilha(v)}<div class="etapa">${v.trabalhando ? 'Parando…' : v.canceladoDe !== 'aprovacao-pacote' && ehCarrossel(v) ? 'Carrossel cancelado' : esc(textoDaEspera(v))}</div>`
@@ -214,7 +216,7 @@ export function iniciarEdicao() {
   const s = secao = criarSecao('edicao', { html, tem: daEdicao, colunas: true,
     // The galleries on the screen are read again when something changed in one of them.
     depois(el, e) {
-      caber(el); const lista = galeriaDe(queEscolhe() || GERAL)?.cartoes, agora = [s.aberta, !!lista, JSON.stringify([lista?.map(c => [c.id, c.motivo]), esperandoEscolha(e).map(v => v.id)])];
+      caber(el); pintarRetratos(el); const lista = galeriaDe(queEscolhe() || GERAL)?.cartoes, agora = [s.aberta, !!lista, JSON.stringify([lista?.map(c => [c.id, c.motivo]), esperandoEscolha(e).map(v => v.id)])];
       if (agora[0] === antes[0] && agora[1] && antes[1] && agora[2] !== antes[2]) tela.mudou(); antes = agora; // the same place, with other cards or another count
       const rev = e.galeria?.rev; if (rev) Promise.all(naTela().map(id => lerGaleria(id, rev))).then(l => { if (l.some(Boolean)) { s.desenhar(); atualizarEstilo(); } });
     },
@@ -248,7 +250,7 @@ export function iniciarEdicao() {
     achar(id, video) { const l = galeriaDe(video || GERAL)?.cartoes || []; return l.find(c => c.id === id) || (id.startsWith('video:') && l.find(c => c.tipo === 'guardado' && c.videoId === id.slice(6))) || null; },
     async reler() { await window.ESC.lerEstado(); await Promise.all([ler().catch(e => console.warn('estilos:', e.message)), ...naTela().map(id => lerGaleria(id))]); s.desenhar(); atualizarEstilo(); },
     foi(ids) { if (ids.length === 1 && salaAberta() === 'edicao') s.abrir(ids[0]); } });
-  iniciarEstilosDeCarrossel(s); cuidarDosPlayers(s); new ResizeObserver(() => caber(s.el)).observe(s.el); document.fonts.ready.then(() => { decidida = null; caber(s.el); });
+  iniciarEstilosDeCarrossel(s); aoMudarPerfil(s.desenhar); cuidarDosPlayers(s); new ResizeObserver(() => caber(s.el)).observe(s.el); document.fonts.ready.then(() => { decidida = null; caber(s.el); });
   aoAbrirItem('edicao', ({ item, chave }) => {
     // Several of them: the room says how many, and the first is one click away.
     if (/estilo-de-carrossel$/.test(chave || '') && itensEsperando(window.ESC.ultimoEstado).find(i => i.chave === chave)?.quantos > 1) return void s.chegar(null, chave);

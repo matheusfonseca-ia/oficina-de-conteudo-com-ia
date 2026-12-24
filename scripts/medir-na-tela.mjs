@@ -57,7 +57,7 @@ export function olho() {
   function* textos(raiz) {
     const w = document.createTreeWalker(raiz, NodeFilter.SHOW_TEXT);
     while (w.nextNode()) { const no = w.currentNode, el = no.parentElement; if (no.data.trim() && !el.matches('script, style, textarea, option') && visivel(el) && Math.min(el.offsetWidth || 9, el.offsetHeight || 9) > 1 && linhas(no).length) yield { el, texto: no.data.trim(), onde: () => linhas(no) }; }
-    for (const el of raiz.querySelectorAll('input:not([type=radio], [type=checkbox], [type=color], [type=file]), textarea, select')) if (visivel(el)) {
+    for (const el of raiz.querySelectorAll('input:not([type=radio], [type=checkbox], [type=color], [type=file], [type=range]), textarea, select')) if (visivel(el)) {
       const cheio = el.value; if (cheio || el.placeholder) yield { el, texto: cheio || el.placeholder, pseudo: cheio ? null : '::placeholder', onde: () => [el.getBoundingClientRect()] };
     }
     for (const el of raiz.querySelectorAll('*')) for (const pseudo of ['::before', '::after']) { const c = getComputedStyle(el, pseudo).content; if (/^".*\S.*"$/.test(c) && c !== '"\u00a0"' && visivel(el)) yield { el, texto: c.slice(1, -1), pseudo, onde: () => [el.getBoundingClientRect()] }; }

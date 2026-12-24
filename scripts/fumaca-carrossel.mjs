@@ -27,7 +27,7 @@ try {
   // ---- The window: a theme or a pasted text, the goal and where the call to action leads
   passo = 'janela do carrossel novo';
   await page.click('#novo-carrossel');
-  ok(await page.isChecked('[data-objetivo="ensinar"]') && await page.isChecked('[data-chamada="seguir"]'), 'a janela abre em ensinar, com seguir o perfil');
+  ok(await page.isChecked('[data-objetivo="ensinar"]') && await page.isChecked('[data-chamada="seguir"]'), 'a janela abre em ensinar, com seguir o perfil'); await page.click('[data-visual="estilo"]'); // the other look has its own smoke test, fumaca-pedir-carrossel.mjs
   ok(!(await visivel('#nc-palavra')), 'sem "comentar uma palavra", não pede a palavra');
   await page.click('[data-objetivo="vender"]'); ok(await page.isChecked('[data-chamada="bio"]'), 'vender já vem com o link da bio');
   await page.click('[data-objetivo="contato"]'); ok(await page.isChecked('[data-chamada="comentar"]'), 'gerar contato já vem com "comentar uma palavra"');

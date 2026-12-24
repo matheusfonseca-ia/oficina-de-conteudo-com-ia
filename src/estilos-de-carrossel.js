@@ -5,6 +5,7 @@ import { botaoDeArquivo, campoDeArquivo } from './arquivo.js';
 import { TIPOS } from '../lib/carrossel.mjs';
 import { segueNoMesmoPonto } from './cliques.js';
 import { campo, comBarra, decisao, grupo, inteiro, leitor, NO_TITULO, pastas, voltar } from './cartoes.js';
+import { ajustarFoto, campoDoNome, pedirFoto, receberMarca, temFoto, tirarFoto, vezDaMarca } from './perfil-do-tweet.js';
 import { avisar, comeco, esc, esquecer, preencherRascunho, rascunho } from './util.js';
 
 export const PASTA = 'carrossel';
@@ -30,8 +31,10 @@ function daMarca() {
     <div class="titulo-campo">Cores</div>${cores.map(cor).join('')}${cores.length < MAX_CORES ? `<button data-carrossel="nova-cor">${cores.length ? 'Mais uma cor' : 'Escolher uma cor'}</button>` : ''}
     <div class="titulo-campo">Fonte dos títulos</div><div class="fontes">${fonte('', 'A Edição escolhe')}${fontes.map(f => fonte(f.id, f.nome)).join('')}${marca.minhaFonte ? fonte('minha', 'A sua fonte') : ''}</div>
     ${botaoDeArquivo('fonte', marca.minhaFonte ? 'Trocar o arquivo da sua fonte' : 'Usar a minha fonte', { classe: 'botao' })}
-    <div class="titulo-campo">Logo</div>${marca.logo ? `<img class="logo-da-marca" src="/api/marca/logo?v=${esc(versaoDaMarca())}" alt="O seu logo">` : ''}
-    <div class="acoes">${botaoDeArquivo('logo', marca.logo ? 'Trocar o logo' : 'Mandar o logo')}${marca.logo ? '<button data-carrossel="tirar-logo">Tirar</button>' : ''}</div></div>`;
+    <div class="logo-e-foto"><div data-parte="logo"><div class="titulo-campo">Logo</div>${marca.logo ? `<img class="logo-da-marca" src="/api/marca/logo?v=${esc(versaoDaMarca())}" alt="O seu logo">` : ''}
+    <div class="acoes">${botaoDeArquivo('logo', marca.logo ? 'Trocar o logo' : 'Mandar o logo')}${marca.logo ? '<button data-carrossel="tirar-logo">Tirar</button>' : ''}</div></div>
+    <div data-parte="foto"><div class="titulo-campo">Foto de perfil</div>${temFoto() ? ajustarFoto('<button data-carrossel="tirar-foto">Tirar</button>') : pedirFoto()}</div></div>
+    <div data-parte="nome"><div class="titulo-campo">Nome no tweet</div>${campoDoNome()}<div class="etapa">Vem do seu perfil. Troque se quiser usar o nome do negócio. A foto e o nome só aparecem no visual Tweet.</div></div></div>`;
 }
 
 // ---- the photos ----
@@ -94,6 +97,13 @@ export function pastaDosEstilosDeCarrossel() {
   const l = dados?.estilos || [], padrao = l.find(e => e.padrao && e.exemplos), espera = l.find(e => ['pra-ver', 'erro'].includes(e.rascunho?.estado)), andando = l.find(e => e.rascunho?.estado === 'desenhando');
   return pastas([{ id: PASTA, nome: 'Estilos de carrossel', etapa: espera || andando ? situacao(espera || andando) : padrao ? `Padrão: ${comeco(padrao.nome)}` : 'Crie o seu a partir da sua marca', espera: !!espera, aqui: dosEstilosDeCarrossel(s.aberta), img: padrao ? `<img src="${esc(imagemDo(padrao, 'capa'))}" alt="">` : '' }]);
 }
+// What a style looks like in the window that asks for a carousel: the first slides of the one that new carousels use or, without any, a sketch
+// in the colours of the brand.
+export function miniaturasDoEstilo() {
+  const e = estilosAprovados().find(x => x.padrao && x.exemplos) || estilosAprovados().find(x => x.exemplos), [a, b] = dados?.marca.cores || [];
+  if (e) return ['capa', 'lista', 'numero', 'frase'].map(t => `<img src="${esc(imagemDo(e, t))}" alt="">`).join('');
+  const cor = (nome, c) => (c ? `--${nome}:${esc(c)};` : ''); return ['com-foto', 'com-lista', 'com-numero', 'com-frase'].map(t => `<span class="esboco ${t}" style="${cor('esboco-a', a)}${cor('esboco-b', b || a)}"><i></i><i></i><i></i></span>`).join('');
+}
 // Where the style that waits for the student is (`estado`: 'pra-ver' or 'erro').
 export const estiloQuePede = estado => { const e = (dados?.estilos || []).find(x => x.rascunho?.estado === estado); return e ? doEstilo(e.id) : null; }; // null: not read yet
 // From a carousel that waits: straight to the style that needs the student, or to where one is created.
@@ -103,7 +113,7 @@ async function ler() {
   if (lendo) return;
   lendo = true;
   try {
-    const antes = new Map((dados?.estilos || []).map(e => [e.id, e.rascunho?.estado])); dados = await api.get('/api/estilos-de-carrossel');
+    const antes = new Map((dados?.estilos || []).map(e => [e.id, e.rascunho?.estado])); const vez = vezDaMarca(); dados = await api.get('/api/estilos-de-carrossel'); receberMarca(dados.marca, vez);
     const pronto = dados.estilos.find(e => e.rascunho?.estado === 'pra-ver' && antes.get(e.id) === 'desenhando');
     if (pronto && s.aberta !== doEstilo(pronto.id)) avisar(`O estilo “${comeco(pronto.nome)}” está pronto pra você ver.`, 'Ver', () => s.abrir(doEstilo(pronto.id)));
   } finally { lendo = false; }
@@ -131,6 +141,7 @@ async function mandarFotos(arquivos) {
 const CLIQUES = {
   'nova-cor': () => { novaCor = true; s.desenhar(); s.el.querySelector(`[data-cor-texto="${dados.marca.cores.length}"]`)?.focus(); },
   'tirar-logo': b => fazer(() => api.del('/api/marca/logo'), b),
+  'tirar-foto': b => fazer(tirarFoto, b),
   descrever: b => fazer(async () => { const id = fotoAberta, texto = s.el.querySelector('.foto-aberta textarea').value; await api.post(`/api/fotos/${encodeURIComponent(id)}/descricao`, { texto }); esquecer(`foto-${id}`); avisar(texto.trim() ? 'Descrição guardada.' : 'Sem descrição, essa foto não entra sozinha nos slides.'); }, b),
   'olhar-foto': b => fazer(() => api.post(`/api/fotos/${encodeURIComponent(fotoAberta)}/tentar`), b),
   'excluir-foto': b => { if (confirm('Excluir esta foto?\n\nOs carrosséis que já usam ela continuam iguais.')) fazer(async () => { await api.del(`/api/fotos/${encodeURIComponent(fotoAberta)}`); fotoAberta = null; }, b); },

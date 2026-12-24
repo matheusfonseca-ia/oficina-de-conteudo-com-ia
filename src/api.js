@@ -9,6 +9,7 @@ export const api = {
   upload: file => arquivo('/api/upload', file),
   uploadEstilo: file => arquivo('/api/estilos/arquivo', file),
   uploadFoto: file => arquivo('/api/fotos', file),
+  uploadFotoDePerfil: file => arquivo('/api/marca/foto', file),
   uploadLogo: file => arquivo('/api/marca/logo', file),
   uploadFonte: file => arquivo('/api/marca/fonte', file),
   uploadBruto: (id, file) => arquivo(`/api/videos/${encodeURIComponent(id)}/bruto`, file),

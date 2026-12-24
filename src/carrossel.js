@@ -3,7 +3,7 @@
 // picture again. While something is still being saved or drawn, nothing can be approved or downloaded.
 import { api } from './api.js';
 import { botaoDeArquivo, campoDeArquivo } from './arquivo.js';
-import { CHAMADAS, MAX_SLIDES, MIN_SLIDES, OBJETIVOS, TIPOS, letras } from '../lib/carrossel.mjs';
+import { CHAMADAS, MAX_SLIDES, MIN_SLIDES, OBJETIVOS, TIPOS, letras, tipoDe } from '../lib/carrossel.mjs';
 import { mudandoSlides } from '../lib/esperando.mjs';
 import { ehCarrossel, podeDesfazer } from '../lib/ficha.mjs';
 import { enderecoDoSlide } from './cartoes.js';
@@ -30,12 +30,12 @@ function mostrador(v, x, i) {
   const vista = x.pronta ? src : ultimas.get(chave), seta = (d, texto, rotulo) => { const alvo = dados.slides[i + d]; return `<button class="seta" data-foco="slide${d}" ${alvo ? `data-slide="${esc(alvo.id)}"` : 'disabled'} aria-label="${rotulo}" title="${rotulo}">${texto}</button>`; };
   return `<div class="slide-atual">${x.avisos.map(a => `<div class="aviso-do-slide">${esc(a.motivo)}</div>`).join('')}
     <div class="moldura${x.pronta ? '' : ' saindo'}">${vista ? `<img src="${esc(vista)}" alt="Slide ${i + 1}">` : ''}${x.pronta || dados.erro ? '' : '<span>Refazendo a imagem…</span>'}</div>
-    <div class="passar">${seta(-1, '‹', 'Slide anterior')}<span>${i + 1} de ${total} · ${esc(TIPOS[x.tipo].nome)}</span>${seta(1, '›', 'Próximo slide')}</div></div>`;
+    <div class="passar">${seta(-1, '‹', 'Slide anterior')}<span>${i + 1} de ${total} · ${esc(tipoDe(x.tipo).nome)}</span>${seta(1, '›', 'Próximo slide')}</div></div>`;
 }
 const tira = (v, atual) => `<div class="tira">${dados.slides.map((x, i) => `<button data-slide="${esc(x.id)}" data-foco="tira-${esc(x.id)}" class="${[x.id === atual.id ? 'aqui' : '', x.avisos.length ? 'com-aviso' : ''].filter(Boolean).join(' ')}" aria-label="Slide ${i + 1}${x.avisos.length ? ', com aviso' : ''}">${x.pronta || ultimas.has(`${v.id}/${x.id}`) ? `<img src="${esc(x.pronta ? enderecoDoSlide(v.id, x.id, x.digital) : ultimas.get(`${v.id}/${x.id}`))}" alt="">` : ''}<i>${i + 1}</i></button>`).join('')}</div>`;
 function camposDo(x) {
-  return Object.entries(TIPOS[x.tipo].campos).map(([k, c]) => {
-    const max = dados.limites[x.tipo][k], valor = c.lista ? x.campos[k].join('\n') : x.campos[k], comum = `data-campo-slide="${k}" data-do-slide="${esc(x.id)}" data-rascunho="${esc(chaveDo(x.id, k))}"`;
+  return Object.entries(tipoDe(x.tipo).campos).map(([k, c]) => {
+    const max = x.limites[k], valor = c.lista ? x.campos[k].join('\n') : x.campos[k], comum = `data-campo-slide="${k}" data-do-slide="${esc(x.id)}" data-rascunho="${esc(chaveDo(x.id, k))}"`;
     const dica = c.lista ? `Um por linha, de ${c.de} a ${c.ate}` : c.opcional ? 'Opcional' : '';
     return `<label class="campo-do-slide"><span>${esc(c.nome)}${dica ? ` <small>${dica}</small>` : ''}<i class="conta-letras" data-max="${max}"${c.lista ? ` data-ate="${c.ate}"` : ''}></i></span><textarea ${comum} rows="${c.lista ? Math.min(5, Math.max(3, x.campos[k].length + 1)) : max > 100 ? 3 : max > 40 ? 2 : 1}">${esc(valor)}</textarea></label>`;
   }).join('');
@@ -61,8 +61,8 @@ function doConjunto(v) {
   // The version in use may be older than the approved one, or its style may be gone: the carousel keeps its own copy.
   const outros = estilosAprovados().filter(e => !(e.id === usado?.id && e.versao === usado?.versao));
   return `<div class="ficha"><h3>O carrossel inteiro</h3><div class="acoes"><button data-modificar="${esc(id)}">Modificar os slides</button>${podeDesfazer(v) ? '<button data-acao="desfazer-carrossel" title="Volta os slides e as legendas de antes da última mudança grande">Desfazer</button>' : ''}<button data-acao="baixar-slides" data-trava>Baixar</button></div>
-    <div class="linha-do-conjunto"><span>Estilo</span><select data-trocar-estilo aria-label="Estilo do carrossel"><option value="">${esc(comeco(usado?.nome))}</option>${outros.map(e => `<option value="${esc(e.id)}">${esc(comeco(e.nome))}${e.id === usado?.id ? ' (versão nova)' : ''}</option>`).join('')}</select></div>
-    <div class="linha-do-conjunto"><span>Objetivo</span><div>${esc(OBJETIVOS[dados.objetivo])} · ${esc(CHAMADAS[dados.chamada.para])}${dados.chamada.palavra ? `: <b>${esc(comeco(dados.chamada.palavra))}</b>` : ''}<br><button class="link" data-slide-acao="objetivo">Trocar o objetivo ou a chamada</button></div></div></div>`;
+    ${dados.visual === 'tweet' ? '' : `<div class="linha-do-conjunto"><span>Estilo</span><select data-trocar-estilo aria-label="Estilo do carrossel"><option value="">${esc(comeco(usado?.nome))}</option>${outros.map(e => `<option value="${esc(e.id)}">${esc(comeco(e.nome))}${e.id === usado?.id ? ' (versão nova)' : ''}</option>`).join('')}</select></div>`}
+    <div class="linha-do-conjunto"><span>Objetivo</span><div>${esc(OBJETIVOS[dados.objetivo])} · ${esc(CHAMADAS[dados.chamada.para])}${dados.chamada.palavra ? `: <b>${esc(comeco(dados.chamada.palavra))}</b>` : ''}<br>${dados.chamada.entrega ? `A pessoa recebe: ${esc(comeco(dados.chamada.entrega))}<br>` : ''}<button class="link" data-slide-acao="objetivo">Trocar o objetivo ou a chamada</button></div></div></div>`;
 }
 // → { slides, textos }: the two sides. `mexer`: the carousel waits for the approval. Without it the slides are only to be seen.
 export function doCarrossel(secao, v, mexer) {
@@ -116,7 +116,7 @@ export function salvarTextos() {
   return (salvando ||= (async () => {
     while (digitados.size) {
       const lote = [...digitados.entries()], porSlide = new Map();
-      for (const [, d] of lote) { const k = `${d.id}/${d.slide}`; if (!porSlide.has(k)) porSlide.set(k, { ...d, campos: {} }); const { tipo } = dados.slides.find(x => x.id === d.slide) || {}; porSlide.get(k).campos[d.campo] = TIPOS[tipo]?.campos[d.campo]?.lista ? d.valor.split('\n') : d.valor; }
+      for (const [, d] of lote) { const k = `${d.id}/${d.slide}`; if (!porSlide.has(k)) porSlide.set(k, { ...d, campos: {} }); const { tipo } = dados.slides.find(x => x.id === d.slide) || {}; porSlide.get(k).campos[d.campo] = tipoDe(tipo)?.campos[d.campo]?.lista ? d.valor.split('\n') : d.valor; }
       for (const d of porSlide.values()) receber(await api.post(`${cada(d.id)}/mudar`, { tipo: 'texto', slide: d.slide, campos: d.campos }));
       for (const [k, d] of lote) if (digitados.get(k) === d) { digitados.delete(k); if (document.activeElement?.dataset?.rascunho !== k) esquecer(k); } // in the field, what was typed rules (a space at the end)
     }
@@ -125,7 +125,7 @@ export function salvarTextos() {
     if (v?.etapa === 'aprovacao-pacote') relogio = setTimeout(salvarTextos, NOVA_TENTATIVA); else digitados.clear();
   }).finally(() => { salvando = null; s?.desenhar(); }));
 }
-function esquecerTextos() { digitados.clear(); for (const x of dados?.slides || []) for (const k of Object.keys(TIPOS[x.tipo].campos)) esquecer(chaveDo(x.id, k)); }
+function esquecerTextos() { digitados.clear(); for (const x of dados?.slides || []) for (const k of Object.keys(tipoDe(x.tipo).campos)) esquecer(chaveDo(x.id, k)); }
 
 // ---- clicks ----
 // What was typed goes first; then the change, and the screen shows it right away.
@@ -142,7 +142,7 @@ const CLIQUES = {
   pedir: (b, x) => { const chave = `pedido-${dados.id}`, texto = rascunho(chave).trim(); if (!texto) return avisar('Escreva o que mudar nos slides.');
     fazer(async () => { receber(await api.post(`${cada(dados.id)}/pedir`, { texto, ...(alcance === 'slide' ? { slides: [x.id] } : {}) })); esquecerTextos(); esquecer(chave); s.modificando.delete(`slides-${dados.id}`); }, b); },
   objetivo: async () => { const { id, objetivo, chamada } = dados;
-    await perguntarCarrossel({ titulo: 'Trocar o objetivo ou a chamada', sobre: 'Usa o Claude: refaz os textos, as imagens e as legendas. Dá pra desfazer.', objetivo, chamada, botao: 'Refazer o carrossel', enviar: async pedido => { await salvarTextos(); receber(await api.post(`${cada(id)}/objetivo`, pedido)); esquecerTextos(); } }); await window.ESC.lerEstado(); },
+    await perguntarCarrossel({ chave: id, comVisual: false, titulo: 'Trocar o objetivo ou a chamada', sobre: 'Usa o Claude: refaz os textos, as imagens e as legendas. Dá pra desfazer.', objetivo, chamada, botao: 'Refazer o carrossel', enviar: async pedido => { await salvarTextos(); receber(await api.post(`${cada(id)}/objetivo`, pedido)); esquecerTextos(); } }); await window.ESC.lerEstado(); },
 };
 // true: the click was from here.
 export function cliqueNoCarrossel(d, b) {

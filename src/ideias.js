@@ -213,7 +213,7 @@ const ACOES = {
   roteiro: async i => { await api.post(cada(i.id) + '/roteiro'); esperandoRoteiro.add(i.id); },
   aprovar: async i => { const v = await api.post(cada(i.id) + '/aprovar'); avisar(`A ${nomeDa(i)} virou vídeo. As outras continuam aqui.`, 'Ver o vídeo', () => irPraVideo(v.id)); },
   carrossel: async i => {
-    let v; if (!await perguntarCarrossel({ titulo: 'Fazer carrossel', sobre: i.titulo, objetivo: i.objetivo || 'ensinar', enviar: async pedido => { v = await api.post(cada(i.id) + '/aprovar', { tipo: 'carrossel', ...pedido }); } })) return;
+    let v; if (!await perguntarCarrossel({ chave: i.id, titulo: 'Fazer carrossel', sobre: i.titulo, objetivo: i.objetivo || 'ensinar', enviar: async pedido => { v = await api.post(cada(i.id) + '/aprovar', { tipo: 'carrossel', ...pedido }); } })) return;
     avisar(`A ${nomeDa(i)} virou carrossel. As outras continuam aqui.`, 'Ver o carrossel', () => irPraVideo(v.id));
   },
   modificar: i => { modificando.add(i.id); },

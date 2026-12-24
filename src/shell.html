@@ -22,6 +22,7 @@
     --xadrez-a: #3A3B41; --xadrez-b: #2B2C31;
     /* over or around a picture or a video of the student: the same in both */
     --preto: #000000; --foto: #0F1013; --sobre-foto: #F0F1F4; --ambar-na-foto: #F2D38B; --tocar: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Cpath d='M11 8.5v11l9-5.5z' fill='%23F0F1F4'/%3E%3C/svg%3E");
+    --tweet-fundo: #FFFFFF; --tweet-texto: #0F1419; --tweet-apoio: #536471; --tweet-azul: #1D9BF0; --tweet-letra: #7856FF; --sobre-letra: #FFFFFF; --esboco-papel: #F4F1EA; --esboco-forte: #2F4A3C; --esboco-destaque: #D98E4A; /* the slides of a Tweet, and a sketch of a style: the same in the two modes */
   }
   body.claro {
     --pagina: radial-gradient(120% 90% at 50% 30%, #FDFFF8 55%, #F2F3EA 100%); --esquema: light;
@@ -35,6 +36,7 @@
     --sombra-leve: 0 8px 22px rgba(21,20,20,.10); --sombra-janela: 0 24px 70px rgba(21,20,20,.22); --sombra-caixa: 0 24px 70px rgba(21,20,20,.22); --desligado: .62;
     --xadrez-a: #C9C6D2; --xadrez-b: #B3AFBE;
     --preto: #000000; --foto: #0F1013; --sobre-foto: #F0F1F4; --ambar-na-foto: #F2D38B; --tocar: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Cpath d='M11 8.5v11l9-5.5z' fill='%23F0F1F4'/%3E%3C/svg%3E");
+    --tweet-fundo: #FFFFFF; --tweet-texto: #0F1419; --tweet-apoio: #536471; --tweet-azul: #1D9BF0; --tweet-letra: #7856FF; --sobre-letra: #FFFFFF; --esboco-papel: #F4F1EA; --esboco-forte: #2F4A3C; --esboco-destaque: #D98E4A;
   }
   .da-sala { --sala: var(--chip); } body.claro .da-sala { --sala: var(--tom); } /* the colour of a room: src/layout.js gives both (coresDaSala) */
   body.trocando, body.trocando * { transition: none !important; } /* one mode to the other at once (src/tema.js) */
@@ -402,8 +404,31 @@
   .pilulas input { accent-color: var(--realce); margin: 0; }
   .titulo-campo { font-size: 13px; font-weight: 600; margin: 18px 0 8px; }
   .opcoes.tres-lado { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  #pedir-carrossel .caixa { width: min(620px, 94vw); padding: 22px; } #pedir-carrossel #nc-origem { margin-top: 14px; } #nc-erro { flex: 1 1 100%; color: var(--vermelho-suave); font-size: 13px; min-height: 18px; margin-bottom: 2px; }
-  #pedir-carrossel .acoes { position: sticky; bottom: -22px; margin: 0 -22px -22px; padding: 10px 22px 22px; background: var(--surface); justify-content: flex-end; } /* in view whatever the size of the text */
+  #pedir-carrossel .caixa { width: min(740px, 94vw); padding: 22px; scroll-padding: 12px 0 84px; } #pedir-carrossel #nc-origem { margin-top: 12px; } #nc-erro { flex: 1 1 240px; align-self: center; color: var(--vermelho-suave); font-size: 13px; line-height: 1.4; }
+  #pedir-carrossel .caixa > .acoes { position: sticky; bottom: -22px; margin: 14px -22px -22px; padding: 12px 22px 18px; background: var(--surface); border-top: 1px solid var(--hairline); justify-content: flex-end; } /* in view whatever the size of the text */
+  #pedir-carrossel .dica { margin: 4px 0 0; } #pedir-carrossel .titulo-campo { margin: 14px 0 7px; } #pedir-carrossel .opcao { padding: 10px 12px; } #pedir-carrossel .pilulas { gap: 5px; } #pedir-carrossel .pilulas label { gap: 5px; padding: 8px 9px; }
+  /* the two looks: a picture of each one on top of what it is. The Tweet is white in the two modes, as its slides are. */
+  #nc-visuais { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .perguntas .visual { margin: 0; overflow: hidden; border: 1px solid var(--linha-botao); border-radius: 11px; background: var(--campo-fundo); cursor: pointer; transition: border-color .2s; } .perguntas .visual:hover { border-color: color-mix(in srgb, var(--traco) 35%, transparent); }
+  .perguntas .visual:has(input:checked) { border-color: var(--realce); background: color-mix(in srgb, var(--realce) 8%, transparent); box-shadow: 0 0 0 1px var(--realce); } .perguntas .visual:has(input:focus-visible) { outline: 2px solid var(--realce); outline-offset: 2px; }
+  .dizer { display: flex; gap: 10px; align-items: flex-start; padding: 10px 13px 11px; } .dizer input { accent-color: var(--realce); margin: 3px 0 0; flex-shrink: 0; } .dizer b { display: block; font-size: 15px; } .dizer small { display: block; line-height: 1.4; margin-top: 2px; } .perguntas #nc-sem-estilo { color: var(--aviso-texto); }
+  .miniatura { display: flex; height: 76px; overflow: hidden; border-bottom: 1px solid var(--hairline); }
+  .do-tweet { flex-direction: column; justify-content: center; gap: 9px; padding: 0 14px; background: var(--tweet-fundo); color: var(--tweet-texto); } .topo-do-tweet { display: flex; align-items: center; gap: 9px; } .quem-tuita { min-width: 0; line-height: 1.2; } .quem-tuita > span { display: flex; align-items: center; gap: 4px; } .quem-tuita :is(b, i) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-style: normal; } .quem-tuita i { font-weight: 500; color: var(--tweet-apoio); }
+  .selo-azul { flex: none; width: 13px; height: 13px; } .selo-azul circle { fill: var(--tweet-azul); } .selo-azul path { fill: none; stroke: var(--tweet-fundo); stroke-width: 3.2; stroke-linecap: round; stroke-linejoin: round; }
+  .linhas { display: grid; gap: 5px; } .linhas i { height: 5px; border-radius: 3px; background: color-mix(in srgb, var(--tweet-texto) 22%, transparent); } .linhas i:last-child { width: 62%; }
+  .do-estilo { gap: 7px; padding: 8px 12px; justify-content: center; background: var(--poco); } .do-estilo > * { flex: 0 1 48px; min-width: 0; height: 60px; border-radius: 5px; overflow: hidden; } .do-estilo img { display: block; object-fit: cover; }
+  .esboco { --esboco-a: var(--esboco-forte); --esboco-b: var(--esboco-destaque); display: flex; flex-direction: column; justify-content: flex-end; gap: 4px; padding: 7px; background: var(--esboco-papel); } .esboco i { height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--esboco-a) 55%, var(--esboco-papel)); } .esboco i:last-child { width: 60%; }
+  .com-foto { background: var(--esboco-a); } .com-foto i { background: var(--esboco-papel); } .com-foto i:first-child { flex: 1; border-radius: 4px; background: var(--esboco-b); } .com-lista { justify-content: center; gap: 7px; } .com-lista i { width: auto !important; border-left: 5px solid var(--esboco-b); } .com-numero i:first-child { width: 24px; height: 24px; border-radius: 50%; margin-bottom: auto; background: var(--esboco-b); } .com-frase { background: var(--esboco-b); justify-content: center; } .com-frase i { background: var(--esboco-papel); }
+  @media (max-height: 700px) { .miniatura { height: 48px; } .linhas { display: none; } .do-estilo { align-items: flex-start; } #pedir-carrossel .caixa { padding-top: 14px; } #pedir-carrossel .titulo-campo { margin-top: 10px; } #pedir-carrossel .dizer { padding: 7px 13px 8px; } }
+  /* the profile photo: the circle of the Tweet, asked for and cropped */
+  .retrato { flex: none; display: block; width: 34px; height: 34px; border-radius: 50%; overflow: hidden; background: var(--tweet-letra); color: var(--sobre-letra); font: 700 17px/34px var(--ui); text-align: center; } .retrato img { display: block; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+  .pedir-foto { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; } .pedir-foto > div:not(.botoes) { flex: 1 1 170px; min-width: 0; } .pedir-foto b { display: block; font-size: 14px; } .pedir-foto small, .ajustar-foto small { display: block; font-size: 13px; line-height: 1.4; color: var(--grey); } .pedir-foto .retrato { width: 42px; height: 42px; font: 700 20px/42px var(--ui); } .botoes { display: flex; flex-wrap: wrap; gap: 6px; }
+  .ajustar-foto { display: flex; align-items: center; gap: 16px; } .ajustar-foto > div:last-child { flex: 1; min-width: 0; display: grid; gap: 7px; } .ajustar-foto .retrato { width: 108px; height: 108px; cursor: grab; touch-action: none; user-select: none; } .ajustar-foto .retrato:active { cursor: grabbing; }
+  .ajustar-foto .aproximar { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 13px; font-weight: 600; color: var(--ink); } .ajustar-foto input[type=range] { flex: 1; min-width: 0; max-width: 220px; margin: 0; padding: 0; border: 0; background: none; accent-color: var(--realce); box-shadow: none; } .ajustar-foto input[type=range]:focus-visible { outline: 2px solid var(--realce); outline-offset: 3px; border-radius: 4px; }
+  #nc-foto { margin-top: 8px; padding: 10px 12px; border: 1px solid var(--hairline); border-radius: 11px; background: var(--surface-soft); } #nc-foto .erro { margin: 8px 0 0; }
+  #nc-convite { display: flex; flex-wrap: wrap; gap: 0 12px; } #nc-convite label { flex: 3 1 260px; min-width: 0; } #nc-convite #nc-da-palavra { flex: 1 1 170px; } #nc-sem-entrega { display: block; margin-top: 5px; }
+  .ficha [data-nome-no-tweet][data-nome-no-tweet] { margin: 0 0 6px; }
+  .logo-e-foto { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: 0 22px; } @media (max-width: 620px) { .logo-e-foto { grid-template-columns: minmax(0, 1fr); } }
   .slides-prontos { width: min(400px, 78vw); } .slides-prontos img { display: block; width: 100%; aspect-ratio: 4 / 5; border-radius: 12px; background: var(--poco); }
   .slides-prontos .falta { aspect-ratio: 4 / 5; border-radius: 12px; background: var(--poco); display: grid; place-items: center; text-align: center; padding: 24px; font-size: 13px; color: var(--grey); }
   .passar { display: flex; align-items: center; justify-content: center; gap: 14px; margin-top: 10px; font-size: 13px; color: var(--grey); }
@@ -591,14 +616,20 @@
 </div></div>
 <div id="pedir-carrossel" class="janela" role="dialog" aria-modal="true" aria-labelledby="nc-titulo"><form class="caixa perguntas" novalidate>
   <h2 id="nc-titulo"></h2><p class="dica" id="nc-sobre"></p>
+  <div id="nc-do-visual"><div class="titulo-campo" id="nc-qual-visual">Como ele vai ser?</div>
+    <div id="nc-visuais" role="radiogroup" aria-labelledby="nc-qual-visual">
+      <label class="visual"><span class="miniatura do-tweet" id="nc-mini-tweet" aria-hidden="true"></span><span class="dizer"><input type="radio" name="nc-visual" value="tweet" data-visual="tweet"><span><b>Tweet</b><small>Uma história contada em tweets, com a sua foto e o seu nome.</small></span></span></label>
+      <label class="visual"><span class="miniatura do-estilo" id="nc-mini-estilo" aria-hidden="true"></span><span class="dizer"><input type="radio" name="nc-visual" value="estilo" data-visual="estilo"><span><b>Meu estilo</b><small>Slides desenhados com a sua marca.</small><small id="nc-sem-estilo" hidden>Você cria o seu na sala de Edição, e o carrossel espera por ele.</small></span></span></label>
+    </div><div id="nc-foto" hidden></div></div>
   <div id="nc-origem">
     <div class="pilulas"><label><input type="radio" name="nc-de" value="tema" data-de="tema">Escrever um tema</label><label><input type="radio" name="nc-de" value="texto" data-de="texto">Colar um texto</label></div>
     <textarea id="nc-tema" rows="2" placeholder="Ex.: como organizar a semana em 20 minutos" aria-label="Tema do carrossel"></textarea>
-    <textarea id="nc-texto" rows="7" placeholder="Cole aqui o texto que vai virar carrossel: um artigo, uma legenda, anotações" aria-label="Texto que vai virar carrossel" hidden></textarea>
+    <textarea id="nc-texto" rows="5" placeholder="Cole aqui o texto que vai virar carrossel: um artigo, uma legenda, anotações" aria-label="Texto que vai virar carrossel" hidden></textarea>
   </div>
   <div class="titulo-campo">O que você quer com ele?</div><div class="opcoes tres-lado" id="nc-objetivos"></div>
   <div class="titulo-campo">No fim, a pessoa faz o quê?</div><div class="pilulas" id="nc-chamadas"></div>
-  <label id="nc-da-palavra" hidden>Qual palavra ela comenta?<input type="text" id="nc-palavra" placeholder="Ex.: GUIA" autocomplete="off"></label>
+  <div id="nc-convite"><label id="nc-da-palavra" hidden>Qual palavra ela comenta?<input type="text" id="nc-palavra" placeholder="Ex.: GUIA" autocomplete="off"></label>
+    <label id="nc-da-entrega" hidden><span>O que a pessoa recebe? <small>Opcional</small></span><textarea id="nc-entrega" rows="1" aria-describedby="nc-sem-entrega"></textarea><small id="nc-sem-entrega"></small></label></div>
   <div class="acoes"><div id="nc-erro" role="alert"></div><button type="button" data-cancelar>Cancelar</button><button class="forte" id="nc-criar"></button></div>
 </form></div>
 <div id="guardar-estilo" class="janela" role="dialog" aria-modal="true" aria-labelledby="estilo-titulo"><form class="caixa">

@@ -7,6 +7,7 @@ import { abrirSala } from './janela.js';
 import { registrarCamada, aoAbrir, aoFechar, cuidarDoFoco, lembrar } from './camadas.js';
 import { cliqueSemQuerer } from './cliques.js';
 import { ehCarrossel } from '../lib/ficha.mjs';
+import { perfilGuardado } from './perfil-do-tweet.js';
 import { pedidoDePublicacao } from './publicar.js';
 import { escolhidaDaPostagem, legendaInteira, opcoesDaPostagem } from '../lib/postagem.mjs';
 import { $, avisar, comeco, esquecer } from './util.js';
@@ -54,6 +55,7 @@ export async function agir(btn) {
     else if (acao === 'refazer-imagens') await api.post(`/api/carrosseis/${encodeURIComponent(id)}/imagens`);
     else if (acao === 'desfazer-carrossel') await desfazerCarrossel(id);
     else if (acao === 'refazer-legendas') await api.post(`/api/carrosseis/${encodeURIComponent(id)}/legendas`);
+    else if (acao === 'virar-tweet') { await perfilGuardado(); await api.post(`/api/carrosseis/${encodeURIComponent(id)}/visual`, { visual: 'tweet' }); }
     else if (acao === 'baixar-slides') { const a = document.createElement('a'); a.href = `/api/carrosseis/${encodeURIComponent(id)}/baixar.zip`; a.download = ''; a.click(); return; }
     else if (acao === 'recusar-carrossel') { await evento({ tipo: 'recusou-carrossel' }); avisar('Carrossel recusado. Ele está em Cancelados.', 'Desfazer', () => evento({ tipo: 'voltar-pra-edicao' }).then(() => window.ESC.lerEstado()).then(() => abrirSala('postagem', { item: id })).catch(e => avisar(e.message))); }
     else if (acao === 'montar-previa') await api.post(base + '/previa');

@@ -24,6 +24,7 @@ import { conferirModal, fecharModal, ligarCaminhos } from './acoes.js';
 import { cuidarDasContas } from './publicar.js';
 import { atualizarCarrossel } from './carrossel.js';
 import { iniciarNovoCarrossel, perguntarCarrossel } from './novo-carrossel.js';
+import { iniciarPerfilDoTweet } from './perfil-do-tweet.js';
 import { abrirOnboarding } from './onboarding.js';
 import { abrirGuia } from './guia.js';
 import { iniciarConvite, textoDaPlaca } from './convite.js';
@@ -218,7 +219,7 @@ export function iniciarPainel(ESC) {
   iniciarJanela(ESC, { esperando: () => (ESC.ultimoEstado ? itensDaColuna(ESC.ultimoEstado) : []), vistas: porDecidir });
   // Going to a room takes Prontos, the preview and a style out of the way.
   aoMudarSala(sala => { if (sala) { fecharHistorico(); fecharPrevia(); fecharEstilo(); } });
-  iniciarNovoCarrossel(); iniciarFormularios(); const pesquisa = iniciarIdeias({ verVideo }), roteiro = iniciarRoteiro(); iniciarDuvidas(); iniciarTema(ESC); iniciarPrevia(); iniciarHistorico();
+  iniciarPerfilDoTweet(); iniciarNovoCarrossel(); iniciarFormularios(); const pesquisa = iniciarIdeias({ verVideo }), roteiro = iniciarRoteiro(); iniciarDuvidas(); iniciarTema(ESC); iniciarPrevia(); iniciarHistorico();
   const posts = iniciarPosts(), dasSalas = [pesquisa, roteiro, iniciarEdicao(), posts, iniciarAnalise()];
   iniciarColuna(); convite = iniciarConvite(ESC);
   olhandoOPost = posts.vendo;
@@ -232,7 +233,7 @@ export function iniciarPainel(ESC) {
   });
   $('#ver-guia').addEventListener('click', () => abrirGuia(ESC).then(depoisDoGuia));
   $('#novo-carrossel').addEventListener('click', async () => {
-    if (!await perguntarCarrossel({ comTexto: true, sobre: 'O Roteiro escreve, a Edição monta com o seu estilo e você aprova tudo no fim.', enviar: pedido => api.post('/api/carrosseis', pedido) })) return;
+    if (!await perguntarCarrossel({ comTexto: true, sobre: 'O Roteiro escreve, a Edição monta e você aprova tudo no fim.', enviar: pedido => api.post('/api/carrosseis', pedido) })) return;
     await ESC.lerEstado(); // the column shows it
   });
   campoDeArquivo('video', { aceita: 'video/*', enviar: enviarArquivos }); // "Já gravei" and, in the Edição, "Mandar gravação"

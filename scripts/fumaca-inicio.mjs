@@ -66,6 +66,7 @@ try {
   // It was the guide that opened it: the invitation to click is still to be seen.
   ok(!(await visivel('#convite')), 'com a sala aberta, o convite espera'); await page.click('#sala-fechar'); await ate(page.waitForSelector('#convite', { state: 'visible' }), 'quem chega vê o convite pra clicar depois do guia');
   await page.click('#convite'); await ate(page.waitForSelector('#sec-pesquisa', { state: 'visible' }), 'e clicar nele abre a sala pra onde ele aponta');
+  await abrirNaSala(page, 'edicao', 'carrossel'); await ate(page.waitForFunction(() => document.querySelector('#sec-edicao [data-nome-no-tweet]')?.value === 'Ana', null, { timeout: 4000 }), 'o nome que acabou de ser escrito no onboarding já é o do tweet, sem recarregar'); await abrirNaSala(page, 'pesquisa');
 
   // ---- Search: three ideas, all of them kept
   passo = 'pesquisa';

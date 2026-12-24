@@ -68,7 +68,7 @@ export async function abrirOnboarding(ESC, { soPastas = false } = {}) {
       if (falta) return mostrar(TELAS.findIndex(t => t.campos.includes(falta.campo)));
       travar(true, 'Salvando…');
       try { await api.post('/api/cerebro', dados); } catch (e) { travar(false); btn.textContent = 'Continuar'; erro.textContent = e.message; return; }
-      travar(false); await pedirPastas();
+      dispatchEvent(new Event('perfil-salvo')); travar(false); await pedirPastas();
     }
     form.onsubmit = e => { e.preventDefault(); seguir(); };
     voltar.onclick = () => { if (!ocupado) mostrar(atual - 1); };
