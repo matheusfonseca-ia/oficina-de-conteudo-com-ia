@@ -41,6 +41,22 @@ test('minuto, segundo, grau, dia do mês, R$ 0 e 50/50 não são afirmação; pr
 test('só leva junto a palavra que é contada', () => {
   for (const [texto, quais] of [['O artigo 49 dá 7 dias', ['49']], ['A conta do dia: 20 vence', ['20']], ['Fez 480 bolos', ['480 bolos']], ['Fez 480 vezes', ['480 vezes']], ['São 480 mais ou menos', ['480']], ['Dos 480 depois', ['480']], ['Aos 40 vamos', ['40']]]) assert.deepEqual(afirma(texto), quais, texto);
 });
+test('4K e 8K só são imagem quando se fala de imagem do lado; no resto são mil', () => {
+  for (const [texto, quais] of [['Faturou R$ 4K', ['R$ 4K']], ['Faturou R$ 8K por mês', ['R$ 8K']], ['Faturou R$ 2,8K', ['R$ 2,8K']], ['Faturou R$ 1.4K', ['R$ 1.4K']], ['Chegou a 8K', ['8K']], ['Ganhou 8K em um mês', ['8K']], ['Vendeu a câmera por 4K', ['4K']], ['O vídeo chegou em 4K', ['4K']], ['Gravei e cheguei em 4K', ['4K']],
+    ['Vídeo R$ 4K', ['R$ 4K']], ['Fiz um vídeo\n4K em vendas', ['4K']], ['No vídeo 4K pessoas compraram', ['4K pessoas']], ['Um vídeo, 4K de vendas', ['4K']], ['Um vídeo em 4K por mês', ['4K']], ['Grava em 4K e 8K seguidores viram', ['8K seguidores']], ['Entrevista em 4K', ['4K']]]) assert.deepEqual(afirma(texto), quais, texto);
+  for (const texto of ['Grava em 4K', 'Tela 8K', 'Grave em **4K**', 'Vídeo em 4K', 'Vídeos 4K', 'TV 4K de parede', 'Câmera 4K', 'Monitor 4K barato', 'Resolução 4K', 'Resolução de 4K', 'Qualidade: 8K', 'Gravei tudo em 4K', 'Filma as aulas em 4K', 'Exporta em 4K ou 8K', 'grava em 4k']) assert.deepEqual(afirma(texto), [], texto);
+});
+test('escala grudada no número é a mesma escala', () => {
+  for (const [texto, quais] of [['Tem 10mil seguidores', ['10mil seguidores']], ['Fez 5milhões', ['5milhões']], ['Fez 1milhão', ['1milhão']], ['Faturou R$10mil', ['R$10mil']], ['Vale 2,5bilhões', ['2,5bilhões']], ['Andou 10milhas', []]]) assert.deepEqual(afirma(texto), quais, texto);
+  for (const [texto, fonte] of [['Tem 10mil seguidores', 'Tem 10 mil seguidores.'], ['Tem 10 mil', 'Tem 10mil.'], ['Fez 5milhões', 'Fez 5.000.000.'], ['Faturou R$10mil', 'Faturou R$ 10.000,00.'], ['Tem 10mil', 'Tem 10k.']]) assert.deepEqual(afirma(texto, fonte), [], texto);
+});
+test('"porcento" e "pontos percentuais" são porcentagem', () => {
+  for (const [texto, quais] of [['Subiu 10 porcento', ['10 porcento']], ['Subiu 5 pontos percentuais', ['5 pontos percentuais']], ['Subiu 1 ponto percentual', ['1 ponto percentual']], ['Caiu 1,5 ponto percentual', ['1,5 ponto percentual']], ['Caiu 3 pontos porcentuais', ['3 pontos porcentuais']], ['Subiu 5 p.p.', ['5 p.p.']], ['Veja 5 pontos', []]]) { assert.deepEqual(afirma(texto), quais, texto); assert.deepEqual(numerosSemFonte(texto, []), quais, texto); }
+  assert.deepEqual(afirma('Subiu 10 porcento', 'Subiu 10%.'), []); assert.deepEqual(afirma('Subiu 5 pontos percentuais', 'Levou 5 dias.'), ['5 pontos percentuais']);
+});
+test('ano continua sendo ano depois de "erro", "etapa", "regra" e "passo"', () => {
+  for (const [texto, quais] of [['Erro 2017', ['2017']], ['Etapa 2019', ['2019']], ['Regra 2018', ['2018']], ['Passo 2017', ['2017']], ['Erro 404', []], ['Etapa 12', []], ['Regra 2026', []]]) assert.deepEqual(afirma(texto), quais, texto);
+});
 test('texto enorme cheio de números não trava', () => {
   const texto = Array.from({ length: 1500 }, (_, i) => `quase ${i + 20000}`).join(' '), fonte = Array.from({ length: 9000 }, (_, i) => `${i + 500000}`).join(' '); assert.ok(texto.length >= 10_000 && fonte.length >= 60_000);
   const inicio = performance.now(); assert.equal(afirma(texto, fonte).length, 1500); assert.ok(performance.now() - inicio < 5000, `${Math.round(performance.now() - inicio)} ms`);
