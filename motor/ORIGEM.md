@@ -8,6 +8,7 @@
 - Desde a 0.6.0 da Oficina: comando `CRIAR_ESTILO` (estuda um vídeo de referência e escreve `edit/estilo.md` e `edit/estilo.json`) e o campo `estiloSalvo` das escolhas, os dois só em `referencias/modo-escritorio.md`. Lá também: o REVISAR explica como continuar um vídeo já exportado, numa conversa nova.
 - Desde a 0.6.1: `painel/catalogo.mjs` também acha os formatos instalados como atalho (symlink) na pasta das skills.
 - Desde a 0.6.2, no EXPORTAR do `referencias/modo-escritorio.md`: a fase 5 salva as preferências sem perguntar (não há quem responda) e mantém todos os ajustes fixos já salvos, mesmo os que não foram usados no vídeo.
+- Desde a 0.8.0: comandos `CRIAR_ESTILO_CARROSSEL` e `CORRIGIR_ESTILO_CARROSSEL` no `referencias/modo-escritorio.md`, com a instrução em `referencias/estilo-de-carrossel.md`. A Oficina confere se esse arquivo está no motor instalado antes de desenhar um estilo.
 - O instalador da Oficina copia esta pasta pra `~/.claude/skills/oficina-de-conteudo-motor/`. Ela fica ao lado das skills de formato do Básico e do Completo, e é assim que o painel acha os formatos instalados.
 - Os formatos, o earshot e o ambiente dos efeitos continuam vindo do Básico (e do Completo) instalados pelo aluno.
 

@@ -19,7 +19,7 @@ if (modo === 'lento') { if (process.env.OFC_TEST_PID) fs.writeFileSync(process.e
 const cmd = modo === 'lento' ? null : prompt.match(/^\/oficina-de-conteudo-motor (\S+)/)?.[1];
 if (modo === 'lento') { /* sem resposta */ } else if (cmd) {
   const edit = path.join(process.cwd(), 'edit'); fs.mkdirSync(edit, { recursive: true });
-  const etapa = { PREPARAR: 'aguardando-escolhas', ESCOLHAS_PRONTAS: 'revisao', 'REVISAR:': 'revisao', EXPORTAR: 'exportado', CRIAR_ESTILO: 'estilo-pronto' }[cmd];
+  const etapa = { PREPARAR: 'aguardando-escolhas', ESCOLHAS_PRONTAS: 'revisao', 'REVISAR:': 'revisao', EXPORTAR: 'exportado', CRIAR_ESTILO: 'estilo-pronto', CRIAR_ESTILO_CARROSSEL: 'estilo-pronto', CORRIGIR_ESTILO_CARROSSEL: 'estilo-pronto' }[cmd];
   const estado = modo === 'erro' ? { etapa: 'erro', erro: 'Falta instalar o FFmpeg', progresso: 0, mensagem: '' }
     : { etapa, progresso: 1, mensagem: 'ok', erro: null };
   if (modo === 'corrompido') fs.writeFileSync(path.join(edit, 'estado.json'), '{');
@@ -33,6 +33,7 @@ if (modo === 'lento') { /* sem resposta */ } else if (cmd) {
     fs.writeFileSync(path.join(edit, 'estilo.md'), `# Nome do motor\n\nResumo: Cortes secos com letra amarela.\n\nCombina com: todos.\n\n## A ideia\n\nRápido e direto, com a palavra forte em amarelo.\n\n## Papéis\n\n| Papel | Valor |\n|---|---|\n| Cor de destaque | #F7C948 |\n| Fundo das telas gráficas | #15161A |\n`);
     fs.writeFileSync(path.join(edit, 'estilo.json'), process.env.OFC_TEST_ESTILO ?? JSON.stringify({ nome: 'Cortes secos', resumo: 'Cortes secos com letra amarela.', formato: pedido.formatos.at(-1)?.id, cores: { fundo: '#15161a', destaque: '#F7C948', texto: '#FFFFFF' }, regras: ['Corte a cada 2 segundos', '- Legenda com 2 palavras por vez'] }));
   }
+  if (/_ESTILO_CARROSSEL$/.test(cmd) && modo !== 'sem-estilo') fs.cpSync(path.join(import.meta.dirname, 'estilo-de-carrossel'), path.join(edit, 'estilo'), { recursive: true });
   // sem-mp4 / sem-resumo: a exportação diz "exportado" mas não deixa o arquivo.
   // OFC_TEST_MP4: a real video, for the previews (the smoke test makes one with FFmpeg).
   if (cmd === 'EXPORTAR' && modo !== 'sem-mp4') { if (process.env.OFC_TEST_MP4) fs.copyFileSync(process.env.OFC_TEST_MP4, path.join(edit, 'final.mp4')); else fs.writeFileSync(path.join(edit, 'final.mp4'), 'mp4'); }

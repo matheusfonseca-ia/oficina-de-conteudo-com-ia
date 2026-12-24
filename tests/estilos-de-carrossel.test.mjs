@@ -1,0 +1,136 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { BancoDeEstilosDeCarrossel } from '../lib/banco-de-estilos-de-carrossel.mjs';
+import { Desenhista } from '../lib/desenhista.mjs';
+import { testarEstilo } from '../lib/testar-estilo.mjs';
+import { lerEstilo } from '../lib/pagina-de-slides.mjs';
+import { criarRotasDeEstilosDeCarrossel } from '../lib/rotas-estilos-de-carrossel.mjs';
+import { Marca } from '../lib/marca.mjs';
+import { Fotos } from '../lib/fotos.mjs';
+import { rodarEdicao } from '../lib/runner-edicao.mjs';
+import { salvarPerfil } from '../lib/cerebro.mjs';
+import { ExecutionLimiter } from '../lib/execution.mjs';
+import { letras, TIPOS } from '../lib/carrossel.mjs';
+import { MOTOR } from '../config.mjs';
+import { PERFIL } from './fixtures/perfil.mjs';
+
+const PRONTO = path.join(import.meta.dirname, 'fixtures', 'estilo-de-carrossel');
+const REFERENCIA = path.join('referencias', 'estilo-de-carrossel.md');
+// A fake renderer: `defeito(slide)` says what is wrong with each one; the pictures are empty files.
+const renderFalso = (defeito = () => []) => { const r = async ({ slides, pastaSaida, signal }) => { signal?.throwIfAborted(); fs.mkdirSync(pastaSaida, { recursive: true }); r.pedidos.push(...slides); return slides.map((s, i) => { const digital = `${s.tipo}${r.pedidos.length}x${i}`; fs.writeFileSync(path.join(pastaSaida, `${digital}.png`), 'png'); return { id: s.id, digital, defeitos: defeito(s) }; }); }; r.pedidos = []; return r; };
+const naoCoube = { codigo: 'cortado', campo: 'itens', motivo: 'Um item da lista não coube no slide.' };
+
+function montar(t, { edicao, render = renderFalso(), dados = null, motorNovo = true } = {}) {
+  const dir = dados || fs.mkdtempSync(path.join(os.tmpdir(), 'ofc-estilos-')); if (!dados) t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const skillsDir = path.join(dir, 'skills'); fs.mkdirSync(path.join(skillsDir, MOTOR, 'referencias'), { recursive: true }); if (motorNovo) fs.writeFileSync(path.join(skillsDir, MOTOR, REFERENCIA), '#');
+  const config = { dados: dir, skillsDir, maquinaDir: path.join(dir, 'maquina'), motor: 'claude', claude: { command: 'x', prefixArgs: [] } }, vistos = [];
+  // A fake engine: leaves the ready style behind, changed by `edicao(call)`.
+  const rodar = async a => { const n = vistos.push({ comando: a.comando, sessao: a.ficha.edicao?.sessao || null, pasta: a.pastaVideo, pedido: JSON.parse(fs.readFileSync(path.join(a.pastaVideo, 'edit', 'pedido.json'), 'utf8')) }), p = path.join(a.pastaVideo, 'edit', 'estilo'); fs.cpSync(PRONTO, p, { recursive: true }); await edicao?.({ ...a, n, p }); a.signal.throwIfAborted(); return { estado: {}, sessao: `sessao-${n}` }; };
+  salvarPerfil(path.join(dir, 'cerebro'), PERFIL);
+  const banco = new BancoDeEstilosDeCarrossel(dir), marca = new Marca(dir), avisos = [], fotos = new Fotos({ dados: dir, config: { ...config, motor: 'codex' } });
+  const d = new Desenhista({ banco, marca, fotos, cerebroDir: path.join(dir, 'cerebro'), config, limite: new ExecutionLimiter(1), runners: { edicao: rodar, renderizar: render }, aoAprovar: () => avisos.push(1) });
+  t.after(() => d.pararTudo());
+  return { d, dir, vistos, avisos, marca, fotos, config, banco, render, rascunho: () => d.estado().estilos[0]?.rascunho };
+}
+
+test('testa oito tipos × curto, médio e no limite × com e sem imagem', async t => {
+  const { dir } = montar(t), render = renderFalso(s => (s.tipo === 'frase' && s.imagem ? [naoCoube] : [])), { estilo } = lerEstilo(PRONTO);
+  const r = await testarEstilo({ estilo, pastaSaida: path.join(dir, 'x'), renderizar: render });
+  assert.equal(render.pedidos.length, 48); assert.deepEqual(Object.keys(r), ['frase']); assert.equal(r.frase.length, 3); assert.match(r.frase[0].caso, /com imagem/);
+  for (const [tipo, { campos }] of Object.entries(TIPOS)) {
+    const dele = render.pedidos.filter(s => s.tipo === tipo); assert.equal(dele.filter(s => s.imagem).length, 3); assert.equal(new Set(dele.map(s => s.ajustes.cor)).size, 2, 'todas as cores do estilo');
+    for (const [campo, c] of Object.entries(campos)) { const maior = Math.max(...dele.map(s => (c.lista ? Math.max(0, ...s.campos[campo].map(letras)) : letras(s.campos[campo])))); assert.equal(maior, estilo.dados.limites[tipo][campo], `${tipo}.${campo}`); if (c.lista) assert.equal(Math.max(...dele.map(s => s.campos[campo].length)), c.ate); }
+  }
+});
+test('criar: o pedido leva perfil, marca e limites, sem nome nem e-mail', async t => {
+  const { d, vistos, marca, rascunho, dir } = montar(t); marca.salvar({ cores: ['#112233'], fonte: 'anton' });
+  const { id } = d.criar({ nome: '' }); assert.equal(rascunho().estado, 'desenhando'); await d.esperarOcioso();
+  assert.equal(rascunho().estado, 'pra-ver'); assert.equal(d.estado().estilos[0].nome, 'Caderno de campo');
+  const { pedido } = vistos[0]; assert.deepEqual(pedido.marca, { cores: ['#112233'], fonte: 'anton', logo: false }); assert.equal(pedido.fontes.length, 9); assert.match(pedido.perfil, /consultora de IA/); assert.equal(pedido.limites.lista.itens, 80); assert.equal(pedido.pedido, null);
+  assert.doesNotMatch(JSON.stringify(vistos[0]), /Ana Souza|ana@example/);
+  assert.deepEqual(fs.readdirSync(path.join(dir, 'estilos-carrossel', id, 'v1', 'exemplos')).sort(), Object.keys(TIPOS).map(x => `${x}.png`).sort()); assert.ok(!fs.existsSync(path.join(dir, 'estilos-carrossel', id, 'trabalho')));
+});
+test('defeito volta pro Claude até 3 vezes; depois o limite do tipo diminui', async t => {
+  const { d, vistos } = montar(t, { render: renderFalso(s => (s.tipo === 'lista' && s.campos.itens.some(i => letras(i) > 60) ? [naoCoube] : [])) }), { id } = d.criar({}); await d.esperarOcioso();
+  assert.deepEqual(vistos.map(v => v.comando), ['CRIAR_ESTILO_CARROSSEL', ...Array(3).fill('CORRIGIR_ESTILO_CARROSSEL')]); assert.deepEqual(vistos.map(v => v.sessao), [null, 'sessao-1', 'sessao-2', 'sessao-3']);
+  const { limites } = lerEstilo(d.versao(id, 1).pasta).estilo.dados; assert.ok(limites.lista.itens <= 60 && limites.lista.itens >= 40); assert.equal(limites.passos.passos, 80);
+});
+test('se nem com metade do limite passa, para com erro e dá pra tentar de novo', async t => {
+  const { d, vistos, rascunho } = montar(t, { render: renderFalso(s => (s.tipo === 'lista' ? [naoCoube] : [])) }), { id } = d.criar({}); await d.esperarOcioso();
+  assert.equal(rascunho().estado, 'erro'); assert.match(rascunho().erro, /Lista/); assert.equal(vistos.length, 4); assert.throws(() => d.aprovar(id));
+  d.tentar(id); assert.equal(rascunho().estado, 'desenhando'); await d.esperarOcioso(); assert.equal(vistos[4].comando, 'CRIAR_ESTILO_CARROSSEL'); assert.equal(vistos[4].sessao, null);
+});
+test('defeito que diminuir o texto não resolve para antes', async t => {
+  const render = renderFalso(s => (s.tipo === 'capa' ? [{ codigo: 'contraste', campo: 'titulo', motivo: 'O título está difícil de ler em cima do fundo.' }] : [])), { d, rascunho } = montar(t, { render });
+  d.criar({}); await d.esperarOcioso(); assert.equal(rascunho().estado, 'erro'); assert.equal(render.pedidos.length, 48 * 4);
+});
+test('o primeiro aprovado vira o padrão e avisa quem espera', async t => {
+  const { d, avisos } = montar(t), { id } = d.criar({ nome: 'Meu jeito' }); assert.equal(d.padrao(), null); assert.throws(() => d.aprovar(id)); await d.esperarOcioso();
+  d.aprovar(id); assert.equal(d.padrao().id, id); assert.equal(d.padrao().nome, 'Meu jeito'); assert.ok(fs.existsSync(path.join(d.padrao().pasta, 'estilo.css'))); assert.equal(avisos.length, 1);
+  const b = d.criar({}); await d.esperarOcioso(); d.aprovar(b.id); assert.equal(d.padrao().id, id); d.tornarPadrao(b.id); assert.equal(d.padrao().id, b.id);
+  d.excluir(b.id); assert.equal(d.padrao().id, id); assert.equal(d.versao(b.id, 1), null); d.excluir(id); assert.equal(d.padrao(), null); assert.throws(() => d.excluir(id), /não existe/);
+});
+test('pedir mudança cria outra versão; a aprovada continua valendo até a nova ser aprovada', async t => {
+  const { d, vistos } = montar(t), { id } = d.criar({}); await d.esperarOcioso(); d.aprovar(id);
+  assert.throws(() => d.modificar(id, '  '), /Escreva/); d.modificar(id, 'mais claro'); assert.equal(d.padrao().versao, 1); assert.throws(() => d.modificar(id, 'outra'), /desenhando/);
+  await d.esperarOcioso(); assert.equal(d.padrao().versao, 1); assert.equal(vistos[1].pedido.pedido, 'mais claro'); assert.equal(vistos[1].pedido.versaoAtual, 'edit/estilo'); assert.equal(vistos[1].comando, 'CRIAR_ESTILO_CARROSSEL');
+  d.aprovar(id); assert.equal(d.padrao().versao, 2);
+  d.modificar(id, 'mais escuro'); await d.esperarOcioso(); d.recusar(id); assert.equal(d.padrao().versao, 2); assert.equal(d.estado().estilos[0].rascunho, null);
+});
+test('recusar o primeiro desenho tira o estilo; recusar no meio para o trabalho', async t => {
+  let preso = true; const { d, rascunho } = montar(t, { edicao: ({ signal }) => (preso ? new Promise((_, r) => signal.addEventListener('abort', () => r(signal.reason))) : null) }), { id } = d.criar({});
+  await new Promise(r => setTimeout(r, 5)); await d.recusar(id); assert.equal(rascunho(), undefined);
+  preso = false; const b = d.criar({}); await d.esperarOcioso(); assert.equal(rascunho().estado, 'pra-ver'); await d.recusar(b.id); assert.deepEqual(d.estado().estilos, []);
+});
+test('estilo com código é recusado e a correção recebe o motivo', async t => {
+  let defeitos = ''; const { d, rascunho } = montar(t, { edicao: ({ n, p, pastaVideo }) => { if (n === 1) fs.appendFileSync(path.join(p, 'capa.html'), '<script>x</script>'); else defeitos = fs.readFileSync(path.join(pastaVideo, 'edit', 'defeitos.json'), 'utf8'); } });
+  d.criar({}); await d.esperarOcioso(); assert.match(defeitos, /script/); assert.equal(rascunho().estado, 'pra-ver');
+});
+test('a fonte do aluno vai junto com o estilo e com as versões', async t => {
+  const { d, marca, dir, vistos } = montar(t, { edicao: ({ p }) => { const a = path.join(p, 'estilo.json'), j = JSON.parse(fs.readFileSync(a, 'utf8')); fs.writeFileSync(a, JSON.stringify({ ...j, fonteTitulo: 'minha' })); } });
+  const f = path.join(dir, 'x'); fs.copyFileSync(path.join(import.meta.dirname, '..', 'motor', MOTOR, 'efeitos', 'fonts', 'Anton-Regular.ttf'), f); marca.guardarFonte(f);
+  const { id } = d.criar({}); await d.esperarOcioso(); assert.equal(vistos[0].pedido.fontes[0].id, 'minha'); d.aprovar(id); assert.match(lerEstilo(d.padrao().pasta).estilo.fontes.titulo, /fonte\.ttf$/);
+});
+test('fechar a Oficina no meio não marca erro e continua ao abrir', async t => {
+  const m = montar(t, { edicao: ({ signal }) => new Promise((_, r) => signal.addEventListener('abort', () => r(signal.reason))) }); m.d.criar({}); await new Promise(r => setTimeout(r, 5));
+  await m.d.pararTudo(); const outro = montar(t, { dados: m.dir }); assert.equal(outro.rascunho().estado, 'desenhando');
+  outro.d.acordar(); await outro.d.esperarOcioso(); assert.equal(outro.rascunho().estado, 'pra-ver');
+});
+test('fechar depois de desenhado: ao abrir vai direto pros testes', async t => {
+  let abortar; const m = montar(t, { render: async ({ signal }) => { abortar(); signal.throwIfAborted(); } }); abortar = () => m.d.pararTudo(); m.d.criar({}); await new Promise(r => setTimeout(r, 30));
+  const outro = montar(t, { dados: m.dir }); outro.d.acordar(); await outro.d.esperarOcioso(); assert.equal(outro.rascunho().estado, 'pra-ver'); assert.equal(outro.vistos.length, 0);
+});
+test('limite do Claude no meio vira frase clara e tentar continua de onde parou', async t => {
+  let cheio = true; const { d, rascunho, vistos } = montar(t, { render: renderFalso(s => (cheio && s.tipo === 'capa' ? [naoCoube] : [])), edicao: ({ n }) => { if (n === 2) { cheio = false; throw new Error('usage limit reached'); } } }), { id } = d.criar({});
+  await d.esperarOcioso(); assert.match(rascunho().erro, /limite de uso/); d.tentar(id); await d.esperarOcioso(); assert.equal(rascunho().estado, 'pra-ver'); assert.equal(vistos.length, 2);
+});
+test('motor antigo no computador: diz pra rodar o instalador, sem travar os vídeos', t => assert.throws(() => montar(t, { motorNovo: false }).d.criar({}), /rode de novo o instalador/));
+test('de ponta a ponta com o Claude falso', async t => {
+  const m = montar(t); m.d.runners.edicao = rodarEdicao; Object.assign(m.config, { claude: { command: process.execPath, prefixArgs: [path.join(import.meta.dirname, 'fixtures', 'claude-falso.mjs')] } });
+  const { id } = m.d.criar({}); await m.d.esperarOcioso(); assert.equal(m.rascunho().erro, null); assert.equal(m.rascunho().estado, 'pra-ver'); m.d.aprovar(id); assert.equal(m.d.padrao().nome, 'Caderno de campo');
+});
+test('resumo pra sala: trabalhando, pra ver e erro', async t => {
+  const { d } = montar(t), { id } = d.criar({}); assert.deepEqual(d.resumo(), { trabalho: true, novas: 0, erro: null }); await d.esperarOcioso(); assert.deepEqual(d.resumo(), { trabalho: false, novas: 1, erro: null }); d.aprovar(id); assert.equal(d.resumo().novas, 0);
+});
+
+test('rotas: estilos, marca e fotos', async t => {
+  const { d, marca, fotos, dir } = montar(t), rotas = criarRotasDeEstilosDeCarrossel({ desenhista: d, marca, fotos }), corpo = c => async () => c;
+  const receber = conteudo => async () => { const p = path.join(dir, `.parcial-${Math.random()}`); fs.writeFileSync(p, conteudo); return { arquivo: p, nome: 'IMG.jpg' }; };
+  const chamar = (m, u, c, r) => rotas(m, u, corpo(c), receber(r || ''));
+  assert.equal(await chamar('GET', '/api/ideias'), null); assert.equal(await chamar('POST', '/api/estilos/x'), null);
+  const { corpo: { id } } = await chamar('POST', '/api/estilos-carrossel', { nome: 'A' }); await d.esperarOcioso();
+  const img = await chamar('GET', `/api/estilos-carrossel/${id}/1/capa.png`); assert.ok(fs.existsSync(img.arquivo)); assert.equal(img.tipo, 'image/png');
+  for (const u of [`${id}/1/..%2Festilo.png`, `${id}/9/capa.png`, '..%2F..%2Fx/1/capa.png']) assert.ok([null, 404].includes((await chamar('GET', `/api/estilos-carrossel/${u}`))?.status ?? null), u);
+  assert.equal((await chamar('POST', `/api/estilos-carrossel/${id}/aprovar`)).status, 200); assert.equal((await chamar('POST', `/api/estilos-carrossel/${id}/aprovar`)).status, 409);
+  const e = (await chamar('GET', '/api/estilos-carrossel')).corpo; assert.equal(e.estilos[0].versao, 1); assert.equal(e.fontes.length, 9); assert.equal(e.enxerga, false); assert.deepEqual(e.fotos, []); assert.equal(e.marca.logo, false);
+  assert.equal((await chamar('POST', '/api/marca', { cores: ['#123456'] })).corpo.cores[0], '#123456'); assert.equal((await chamar('POST', '/api/marca', { cores: ['x'] })).status, 400);
+  assert.equal((await chamar('POST', '/api/marca/logo', null, 'nada')).status, 400); assert.deepEqual(fs.readdirSync(dir).filter(n => n.startsWith('.parcial')), []);
+  const png = fs.readFileSync(path.join(import.meta.dirname, 'fixtures', 'ponto.png')); assert.equal((await chamar('POST', '/api/marca/logo', null, png)).corpo.logo, true); assert.match((await chamar('GET', '/api/marca/logo')).arquivo, /logo\.png$/);
+  assert.equal((await chamar('DELETE', '/api/marca/logo')).corpo.logo, false); assert.equal((await chamar('GET', '/api/marca/logo')).status, 404); assert.match((await chamar('GET', '/api/fontes/anton')).arquivo, /Anton/); assert.equal((await chamar('GET', '/api/fontes/xx')).status, 404);
+  const foto = (await chamar('POST', '/api/fotos', null, png)).corpo; assert.equal(foto.id, 'f1'); assert.equal((await chamar('POST', '/api/fotos/f1/descricao', { texto: 'eu' })).corpo.descricao, 'eu');
+  assert.match((await chamar('GET', '/api/fotos/f1')).arquivo, /f1\.png$/); assert.equal((await chamar('DELETE', '/api/fotos/f1')).status, 200); assert.equal((await chamar('GET', '/api/fotos/f1')).status, 404);
+  assert.equal((await chamar('DELETE', `/api/estilos-carrossel/${id}`)).status, 200);
+});
