@@ -48,6 +48,14 @@ test('trecho com corte diz onde está cada pedaço, e a janela leva os dois, sem
 });
 test('citação curta e literal serve pra um fato, nunca pra uma prova; e a passagem achada não pode negar o que o fato diz', () => {
   const p = '“Don’t mess with it too much, OK? Less is more.” It was the last thing her mother told her.\nHer accountants never paid all the taxes that the singer owed. O contador não pagou todos os impostos do cantor no ano passado.', acha = x => acharPassagem([x], p)?.passagem ?? null;
-  assert.equal(acharTrecho('Less is more.', p, { doFato: true }).passagem, 'Less is more.”'); assert.equal(acharTrecho('Less is more.', p), null); assert.equal(acharTrecho('Less is less.', p, { doFato: true }), null); assert.equal(acharTrecho('mother', p, { doFato: true }), null);
+  assert.equal(acharTrecho('Less is more.', p, { doFato: true }).passagem, 'Less is more.”'); assert.equal(acharTrecho('Less is more.', p), null); assert.equal(acharTrecho('Less is less.', p, { doFato: true }), null); for (const x of ['mother', 'less is', 'it was the', 'Less [...] more']) assert.equal(acharTrecho(x, p, { doFato: true }), null, x);
   assert.equal(acha('The accountants of the singer paid all the taxes he owed'), null); assert.match(acha('The accountants of the singer had never paid all the taxes he owed'), /never paid/); assert.equal(acha('O contador pagou todos os impostos do cantor ano passado'), null); assert.match(acha('O contador do cantor não pagou os impostos todos ano passado'), /não pagou/);
+});
+test('os três pontos da própria página não são corte: a cópia inteira vale, também como prova', async () => {
+  const { provado } = await import('../lib/frase-por-frase.mjs'), p = 'Ela disse: “Olha... eu não sei. Mas... vamos ver”, e riu. Depois foi embora pela rua.'; assert.equal(acharTrecho('Olha... eu não sei. Mas... vamos ver', p).passagem, 'Olha... eu não sei. Mas... vamos ver”'); assert.equal(provado('Olha... eu não sei. Mas... vamos ver', [p]), true);
+  assert.equal(provado('Olha... eu não sei... foi embora pela rua', [p]), false, 'pedaço curto demais'); assert.equal(provado('Olha... eu sei. Mas... vamos ver', [p]), false); assert.equal(provado('Olha eu não sei [...] foi embora pela rua', [p]), true);
+});
+test('com um mínimo de cada lado, a janela não encolhe pra caber: quem confere vê o que viu quem escreveu', () => {
+  const p = Array.from({ length: 12 }, (_, i) => `cena ${i} aqui. ${'x'.repeat(9)} ${'nada disso. '.repeat(200)}`).join(''), lugares = [...p.matchAll(/cena \d+ aqui\./g)].map(m => ({ de: m.index, ate: m.index + m[0].length })), larga = emVolta(p, lugares, { max: 4000, minimo: 400 }), estreita = emVolta(p, lugares, { max: 4000 }); assert.ok(estreita.length <= 4100); assert.ok(larga.length > 9000); assert.match(larga, /cena 11 aqui/);
+  for (const parte of emVolta(p, lugares, { volta: 400 }).split('\n[…]\n')) assert.ok(larga.includes(parte));
 });
