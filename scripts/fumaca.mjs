@@ -218,7 +218,7 @@ const levarAteAprovacaoDoPost = async (arquivo, nome) => {
   await page.click(`${daEdicao(novo)} [data-acao="painel"]`);
   await page.waitForFunction(i => window.ESC.ultimoEstado.videos.find(v => v.id === i)?.etapa === 'aprovacao-video', novo, { timeout: 30000 });
   await page.waitForFunction(() => !document.querySelector('#modal.aberto'), null, { timeout: 10000 });
-  await page.waitForTimeout(700); // the fake edit takes less than a double click (src/acoes.js), and both buttons are in the same place
+  await page.waitForTimeout(700); // the fake edit takes less than a double click (src/cliques.js), and both buttons are in the same place
   await page.click(`${daEdicao(novo)} [data-acao="aprovar"]`);
   passo = `${nome}: exportar e Postagem até a aprovação do post`;
   await page.waitForFunction(i => { const v = window.ESC.ultimoEstado.videos.find(x => x.id === i); return v?.etapa === 'aprovacao-pacote' && !v.trabalhando; }, novo, { timeout: 90000 });

@@ -6,6 +6,7 @@ import { ETAPAS, ehCarrossel, podeDesfazer, podeVoltarPraAprovacao, salaDaEtapa,
 import { salaDoVideo } from '../lib/esperando.mjs';
 import { NOMES, ORDEM } from './layout.js';
 import { camadaDeCima } from './camadas.js';
+import { segurarSegundoClique } from './cliques.js';
 import { aoMudarSala, mostrarSala, salaAberta } from './janela.js';
 
 export const campo = (rotulo, html) => (html ? `<div class="campo"><dt>${rotulo}</dt><dd>${html}</dd></div>` : '');
@@ -138,6 +139,7 @@ export function criarSecao(secao, { html, clique, tem, colunas = false, depois =
     finally { if (btn) btn.disabled = false; }
   };
   guardarRascunhos(el);
+  segurarSegundoClique(el);
   // Enter held down presses the button once, and not whatever takes its place.
   el.addEventListener('keydown', e => { if (e.repeat && e.key === 'Enter' && e.target.matches('button')) e.preventDefault(); });
   el.addEventListener('compositionstart', () => { compondo = true; }); el.addEventListener('compositionend', () => { compondo = false; });

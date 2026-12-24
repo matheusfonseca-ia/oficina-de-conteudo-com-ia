@@ -2,9 +2,10 @@
 // clicking on a card: the student watches first and only then uses it. The player lives apart from the rest, so a new reading of the
 // state never stops it. `video`: the one that is waiting for the choices; without it (Estilos) the style can also be kept and changed.
 import { api } from './api.js';
-import { agir, cliqueSemQuerer, telaQueMuda } from './acoes.js';
+import { agir } from './acoes.js';
 import { registrarCamada, aoAbrir, aoFechar, cuidarDoFoco } from './camadas.js';
 import { campo, selo } from './cartoes.js';
+import { cliqueSemQuerer, telaQueMuda } from './cliques.js';
 import { $, avisar, esc, guardarRascunhos, pintar, plural, preencherRascunho, rascunho, urlSegura } from './util.js';
 
 // ---- what a card says, in the gallery and here ----

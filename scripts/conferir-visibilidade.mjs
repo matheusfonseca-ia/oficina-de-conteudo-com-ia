@@ -156,7 +156,7 @@ async function volta(p, nome, raiz) {
   ok(!r.fora.length, `${nome}: e não sai da janela (${r.fora})`); ok(!r.apagados.length, `${nome}: o foco sempre aparece${r.apagados.map(x => `\n    ${x}`).join('')}`);
 }
 async function porTeclado(p, nome, abre, raiz, { dentro = null, fechar = 'Escape', gira = true } = {}) {
-  // In the gallery, a key right after the screen changed by itself does not count (telaQueMuda in src/acoes.js), and then the person presses again.
+  // In the gallery, a key right after the screen changed by itself does not count (telaQueMuda in src/cliques.js), and then the person presses again.
   for (let i = 0; i < 12; i++) { await p.focus(abre); await p.keyboard.press('Enter'); if (raiz !== '#ver-estilo' || await p.waitForSelector(raiz, { state: 'visible', timeout: 1200 }).then(() => true, () => false)) break; }
   await p.waitForSelector(raiz, { state: 'visible' }); await p.waitForTimeout(80); if (gira) await volta(p, nome, raiz);
   await dentro?.(); await redesenhar(p); if (fechar === 'Escape') await p.keyboard.press('Escape'); else { await p.focus(fechar); await p.keyboard.press('Enter'); } await p.waitForSelector(raiz, { state: 'hidden' });

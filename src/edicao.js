@@ -8,8 +8,9 @@ import { estiloSaindo, fazendoNaEdicao, itensEsperando, salaDoVideo } from '../l
 import { textoPorVideo } from '../lib/estimativa.mjs';
 import { ehCarrossel, textoDaEspera } from '../lib/ficha.mjs';
 import { PASSOS } from '../lib/passos.mjs';
-import { agir, cliqueSemQuerer, telaQueMuda } from './acoes.js';
+import { agir } from './acoes.js';
 import { barra, blocoDeErro, comBarra, comecarPor, criarSecao, cuidarDosPlayers, duas, leitura, nadaAberto, pastaDoVideo, pastas, pularPostagem, selo, seloDoTipo, trilha, voltar, grupo, decisao, campo } from './cartoes.js';
+import { telaQueMuda } from './cliques.js';
 import { cliqueNosEstilosDeCarrossel, dosEstilosDeCarrossel, estiloAndando, estiloQuePede, htmlDosEstilosDeCarrossel, iniciarEstilosDeCarrossel, pastaDosEstilosDeCarrossel, PASTA as CARROSSEL } from './estilos-de-carrossel.js';
 import { aoAbrirItem, salaAberta } from './janela.js';
 import { comAviso, esc, avisar, plural, rascunho, esquecer, preencherRascunho } from './util.js';
@@ -222,7 +223,7 @@ export function iniciarEdicao() {
       if (d.acaoLista === 'estilo-pra-todos') return void (tela.cedo() || s.abrir(ESTILOS));
       if (d.verEstilo) {
         const video = queEscolhe(), c = galeriaDe(video || GERAL)?.cartoes.find(x => x.id === d.verEstilo);
-        if (c && !cliqueSemQuerer(b) && !tela.cedo()) abrirEstilo(c, { video, deitado: !!b.querySelector('.deitada'), quem: b }); return;
+        if (c && !tela.cedo()) abrirEstilo(c, { video, deitado: !!b.querySelector('.deitada'), quem: b }); return;
       }
       if (d.acao) return void (async () => {
         const v = b.closest('[data-id]').dataset.id; await agir(b); if (d.acao === 'revisar') s.modificando.delete(v);
