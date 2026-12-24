@@ -10,6 +10,7 @@ import { lerAprendizados } from '../lib/aprendizados.mjs';
 import { salvarPerfil } from '../lib/cerebro.mjs';
 import { PERFIL } from './fixtures/perfil.mjs';
 import { baixarFalso } from './fixtures/baixar-falso.mjs';
+import { paginaDoJornal, paginasFalsas } from './fixtures/paginas.mjs';
 import { fazerPNG } from './fixtures/png.mjs';
 import { baixarImagem as baixarDeVerdade } from '../lib/baixar-imagem.mjs';
 import { renderFalso } from './fixtures/carrossel.mjs';
@@ -23,7 +24,7 @@ async function subir(t, { runners = {}, estilo = true, render = renderFalso(), d
   const skills = path.join(dados, 'skills'); fs.mkdirSync(path.join(skills, MOTOR, 'referencias'), { recursive: true }); fs.copyFileSync(path.join(import.meta.dirname, '..', 'motor', MOTOR, 'referencias', 'estilo-de-carrossel.md'), path.join(skills, MOTOR, 'referencias', 'estilo-de-carrossel.md'));
   const config = loadConfig({ OFC_DATA: dados, PORT: '0', OFC_CLAUDE_COMMAND: process.execPath, OFC_CLAUDE_PREFIX_ARGS: JSON.stringify([FAKE]), OFC_SKILLS: skills, OFC_MAQUINA: path.join(dados, 'maquina') });
   salvarPerfil(path.join(dados, 'cerebro'), PERFIL);
-  const app = criarServidor({ config, checagem: () => ({ ok: true, mensagem: null, itens: [] }), intervaloCaixa: 0, relogio: false, runners: { postagem, renderizar: render, ...runners } });
+  const app = criarServidor({ config, checagem: () => ({ ok: true, mensagem: null, itens: [] }), intervaloCaixa: 0, relogio: false, runners: { postagem, renderizar: render, baixarPagina: paginasFalsas(), ...runners } });
   await new Promise(r => app.server.listen(0, '127.0.0.1', r)); app.iniciar(); t.after(() => app.fechar());
   const base = `http://127.0.0.1:${app.server.address().port}`, chamar = (method, p, body, headers = {}) => fetch(base + p, { method, headers: { 'x-oficina': '1', ...headers }, body: body instanceof Uint8Array ? body : body && JSON.stringify(body) });
   const post = async (p, b, h) => { const r = await chamar('POST', p, b, h); return { status: r.status, corpo: await r.json() }; }, get = p => fetch(base + p), ler = async p => (await get(p)).json(), estado = () => ler('/api/estado');
@@ -347,6 +348,11 @@ test('a entrega da chamada: aceita ao criar e ao trocar o objetivo, volta na tel
 test('sem história, a Postagem sabe que os fatos são só de apoio', async t => {
   const vistos = [], fatosDeApoio = [{ fato: 'Um caderno guarda o pedido.', link: 'https://jornal.example.com/a1', pagina: 'J' }], runners = { baixarImagem: baixarFalso(), postagem: async a => { vistos.push(a.carrossel); return legendasNovas()(a); } };
   responde(t, { ...semImagem, APURAR: { achou: false, fatosDeApoio, fatos: fatosDeApoio } }); const m = await subir(t, { runners }), id = await tweetPronto(m); assert.equal(m.app.carrosseis.fatos(id).fatos.length, 1); assert.equal(vistos[0].temHistoria, false); assert.match(vistos[0].fatos, /caderno/);
+});
+test('o texto das páginas vai do Roteiro à Postagem e nunca pra tela', async t => {
+  const vistos = [], runners = { baixarImagem: baixarFalso(), baixarPagina: paginaDoJornal, postagem: async a => { vistos.push(a.carrossel); return legendasNovas()(a); } }, SO_NA_PAGINA = /quem ficou aprendeu a ir atrás do cliente/;
+  responde(t, semImagem); const pedidos = pedidosEm(t, 'ESCREVER'), m = await subir(t, { runners }), id = await tweetPronto(m); assert.match(pedidos()[0], SO_NA_PAGINA); assert.match(pedidos('CONFERIR')[0], SO_NA_PAGINA); assert.match(vistos[0].paginas, SO_NA_PAGINA); assert.ok(vistos[0].textos.some(x => SO_NA_PAGINA.test(x)));
+  for (const u of [`/api/carrosseis/${id}`, '/api/estado']) assert.doesNotMatch(JSON.stringify(await m.ler(u)), SO_NA_PAGINA, u); assert.equal(fs.existsSync(m.app.carrosseis.pasta(id, 'paginas.json')), true); assert.equal(fs.existsSync(m.app.carrosseis.pasta(id, 'por-provar.json')), false);
 });
 test('contar outra história: não repete a de antes nem a que foi desfeita, e a dica vai inteira', async t => {
   responde(t, semImagem); const pedidos = pedidosEm(t, 'APURAR'), m = await subir(t), id = await tweetPronto(m), u = `/api/carrosseis/${id}`, dica = `a do sapateiro ${'x'.repeat(5000)} fim`; assert.equal((await m.ler(u)).podeContarOutra, true); assert.deepEqual((await m.ler(u)).fatos[0], { fato: 'Uma confeiteira vendia bolo no balcão em 2019.', link: 'https://jornal.example.com/confeiteira-1', pagina: 'Jornal de teste' });

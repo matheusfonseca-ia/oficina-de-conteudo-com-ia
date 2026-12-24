@@ -14,6 +14,7 @@ import { registrarAprendizado } from '../lib/aprendizados.mjs';
 import { salvarPerfil } from '../lib/cerebro.mjs';
 import { baixarFalso } from './fixtures/baixar-falso.mjs';
 import { fazerPNG } from './fixtures/png.mjs';
+import { comFrases, paginasFalsas } from './fixtures/paginas.mjs';
 import { PERFIL } from './fixtures/perfil.mjs';
 
 const PRONTO = path.join(import.meta.dirname, 'fixtures', 'estilo-de-carrossel'), FAKE = path.join(import.meta.dirname, 'fixtures', 'claude-falso.mjs'), id = 'c';
@@ -29,12 +30,12 @@ function montar(t, { por = {}, slides = SLIDES, defeitos = () => [], motor = 'cl
   const pedidos = [], run = async ({ args, entrada: prompt }) => {
     const marca = /^CARROSSEL: (\w+)/.exec(prompt)[1], n = pedidos.filter(p => p.marca === marca).length; pedidos.push({ marca, prompt, args });
     const l = por[marca] || [{ slides: [], problemas: [] }], r = l[Math.min(n, l.length - 1)]; if (r instanceof Error) throw r;
-    const paginas = marca === 'CONFERIR' ? [...prompt.matchAll(/^- (https:\/\/jornal\S+)$/gm)].map(x => x[1]) : []; return { text: typeof r === 'string' ? r : JSON.stringify(r), toolResults: paginas.map(url => ({ tool: 'WebFetch', input: { url }, completed: true, isError: false })) };
+    const paginas = marca === 'CONFERIR' ? [...prompt.matchAll(/^- (https:\/\/jornal\S+)$/gm)].map(x => x[1]) : []; return { text: typeof r === 'string' ? r : JSON.stringify(marca === 'CONFERIR' ? comFrases(prompt, r) : r), toolResults: paginas.map(url => ({ tool: 'WebFetch', input: { url }, completed: true, isError: false })) };
   };
   const renderizar = async ({ estilo: e, slides: l, fixos, posicoes, total, pastaSaida, signal }) => { const medindo = path.basename(pastaSaida) === '.caixas'; if (medindo) { medidas.push(l.map(x => x.id)); naMedida?.(); } else naImagem?.(); signal?.throwIfAborted(); fs.mkdirSync(pastaSaida, { recursive: true }); return l.map((x, i) => { const d = digital(x, { estilo: e, fixos, posicao: posicoes[i], total }); fs.writeFileSync(path.join(pastaSaida, `${d}.png`), 'x'); fs.writeFileSync(path.join(pastaSaida, `${d}.json`), JSON.stringify({ defeitos: defeitos(x) })); return { id: x.id, digital: d, defeitos: [], caixa: medindo ? caixa(x) ?? [500, 500] : null }; }); };
   const desenhista = { padrao: () => ({ id: 'e1', versao: 1, nome: 'Meu', pasta: estilo }) }, cs = new Carrosseis({ store, desenhista, fotos, marca: new Marca(dir), cerebroDir: store.cerebroDir, renderizar }); t.after(() => cs.pararTudo());
   cs.criar(id, { de: 'tema', texto: 'Organizar 12 tarefas', objetivo: 'ensinar', chamada: { para: 'seguir', palavra: '' }, visual }); if (fatos) cs.guardarFatos(id, fatos); cs.guardar(id, c => { c.slides = cs.comIds(c, slides); c.mudados = null; });
-  const andou = [], args = { ficha: criarCarrossel({ id, tema: 'x' }), carrosseis: cs, desenhista, fotos, cerebroDir: store.cerebroDir, modelos: [], config, signal: new AbortController().signal, run, baixar, aoAndar: x => andou.push(x) };
+  const andou = [], args = { ficha: criarCarrossel({ id, tema: 'x' }), carrosseis: cs, desenhista, fotos, cerebroDir: store.cerebroDir, modelos: [], config, signal: new AbortController().signal, run, baixar, baixarPagina: paginasFalsas(), aoAndar: x => andou.push(x) };
   return { dir, cs, fotos, args, pedidos, andou, baixar, medidas, pasta: cs.pasta(id), pedido: marca => pedidos.findLast(p => p.marca === marca), marcas: () => pedidos.map(p => p.marca), slide: x => cs.ler(id).slides.find(y => y.id === x), rodar: extra => rodarMontagem({ ...args, ...extra }) };
 }
 const contraste = { codigo: 'contraste', campo: 'titulo', motivo: 'O título está difícil de ler em cima do fundo.' };

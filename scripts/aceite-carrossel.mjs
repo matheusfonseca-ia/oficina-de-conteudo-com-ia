@@ -27,6 +27,7 @@
 // the text the other agents get (`promptEdicao`: read this SKILL.md and follow it) and takes the Skill tool away, the other way to the installed one.
 // The student's data is not touched: OFC_DATA and OFC_MAQUINA are inside --pasta (drawing a carousel style does not need the Python of the Máquina).
 // The one thing written outside is what Claude Code itself keeps of its conversations.
+import { paginaDoJornal } from '../tests/fixtures/paginas.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -121,7 +122,7 @@ async function aceite() {
     const claude = falso ? { comando: process.execPath, antes: [path.join(RAIZ, 'tests/fixtures/claude-falso.mjs')] } : { comando: 'claude', antes: [] };
     const config = loadConfig({ OFC_DATA: dados, OFC_SKILLS: skills, OFC_MAQUINA: maquina, OFC_CLAUDE_COMMAND: process.execPath, OFC_CLAUDE_PREFIX_ARGS: JSON.stringify([AQUI, '--contar', registro, claude.comando, JSON.stringify(claude.antes), skills]) });
     salvarPerfil(path.join(dados, 'cerebro'), pessoa.perfil); new BancoDeIdeias(dados).salvarPastas([{ nome: 'Geral', sobre: '' }]);
-    const app = criarServidor({ config, checagem: () => ({ ok: true, mensagem: null, itens: [] }), intervaloCaixa: 0, relogio: false, runners: falso || soTexto ? { ...(falso && { baixarImagem: baixarSemInternet }), ...(soTexto && { montagem: naoFazer, postagem: naoFazer }) } : undefined }), { store } = app.orquestrador, { banco } = app.desenhista;
+    const app = criarServidor({ config, checagem: () => ({ ok: true, mensagem: null, itens: [] }), intervaloCaixa: 0, relogio: false, runners: falso || soTexto ? { ...(falso && { baixarImagem: baixarSemInternet, baixarPagina: paginaDoJornal }), ...(soTexto && { montagem: naoFazer, postagem: naoFazer }) } : undefined }), { store } = app.orquestrador, { banco } = app.desenhista;
     apps.add(app); await new Promise(r => app.server.listen(0, '127.0.0.1', r));
     const url = `http://127.0.0.1:${app.server.address().port}`, pedir = async (metodo, caminho, corpo, cabecalho = { 'content-type': 'application/json' }) => {
       const r = await fetch(url + caminho, { method: metodo, headers: { 'x-oficina': '1', ...cabecalho }, body: corpo === undefined ? undefined : Buffer.isBuffer(corpo) ? corpo : JSON.stringify(corpo) }), j = await r.json();

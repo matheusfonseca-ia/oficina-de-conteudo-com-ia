@@ -9,7 +9,7 @@ Além de não avisar que o curso pago por ela é gratuito para o aluno, a padari
 Ao descontar o curso e não anotar isso na folha de turnos encaminhada ao sindicato do bairro, a padaria levou o sindicato a erro, e consequentemente, à cobrança indevida da taxa.
 “He didn’t have $1 million—he probably didn’t have $30,000,” daughter Ana told the paper at the time.
 Tudo isso, de acordo com a juíza, trouxe “cansaço e aperto”. Ela fixou o valor em R$ 10 mil. Cabe recurso contra a sentença.`;
-const passa = x => acharTrecho(x, PAGINA)?.passagem ?? null;
+const passa = (x, opcoes) => acharTrecho(x, PAGINA, opcoes)?.passagem ?? null;
 
 test('literal: aspas, traço, acento, caixa e espaço não contam, e volta com as palavras da página', () => {
   assert.equal(passa('"HE DIDN\'T have $1 million - he probably  didn\'t have $30,000"'), 'He didn’t have $1 million—he probably didn’t have $30,000');
@@ -25,9 +25,9 @@ test('o resumo do outro modelo, com outras palavras, não passa', () => {
   for (const x of ['A padaria informou ao sindicato turnos errados do padeiro.', 'ao descontar o curso e não anotar isso na folha enviada ao sindicato, a padaria induziu o sindicato a erro',
     'Para a juíza, isso causou cansaço e aperto, o que gerou dano. O valor foi fixado em R$ 10 mil. Cabe recurso da sentença.', 'ele não sabia de nada disso até a cobrança', '', 'Cabe recurso', undefined]) assert.equal(passa(x), null, x);
 });
-test('com corte no meio: os pedaços na ordem da página passam; costurados fora de ordem, vale só o maior', () => {
+test('com corte no meio: os pedaços na ordem da página passam; costurados fora de ordem, não, ou só o maior', () => {
   const x = 'Uma padaria terá que indenizar um padeiro [...] a padaria registrou turnos que não aconteceram'; assert.match(passa(x), /^Uma padaria terá[\s\S]*não aconteceram\.$/); assert.equal(passa(x.replace('[...]', '…')), passa(x));
-  assert.equal(passa('a padaria registrou turnos que não aconteceram ... Uma padaria terá que indenizar'), 'a padaria registrou turnos que não aconteceram.'); assert.equal(passa('ninguém disse isto aqui [...] nem isto que está aqui'), null);
+  const costurado = 'a padaria registrou turnos que não aconteceram ... Uma padaria terá que indenizar'; assert.equal(passa(costurado), null); assert.equal(passa(costurado, { maior: true }), 'a padaria registrou turnos que não aconteceram.'); assert.equal(passa('ninguém disse isto aqui [...] nem isto que está aqui', { maior: true }), null);
 });
 test('a passagem que diz aquilo, quando as palavras são outras: do trecho, ou do fato na mesma língua', () => {
   const acha = (...x) => acharPassagem(x, PAGINA)?.passagem ?? null;

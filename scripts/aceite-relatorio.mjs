@@ -2,7 +2,8 @@
 // leitura.html. The two reports are made from the folders alone, so they always have everything that is in --pasta, also from earlier runs.
 import fs from 'node:fs';
 import path from 'node:path';
-import { historiaEmTexto, orientacaoEmTexto, todosOsFatos } from '../lib/apuracao.mjs';
+import { historiaEmTexto, orientacaoEmTexto } from '../lib/apuracao.mjs';
+import { todosOsFatos } from '../lib/paginas-da-historia.mjs';
 import { ehDaWeb, textoDaChamada, visualDe } from '../lib/carrossel.mjs';
 import { opcoesDaPostagem } from '../lib/postagem.mjs';
 
@@ -81,7 +82,7 @@ export function guardarTexto({ app, id, destino }) {
   if (c.de === 'texto') por('O que o dono escreveu', cs.origem(id));
   if (f?.achou) por('A história', historiaEmTexto(f));
   if (f?.candidatas?.length) por('Candidatas', f.candidatas.map((x, i) => `${i + 1}. ${x}`).join('\n'));
-  const listar = l => l.map((x, i) => `${i + 1}. ${x.fato}\n   ${x.link}${x.trecho ? `\n   Na página: ${x.trecho}` : ''}`).join('\n');
+  const listar = l => l.map((x, i) => `${i + 1}. ${x.fato}\n   ${x.link}${x.semTexto ? '\n   A Oficina não conseguiu baixar esta página: o trecho é o que o agente anotou.' : ''}${x.trecho ? `\n   Na página: ${x.trecho}` : ''}`).join('\n');
   if (f?.fatos.length) por(f.achou ? 'Fatos' : 'Fatos de apoio', listar(f.fatos)); if (orientacaoEmTexto(f)) por('Orientação pra tarefa', listar(f.orientacao));
   if (conferencia) por('Conferência nas páginas', conferencia.falhou ? 'Não deu pra conferir.' : conferencia.achados.map(a => `- Slide ${a.slide || 'que saiu'}${a.sobre ? ` (${a.sobre})` : ''}, ${a.gravidade}: “${a.frase}” ${a.oQueAPaginaDiz ? `A página diz: ${a.oQueAPaginaDiz}` : 'Nenhuma página fala disso.'}`).join('\n') || 'Nada a corrigir.');
   fs.mkdirSync(destino, { recursive: true }); fs.writeFileSync(path.join(destino, 'texto.md'), `${partes.join('\n\n')}\n`); gravarJSON(path.join(destino, 'fatos.json'), fatos);

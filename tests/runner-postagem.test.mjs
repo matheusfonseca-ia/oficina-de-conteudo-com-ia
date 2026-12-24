@@ -169,6 +169,24 @@ test('legendas que terminam com a mesma frase vão apontadas, também com umas p
   const pedido = async (...textos) => { const m = legendas(t, { escrever: [{ opcoes: textos.map((legenda, i) => ({ ...TRES[i], legenda })) }], conferir: [{ legendas: [] }] }); await m.rodar(); return m.pedidos[1].entrada; }, fim = 'Comenta GUIA que eu conto como é o kit.';
   assert.match(await pedido(`Ela anotou.\n\n${fim} 🌱`, `Um caderno. ${fim.replace('.', ': o vaso, a terra e o cartão.')}`, 'Qual era?\n\nEscreve GUIA aqui e recebe a folha.'), /## Terminam com a mesma frase: 1 e 2\n/); assert.doesNotMatch(await pedido(`Um. ${fim}`, 'Dois. A folha é sua: basta GUIA nos comentários.', 'Três. Escreve GUIA aqui embaixo.'), /mesma frase:/);
 });
+// With the pages of the story at hand, every sentence needs a passage, from any of the texts.
+const COM_PAGINA = { ...TWEET, paginas: '## A página de onde saiu a história\n<<<\nEla anotou cada pedido num caderno azul.\n>>>\n', textos: ['Ela anotou cada pedido num caderno azul. A irmã era contra a ideia, e virou sócia.'] };
+const SEM_LEGENDAS = 'Desta vez não consegui conferir as legendas. Leia cada uma antes de aprovar.', UMA = [{ ...TRES[0], titulo: 'O caderno azul', legenda: 'A irmã era contra. Ela chorou no balcão.\n\nComenta GUIA' }];
+const FRASES = [{ n: 't1.1', apoio: 'num caderno azul. A irmã' }, { n: 'l1.1', apoio: 'A irmã era contra a ideia' }, { n: 'l1.3', fora: 'convite' }], conferindo = (t, ...conferir) => legendas(t, { escrever: [{ opcoes: UMA }], conferir }, { carrossel: COM_PAGINA });
+test('com as páginas, as legendas são escritas e conferidas com elas, frase por frase; sem página, o pedido é o de antes', async t => {
+  const m = conferindo(t, { frases: [...FRASES, { n: 'l1.2', apoio: 'Ela anotou cada pedido.' }], legendas: [] }), r = await m.rodar(); assert.equal(r.recado, null); assert.equal(m.pedidos.length, 2); for (const { entrada } of m.pedidos) assert.match(entrada, /num caderno azul/); assert.match(m.pedidos[0].entrada, /nos fatos, nas páginas ou no que/);
+  for (const x of [/^t1\.1 O caderno azul$/m, /^l1\.2 Ela chorou no balcão\.$/m, /"apoio": null não pode continuar/, /"novas"/]) assert.match(m.pedidos[1].entrada, x);
+  const n = legendas(t, { escrever: [{ opcoes: UMA }], conferir: [{ legendas: [] }] }); await n.rodar(); assert.equal(n.pedidos.length, 2); for (const { entrada } of n.pedidos) assert.doesNotMatch(entrada, /apoio|"frases"|nas páginas/);
+});
+test('frase de legenda sem apoio, ou com apoio inventado, não passa calada: sai na segunda resposta, ou o dono é avisado', async t => {
+  t.mock.method(console, 'error', () => {}); const nova = legenda => ({ numero: 1, legenda: `${legenda}\n\nComenta GUIA` });
+  for (const apoio of [null, 'She cried at the counter every single day']) {
+    const m = conferindo(t, { frases: [...FRASES, { n: 'l1.2', apoio }], legendas: [] }, { legendas: [nova('A irmã era contra. Virou sócia.')], novas: [{ numero: 1, frase: 'Virou sócia.', apoio: 'contra a ideia, e virou sócia' }] }), r = await m.rodar(); assert.match(m.pedidos[2].entrada, /não tem apoio e continua: “Ela chorou no balcão\.”, na 1/); assert.match(r.opcoes[0].legenda, /Virou sócia/); assert.equal(r.recado, null);
+  }
+  const insiste = await conferindo(t, { frases: [...FRASES, { n: 'l1.2', apoio: null }], legendas: [] }).rodar(); assert.equal(insiste.recado, SEM_LEGENDAS);
+  const pulou = conferindo(t, { frases: FRASES, legendas: [] }, { frases: [...FRASES, { n: 'l1.2', fora: 'do dono' }], legendas: [] }); assert.equal((await pulou.rodar()).recado, null); assert.match(pulou.pedidos[2].entrada, /faltou responder por l1\.2/);
+  const inventou = conferindo(t, { frases: [...FRASES, { n: 'l1.2', apoio: null }], legendas: [nova('A irmã era contra. O pai pagou a conta.')], novas: [{ numero: 1, frase: 'O pai pagou a conta.', apoio: 'O pai dela pagou toda a conta' }] }, { legendas: [nova('A irmã era contra. O pai sumiu.')] }), r = await inventou.rodar(); assert.match(inventou.pedidos[2].entrada, /a frase nova não tem apoio: “O pai pagou a conta\.”, na 1/); assert.equal(r.recado, SEM_LEGENDAS, 'a nova da segunda resposta também precisa');
+});
 test('correção que não veio na segunda vez também é dita', async t => {
   t.mock.method(console, 'error', () => {}); const m = legendas(t, { escrever: [{ opcoes: TRES }], conferir: [{ legendas: [{ numero: 1, legenda: '...' }] }, { legendas: [] }] }), r = await m.rodar(); assert.equal(r.opcoes[0].legenda, TRES[0].legenda); assert.match(r.recado, /não consegui conferir/);
 });

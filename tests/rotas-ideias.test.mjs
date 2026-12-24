@@ -1,4 +1,5 @@
 // The new flow end to end on the real server, with the fake Claude (and the fake Apify).
+import { paginasFalsas } from './fixtures/paginas.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -12,7 +13,7 @@ import { iniciarApifyFalso, TOKEN_APIFY, reel } from './fixtures/apify-falso.mjs
 const FAKE = path.resolve('tests/fixtures/claude-falso.mjs');
 async function subir(t, dados = fs.mkdtempSync(path.join(os.tmpdir(), 'ofc-rot-'))) {
   const config = loadConfig({ OFC_DATA: dados, PORT: '0', OFC_CLAUDE_COMMAND: process.execPath, OFC_CLAUDE_PREFIX_ARGS: JSON.stringify([FAKE]) });
-  const app = criarServidor({ config, checagem: () => ({ ok: true, mensagem: null, itens: [] }), intervaloCaixa: 0, relogio: false });
+  const app = criarServidor({ config, checagem: () => ({ ok: true, mensagem: null, itens: [] }), intervaloCaixa: 0, relogio: false, runners: { baixarPagina: paginasFalsas() } });
   await new Promise(r => app.server.listen(0, '127.0.0.1', r)); app.iniciar(); t.after(() => app.fechar());
   const base = `http://127.0.0.1:${app.server.address().port}`;
   const chamar = async (metodo, p, corpo) => { const r = await fetch(base + p, { method: metodo, headers: { 'x-oficina': '1' }, body: metodo === 'POST' ? JSON.stringify(corpo ?? {}) : undefined }); return { status: r.status, corpo: await r.json() }; };
