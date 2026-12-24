@@ -80,10 +80,10 @@ test('secaoAprendizados is empty without lines and labelled as taste with them',
   assert.match(secaoAprendizados('- 2026-11-01: x'), /Ajustes que o dono já pediu em outros vídeos/);
 });
 
-test('pedirJSON entrega o que foi usado nas duas tentativas; rodarSala continua devolvendo só o texto', async () => {
+test('pedirJSON entrega, em cada tentativa, só o que ela usou; rodarSala continua devolvendo só o texto', async () => {
   const usos = [[{ tool: 'WebFetch', input: { url: 'a' } }], [{ tool: 'WebFetch', input: { url: 'b' } }]], visto = []; let n = 0;
   const base = { prompt: 'x', config: { claude: { command: 'x' } } }, run = async () => ({ text: 'oi', toolResults: usos[n++] });
   await pedirJSON({ ...base, run, ler: (texto, usadas) => { visto.push(usadas); if (visto.length < 2) throw new Error('ruim'); return texto; } });
-  assert.deepEqual(visto, [usos[0], usos.flat()]); n = 0; assert.equal(await rodarSala({ ...base, run }), 'oi');
+  assert.deepEqual(visto, usos); n = 0; assert.equal(await rodarSala({ ...base, run }), 'oi');
   await pedirJSON({ ...base, run: async () => ({ text: 'oi' }), ler: (_, usadas) => assert.deepEqual(usadas, [], 'o Claude sempre diz: sem lista é nada usado') });
 });

@@ -92,8 +92,9 @@ test('http, www, barra no fim e # não fazem outra página; caminho e busca, sim
   const pagina = 'https://jornal.example.com/materia?id=1', mesma = ['http://www.jornal.example.com/materia/?id=1', 'https://JORNAL.example.com/materia?id=1#fim', pagina], outra = ['https://jornal.example.com/materia?id=2', 'https://jornal.example.com/materia', 'https://blog.jornal.example.com/materia?id=1', 'https://jornal.example.com/Materia?id=1'];
   const { r } = await depois([usou(achada([...mesma, ...outra, pagina].map((link, i) => fato(i, { link }))), abriu(pagina))])(); assert.deepEqual(r.fatos.map(f => f.fato), [0, 1, 2, 7].map(n => fato(n).fato));
 });
-test('página aberta na primeira tentativa vale pra segunda', async () => {
-  const { r } = await depois([usou('nada', abriu(fato(1).link), abriu(fato(2).link)), usou(achada(fatos(5)), abriu(fato(3).link), abriu(fato(4).link))])(); assert.deepEqual(r.fatos, fatos(4)); assert.equal(r.chamadas, 2);
+test('página aberta só na primeira tentativa não vale pra segunda, que começa do zero', async () => {
+  const abertas = l => l.map(f => abriu(f.link)), segunda = async l => (await depois([usou('nada', ...abertas(fatos(5))), usou(achada(fatos(5)), ...abertas(l))])()).r;
+  assert.deepEqual(await segunda(fatos(4)), { ...achada(fatos(4)), motivo: null, chamadas: 2 }); assert.equal((await segunda(fatos(3))).motivo, 'nao-achou');
 });
 test('agente que não diz o que abriu: vale o formato do link, como não saber e não como não ter aberto', async t => {
   Object.assign(process.env, { OFC_TEST_AGENTE: 'codex', OFC_TEST_RESPOSTA: JSON.stringify(achada([...fatos(4), fato(5, { link: 'jornal' })])) }); t.after(() => { delete process.env.OFC_TEST_AGENTE; delete process.env.OFC_TEST_RESPOSTA; });
