@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { renderFalso } from '../tests/fixtures/carrossel.mjs';
-import { TAMANHOS, abrir, abrirNaSala, estiloPronto, fecharASala, ferramentas, fichasDeTeste, pastaTemporaria, videoDeTeste } from './comum.mjs';
+import { TAMANHOS, abrir, abrirNaSala, clicarNoEstilo, estiloPronto, fecharASala, ferramentas, fichasDeTeste, pastaTemporaria, videoDeTeste } from './comum.mjs';
 
 const dados = pastaTemporaria('edicao'), MP4 = videoDeTeste(path.join(dados, 'teste.mp4')), ANDAR = path.join(dados, 'andar.json');
 const contexto = JSON.stringify({ videos: [{ arquivo: 'bruto.mp4', orientacao: 'vertical', duracao: 60 }], formatos: ['reels-com-broll'], estilosVisuais: [{ id: 'claro', nome: 'Claro', resumo: '', origem: 'maquina' }], preferencias: null });
@@ -43,7 +43,7 @@ try {
   const id = por('3 automações pra loja', 'escolhas-edicao'), outro = por('Bastidores da obra', 'escolhas-edicao');
   await p.waitForSelector(`${E} [data-pasta="${id}"]`); await ate(naTela('Mandar gravação'), 'com algo esperando, ainda dá pra mandar outra gravação'); await abrirNaSala(p, 'edicao', id);
   await p.waitForSelector(`${E} .estilo`); ok(await fortes() === '' && await visivel(p, acao('edicao', 'painel')), `esperando a escolha, os cartões vêm primeiro e Escolher do zero fica à vista (${await fortes()})`);
-  const ultimo = async () => { await p.click(`${E} .estilo:has(.ultimo)`); await p.click('#ver-estilo [data-ve="usar"]'); }; await ultimo(); await ate(naTela('Colocando os gráficos na tela'), 'começou: o Agora mostra a mensagem'); await captar(p, 'primeira');
+  const ultimo = async () => { await clicarNoEstilo(p, `${E} .estilo:has(.ultimo)`); await clicarNoEstilo(p, '#ver-estilo [data-ve="usar"]'); }; await ultimo(); await ate(naTela('Colocando os gráficos na tela'), 'começou: o Agora mostra a mensagem'); await captar(p, 'primeira');
   ok(/3 automações pra loja/.test(await texto(agora)), 'e o nome do vídeo'); ok(await passos() === 'Transcrição:feito Cortes:feito Gráficos:agora Legendas:falta Conferência:falta', `os passos, com o atual marcado e sem o que o formato não usa (${await passos()})`);
   ok(await p.locator(`${agora} .barra b`).getAttribute('style') === 'width:42%', 'e a barra'); ok(/Sua primeira edição medida: depois dela eu consigo estimar/.test(await texto(agora)), 'sem amostra, diz por que não mostra o tempo');
   ok(await daTv() === JSON.stringify({ titulo: '3 automações pra loja', linha: 'Colocando os gráficos na tela', progresso: 0.42, tempo: null }), `a TV da cena mostra o mesmo (${await daTv()})`);
@@ -66,7 +66,7 @@ try {
   ok(!/0%/.test(await p.locator(`${agora} .fazendo`).nth(1).innerHTML()) && await p.locator(`${agora} .fazendo`).nth(1).locator('.passos, .primeira').count() === 0, 'o carrossel mostra só mensagem e barra, sem fingir que está em zero');
 
   passo = 'a fila'; const outros = [outro, por('Aula de acabamento', 'escolhas-edicao')];
-  await p.click(`${E} [data-acao-lista="estilo-pra-todos"]`); await p.click(`${E} .estilo:has(.ultimo)`); await p.click('#ver-estilo [data-ve="todos"]'); await p.waitForFunction(() => window.ESC.ultimoEstado.edicao.naFila === 2);
+  await clicarNoEstilo(p, `${E} [data-acao-lista="estilo-pra-todos"]`, `${E} .pasta.aqui[data-pasta="estilos"]`); await clicarNoEstilo(p, `${E} .estilo:has(.ultimo)`); await clicarNoEstilo(p, '#ver-estilo [data-ve="todos"]'); await p.waitForFunction(() => window.ESC.ultimoEstado.edicao.naFila === 2);
   ok(/2 na fila/.test(await numeros()), 'o número da fila'); const daFila = await p.evaluate(() => { const g = [...document.querySelectorAll('#sec-edicao .lado-lista .grupo')].find(x => /na fila/i.test(x.textContent)); return [...g.nextElementSibling.querySelectorAll('[data-pasta]')].map(b => b.dataset.pasta).sort().join(); });
   ok(daFila === [...outros].sort().join(), `a fila tem só quem espera a vez (${daFila})`);
   await p.click(`${agora} [data-pasta="${id}"]`); ok(await visivel(p, `${E} .lado-detalhe [data-id="${id}"] [data-acao="cancelar-edicao"]`), 'clicar no vídeo do Agora abre ele, com o cancelar'); await ate(foco(p, `${agora} [data-pasta="${id}"]`), 'e o foco continua nele');

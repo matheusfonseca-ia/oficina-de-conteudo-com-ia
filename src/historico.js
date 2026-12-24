@@ -55,7 +55,7 @@ function tocar(v) {
   tocando = chave; const el = $('#hist-video'); el.querySelector('video')?.pause();
   if (!v.exportadoEm) { el.innerHTML = '<div class="sem-video">O arquivo deste vídeo não está mais na pasta da Oficina.</div>'; return; }
   el.innerHTML = `<video controls playsinline preload="metadata" poster="${enderecoDaImagem(v)}" src="/api/videos/${encodeURIComponent(v.id)}/assistir.mp4?v=${v.exportadoEm}"></video>`;
-  el.querySelector('video').addEventListener('error', () => { el.innerHTML = '<div class="sem-video">O navegador não conseguiu tocar este vídeo. Baixe pra assistir.</div>'; });
+  const video = el.querySelector('video'); video.addEventListener('error', () => { if (video.isConnected) el.innerHTML = '<div class="sem-video">O navegador não conseguiu tocar este vídeo. Baixe pra assistir.</div>'; });
 }
 export function atualizarHistorico(estado) {
   if (!$('#historico').classList.contains('aberta')) return;

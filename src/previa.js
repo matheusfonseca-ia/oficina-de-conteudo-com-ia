@@ -16,7 +16,7 @@ function tocar(v) {
   const chave = `${v.id}-${v.previaEm}`; if (chave === tocando) return;
   tocando = chave; const el = $('#previa-video');
   el.innerHTML = `<video controls playsinline preload="auto" src="/api/videos/${encodeURIComponent(v.id)}/previa.mp4?v=${v.previaEm}"></video>`;
-  el.querySelector('video').addEventListener('error', () => { el.innerHTML = '<div class="sem-video">O navegador não conseguiu tocar esta prévia.</div>'; });
+  const video = el.querySelector('video'); video.addEventListener('error', () => { if (video.isConnected) el.innerHTML = '<div class="sem-video">O navegador não conseguiu tocar esta prévia.</div>'; });
 }
 // Approved, or sent back with a change: there is nothing to watch any more and the window closes by itself.
 export function atualizarPrevia(estado) {

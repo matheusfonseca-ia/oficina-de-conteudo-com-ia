@@ -43,6 +43,14 @@ export async function abrirNaSala(page, sala, item = null) {
   await page.click(naLista); await page.waitForFunction(naTela, [sec, item]);
 }
 export const fecharASala = async page => { if (await page.locator('#sala.aberta').count()) await page.click('#sala-fechar'); };
+// Opens a style of the gallery, or uses one, like a person: a click that comes right after the screen changed by itself does not count
+// (telaQueMuda in src/acoes.js), and then they click again.
+// `apareceu`: a selector that says it worked. Without it: the window opened or, for a button of its own, closed (or tells how it went).
+export async function clicarNoEstilo(p, botao, apareceu = null) {
+  const feito = () => p.waitForFunction(([a, s]) => { if (s) return !!document.querySelector(s)?.checkVisibility(); const j = document.querySelector('#ver-estilo'); return a ? j.classList.contains('aberta') : !j.classList.contains('aberta') || !!j.querySelector('.o-que-deu'); }, [!botao.startsWith('#ver-estilo'), apareceu], { timeout: 750 }).then(() => true, () => false);
+  for (let i = 0; i < 12; i++) { await p.click(botao, { timeout: 5000 }).catch(() => {}); if (await feito()) return; }
+  throw new Error(`o clique não valeu: ${botao}`);
+}
 // `jaEntrou`: someone who already went through the first visit.
 export async function abrir({ dados, jaEntrou = true, viewport = { width: 1440, height: 900 } }) {
   for (const f of ['reels-com-broll', 'reels-de-negocio']) for (const a of ['SKILL.md', 'formato.md']) { fs.mkdirSync(path.join(dados, 'skills', f), { recursive: true }); fs.writeFileSync(path.join(dados, 'skills', f, a), `# ${f}`); }

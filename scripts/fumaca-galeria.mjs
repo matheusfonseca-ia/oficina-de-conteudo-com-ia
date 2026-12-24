@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { MOTOR } from '../config.mjs';
-import { TAMANHOS, abrir, abrirNaSala, fecharASala, ferramentas, fichasDeTeste, pastaTemporaria, videoDeTeste } from './comum.mjs';
+import { TAMANHOS, abrir, abrirNaSala, clicarNoEstilo, fecharASala, ferramentas, fichasDeTeste, pastaTemporaria, videoDeTeste } from './comum.mjs';
 
 const dados = pastaTemporaria('galeria'), MP4 = videoDeTeste(path.join(dados, 'teste.mp4'));
 const contexto = (orientacao, mais = {}) => JSON.stringify({ videos: [{ arquivo: 'bruto.mp4', orientacao, duracao: 60 }], formatos: ['reels-com-broll', 'reels-de-negocio'], estilosVisuais: [], preferencias: null, ...mais });
@@ -22,7 +22,7 @@ function pronto(tema, { base = escolhas, muda = null, gosto = '', cores = null }
   w('escolhas.json', JSON.stringify({ ...base, respostas: { ...base.respostas, ...muda } })); if (gosto) w('plano.md', `- **[gosto]** ${gosto}`); if (cores) w('cores.json', JSON.stringify(cores)); fs.utimesSync(edit(id, 'final.mp4'), quando, quando); return id;
 }
 const ultima = (e, mais = {}) => fs.writeFileSync(path.join(dados, 'ultimas-escolhas.json'), JSON.stringify({ escolhas: e, orientacao: 'vertical', resumo: `${e.formato.nome} + ${e.estiloVisual.nome}`, salvoEm: new Date().toISOString(), videoId: 'x', ...mais }));
-const cartao = nome => `${E} .lado-detalhe .estilo:has(b:text-is("${nome}"))`, abrirCartao = async nome => { await p.click(cartao(nome)); await p.waitForSelector(`${J}.aberta`); };
+const cartao = nome => `${E} .lado-detalhe .estilo:has(b:text-is("${nome}"))`, abrirCartao = async nome => { await clicarNoEstilo(p, cartao(nome)); };
 const nomes = () => p.locator(`${E} .lado-detalhe .estilo b`).allInnerTexts(), etapa = id => store.carregar(id).etapa, comecou = id => store.carregar(id).historico.filter(h => ['estilo salvo', 'escolhas prontas'].includes(h.nota)).length;
 const pedidos = []; p.on('request', r => { if (r.url().endsWith('/api/galeria/usar')) pedidos.push(r.postDataJSON()); });
 // The server answers in a moment: slow enough here for the second click to arrive before it.

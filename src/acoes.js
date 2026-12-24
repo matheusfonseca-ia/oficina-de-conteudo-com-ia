@@ -31,13 +31,17 @@ const EVENTOS = { postado: 'postado', tentar: 'tentar-de-novo', 'voltar-pra-apro
 // the panel, which stands where a style was used a moment ago.
 const SEM_VOLTA = ['painel', 'aprovar', 'aprovar-estilo', 'publicar', 'postado', 'postar-na-mao', 'tentar-rede', 'pular-postagem', 'pular-pesquisa'], PRESSA = 600;
 const oQueDecide = b => (b ? [b.dataset.acao, b.dataset.conta, b.dataset.verEstilo, b.dataset.ve, b.dataset.video, b.closest('[data-id]')?.dataset.id].join('|') : null);
+let ultimoClique = 0; // when
 let rajada = null; // clicks in a row on the same point: what the first one decided. The time is the one of the click, not of when a busy page got to it
 if (typeof document !== 'undefined') document.addEventListener('click', e => {
-  const quando = e.timeStamp, segue = rajada && quando - rajada.quando < PRESSA && Math.hypot(e.clientX - rajada.x, e.clientY - rajada.y) < 12;
+  const quando = ultimoClique = e.timeStamp, segue = rajada && quando - rajada.quando < PRESSA && Math.hypot(e.clientX - rajada.x, e.clientY - rajada.y) < 12;
   if (e.detail) rajada = { quando, x: e.clientX, y: e.clientY, em: segue ? rajada.em : oQueDecide(e.target.closest?.('button')), segue }; else rajada = null; // the keyboard
 }, true);
 // `b`: the button under the second click, or null. The gallery and the window of a style hold all of theirs (src/ver-estilo.js).
 export const cliqueSemQuerer = b => !!rajada?.segue && rajada.em !== oQueDecide(b);
+// A reading of the state may change what is under the mouse right before the click gets there: for a moment after that, what was
+// clicked is not what the person saw. `mudou()`: something was redrawn by itself. `cedo()`: the click being handled came too soon.
+export function telaQueMuda() { let em = -Infinity; return { mudou() { em = performance.now(); }, cedo: () => ultimoClique - em < PRESSA }; }
 const semQuerer = b => SEM_VOLTA.includes(b.dataset.acao) && cliqueSemQuerer(b);
 const LIMPAM = ['revisar', 'aprovar', 'aprovar-estilo', 'publicar', 'referencia', 'sem-referencia']; // what was being typed there is done
 export async function agir(btn) {

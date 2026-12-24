@@ -2,7 +2,7 @@
 // the student and from a link) and "Editar de novo". Fake Claude and fake yt-dlp, temp data folder, real Chrome/Edge.
 import fs from 'node:fs';
 import path from 'node:path';
-import { abrir, captura, fecharASala, pastaTemporaria, videoDeTeste } from './comum.mjs';
+import { abrir, captura, clicarNoEstilo, fecharASala, pastaTemporaria, videoDeTeste } from './comum.mjs';
 import { criarFicha } from '../lib/ficha.mjs';
 
 const dados = pastaTemporaria('historico');
@@ -65,14 +65,14 @@ try {
   delete process.env.OFC_TEST_YTDLP;
   await page.click('#sec-edicao [data-pedido="tentar"]');
   await ate(page.waitForSelector('#sec-edicao .estilo:has-text("Cortes secos") img'), 'tentar de novo aprende o estilo do link, que entra na galeria com a imagem da referência');
-  await page.click('#sec-edicao .estilo:has-text("Cortes secos")'); await page.waitForSelector('#ver-estilo.aberta');
+  await clicarNoEstilo(page, '#sec-edicao .estilo:has-text("Cortes secos")'); await page.waitForSelector('#ver-estilo.aberta');
   ok(/Corte a cada 2 segundos/.test(await page.innerText('#ver-estilo-dados')) && await page.locator('#ver-estilo .cores span').count() === 3 && await page.locator('#ver-estilo-video img').count() === 1 && /instagram\.com\/reel\/ABC/.test(await page.innerText('#ver-estilo-dados')), 'e a janela dele mostra a imagem, as cores, as regras e de onde veio');
   ok(!(await page.locator('#ver-estilo [data-ve="usar"], #ver-estilo [data-ve="todos"]').count()), 'sem gravação esperando, não tem onde usar');
   await page.screenshot({ path: captura('fumaca-estilo') });
 
   passo = 'usar o estilo num vídeo novo';
   fs.writeFileSync(path.join(store.caixaDir, 'novo.mp4'), 'x'); app.caixa.varrer(); app.caixa.varrer();
-  await etapaDe('novo', 'escolhas-edicao'); await page.waitForSelector('#ver-estilo [data-ve="usar"]'); ok(/novo/.test(await page.innerText('#ver-estilo-pe')), 'a gravação chegou com a janela aberta: agora dá pra usar nela'); await page.click('#ver-estilo [data-ve="usar"]'); await etapaDe('novo', 'aprovacao-video');
+  await etapaDe('novo', 'escolhas-edicao'); await page.waitForSelector('#ver-estilo [data-ve="usar"]'); ok(/novo/.test(await page.innerText('#ver-estilo-pe')), 'a gravação chegou com a janela aberta: agora dá pra usar nela'); await clicarNoEstilo(page, '#ver-estilo [data-ve="usar"]'); await etapaDe('novo', 'aprovacao-video');
   { const v = await page.evaluate(() => window.ESC.ultimoEstado.videos.find(x => x.tema === 'novo')), e = JSON.parse(fs.readFileSync(path.join(store.pasta(v.id), 'edit/escolhas.json'), 'utf8'));
     ok(v.estiloUsado?.nome === 'Cortes secos' && /Corte a cada 2 segundos/.test(e.observacoes), 'a edição começa com o formato, o visual e as regras do estilo'); }
   await ate(page.waitForSelector('#sec-edicao h3:has-text("Vídeo editado")'), 'e o vídeo editado espera na sala Edição');
@@ -99,7 +99,7 @@ try {
   await ate(page.waitForSelector('#sec-edicao .barra-do-post [data-acao="painel"]'), 'de outro jeito: volta pra gravação e pede formato e estilo');
   await ate(page.waitForFunction(() => document.querySelectorAll('#sec-edicao .lado-detalhe .estilo').length === 2), 'com os estilos ali mesmo');
   await page.screenshot({ path: captura('fumaca-escolher') });
-  await page.click('#sec-edicao [data-pasta="estilos"]'); await page.click('#sec-edicao .estilo:has-text("Cortes secos")');
+  await page.click('#sec-edicao [data-pasta="estilos"]'); await clicarNoEstilo(page, '#sec-edicao .estilo:has-text("Cortes secos")');
   page.once('dialog', d => d.accept()); await page.click('#ver-estilo [data-ve="excluir"]');
   await ate(page.waitForSelector('#ver-estilo-pe .erro:has-text("está sendo editado com esse estilo")'), 'não deixa excluir um estilo que está em uso');
 } catch (e) { ok(false, `parou em "${passo}": ${String(e.message).split(/\r?\n/)[0]}`); await page.screenshot({ path: captura('fumaca-historico-erro') }).catch(() => {}); }

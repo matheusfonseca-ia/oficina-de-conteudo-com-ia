@@ -7,7 +7,7 @@ import { estiloSaindo, fazendoNaEdicao, itensEsperando, salaDoVideo } from '../l
 import { textoDaMedia } from '../lib/estimativa.mjs';
 import { ehCarrossel, textoDaEspera } from '../lib/ficha.mjs';
 import { PASSOS } from '../lib/passos.mjs';
-import { agir, cliqueSemQuerer } from './acoes.js';
+import { agir, cliqueSemQuerer, telaQueMuda } from './acoes.js';
 import { barra, blocoDeErro, comBarra, comecarPor, criarSecao, cuidarDosPlayers, duas, leitura, nadaAberto, pastaDoVideo, pastas, pularPostagem, selo, seloDoTipo, trilha, voltar, grupo, decisao, campo } from './cartoes.js';
 import { cliqueNosEstilosDeCarrossel, dosEstilosDeCarrossel, estiloAndando, estiloQuePede, htmlDosEstilosDeCarrossel, iniciarEstilosDeCarrossel, pastaDosEstilosDeCarrossel, PASTA as CARROSSEL } from './estilos-de-carrossel.js';
 import { aoAbrirItem, salaAberta } from './janela.js';
@@ -208,18 +208,21 @@ export function iniciarEdicao() {
   // The student's own references of the profile: only what is a link to one video can be studied.
   const lerReferencias = () => api.get('/api/cerebro').then(r => { referencias = [r.perfil?.referencias?.edicao].flat().filter(l => typeof l === 'string' && /^https?:\/\/\S+$/.test(l) && /\/(reel|reels|p|video|shorts|watch)\b|youtu\.be\/|vm\.tiktok/.test(l)); }).catch(() => {});
   const queEscolhe = () => esperandoEscolha(window.ESC.ultimoEstado).find(v => v.id === s.aberta)?.id || null, naTela = () => [GERAL, queEscolhe()].filter(x => x !== null);
+  const tela = telaQueMuda(); let antes = [];
   const s = secao = criarSecao('edicao', { html, tem: daEdicao, colunas: true,
     // The galleries on the screen are read again when something changed in one of them.
     depois(el, e) {
-      caber(el); const rev = e.galeria?.rev; if (rev) Promise.all(naTela().map(id => lerGaleria(id, rev))).then(l => { if (l.some(Boolean)) { s.desenhar(); atualizarEstilo(); } });
+      caber(el); const lista = galeriaDe(queEscolhe() || GERAL)?.cartoes, agora = [s.aberta, !!lista, JSON.stringify([lista?.map(c => [c.id, c.motivo]), esperandoEscolha(e).map(v => v.id)])];
+      if (agora[0] === antes[0] && agora[1] && antes[1] && agora[2] !== antes[2]) tela.mudou(); antes = agora; // the same place, with other cards or another count
+      const rev = e.galeria?.rev; if (rev) Promise.all(naTela().map(id => lerGaleria(id, rev))).then(l => { if (l.some(Boolean)) { s.desenhar(); atualizarEstilo(); } });
     },
     clique(d, b) {
       if (cliqueNosEstilosDeCarrossel(d, b)) return;
       if (d.acaoLista === 'mandar-gravacao') return $('#arquivo').click();
-      if (d.acaoLista === 'estilo-pra-todos') return s.abrir(ESTILOS);
+      if (d.acaoLista === 'estilo-pra-todos') return void (tela.cedo() || s.abrir(ESTILOS));
       if (d.verEstilo) {
         const video = queEscolhe(), c = galeriaDe(video || GERAL)?.cartoes.find(x => x.id === d.verEstilo);
-        if (c && !cliqueSemQuerer(b)) abrirEstilo(c, { video, deitado: !!b.querySelector('.deitada'), quem: b }); return;
+        if (c && !cliqueSemQuerer(b) && !tela.cedo()) abrirEstilo(c, { video, deitado: !!b.querySelector('.deitada'), quem: b }); return;
       }
       if (d.acao) return void (async () => {
         const v = b.closest('[data-id]').dataset.id; await agir(b); if (d.acao === 'revisar') s.modificando.delete(v);
