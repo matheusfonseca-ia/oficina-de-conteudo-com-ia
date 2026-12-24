@@ -213,6 +213,27 @@ test('carrossel feito na 0.8.0 abre, ganha imagem por link e por busca, e troca 
   assert.equal((await m.post(`${u}/link`, { slide: 's2', endereco: de('a') })).corpo.slides[1].foto, WA); await parado(m, id); responde(t, { BUSCAR: busca('s2', de('b')), ARTE: { slides: [{ id: 's2', opcoes: [WB] }] } }); await m.post(`${u}/buscar`, { slide: 's2', texto: 'x' }); await parado(m, id); const d = await m.ler(u); assert.equal(d.slides[1].foto, WB); assert.deepEqual(d.slides[1].opcoes, [WB, WA]);
   responde(t, semImagem); await m.post(`${u}/objetivo`, { objetivo: 'vender', chamada: { para: 'bio' } }); await parado(m, id); assert.equal((await m.ler(u)).visual, 'estilo');
 });
+test('colar um link nunca tira das opções uma imagem que está em uso, em nenhum dos dois lugares', async t => {
+  responde(t, semImagem); const m = await subir(t, { runners: { baixarImagem: baixarFalso() } }), id = await tweetPronto(m), u = `/api/carrosseis/${id}`, link = (lugar, letra) => m.post(`${u}/link`, { slide: 's2', lugar, endereco: de(letra) }), WD = 'web-dddddddddddd', WE = 'web-eeeeeeeeeeee';
+  for (const l of ['b', 'a', 'c']) { await link(0, l); await parado(m, id); } m.app.carrosseis.guardar(id, c => { c.slides[1].opcoes = [WA, WB, WC]; });
+  let s = (await link(1, 'd')).corpo.slides[1]; assert.deepEqual([s.foto, s.segunda.foto], [WC, WD]); assert.deepEqual(s.opcoes, [WD, WC, WA]); await parado(m, id);
+  await m.post(`${u}/mudar`, { tipo: 'imagem', slide: 's2', foto: WA }); await parado(m, id); assert.match(naPasta(m, id), /c/, 'trocou a primeira, e a de antes continua no disco'); m.app.carrosseis.guardar(id, c => { c.slides[1].opcoes = [WC, WB, WA].filter(x => m.app.carrosseis.daWeb(id, x, c)); });
+  s = (await link(0, 'e')).corpo.slides[1]; assert.deepEqual([s.foto, s.segunda.foto], [WE, WD]); assert.deepEqual(s.opcoes, [WE, WD, WA]); await parado(m, id);
+});
+test('colar um link: se o aluno trocou aquela imagem durante o download, vale a escolha dele; a baixada vira opção se couber', async t => {
+  responde(t, semImagem); const png = { 'x-nome-arquivo': 'a.png' };
+  for (const [cheio, foto] of [[false, 'f1'], [true, 'f1'], [false, null]]) {
+    const baixarImagem = segurar(), m = await subir(t, { runners: { baixarImagem } }), id = await m.pronto(), u = `/api/carrosseis/${id}`; await m.post('/api/fotos', new Uint8Array(fazerPNG(30, 40, () => [1, 2, 3])), png); await m.app.carrosseis.mudar(id, { tipo: 'imagem', slide: 's2', foto: 'f1' });
+    if (foto) await m.app.carrosseis.mudar(id, { tipo: 'imagem', slide: 's2', foto: null }); if (cheio) m.app.carrosseis.guardar(id, c => { c.slides[1].opcoes = ['f7', 'f8', 'f9']; });
+    const p = m.post(`${u}/link`, { slide: 's2', endereco: de('a') }); await baixarImagem.comecou; assert.equal((await m.post(`${u}/mudar`, { tipo: 'imagem', slide: 's2', foto })).status, 200); baixarImagem.soltar(); const r = await p, s = r.corpo.slides[1];
+    assert.equal(r.status, 200); assert.equal(s.foto, foto); assert.deepEqual(s.opcoes, cheio ? ['f7', 'f8', 'f9'] : [WA]); await parado(m, id); assert.equal(naPasta(m, id), cheio ? '' : 'a');
+  }
+});
+test('colar um link: tirar o desenho durante o download também é escolha; mexer noutro lugar do slide não é', async t => {
+  responde(t, semImagem); let baixarImagem = segurar(), m = await subir(t, { runners: { baixarImagem } }), id = await m.pronto(), u = `/api/carrosseis/${id}`; m.app.carrosseis.guardar(id, c => { c.slides[1].desenho = '<svg viewBox="0 0 9 9"><rect width="9" height="9"/></svg>'; }); await m.app.carrosseis.atualizar(id);
+  let p = m.post(`${u}/link`, { slide: 's2', endereco: de('a') }); await baixarImagem.comecou; await m.post(`${u}/mudar`, { tipo: 'imagem', slide: 's2', foto: null }); baixarImagem.soltar(); let s = (await p).corpo.slides[1]; assert.equal(s.temFoto, false); assert.deepEqual(s.opcoes, [WA]); await parado(m, id);
+  baixarImagem = segurar(); m = await subir(t, { runners: { baixarImagem } }); id = await m.pronto(); u = `/api/carrosseis/${id}`; p = m.post(`${u}/link`, { slide: 's2', endereco: de('a') }); await baixarImagem.comecou; await m.post(`${u}/mudar`, { tipo: 'texto', slide: 's2', campos: { titulo: 'Outro' } }); baixarImagem.soltar(); s = (await p).corpo.slides[1]; assert.equal(s.foto, WA); assert.equal(s.campos.titulo, 'Outro'); await parado(m, id);
+});
 
 // ---- the look chosen in the request
 const visualMarcado = async m => (await m.ler('/api/marca')).ultimoVisual;
@@ -240,10 +261,13 @@ test('carrossel esperando estilo vira Tweet: o texto é escrito de novo, com o m
   assert.ok(c.slides.every(s => s.tipo === 'tweet' && s.pronta)); assert.ok(!c.slides.some(s => antes.slides.some(x => x.id === s.id)), 'nome de slide não se repete'); assert.deepEqual([c.objetivo, c.chamada], [antes.objetivo, antes.chamada]); assert.equal(m.app.carrosseis.origem(id), TEMA.texto); assert.equal(m.app.carrosseis.fatos(id).achou, true, 'apurou a história');
   assert.deepEqual(fichaDe(m, id).historico.map(h => h.etapa), ['roteiro', 'esperando-estilo', 'roteiro', 'montando-carrossel', 'postagem', 'aprovacao-pacote']); assert.equal(await visualMarcado(m), 'tweet'); assert.equal((await m.post(`${u}/visual`, { visual: 'tweet' })).status, 409, 'na tela final ainda não');
 });
-test('aprovar um estilo leva quem espera por ele e não mexe em Tweet nenhum, nem no que parou no meio da troca', async t => {
-  responde(t, semImagem); const render = renderFalso(), m = await subir(t, { estilo: false, render }), novo = async visual => (await m.post('/api/carrosseis', { ...TEMA, visual })).corpo.id, pronto = await tweetPronto(m), esperando = await novo('estilo'), meio = await novo('estilo'), feito = m.app.carrosseis.ler(pronto);
-  await m.ate(e => [esperando, meio].every(x => { const v = e.videos.find(y => y.id === x); return v.etapa === 'esperando-estilo' && !v.trabalhando; })); m.app.carrosseis.virarTweet(meio); // the ficha was not saved
+test('aprovar um estilo leva quem espera por ele e não mexe em Tweet nenhum', async t => {
+  responde(t, semImagem); const render = renderFalso(), m = await subir(t, { estilo: false, render }), novo = async visual => (await m.post('/api/carrosseis', { ...TEMA, visual })).corpo.id, pronto = await tweetPronto(m), esperando = await novo('estilo'), feito = m.app.carrosseis.ler(pronto);
+  await m.ate(e => { const v = e.videos.find(y => y.id === esperando); return v.etapa === 'esperando-estilo' && !v.trabalhando; });
   const e = await m.novoEstilo(); render.esperar = 60; const andando = await novo('tweet'); assert.equal((await m.post(`/api/estilos-de-carrossel/${e}/aprovar`)).status, 200); await parado(m, esperando); await parado(m, andando);
-  assert.equal(m.app.carrosseis.ler(esperando).estilo.id, e); assert.equal(m.app.carrosseis.ler(andando).estilo, null); assert.deepEqual(fichaDe(m, andando).historico.map(h => h.etapa), ['roteiro', 'montando-carrossel', 'postagem', 'aprovacao-pacote']); assert.deepEqual(m.app.carrosseis.ler(pronto), feito); assert.equal(fichaDe(m, meio).etapa, 'esperando-estilo');
-  assert.equal((await m.post(`/api/carrosseis/${meio}/visual`, { visual: 'tweet' })).status, 200, 'pedir de novo termina a troca'); await parado(m, meio);
+  assert.equal(m.app.carrosseis.ler(esperando).estilo.id, e); assert.equal(m.app.carrosseis.ler(andando).estilo, null); assert.deepEqual(fichaDe(m, andando).historico.map(h => h.etapa), ['roteiro', 'montando-carrossel', 'postagem', 'aprovacao-pacote']); assert.deepEqual(m.app.carrosseis.ler(pronto), feito);
+});
+test('a troca pra Tweet que parou no meio termina sozinha quando a Oficina abre, com ou sem estilo aprovado', async t => {
+  responde(t, semImagem); const m = await subir(t, { estilo: false }), { corpo: { id } } = await m.post('/api/carrosseis', TEMA); await m.ate(e => e.videos[0].etapa === 'esperando-estilo' && !e.videos[0].trabalhando); await m.app.fechar(); m.app.carrosseis.virarTweet(id); // the ficha was not saved
+  const n = await subir(t, { dados: m.dados, estilo: false }); await parado(n, id); assert.deepEqual(fichaDe(n, id).historico.map(h => h.etapa), ['roteiro', 'esperando-estilo', 'roteiro', 'montando-carrossel', 'postagem', 'aprovacao-pacote']); assert.ok(n.app.carrosseis.ler(id).slides.every(s => s.tipo === 'tweet'));
 });

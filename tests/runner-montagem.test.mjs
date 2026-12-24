@@ -362,3 +362,21 @@ test('buscar outra num Tweet: vale até na chamada, sem encurtar o texto que nã
   assert.deepEqual(m.marcas().slice(n), ['BUSCAR', 'ARTE']); assert.deepEqual(noSlide(m, 's7'), [WA, WB]); assert.equal(m.slide('s7').campos.texto, longo.campos.texto); assert.match(m.cs.avisos(id).s7[0].motivo, /com imagem/); assert.equal(m.cs.ler(id).recado, null);
   m.baixar.pedidos.length = 0; const c = comTweet(t, { por: { BUSCAR: [{ slides: [] }, busca(['s1', de('a')])], ARTE: [entra(['s1', ['f1']]), entra(['s1', []])] } }); await c.rodar(); await buscando(c, 's1', 'x'); assert.deepEqual(noSlide(c, 's1'), ['f1', null]); assert.equal(c.cs.ler(id).recado, OUTRA);
 });
+test('buscar outra num par: dá pra manter uma das duas com a nova, em qualquer largura; só com as de agora, não achou', async t => {
+  for (const largura of [600, 1600]) {
+    const caso = async (...imagens) => { const m = comTweet(t, { baixar: baixarFalso({ [de('c')]: { largura } }), por: { BUSCAR: [busca(['s2', de('a'), de('b')]), busca(['s2', de('c'), de('a')])], ARTE: [entra(['s2', [WA, WB]]), entra(['s2', imagens])] } }); await m.rodar(); await buscando(m, 's2', 'x'); return m; };
+    for (const imagens of [[WA, WC], [WC, WB]]) { const m = await caso(...imagens), fora = imagens.includes(WA) ? WB : WA; assert.deepEqual(noSlide(m, 's2'), imagens, String(largura)); assert.deepEqual(m.slide('s2').opcoes, [...imagens, fora], 'a que saiu continua nas opções'); assert.equal(m.cs.ler(id).recado, null); assert.equal(naPasta(m), 'abc'); }
+    for (const imagens of [[WA], [WB, WA], [WB]]) { const m = await caso(...imagens); assert.deepEqual(noSlide(m, 's2'), [WA, WB]); assert.equal(m.cs.ler(id).recado, OUTRA); }
+    const { prompt } = (await caso(WC)).pedido('ARTE'); for (const r of [WA, WB]) { assert.doesNotMatch(prompt, new RegExp(`^- s2: ${r},`, 'm')); assert.match(prompt, new RegExp(`^- já no slide: ${r}, \\./imagens/${r}\\.png`, 'm')); } assert.match(prompt, /manter uma destas/);
+  }
+});
+test('buscar outra: as duas do par que saiu ficam entre as opções', async t => {
+  const m = comTweet(t, { por: { BUSCAR: [busca(['s2', de('a'), de('b')]), busca(['s2', de('c'), de('d')])], ARTE: [entra(['s2', [WA, WB]]), entra(['s2', [WC], ['web-dddddddddddd']])] } }); await m.rodar(); m.cs.guardar(id, c => { c.slides[1].opcoes = []; }); await buscando(m, 's2', 'x'); assert.deepEqual(noSlide(m, 's2'), [WC, null]); assert.deepEqual(m.slide('s2').opcoes, [WC, WA, WB]);
+});
+test('buscar outra: o estilo não tem lugar pra imagem naquele slide, e é isso que o aluno lê, sem gastar o Claude', async t => {
+  for (const espaco of [[0, 0], [900, 40]]) { const m = montar(t, { caixa: x => (x.id === 's2' ? espaco : null) }); await m.rodar(); const antes = m.slide('s2'), n = m.pedidos.length; await buscando(m, 's2', 'x'); assert.equal(m.pedidos.length, n); assert.deepEqual(m.slide('s2'), antes); assert.equal(m.cs.ler(id).recado, 'Neste estilo, esse tipo de slide não tem lugar pra imagem. Troque o tipo do slide ou o estilo.'); }
+});
+test('buscar outra num par: a que fica leva o recorte dela, mesmo mudando de lado ou já fora da coleção de fotos', async t => {
+  const m = comTweet(t, { baixar: baixarFalso({ [de('c')]: { largura: 600 } }), por: { BUSCAR: [{ slides: [] }, busca(['s2', de('c')])], ARTE: [entra(['s2', ['f1', 'f2'], null, { enquadramento: { x: 10 }, enquadramentoDaSegunda: { x: 90 } }]), entra(['s2', [WC, 'f1']])] } }); await m.rodar(); m.fotos.excluir('f1'); await buscando(m, 's2', 'x');
+  assert.deepEqual(noSlide(m, 's2'), [WC, 'f1']); assert.deepEqual([m.slide('s2').ajustes.enquadramento.x, m.slide('s2').ajustes.enquadramentoDaSegunda.x], [50, 10]); assert.equal(m.cs.pendente(id), false);
+});
