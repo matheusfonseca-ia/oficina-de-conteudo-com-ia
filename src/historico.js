@@ -5,10 +5,10 @@ import { SEQUENCIA, SEQUENCIA_CARROSSEL, ehCarrossel } from '../lib/ficha.mjs';
 import { api } from './api.js';
 import { agir } from './acoes.js';
 import { registrarCamada, aoAbrir, aoFechar, cuidarDoFoco } from './camadas.js';
-import { enderecoDaImagem, enderecoDoSlide, imagem, seloDoTipo } from './cartoes.js';
+import { enderecoDaImagem, enderecoDoSlide, imagem, inteiro, NO_TITULO, seloDoTipo } from './cartoes.js';
 import { linksDosPosts, quandoSai } from './publicar.js';
 import { numerosHtml } from './analise.js';
-import { $, esc, pintar, diaTexto, plural } from './util.js';
+import { $, comeco, esc, pintar, diaTexto, plural } from './util.js';
 
 const EXPORTADO = SEQUENCIA.indexOf('exportando'), APROVADO = SEQUENCIA_CARROSSEL.indexOf('aprovacao-pacote');
 // A carousel is only ready after its single approval: until then the slides can still change.
@@ -26,7 +26,7 @@ export function situacao(v) {
 
 let aberto = null, tocando = null; // the video on screen; "<id>-<when it was exported>" of the one in the player
 function lista(videos) {
-  return videos.map(v => `<button class="item${v.id === aberto ? ' aqui' : ''}" data-ver="${esc(v.id)}" data-foco="ver-${esc(v.id)}"${v.id === aberto ? ' aria-current="true"' : ''}><span class="mini">${imagem(v)}</span><span><b>${esc(v.tema || v.id)}</b><small>${ehCarrossel(v) ? 'Carrossel' : 'Vídeo'} · ${esc(diaTexto(quando(v)))}</small><small>${esc(situacao(v))}</small></span></button>`).join('');
+  return videos.map(v => `<button class="item${v.id === aberto ? ' aqui' : ''}" data-ver="${esc(v.id)}" data-foco="ver-${esc(v.id)}"${v.id === aberto ? ' aria-current="true"' : ''}><span class="mini">${imagem(v)}</span><span><b>${esc(comeco(v.tema || v.id))}</b><small>${ehCarrossel(v) ? 'Carrossel' : 'Vídeo'} · ${esc(diaTexto(quando(v)))}</small><small>${esc(situacao(v))}</small></span></button>`).join('');
 }
 function dados(v) {
   const o = opcoesDaPostagem(v.postagem)[escolhidaDaPostagem(v.postagem)], leituras = v.analise?.leituras?.length;
@@ -35,7 +35,7 @@ function dados(v) {
   const topo = ehCarrossel(v) ? `<div class="etapa">${plural(v.carrossel?.slides || 0, 'slide', 'slides')} · ${esc(diaTexto(quando(v)))} · ${esc(situacao(v))}</div>
     <div class="acoes"><a class="botao" download href="/api/carrosseis/${encodeURIComponent(v.id)}/baixar.zip">Baixar os slides</a></div>` : `<div class="etapa">Exportado em ${esc(diaTexto(quando(v)))} · ${esc(situacao(v))}</div>
     <div class="acoes">${v.exportadoEm ? `<a class="botao" download href="/api/videos/${encodeURIComponent(v.id)}/final.mp4">Baixar vídeo</a>` : ''}<button data-acao="salvar-estilo">${v.estiloSalvo ? 'Atualizar o estilo guardado' : 'Guardar este estilo de edição'}</button><button data-acao="editar-de-novo">Editar de novo</button></div>`;
-  return `<div class="topo-cartao"><h2>${esc(v.tema || v.id)}</h2>${seloDoTipo(v)}</div>${topo}${legenda}${linksDosPosts(v)}${leituras ? `<div class="grupo">Resultado</div>${numerosHtml(v.analise.leituras.at(-1))}<div class="acoes"><button data-acao="relatorio">Ver o relatório</button></div>` : ''}`;
+  return `<div class="topo-cartao"><h2>${esc(comeco(v.tema || v.id, NO_TITULO))}</h2>${seloDoTipo(v)}</div>${inteiro(v.tema || v.id)}${topo}${legenda}${linksDosPosts(v)}${leituras ? `<div class="grupo">Resultado</div>${numerosHtml(v.analise.leituras.at(-1))}<div class="acoes"><button data-acao="relatorio">Ver o relatório</button></div>` : ''}`;
 }
 // The slides, one at a time. `naTela` stays where the student left it while nothing changes.
 let slides = [], naTela = 0;

@@ -28,7 +28,7 @@ import { abrirOnboarding } from './onboarding.js';
 import { abrirGuia } from './guia.js';
 import { iniciarConvite, textoDaPlaca } from './convite.js';
 import { NOMES } from './layout.js';
-import { $, avisar, comAviso, esc, pintar } from './util.js';
+import { $, avisar, comAviso, comeco, esc, pintar } from './util.js';
 
 const ultimaSala = new Map();
 export function aplicarEstado(ESC, estado, pacotes) {
@@ -37,7 +37,7 @@ export function aplicarEstado(ESC, estado, pacotes) {
     sala.estado = s.estado;
     // The TV of the Edição says the same as the "Agora" of its window: which video, what is being done and how long is left.
     const daEdicao = s.chave === 'edicao', v = daEdicao ? fazendoNaEdicao(estado.videos)[0] : estado.videos.find(x => x.trabalhando && !x.naFila && salaDaEtapa(x.etapa) === s.chave);
-    sala.tela.desenhar({ titulo: daEdicao && v ? v.tema || v.id : s.nome, linha: v?.andamento?.mensagem || (daEdicao && v ? textoDaEspera(v) : s.falta ? `${s.falta}: ${s.texto}` : s.texto), progresso: v?.andamento?.progresso ?? null, tempo: v?.tempo?.texto ?? null });
+    sala.tela.desenhar({ titulo: daEdicao && v ? comeco(v.tema || v.id) : s.nome, linha: v?.andamento?.mensagem || (daEdicao && v ? textoDaEspera(v) : s.falta ? `${s.falta}: ${s.texto}` : s.texto), progresso: v?.andamento?.progresso ?? null, tempo: v?.tempo?.texto ?? null });
     pacotes.fila(s.chave, Math.max(0, Math.min(4, s.fila - 1)));
   }
   for (const m of calcularMovimentos(ultimaSala, estado.videos, salaDaEtapa, Object.keys(ESC.salas))) pacotes.aoMudar(m.id, m.de, m.para);
@@ -101,7 +101,7 @@ const notificados = new Set();
 // "Hora de postar": the notice of the system, once for each post.
 function avisarHora(e) {
   for (const v of e.videos) if (naHora(v) && !notificados.has(v.id)) {
-    notificados.add(v.id); if (window.Notification?.permission === 'granted') new Notification('Hora de postar', { body: v.tema || v.id });
+    notificados.add(v.id); if (window.Notification?.permission === 'granted') new Notification('Hora de postar', { body: comeco(v.tema || v.id) });
   }
 }
 
@@ -110,15 +110,15 @@ let comMp4 = null, comPrevia = null, comSlides = null;
 let olhandoOPost = () => false; // set below, with the rooms
 function avisarProntos(e) {
   const agora = new Map(e.videos.filter(v => v.exportadoEm).map(v => [v.exportadoEm + v.tema, v]));
-  if (comMp4) for (const [chave, v] of agora) if (!comMp4.has(chave)) avisar(`“${v.tema || 'O vídeo'}” ficou pronto.`, 'Assistir', () => abrirHistorico(v.id));
+  if (comMp4) for (const [chave, v] of agora) if (!comMp4.has(chave)) avisar(`“${comeco(v.tema || 'O vídeo')}” ficou pronto.`, 'Assistir', () => abrirHistorico(v.id));
   comMp4 = new Set(agora.keys());
   // The preview too: this is when the student is needed.
   const previas = new Map(e.videos.filter(v => v.previaEm).map(v => [v.id + v.previaEm, v]));
-  if (comPrevia) for (const [chave, v] of previas) if (!comPrevia.has(chave)) avisar(`“${v.tema || 'O vídeo'}” está pronto pra você assistir.`, 'Assistir', () => abrirPrevia(v.id));
+  if (comPrevia) for (const [chave, v] of previas) if (!comPrevia.has(chave)) avisar(`“${comeco(v.tema || 'O vídeo')}” está pronto pra você assistir.`, 'Assistir', () => abrirPrevia(v.id));
   comPrevia = new Set(previas.keys());
   // The only stop of a carousel.
   const montados = new Map(e.videos.filter(v => ehCarrossel(v) && v.etapa === 'aprovacao-pacote').map(v => [v.id, v]));
-  if (comSlides) for (const [id, v] of montados) if (!comSlides.has(id) && !olhandoOPost(id)) avisar(`“${v.tema || 'O carrossel'}” está pronto pra você ver.`, 'Ver', () => abrirSala('postagem', { item: id }), id);
+  if (comSlides) for (const [id, v] of montados) if (!comSlides.has(id) && !olhandoOPost(id)) avisar(`“${comeco(v.tema || 'O carrossel')}” está pronto pra você ver.`, 'Ver', () => abrirSala('postagem', { item: id }), id);
   comSlides = new Set(montados.keys());
 }
 

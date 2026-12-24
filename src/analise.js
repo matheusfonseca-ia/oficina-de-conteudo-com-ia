@@ -2,7 +2,6 @@
 // reading teaches only goes to the other rooms when the student approves it.
 import { api } from './api.js';
 import { decidirAprendizado, resumoNovo as haResumoNovo } from '../lib/esperando.mjs';
-import { LIMITE_APRENDIZADO } from '../lib/ficha.mjs';
 import { abrirTexto } from './formularios.js';
 import { agir } from './acoes.js';
 import { blocoDeErro, comecarPor, criarSecao, duas, nadaAberto, pastas, voltar, leitor, grupo, leitura, selo, decisao, campo, imagem } from './cartoes.js';
@@ -28,7 +27,7 @@ function aprendizado(s, v, l) {
   const titulo = '<div class="titulo-bloco">O que levar pros próximos vídeos</div>', texto = `<p>${esc(l.aprendizado)}</p>`;
   if (l.decisao === 'aprovado') return `<div class="aprendizado ok">${titulo}${texto}<div class="etapa">Aprovado. As outras salas já usam.</div></div>`;
   if (l.decisao === 'recusado') return `<div class="aprendizado">${titulo}${texto}<div class="etapa">Recusado. Nenhuma sala usa.</div><div class="acoes">${b('recuperar', 'Recuperar')}</div></div>`;
-  if (s.modificando.has(chave)) return `<div class="aprendizado mudanca">${titulo}<textarea data-rascunho="aprendizado-${esc(chave)}" rows="4" maxlength="${LIMITE_APRENDIZADO}" aria-label="O aprendizado, do seu jeito"></textarea><div class="acoes"><button data-desistir="${esc(chave)}">Cancelar</button>${b('aprovar', 'Salvar e aprovar', true)}</div></div>`;
+  if (s.modificando.has(chave)) return `<div class="aprendizado mudanca">${titulo}<textarea data-rascunho="aprendizado-${esc(chave)}" rows="4" aria-label="O aprendizado, do seu jeito"></textarea><div class="acoes"><button data-desistir="${esc(chave)}">Cancelar</button>${b('aprovar', 'Salvar e aprovar', true)}</div></div>`;
   return `<div class="aprendizado">${titulo}${texto}${decisao([b('aprovar', 'Aprovar', true), `<button data-modificar="${esc(chave)}">Modificar</button>`, b('recusar', 'Recusar')])}</div>`;
 }
 // The numbers on top; under them, the report and, next to it, what to decide.

@@ -36,7 +36,6 @@ const comIdeias = async (t, runners, dados) => { const m = montar(t, runners, da
 test('a search fills the folder; the empty ones are refused in pt-BR', async t => {
   const { p, banco, ideias } = montar(t);
   assert.throws(() => p.pesquisar({ texto: ' ' }), e => e.status === 400 && /Escreva/.test(e.message));
-  assert.throws(() => p.pesquisar({ texto: 'x'.repeat(301) }), /até 300/);
   assert.throws(() => p.pesquisar({ texto: 'x', pastaId: 'nada' }), e => e.status === 404);
   const rotina = banco.pastas()[1];
   p.pesquisar({ pastaId: rotina.id }); // "Mais ideias" of a folder needs no text

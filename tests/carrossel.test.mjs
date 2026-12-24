@@ -58,10 +58,8 @@ test('redes: quem recebe e por que não', () => {
   for (const r of ['x', 'bluesky']) { assert.equal(motivoDaRede(r, 4), null); assert.match(motivoDaRede(r, 7), /até 4/); }
   for (const r of ['pinterest', 'youtube', 'orkut']) assert.ok(motivoDaRede(r, 4));
 });
-test('comentar uma palavra exige a palavra; tema e texto têm tamanho máximo', () => {
+test('comentar uma palavra exige a palavra; tema vazio, objetivo e chamada errados são recusados', () => {
   assert.throws(() => lerPedidoDeCarrossel({ de: 'tema', texto: 'x', objetivo: 'contato', chamada: { para: 'comentar', palavra: ' ' } }), /palavra/);
-  assert.throws(() => lerPedidoDeCarrossel({ de: 'tema', texto: 'a'.repeat(301), objetivo: 'ensinar', chamada: { para: 'seguir' } }), /300/);
-  assert.throws(() => lerPedidoDeCarrossel({ de: 'texto', texto: 'a'.repeat(12_001), objetivo: 'ensinar', chamada: { para: 'seguir' } }), /12\.000/);
   assert.throws(() => lerPedidoDeCarrossel({ de: 'tema', texto: ' ', objetivo: 'ensinar', chamada: { para: 'seguir' } }), /tema/);
   assert.throws(() => lerPedidoDeCarrossel({ de: 'tema', texto: 'x', objetivo: 'viralizar', chamada: { para: 'seguir' } }), /objetivo/i);
   assert.throws(() => lerPedidoDeCarrossel({ de: 'tema', texto: 'x', objetivo: 'ensinar', chamada: { para: 'constructor' } }), /chamada/i);

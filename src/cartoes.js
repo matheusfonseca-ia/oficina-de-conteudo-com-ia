@@ -1,7 +1,7 @@
 // The structure shared by the rooms: the list on the left (a folder for each video) and what was chosen on the right, with one card
 // at a time, arrows and all the numbers on top. Each room says what its folders and cards are. Also what a video, or a script, shows
 // the same way wherever it is.
-import { $, esc, dois, oMesmo, pintar, quemE, guardarRascunhos, avisar } from './util.js';
+import { $, comeco, esc, dois, oMesmo, pintar, quemE, guardarRascunhos, avisar } from './util.js';
 import { ETAPAS, ehCarrossel, podeDesfazer, podeVoltarPraAprovacao, salaDaEtapa, textoDaEspera } from '../lib/ficha.mjs';
 import { salaDoVideo } from '../lib/esperando.mjs';
 import { NOMES, ORDEM } from './layout.js';
@@ -20,11 +20,14 @@ export const seloDoTipo = v => selo(ehCarrossel(v) ? 'Carrossel' : 'Vídeo');
 
 // A folder on the list. `espera` paints it as waiting for the student; `aqui`, as the one on the right.
 export function pasta({ id, nome, etapa = '', sobre = '', conta = '', img = '', espera = false, aqui = false }) {
-  return `<button class="pasta${espera ? ' espera' : ''}${img ? ' com-imagem' : ''}${aqui ? ' aqui' : ''}" data-pasta="${esc(id)}" data-foco="pasta-${esc(id)}"${aqui ? ' aria-current="true"' : ''}>${img ? `<span class="mini">${img}</span>` : ''}<span class="pasta-topo"><b>${esc(nome)}</b>${conta ? `<span class="conta">${esc(conta)}</span>` : ''}</span>${sobre ? `<small>${esc(sobre)}</small>` : ''}${etapa ? `<span class="etapa">${esc(etapa)}</span>` : ''}</button>`;
+  return `<button class="pasta${espera ? ' espera' : ''}${img ? ' com-imagem' : ''}${aqui ? ' aqui' : ''}" data-pasta="${esc(id)}" data-foco="pasta-${esc(id)}"${aqui ? ' aria-current="true"' : ''}>${img ? `<span class="mini">${img}</span>` : ''}<span class="pasta-topo"><b>${esc(comeco(nome))}</b>${conta ? `<span class="conta">${esc(conta)}</span>` : ''}</span>${sobre ? `<small>${esc(comeco(sobre))}</small>` : ''}${etapa ? `<span class="etapa">${esc(etapa)}</span>` : ''}</button>`;
 }
 export const pastas = lista => (lista.length ? `<div class="pastas">${lista.map(pasta).join('')}</div>` : '');
+// A name the student wrote may be a whole text: the title has its start and, under it, all of it, in a box that scrolls.
+export const NO_TITULO = 200;
+export const inteiro = texto => (comeco(texto, NO_TITULO) !== String(texto ?? '').trim() ? `<div class="nome-inteiro" tabindex="0" role="group" aria-label="O texto inteiro">${paragrafos(texto)}</div>` : '');
 // `para`: back to a place of the right side itself, so the button also shows in the wide window.
-export const voltar = (nome, sobre = '', para = '') => `<button class="link voltar${para ? ' dentro' : ''}" data-pasta="${esc(para)}" data-foco="voltar">‹ Voltar</button><h2 class="nome-pasta">${esc(nome)}</h2>${sobre ? `<div class="etapa">${esc(sobre)}</div>` : ''}`;
+export const voltar = (nome, sobre = '', para = '') => `<button class="link voltar${para ? ' dentro' : ''}" data-pasta="${esc(para)}" data-foco="voltar">‹ Voltar</button><h2 class="nome-pasta">${esc(comeco(nome, NO_TITULO))}</h2>${sobre ? `<div class="etapa">${esc(sobre)}</div>` : ''}${inteiro(nome)}`;
 
 // ---- the two columns ----
 // `lista` and `detalhe` are redrawn apart (pintar). `aberto` only counts under 900 px, where one of them shows at a time and Voltar
@@ -89,7 +92,7 @@ export function leitor(cartoes, atual) {
   if (!c) return '';
   const seta = (d, texto, rotulo) => { const alvo = cartoes[pos + d]; return `<button class="seta" data-foco="seta${d}" ${alvo ? `data-cartao="${esc(alvo.id)}"` : 'disabled'} aria-label="${rotulo}" title="${rotulo}">${texto}</button>`; };
   const varios = cartoes.length > 1;
-  const numeros = varios ? `<div class="numeros-ideias">${cartoes.map(x => `<button data-cartao="${esc(x.id)}" data-foco="numero-${esc(x.id)}" aria-label="${esc(x.nome)}" class="${[x === c ? 'aqui' : '', x.ok ? 'ok' : ''].filter(Boolean).join(' ')}"${x === c ? ' aria-current="true"' : ''}>${esc(x.curto ?? dois(x.numero))}</button>`).join('')}</div>` : '';
+  const numeros = varios ? `<div class="numeros-ideias">${cartoes.map(x => `<button data-cartao="${esc(x.id)}" data-foco="numero-${esc(x.id)}" aria-label="${esc(comeco(x.nome))}" class="${[x === c ? 'aqui' : '', x.ok ? 'ok' : ''].filter(Boolean).join(' ')}"${x === c ? ' aria-current="true"' : ''}>${esc(x.curto ?? dois(x.numero))}</button>`).join('')}</div>` : '';
   return `${numeros}<article class="ficha ideia"><header>${varios ? seta(-1, '‹', 'Anterior') : ''}<h3>${esc(c.nome)}</h3>${c.selo || ''}${varios ? `<span class="de">${pos + 1} de ${cartoes.length}</span>${seta(1, '›', 'Próxima')}` : ''}</header>${c.corpo}${c.acoes || ''}</article>`;
 }
 export const selo = (texto, ok = false) => `<span class="selo-ideia${ok ? ' ok' : ''}">${esc(texto)}</span>`;

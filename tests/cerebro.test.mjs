@@ -24,7 +24,7 @@ test('validarPerfil trims, adds the @, reads an Instagram link and drops empty r
 test('validarPerfil refuses each missing answer in pt-BR', () => {
   const casos = [[{ nome: ' ' }, /seu nome/], [{ email: '' }, /seu e-mail/], [{ email: 'ana@' }, /e-mail parece errado/], [{ instagram: 'meu perfil!' }, /Instagram parece errado/],
     [{ quem: '' }, /quem é você/], [{ empresa: '' }, /sua empresa faz/], [{ publico: '' }, /seu público/], [{ porque: '' }, /por que você faz/],
-    [{ fortes: ['a', 'b', ' '] }, /3 pontos fortes/], [{ fracos: [] }, /3 pontos fracos/], [{ personalidade: 'toString' }, /personalidade/], [{ quem: 'x'.repeat(601) }, /até 600 caracteres/],
+    [{ fortes: ['a', 'b', ' '] }, /3 pontos fortes/], [{ fracos: [] }, /3 pontos fracos/], [{ personalidade: 'toString' }, /personalidade/],
     [{ referencias: { pessoas: ['instagram.com/x'] } }, /Pessoas/], [{ referencias: { formatos: ['a', 'b', 'c', 'd'] } }, /No máximo 3/],
     [{ negocio: { tem: true, esteira: '', ticket: 'x', produtos: 'y' } }, /esteira/], [{ negocio: { tem: true, esteira: 'a', ticket: '', produtos: 'y' } }, /ticket/], [{ negocio: undefined }, /já tem produto/]];
   for (const [campo, erro] of casos) assert.throws(() => validarPerfil({ ...PERFIL, ...campo }), e => erro.test(e.message) && e.campo === Object.keys(campo)[0], String(erro)); // `campo` tells the onboarding where to stop

@@ -9,7 +9,7 @@ import { ehCarrossel, podeDesfazer } from '../lib/ficha.mjs';
 import { enderecoDoSlide } from './cartoes.js';
 import { estilosAprovados } from './estilos-de-carrossel.js';
 import { perguntarCarrossel } from './novo-carrossel.js';
-import { avisar, esc, esquecer, plural, rascunho } from './util.js';
+import { avisar, comeco, esc, esquecer, plural, rascunho } from './util.js';
 
 const ESPERA_DA_DIGITACAO = 600, NOVA_TENTATIVA = 3000;
 const cada = id => `/api/carrosseis/${encodeURIComponent(id)}`;
@@ -43,7 +43,7 @@ function camposDo(x) {
 function imagemDo(x) {
   const desenhado = x.desenho && !x.temFoto, botao = (acao, texto, marcado) => `<button data-slide-acao="${acao}" class="${marcado ? 'aqui' : ''}" aria-pressed="${marcado}">${texto}</button>`;
   const opcoes = [...new Set([...x.opcoes, ...(x.foto ? [x.foto] : [])])].filter(id => fotos.some(f => f.id === id));
-  const mini = id => `<button data-usar-foto="${esc(id)}" class="mini-foto${x.foto === id ? ' aqui' : ''}" aria-pressed="${x.foto === id}" aria-label="${esc(fotos.find(f => f.id === id)?.descricao || 'Foto')}"><img src="/api/fotos/${encodeURIComponent(id)}?v=1" alt="" loading="lazy"></button>`;
+  const mini = id => `<button data-usar-foto="${esc(id)}" class="mini-foto${x.foto === id ? ' aqui' : ''}" aria-pressed="${x.foto === id}" aria-label="${esc(comeco(fotos.find(f => f.id === id)?.descricao, 200) || 'Foto')}"><img src="/api/fotos/${encodeURIComponent(id)}?v=1" alt="" loading="lazy"></button>`;
   return `<div class="titulo-campo">Imagem</div><div class="imagens-do-slide">${opcoes.map(mini).join('')}${x.desenho || x.desenhoTirado ? botao('desenho', 'Desenho', desenhado) : ''}${botao('sem-imagem', 'Sem imagem', !x.temFoto && !desenhado)}</div>
     <div class="acoes">${fotos.length ? `<button data-slide-acao="ver-fotos">${escolhendoFoto ? 'Fechar as fotos' : 'Escolher uma foto minha'}</button>` : ''}${botaoDeArquivo('foto-do-slide', enviandoFoto ? 'Enviando…' : 'Mandar uma foto', { classe: 'botao', ocupado: enviandoFoto })}</div>
     ${escolhendoFoto ? `<div class="grade-de-fotos fotos-pra-escolher">${fotos.map(f => mini(f.id)).join('')}</div>` : ''}`;
@@ -61,8 +61,8 @@ function doConjunto(v) {
   // The version in use may be older than the approved one, or its style may be gone: the carousel keeps its own copy.
   const outros = estilosAprovados().filter(e => !(e.id === usado?.id && e.versao === usado?.versao));
   return `<div class="ficha"><h3>O carrossel inteiro</h3><div class="acoes"><button data-modificar="${esc(id)}">Modificar os slides</button>${podeDesfazer(v) ? '<button data-acao="desfazer-carrossel" title="Volta os slides e as legendas de antes da última mudança grande">Desfazer</button>' : ''}<button data-acao="baixar-slides" data-trava>Baixar</button></div>
-    <div class="linha-do-conjunto"><span>Estilo</span><select data-trocar-estilo aria-label="Estilo do carrossel"><option value="">${esc(usado?.nome || '')}</option>${outros.map(e => `<option value="${esc(e.id)}">${esc(e.nome)}${e.id === usado?.id ? ' (versão nova)' : ''}</option>`).join('')}</select></div>
-    <div class="linha-do-conjunto"><span>Objetivo</span><div>${esc(OBJETIVOS[dados.objetivo])} · ${esc(CHAMADAS[dados.chamada.para])}${dados.chamada.palavra ? `: <b>${esc(dados.chamada.palavra)}</b>` : ''}<br><button class="link" data-slide-acao="objetivo">Trocar o objetivo ou a chamada</button></div></div></div>`;
+    <div class="linha-do-conjunto"><span>Estilo</span><select data-trocar-estilo aria-label="Estilo do carrossel"><option value="">${esc(comeco(usado?.nome))}</option>${outros.map(e => `<option value="${esc(e.id)}">${esc(comeco(e.nome))}${e.id === usado?.id ? ' (versão nova)' : ''}</option>`).join('')}</select></div>
+    <div class="linha-do-conjunto"><span>Objetivo</span><div>${esc(OBJETIVOS[dados.objetivo])} · ${esc(CHAMADAS[dados.chamada.para])}${dados.chamada.palavra ? `: <b>${esc(comeco(dados.chamada.palavra))}</b>` : ''}<br><button class="link" data-slide-acao="objetivo">Trocar o objetivo ou a chamada</button></div></div></div>`;
 }
 // → { slides, textos }: the two sides. `mexer`: the carousel waits for the approval. Without it the slides are only to be seen.
 export function doCarrossel(secao, v, mexer) {

@@ -1,4 +1,5 @@
 // Small helpers shared by the page's parts.
+export { comeco } from '../lib/comeco.mjs';
 export const $ = s => document.querySelector(s);
 export const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 // Only http(s) links go into an href (already escaped for the double-quoted attribute).

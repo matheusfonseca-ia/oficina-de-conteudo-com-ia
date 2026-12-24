@@ -3,8 +3,8 @@
 import { api } from './api.js';
 import { botaoDeArquivo, campoDeArquivo } from './arquivo.js';
 import { TIPOS } from '../lib/carrossel.mjs';
-import { campo, comBarra, decisao, grupo, leitor, pastas, voltar } from './cartoes.js';
-import { avisar, esc, esquecer, preencherRascunho, rascunho } from './util.js';
+import { campo, comBarra, decisao, grupo, inteiro, leitor, NO_TITULO, pastas, voltar } from './cartoes.js';
+import { avisar, comeco, esc, esquecer, preencherRascunho, rascunho } from './util.js';
 
 export const PASTA = 'carrossel';
 const doEstilo = id => `${PASTA}:${id}`, cada = id => `/api/estilos-de-carrossel/${encodeURIComponent(id)}`, MAX_CORES = 4;
@@ -37,8 +37,8 @@ function daMarca() {
 function dasFotos() {
   const { fotos, enxerga } = dados, aberta = fotos.find(f => f.id === fotoAberta), semTexto = fotos.filter(f => !f.descricao).length;
   const estadoDa = f => (f.descricao ? '' : f.erro || !enxerga ? '<i>Falta descrever</i>' : '<i>Olhando…</i>');
-  const mini = f => `<button data-foto="${esc(f.id)}" data-foco="foto-${esc(f.id)}" class="${f === aberta ? 'aqui' : ''}" aria-label="${esc(f.descricao || f.nome || 'Foto')}"><img src="/api/fotos/${encodeURIComponent(f.id)}?v=1" alt="" loading="lazy">${estadoDa(f)}</button>`;
-  const detalhe = aberta ? `<div class="foto-aberta">${aberta.erro && enxerga ? `<div class="erro">${esc(aberta.erro)}</div>` : ''}<label>O que aparece nessa foto<textarea data-rascunho="foto-${esc(aberta.id)}" rows="4" maxlength="400" placeholder="Ex.: eu de meio corpo, sorrindo, com a parede clara atrás">${esc(aberta.descricao || '')}</textarea></label>
+  const mini = f => `<button data-foto="${esc(f.id)}" data-foco="foto-${esc(f.id)}" class="${f === aberta ? 'aqui' : ''}" aria-label="${esc(comeco(f.descricao, 200) || f.nome || 'Foto')}"><img src="/api/fotos/${encodeURIComponent(f.id)}?v=1" alt="" loading="lazy">${estadoDa(f)}</button>`;
+  const detalhe = aberta ? `<div class="foto-aberta">${aberta.erro && enxerga ? `<div class="erro">${esc(aberta.erro)}</div>` : ''}<label>O que aparece nessa foto<textarea data-rascunho="foto-${esc(aberta.id)}" rows="4" placeholder="Ex.: eu de meio corpo, sorrindo, com a parede clara atrás">${esc(aberta.descricao || '')}</textarea></label>
       <div class="acoes"><button class="forte" data-carrossel="descrever">Guardar a descrição</button>${aberta.erro && enxerga ? '<button data-carrossel="olhar-foto">Tentar de novo</button>' : ''}<button data-carrossel="excluir-foto">Excluir a foto</button></div></div>` : '';
   return `<div class="ficha fotos"><h3>Suas fotos</h3><div class="etapa">${enxerga ? 'O Claude olha cada foto e escreve o que aparece nela, pra saber em que slide usar. Clique numa foto pra corrigir.' : `O agente que você usa não enxerga imagens. Clique em cada foto e escreva o que aparece nela: sem isso, a Oficina não sabe onde usar.${semTexto ? ` Faltam ${semTexto}.` : ''}`}</div>
     ${fotos.length ? `<div class="grade-de-fotos">${fotos.map(mini).join('')}</div>` : ''}${detalhe}
@@ -56,13 +56,13 @@ function situacao(e) {
 }
 function htmlDoEstilo(e) {
   const r = e.rascunho, id = `carrossel-${e.id}`, novo = r?.estado === 'pra-ver';
-  const pedido = r?.pedido ? `<div class="etapa">Você pediu: “${esc(r.pedido)}”</div>` : '';
+  const pedido = r?.pedido ? `<div class="etapa">Você pediu: “${esc(comeco(r.pedido, NO_TITULO))}”</div>${inteiro(r.pedido)}` : '';
   let topo = voltar(e.nome, e.padrao && e.versao ? 'É o padrão: os carrosséis novos saem com ele.' : '', PASTA), acoes = '';
   if (r?.estado === 'desenhando') topo += `<div class="ficha andando"><div class="trabalho">${esc(situacao(e))}…</div>${pedido}<div class="etapa">A Edição desenha os oito slides, testa cada um com pouco e com muito texto e corrige o que não passar.${e.versao ? ' Enquanto isso, o estilo aprovado continua valendo.' : ' Você pode fechar esta tela: eu aviso quando ficar pronto.'}</div><button class="link" data-carrossel="recusar">Cancelar</button></div>`;
   if (r?.estado === 'erro') topo += `<div class="ficha"><div class="erro">${esc(r.erro)}</div>${pedido}<div class="acoes"><button class="forte" data-carrossel="tentar">Tentar de novo</button><button data-carrossel="recusar">${e.versao ? 'Desistir da mudança' : 'Desistir'}</button></div></div>`;
   const dele = html => `<div data-id="${esc(doEstilo(e.id))}">${html}</div>`; // whose Aprovar and Recusar are: another style may open in this place
   if (!e.exemplos) return dele(topo);
-  if (s.modificando.has(id)) acoes = `<div class="mudanca"><textarea data-rascunho="${esc(id)}" rows="4" maxlength="1000" placeholder="O que mudar no estilo? Ex.: fundo mais escuro, título menor, menos enfeite" aria-label="O que mudar no estilo"></textarea><div class="acoes"><button data-desistir="${esc(id)}">Cancelar</button><button class="forte" data-carrossel="modificar">Pedir a mudança</button></div></div>`;
+  if (s.modificando.has(id)) acoes = `<div class="mudanca"><textarea data-rascunho="${esc(id)}" rows="4" placeholder="O que mudar no estilo? Ex.: fundo mais escuro, título menor, menos enfeite" aria-label="O que mudar no estilo"></textarea><div class="acoes"><button data-desistir="${esc(id)}">Cancelar</button><button class="forte" data-carrossel="modificar">Pedir a mudança</button></div></div>`;
   else if (novo) acoes = `${pedido}${decisao([`<button data-modificar="${esc(id)}">Pedir mudança</button>`, '<button data-carrossel="recusar">Recusar</button>'])}${e.versao ? '<div class="etapa explica">Até você aprovar, vale o estilo de antes.</div>' : ''}`;
   else if (!r) acoes = decisao([...(e.padrao ? [] : ['<button class="forte" data-carrossel="padrao">Usar como padrão</button>']), `<button data-modificar="${esc(id)}">Pedir mudança</button>`, '<button data-carrossel="excluir">Excluir</button>']);
   const cartoes = Object.entries(TIPOS).map(([tipo, t], i) => ({ id: tipo, numero: i + 1, nome: t.nome, corpo: `<img class="slide-exemplo" src="${esc(imagemDo(e, tipo))}" alt="Exemplo de slide: ${esc(t.nome)}">`, acoes }));
@@ -91,7 +91,7 @@ export function htmlDosEstilosDeCarrossel() {
 // The folder on the first screen of the room.
 export function pastaDosEstilosDeCarrossel() {
   const l = dados?.estilos || [], padrao = l.find(e => e.padrao && e.exemplos), espera = l.find(e => ['pra-ver', 'erro'].includes(e.rascunho?.estado)), andando = l.find(e => e.rascunho?.estado === 'desenhando');
-  return pastas([{ id: PASTA, nome: 'Estilos de carrossel', etapa: espera || andando ? situacao(espera || andando) : padrao ? `Padrão: ${padrao.nome}` : 'Crie o seu a partir da sua marca', espera: !!espera, aqui: dosEstilosDeCarrossel(s.aberta), img: padrao ? `<img src="${esc(imagemDo(padrao, 'capa'))}" alt="">` : '' }]);
+  return pastas([{ id: PASTA, nome: 'Estilos de carrossel', etapa: espera || andando ? situacao(espera || andando) : padrao ? `Padrão: ${comeco(padrao.nome)}` : 'Crie o seu a partir da sua marca', espera: !!espera, aqui: dosEstilosDeCarrossel(s.aberta), img: padrao ? `<img src="${esc(imagemDo(padrao, 'capa'))}" alt="">` : '' }]);
 }
 // Where the style that waits for the student is (`estado`: 'pra-ver' or 'erro').
 export const estiloQuePede = estado => { const e = (dados?.estilos || []).find(x => x.rascunho?.estado === estado); return e ? doEstilo(e.id) : null; }; // null: not read yet
@@ -104,7 +104,7 @@ async function ler() {
   try {
     const antes = new Map((dados?.estilos || []).map(e => [e.id, e.rascunho?.estado])); dados = await api.get('/api/estilos-de-carrossel');
     const pronto = dados.estilos.find(e => e.rascunho?.estado === 'pra-ver' && antes.get(e.id) === 'desenhando');
-    if (pronto && s.aberta !== doEstilo(pronto.id)) avisar(`O estilo “${pronto.nome}” está pronto pra você ver.`, 'Ver', () => s.abrir(doEstilo(pronto.id)));
+    if (pronto && s.aberta !== doEstilo(pronto.id)) avisar(`O estilo “${comeco(pronto.nome)}” está pronto pra você ver.`, 'Ver', () => s.abrir(doEstilo(pronto.id)));
   } finally { lendo = false; }
 }
 export async function atualizarEstilosDeCarrossel(estado) {
@@ -139,7 +139,7 @@ const CLIQUES = {
   tentar: (b, e) => fazer(() => api.post(`${cada(e.id)}/tentar`), b),
   padrao: (b, e) => fazer(() => api.post(`${cada(e.id)}/padrao`), b),
   modificar: (b, e) => fazer(async () => { const chave = `carrossel-${e.id}`; await api.post(`${cada(e.id)}/modificar`, { texto: rascunho(chave) }); esquecer(chave); s.modificando.delete(chave); }, b),
-  excluir: (b, e) => { if (confirm(`Excluir o estilo “${e.nome}”?\n\nOs carrosséis feitos com ele continuam aqui, iguais. O estilo não volta.`)) fazer(() => api.del(cada(e.id)), b); },
+  excluir: (b, e) => { if (confirm(`Excluir o estilo “${comeco(e.nome)}”?\n\nOs carrosséis feitos com ele continuam aqui, iguais. O estilo não volta.`)) fazer(() => api.del(cada(e.id)), b); },
 };
 // true: the click was from here.
 export function cliqueNosEstilosDeCarrossel(d, b) {

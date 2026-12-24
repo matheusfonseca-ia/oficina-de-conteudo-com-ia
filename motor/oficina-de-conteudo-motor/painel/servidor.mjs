@@ -140,7 +140,7 @@ function json(res, codigo, obj) {
 
 function lerCorpo(req) {
   return new Promise((ok, erro) => {
-    let d = '';
+    let d = ''; req.setEncoding('utf8'); // um pedaço pode terminar no meio de uma letra com acento
     req.on('data', c => { d += c; if (d.length > 2e6) erro(new Error('grande demais')); });
     req.on('end', () => ok(d));
   });

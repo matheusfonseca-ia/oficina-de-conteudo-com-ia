@@ -7,7 +7,7 @@ import { aoAbrirItem } from './janela.js';
 import { ajuste, blocoDeErro, comecarPor, duas, folha, grupo, leitura, nadaAberto, pastaDoVideo, pastas, pularPostagem, trabalho, trilha, voltar } from './cartoes.js';
 import { criarSalaComIdeias, detalheDosRoteiros, idsDosRoteiros, ligarRoteiro, listaDosRoteiros, mostrarNosRoteiros, soNaLista } from './ideias.js';
 import { botaoDeArquivo, campoDeArquivo } from './arquivo.js';
-import { comAviso, esc } from './util.js';
+import { comAviso, comeco, esc } from './util.js';
 
 const oRoteiro = v => folha(v.roteiro) + (v.referencia ? `<div class="etapa">Inspirado em: ${esc(v.referencia.titulo)}</div>` : '');
 const paraAprovar = v => leitura(oRoteiro(v), `<button class="forte largo" data-acao="aprovar">Aprovar roteiro</button><button class="largo" data-acao="aprovar-estilo">Aprovar e usar como estilo</button><div class="etapa">Como estilo, os próximos roteiros saem parecidos com este.</div>
@@ -40,7 +40,7 @@ export function iniciarRoteiro() {
   aoAbrirItem('roteiro', mostrarNosRoteiros);
   const achar = id => window.ESC.ultimoEstado.videos.find(x => x.id === id);
   campoDeArquivo('gravacao', { aceita: 'video/*', alvo: b => { const { id } = b.closest('[data-id]').dataset; return { id, nome: achar(id)?.tema || id }; },
-    sumiu({ id, nome }) { const v = achar(id); return v?.etapa === 'aguardando-gravacao' && !v.trabalhando ? null : `“${nome}” não está mais esperando gravação.`; },
+    sumiu({ id, nome }) { const v = achar(id); return v?.etapa === 'aguardando-gravacao' && !v.trabalhando ? null : `“${comeco(nome)}” não está mais esperando gravação.`; },
     async enviar([f], { id }) { try { await comAviso(f.name, () => api.uploadBruto(id, f)); } catch (err) { alert(err.message); } } });
   return s;
 }

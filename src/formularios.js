@@ -6,7 +6,7 @@ import { comoEditarDeNovo } from '../lib/ficha.mjs';
 import { ETAPAS, TELAS, preencher, lerRespostas, mostrarProdutos, editorDePastas, lerPastas } from './perfil-form.js';
 import { abrirSala } from './janela.js';
 import { registrarCamada, aoAbrir, aoFechar } from './camadas.js';
-import { $, esc, avisar } from './util.js';
+import { $, comeco, esc, avisar } from './util.js';
 
 const abrir = (id, quem) => { $(id).classList.add('aberta'); aoAbrir(id.slice(1), quem); };
 const fechar = id => { $(id).classList.remove('aberta'); aoFechar(id.slice(1)); };
@@ -169,7 +169,7 @@ export function escolherDestino(arquivo, esperando) {
       const b = document.createElement('button'); b.type = 'button'; b.textContent = texto; if (forte) b.className = 'forte';
       b.addEventListener('click', () => { fechar('#destino'); resolve(valor); }); lista.append(b);
     };
-    for (const v of esperando) opcao(`Roteiro: ${v.roteiro?.titulo || v.tema || v.id}`, v.id, true);
+    for (const v of esperando) opcao(`Roteiro: ${comeco(v.roteiro?.titulo || v.tema || v.id)}`, v.id, true);
     opcao('É um vídeo novo', null);
     opcao('Cancelar', undefined);
     abrir('#destino');

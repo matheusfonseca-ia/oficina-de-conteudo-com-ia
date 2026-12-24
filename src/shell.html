@@ -151,13 +151,18 @@
   .trilha i { width: 10px; height: 10px; border-radius: 50%; background: color-mix(in srgb, var(--traco) 14%, transparent); }
   .trilha i.feita { background: var(--ink); } .trilha i.aqui { background: var(--ambar); animation: pulsa 1s infinite alternate; } .trilha i.pulada { background: transparent; border: 1px dashed color-mix(in srgb, var(--traco) 30%, transparent); }
   @keyframes pulsa { to { transform: scale(1.35); } }
-  .etapa { font-size: 13px; color: var(--grey); }
+  .etapa { font-size: 13px; color: var(--grey); overflow-wrap: break-word; }
   .erro { color: var(--vermelho); font-size: 14px; line-height: 1.45; margin: 6px 0; }
   .acoes { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
   .ficha textarea, .decidir textarea { width: 100%; font: 14px/1.45 var(--ui); color: var(--ink); background: var(--campo); border: 1px solid var(--linha-campo); border-radius: 8px; padding: 8px; margin-top: 8px; }
   .legenda { white-space: pre-wrap; font-size: 13px; background: var(--poco); border-radius: 8px; padding: 8px; margin-top: 8px; max-height: 160px; overflow: auto; }
   .barra { height: 6px; background: color-mix(in srgb, var(--traco) 12%, transparent); border-radius: 3px; margin-top: 6px; } .barra b { display: block; height: 100%; background: var(--ink); border-radius: 3px; }
   details summary { cursor: pointer; }
+  /* a field grows with what is written, from its `rows` to half of the window, and then scrolls. A browser without field-sizing keeps the size of `rows`. */
+  @supports (field-sizing: content) {
+    textarea { field-sizing: content; min-height: calc(var(--linhas, 2) * 1lh + var(--folga, 18px)); max-height: 50vh; } .perguntas textarea { --folga: 24px; } .busca textarea { --folga: 22px; }
+    textarea[rows="1"] { --linhas: 1; } textarea[rows="3"] { --linhas: 3; } textarea[rows="4"] { --linhas: 4; } textarea[rows="5"] { --linhas: 5; } textarea[rows="7"] { --linhas: 7; }
+  }
   .refs { padding-left: 18px; margin: 8px 0; } .refs li { margin-bottom: 12px; font-size: 14px; line-height: 1.45; } .refs a { color: var(--ink); } .refs :is(.etapa, button) { font-size: 14px; } .refs button { margin-top: 4px; }
   .janela { position: fixed; inset: 0; background: var(--veu); display: none; align-items: center; justify-content: center; z-index: 60; }
   .janela.aberta { display: flex; }
@@ -241,9 +246,9 @@
   .lado-lista details { margin-top: 10px; } .lado-lista .recusada { align-items: flex-start; } .lado-lista .ficha { margin-top: 10px; }
   .lado-detalhe { container-type: inline-size; } .lado-detalhe .nome-pasta { font-size: 22px; line-height: 1.25; overflow-wrap: anywhere; text-wrap: balance; } .lado-detalhe .trilha { margin: 0 0 16px; }
   .nada-aberto { max-width: 420px; margin: 0 auto; padding: 12vh 0 40px; text-align: center; } .nada-aberto h2 { margin: 0; font-size: 22px; letter-spacing: -.01em; text-wrap: balance; } .nada-aberto p { margin: 8px 0 20px; font-size: 15px; line-height: 1.55; color: var(--grey); text-wrap: pretty; } .nada-aberto b { color: var(--ink); } .nada-aberto button { padding: 12px 20px; font-size: 14px; }
-  .topo-da-pasta { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 14px; } .topo-da-pasta > button { flex-shrink: 0; } .topo-da-pasta .etapa { margin-bottom: 0; }
+  .topo-da-pasta { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 14px; } .topo-da-pasta > div { min-width: 0; } .topo-da-pasta > button { flex-shrink: 0; } .topo-da-pasta .etapa { margin-bottom: 0; }
   .busca { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0 12px; } .busca label { font-size: 15px; font-weight: 700; } .busca .link { grid-column: 2 / -1; justify-self: start; }
-  .busca.nova-pesquisa textarea { font: 15px/1.4 var(--ui); color: var(--ink); background: var(--campo-fundo); border: 1px solid var(--linha-campo); border-radius: 9px; padding: 10px 12px; margin: 0; resize: none; field-sizing: content; max-height: 108px; } .busca textarea:focus { outline: 2px solid var(--sala); outline-offset: 1px; } .busca button:not(.link) { padding: 11px 18px; font-size: 14px; }
+  .busca.nova-pesquisa textarea { font: 15px/1.4 var(--ui); color: var(--ink); background: var(--campo-fundo); border: 1px solid var(--linha-campo); border-radius: 9px; padding: 10px 12px; margin: 0; resize: none; } .busca textarea:focus { outline: 2px solid var(--sala); outline-offset: 1px; } .busca button:not(.link) { padding: 11px 18px; font-size: 14px; }
   /* the ideas side by side */
   .ideias { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 12px; margin-bottom: 14px; }
   .ideias .ideia { display: flex; flex-direction: column; margin: 0; padding: 16px; } .ideias .ideia header { justify-content: space-between; min-height: 26px; margin-bottom: 4px; } .ideias .ideia .de { margin: 0; } .ideias h3 { margin: 0; font-size: 17px; line-height: 1.35; overflow-wrap: anywhere; }
@@ -309,9 +314,10 @@
   .modelo input { width: 100%; font: 14px var(--ui); color: var(--ink); background: var(--campo); border: 1px solid var(--linha-campo); border-radius: 8px; padding: 8px; margin-top: 8px; }
   .pastas { display: grid; gap: 8px; margin-bottom: 14px; }
   .pasta { text-align: left; padding: 13px 14px; border-radius: 12px; display: grid; gap: 4px; font-weight: 500; }
-  .pasta-topo { display: flex; justify-content: space-between; align-items: center; } .pasta b { font-size: 15px; } .pasta small { font-size: 13px; line-height: 1.4; color: var(--grey); } .pasta .etapa { font-size: 13px; line-height: 1.35; }
+  .pasta-topo { display: flex; justify-content: space-between; align-items: center; } .pasta :is(b, small) { min-width: 0; overflow-wrap: anywhere; } .pasta b { font-size: 15px; } .pasta small { font-size: 13px; line-height: 1.4; color: var(--grey); } .pasta .etapa { font-size: 13px; line-height: 1.35; }
   button.link.voltar { margin: 0 0 6px; padding: 4px 8px 4px 0; font-size: 14px; text-decoration: none; }
   .nome-pasta { margin: 0 0 2px; font-size: 19px; letter-spacing: -.01em; } .nome-pasta + .etapa { margin-bottom: 14px; line-height: 1.4; }
+  .nome-inteiro { max-height: 150px; overflow: auto; margin: 0 0 14px; padding: 10px 12px; border-radius: 8px; background: var(--poco); font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; } .pouca-altura .post .nome-inteiro { display: none; }
   .numeros-ideias { display: flex; flex-wrap: wrap; gap: 5px; margin: 12px 0 8px; }
   .numeros-ideias button { position: relative; min-width: 38px; padding: 7px 10px; font-size: 13px; color: var(--grey); }
   .numeros-ideias .aqui { background: var(--ink); color: var(--cream); border-color: var(--ink); } .numeros-ideias .ok:not(.aqui) { color: var(--verde); border-color: color-mix(in srgb, var(--verde) 40%, transparent); }
@@ -342,7 +348,7 @@
   .sugestoes { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; } .sugestoes small { width: 100%; color: var(--grey); font-size: 13px; } .sugestoes button { font-size: 13px; font-weight: 500; padding: 6px 9px; border-radius: 99px; }
   .placar { display: grid; grid-template-columns: repeat(auto-fit, minmax(134px, 1fr)); gap: 6px; margin: 4px 0 12px; } .placar div { background: var(--poco); border-radius: 9px; padding: 8px 10px; } .placar b { display: block; font-size: 18px; letter-spacing: -.02em; } .placar small { font-size: 13px; color: var(--grey); }
   .estrelas { color: var(--estrela); letter-spacing: 2px; font-size: 15px; }
-  .aprendizado { border-top: 1px solid var(--hairline); padding-top: 6px; } .aprendizado p { margin: 2px 0 10px; font-size: 14px; line-height: 1.5; } .aprendizado.ok p { color: var(--verde); }
+  .aprendizado { border-top: 1px solid var(--hairline); padding-top: 6px; } .aprendizado p { margin: 2px 0 10px; font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; } .aprendizado.ok p { color: var(--verde); }
   /* the history: the list on the left, the video and what goes with it on the right */
   #historico .caixa { width: min(1080px, 94vw); height: min(820px, 90vh); max-height: none; padding: 0; display: flex; flex-direction: column; overflow: hidden; }
   #hist-topo { display: flex; align-items: baseline; gap: 10px; padding: 14px 18px; border-bottom: 1px solid var(--hairline); } #hist-topo h2 { margin: 0; } #hist-fechar { margin-left: auto; }
@@ -395,8 +401,8 @@
   .pilulas input { accent-color: var(--realce); margin: 0; }
   .titulo-campo { font-size: 13px; font-weight: 600; margin: 18px 0 8px; }
   .opcoes.tres-lado { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  #pedir-carrossel .caixa { width: min(620px, 94vw); padding: 22px; } #pedir-carrossel #nc-origem { margin-top: 14px; } #nc-erro { color: var(--vermelho-suave); font-size: 13px; min-height: 18px; margin-top: 10px; }
-  #pedir-carrossel .acoes { justify-content: flex-end; }
+  #pedir-carrossel .caixa { width: min(620px, 94vw); padding: 22px; } #pedir-carrossel #nc-origem { margin-top: 14px; } #nc-erro { flex: 1 1 100%; color: var(--vermelho-suave); font-size: 13px; min-height: 18px; margin-bottom: 2px; }
+  #pedir-carrossel .acoes { position: sticky; bottom: -22px; margin: 0 -22px -22px; padding: 10px 22px 22px; background: var(--surface); justify-content: flex-end; } /* in view whatever the size of the text */
   .slides-prontos { width: min(400px, 78vw); } .slides-prontos img { display: block; width: 100%; aspect-ratio: 4 / 5; border-radius: 12px; background: var(--poco); }
   .slides-prontos .falta { aspect-ratio: 4 / 5; border-radius: 12px; background: var(--poco); display: grid; place-items: center; text-align: center; padding: 24px; font-size: 13px; color: var(--grey); }
   .passar { display: flex; align-items: center; justify-content: center; gap: 14px; margin-top: 10px; font-size: 13px; color: var(--grey); }
@@ -527,7 +533,7 @@
 <div id="ideia" class="janela" role="dialog" aria-modal="true" aria-labelledby="ideia-titulo"><form id="ideia-form" class="caixa">
   <h2 id="ideia-titulo">Tenho uma ideia</h2>
   <div class="etapa">A Pesquisa acha vídeos que já funcionaram e traz três ideias em cima da sua.</div>
-  <label>Qual é a ideia do vídeo?<textarea id="ideia-tema" rows="3" maxlength="300" placeholder="Ex.: 3 jeitos de usar IA pra responder cliente no WhatsApp"></textarea></label>
+  <label>Qual é a ideia do vídeo?<textarea id="ideia-tema" rows="3" placeholder="Ex.: 3 jeitos de usar IA pra responder cliente no WhatsApp"></textarea></label>
   <label class="checar"><input type="checkbox" id="ideia-pular"> Já sei o que quero: pular a pesquisa</label>
   <div class="acoes"><button type="button" id="ideia-cancelar">Cancelar</button><button type="submit" id="ideia-enviar" class="forte">Começar</button></div>
 </form></div>
@@ -592,12 +598,11 @@
   <div class="titulo-campo">O que você quer com ele?</div><div class="opcoes tres-lado" id="nc-objetivos"></div>
   <div class="titulo-campo">No fim, a pessoa faz o quê?</div><div class="pilulas" id="nc-chamadas"></div>
   <label id="nc-da-palavra" hidden>Qual palavra ela comenta?<input type="text" id="nc-palavra" placeholder="Ex.: GUIA" autocomplete="off"></label>
-  <div id="nc-erro" role="alert"></div>
-  <div class="acoes"><button type="button" data-cancelar>Cancelar</button><button class="forte" id="nc-criar"></button></div>
+  <div class="acoes"><div id="nc-erro" role="alert"></div><button type="button" data-cancelar>Cancelar</button><button class="forte" id="nc-criar"></button></div>
 </form></div>
 <div id="guardar-estilo" class="janela" role="dialog" aria-modal="true" aria-labelledby="estilo-titulo"><form class="caixa">
   <h2 id="estilo-titulo"></h2><div class="etapa" id="estilo-explica"></div>
-  <label>Nome do estilo<input type="text" id="estilo-nome" maxlength="60" placeholder="Ex.: Reels rápido com letra amarela"></label>
+  <label>Nome do estilo<input type="text" id="estilo-nome" placeholder="Ex.: Reels rápido com letra amarela"></label>
   <div class="acoes"><button type="button" data-cancelar>Cancelar</button><button class="forte">Guardar</button></div>
 </form></div>
 <div id="outra-versao" class="janela" role="dialog" aria-modal="true" aria-labelledby="versao-titulo"><form class="caixa">

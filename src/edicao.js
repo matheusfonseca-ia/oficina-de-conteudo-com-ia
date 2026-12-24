@@ -12,7 +12,7 @@ import { agir, cliqueSemQuerer, telaQueMuda } from './acoes.js';
 import { barra, blocoDeErro, comBarra, comecarPor, criarSecao, cuidarDosPlayers, duas, leitura, nadaAberto, pastaDoVideo, pastas, pularPostagem, selo, seloDoTipo, trilha, voltar, grupo, decisao, campo } from './cartoes.js';
 import { cliqueNosEstilosDeCarrossel, dosEstilosDeCarrossel, estiloAndando, estiloQuePede, htmlDosEstilosDeCarrossel, iniciarEstilosDeCarrossel, pastaDosEstilosDeCarrossel, PASTA as CARROSSEL } from './estilos-de-carrossel.js';
 import { aoAbrirItem, salaAberta } from './janela.js';
-import { comAviso, esc, avisar, plural, rascunho, esquecer, preencherRascunho } from './util.js';
+import { comAviso, comeco, esc, avisar, plural, rascunho, esquecer, preencherRascunho } from './util.js';
 import { abrirEstilo, amostra, atualizarEstilo, comoFica, iniciarVerEstilo, nomeDoEstilo, videoDo } from './ver-estilo.js';
 
 const TRABALHO = ['bruto-recebido', 'editando', 'exportando', 'montando-carrossel'];
@@ -51,7 +51,7 @@ function umTrabalho({ ir, nome, tipo, fazendo, andamento = null, tempo = null, p
   const passos = andamento?.passos ? `<ol class="passos">${andamento.passos.map(p => `<li class="${p.situacao}"${p.situacao === 'agora' ? ' aria-current="step"' : ''}><i${p.situacao === 'feito' ? ' role="img" aria-label="Feito:">✓' : '>'}</i>${esc(p.nome)}</li>`).join('')}</ol>` : '';
   // Only when there is little height (caber): where it is, in words.
   const n = andamento?.passos?.findIndex(p => p.situacao === 'agora') ?? -1, mensagem = `${esc(fazendo.replace(/[.…]+$/, ''))}…`, curto = n < 0 ? mensagem : `${esc(andamento.passos[n].nome)}, ${n + 1} de ${andamento.passos.length}`;
-  return `<section class="fazendo${aqui ? ' aqui' : ''}${comTempo ? ' com-tempo' : ''}"><div class="quem" data-parte="quem"><span class="rotulo">Agora</span>${tipo ? selo(tipo) : ''}<button class="nome" ${ir}>${esc(nome)}</button></div><div class="quanto-falta" data-parte="falta">${tempo ? `<span title="${esc(tempo.texto)}">${esc(tempo.texto)}</span>` : ''}</div>
+  return `<section class="fazendo${aqui ? ' aqui' : ''}${comTempo ? ' com-tempo' : ''}"><div class="quem" data-parte="quem"><span class="rotulo">Agora</span>${tipo ? selo(tipo) : ''}<button class="nome" ${ir}>${esc(comeco(nome))}</button></div><div class="quanto-falta" data-parte="falta">${tempo ? `<span title="${esc(tempo.texto)}">${esc(tempo.texto)}</span>` : ''}</div>
     <div class="como" data-parte="como"><div class="mensagem" title="${mensagem}">${mensagem}</div><div class="andamento">${barra({ andamento: { progresso: andamento?.progresso ?? null } })}<div class="curto" title="${curto}">${curto}</div></div>${passos}${completa ? SEIS : ''}${primeira ? '<div class="primeira">Sua primeira edição medida: depois dela eu consigo estimar</div>' : ''}</div></section>`;
 }
 const edicaoCompleta = v => v.etapa === 'editando' && !v.revisao;
@@ -81,7 +81,7 @@ function doCarrossel(v, e) {
   return comBarra(v.id, `${topo(saindo ? 'A Edição está desenhando o seu estilo' : textoDaEspera(v))}<div class="ficha"><div class="etapa explica">O texto dos slides já está escrito. Quando você aprovar o seu estilo, ele é montado sozinho.</div>${saindo ? `<div class="acoes">${botao(false)}</div>` : ''}</div>${cancelar}`, saindo ? '' : daBarra('Falta só o estilo.', botao(true)));
 }
 // ---- cancelled: while the room is still stopping there is nothing to click ----
-const cartaoCancelado = v => `<div class="ficha" data-id="${esc(v.id)}"><div class="topo-cartao"><h3>${esc(v.tema || v.id)}</h3>${seloDoTipo(v)}</div>${trilha(v)}<div class="etapa">${v.trabalhando ? 'Parando…' : v.canceladoDe !== 'aprovacao-pacote' && ehCarrossel(v) ? 'Carrossel cancelado' : esc(textoDaEspera(v))}</div>`
+const cartaoCancelado = v => `<div class="ficha" data-id="${esc(v.id)}"><div class="topo-cartao"><h3>${esc(comeco(v.tema || v.id))}</h3>${seloDoTipo(v)}</div>${trilha(v)}<div class="etapa">${v.trabalhando ? 'Parando…' : v.canceladoDe !== 'aprovacao-pacote' && ehCarrossel(v) ? 'Carrossel cancelado' : esc(textoDaEspera(v))}</div>`
   + `${v.trabalhando ? '' : `<div class="acoes"><button data-acao="voltar-pra-edicao">${ehCarrossel(v) ? 'Voltar pro carrossel' : 'Voltar pra edição'}</button></div>`}</div>`;
 
 // ---- a video ----
@@ -91,7 +91,7 @@ function doVideo(s, v, e) {
   if (v.erro) return `<div data-id="${esc(v.id)}">${topo('Precisa de você')}<div class="ficha">${blocoDeErro(v)}</div>${cancelar}${pular}</div>`;
   if (v.trabalhando || TRABALHO.includes(v.etapa)) {
     const depois = v.etapa === 'bruto-recebido' ? 'Já já eu peço pra você escolher o formato e o estilo.' : v.etapa === 'exportando' ? `Quando o vídeo final ficar pronto, a Edição ${proximaSala(v)}.` : 'Eu aviso quando der pra assistir.';
-    return `<div data-id="${esc(v.id)}">${topo(v.trabalhando ? '' : textoDaEspera(v))}${semFazerNada(v, depois, v.estiloUsado ? `<div class="etapa">Estilo: <b>${esc(v.estiloUsado.nome)}</b></div>` : '')}${cancelar}${pular}</div>`;
+    return `<div data-id="${esc(v.id)}">${topo(v.trabalhando ? '' : textoDaEspera(v))}${semFazerNada(v, depois, v.estiloUsado ? `<div class="etapa">Estilo: <b>${esc(comeco(v.estiloUsado.nome))}</b></div>` : '')}${cancelar}${pular}</div>`;
   }
   if (v.etapa === 'escolhas-edicao') {
     const g = galeriaDe(v.id), n = usaveis(g).length, livres = esperandoEscolha(e).length, vazia = g && !g.cartoes.length;
@@ -107,14 +107,14 @@ function doVideo(s, v, e) {
   const midia = v.previaEm ? `<video controls playsinline preload="metadata" src="/api/videos/${encodeURIComponent(v.id)}/previa.mp4?v=${v.previaEm}"></video><div class="acoes"><button data-acao="previa">Ver maior</button></div>` : '<div class="sem-video">Não consegui montar a prévia pra você assistir.</div>';
   const mexer = mudando ? `<div class="mudanca"><textarea data-campo="revisao" data-rascunho="revisao-${esc(v.id)}" rows="4" placeholder="O que mudar? Ex.: legenda maior, tira a música" aria-label="O que mudar no vídeo"></textarea><div class="acoes"><button data-desistir="${esc(v.id)}">Cancelar</button><button class="forte" data-acao="revisar">Pedir a mudança</button></div></div>`
     : decisao([`<button data-modificar="${esc(v.id)}">Modificar</button>`, '<button data-acao="cancelar-edicao">Recusar</button>']);
-  return comBarra(v.id, `${topo(textoDaEspera(v))}<div class="post-lados"><div class="post-midia" data-parte="midia">${midia}</div><div data-parte="texto"><article class="ficha ideia"><header><h3>Vídeo editado</h3></header><dl>${campo('Recado da Edição', esc(v.notaEdicao || ''))}${campo('Estilo', esc(v.estiloUsado?.nome || ''))}</dl>${mexer}</article>
+  return comBarra(v.id, `${topo(textoDaEspera(v))}<div class="post-lados"><div class="post-midia" data-parte="midia">${midia}</div><div data-parte="texto"><article class="ficha ideia"><header><h3>Vídeo editado</h3></header><dl>${campo('Recado da Edição', esc(v.notaEdicao || ''))}${campo('Estilo', esc(comeco(v.estiloUsado?.nome)))}</dl>${mexer}</article>
     <div class="etapa explica">Aprovar gera o vídeo final e ${proximaSala(v)}. Recusar para a edição e guarda o vídeo em Cancelados.</div><button class="link" data-acao="editar-de-novo">Começar de novo com outro formato ou estilo</button>${pular}</div></div>`,
   // Out of the way while a change is being written, but still there for caber() to count with.
   v.previaEm ? daBarra('Assistiu e gostou?', '<button class="forte" data-acao="aprovar">Aprovar e exportar</button>', mudando) : daBarra('', '<button data-acao="aprovar">Aprovar sem assistir</button><button class="forte" data-acao="montar-previa">Tentar montar de novo</button>', mudando));
 }
 
 // ---- the styles of video ----
-const nomeDoPedido = p => p.nome || (p.link ? p.link.replace(/^https?:\/\/(www\.)?/i, '').replace(/\?.*$/, '') : 'Vídeo que você mandou');
+const nomeDoPedido = p => comeco(p.nome || (p.link ? p.link.replace(/^https?:\/\/(www\.)?/i, '').replace(/\?.*$/, '') : 'Vídeo que você mandou'));
 function pedidos() {
   return banco.pedidos.map(p => {
     const id = `data-pedido-id="${esc(p.id)}"`, nome = nomeDoPedido(p);
@@ -193,7 +193,7 @@ async function ler() {
     const antes = revLida === null ? null : new Set(banco.estilos.map(x => x.id));
     banco = await api.get('/api/estilos'); revLida = banco.rev;
     const novo = antes && banco.estilos.find(x => !antes.has(x.id) && x.origem === 'referencia');
-    if (novo) avisar(`Estilo “${novo.nome}” pronto pra usar.`, 'Ver', () => irProEstilo(novo.id));
+    if (novo) avisar(`Estilo “${comeco(novo.nome)}” pronto pra usar.`, 'Ver', () => irProEstilo(novo.id));
   } finally { lendo = false; }
 }
 let secao;

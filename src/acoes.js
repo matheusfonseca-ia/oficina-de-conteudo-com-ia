@@ -8,7 +8,7 @@ import { registrarCamada, aoAbrir, aoFechar, cuidarDoFoco, lembrar } from './cam
 import { ehCarrossel } from '../lib/ficha.mjs';
 import { pedidoDePublicacao } from './publicar.js';
 import { escolhidaDaPostagem, legendaInteira, opcoesDaPostagem } from '../lib/postagem.mjs';
-import { $, avisar, esquecer } from './util.js';
+import { $, avisar, comeco, esquecer } from './util.js';
 
 const ir = {}; // where the other places open: set by the panel, which knows them all
 export const ligarCaminhos = caminhos => Object.assign(ir, caminhos);
@@ -91,7 +91,7 @@ export async function agir(btn) {
     else if (acao === 'salvar-estilo') {
       const nome = await nomearEstilo(v, quem); if (nome === undefined) return;
       const e = await api.post(base + '/salvar-estilo', { nome });
-      avisar(`Estilo “${e.nome}” guardado. Dá pra usar nos próximos vídeos.`, 'Ver', () => ir.estilo(e.id));
+      avisar(`Estilo “${comeco(e.nome)}” guardado. Dá pra usar nos próximos vídeos.`, 'Ver', () => ir.estilo(e.id));
     }
     else if (acao === 'editar-de-novo') {
       const pedido = await pedirOutraVersao(v, quem); if (!pedido) return;

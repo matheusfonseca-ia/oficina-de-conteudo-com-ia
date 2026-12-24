@@ -530,7 +530,7 @@ function etapaResumo() {
     <p class="ajuda" style="margin:0 0 12px">Prints, logos, fotos do produto. Elas entram no lugar das imagens que o Claude buscaria sozinho. Sem imagens, ele busca o que você citar.</p>
     ${blocoEnvio('imagens', 'Suas imagens', emLote() ? 'Arraste as imagens aqui ou clique pra escolher. Vão pra pasta imagens/ e valem pra todos os vídeos.' : 'Arraste as imagens aqui ou clique pra escolher. Vão pra pasta imagens/ do vídeo.', 'image/*')}
     <label class="subtitulo observacoes-rotulo" for="observacoes">Observações <small>(opcional)</small></label>
-    <textarea id="observacoes" class="campo observacoes" data-campo="observacoes" maxlength="2000" rows="4" placeholder="Algo que o Claude precisa saber pra editar este vídeo. Ex: corta a parte em que eu tusso no começo; o produto se chama Falow, com F maiúsculo; deixa a música bem baixinha.">${esc(E.observacoes)}</textarea>
+    <textarea id="observacoes" class="campo observacoes" data-campo="observacoes" rows="4" placeholder="Algo que o Claude precisa saber pra editar este vídeo. Ex: corta a parte em que eu tusso no começo; o produto se chama Falow, com F maiúsculo; deixa a música bem baixinha.">${esc(E.observacoes)}</textarea>
     ${noEscritorio() ? '' : '<p class="chat">Prefere responder as perguntas no chat? <button type="button" class="trocar" data-acao="chat">Voltar pro Claude Code sem escolher aqui</button></p>'}`, true, 'etapa-resumo');
 }
 

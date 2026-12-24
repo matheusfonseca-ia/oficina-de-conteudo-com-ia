@@ -59,7 +59,6 @@ const TESTAR_CHAVE = { postForMe: chave => criarPostForMe({ chave }).testar(), a
 const SEM_CHAVE_POSTFORME = 'Conecte o Post for Me primeiro.';
 // A Post for Me call that hangs must not hold a page request forever (the client reads a timeout as "no connection").
 const TEMPO_CHAMADA_MS = 30_000;
-const LIMITE_IDEIA = 300;
 const MAIOR_IMAGEM = 20 * 1024 * 1024; // each kind of file has its own limit; this one only stops the absurd before it fills the disk
 const versao = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
 
@@ -126,9 +125,9 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
   };
 
   const json = (res, code, body) => { res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }); res.end(JSON.stringify(body)); };
-  const LIMITE_CORPO = 1e6;
+  const LIMITE_CORPO = 50e6; // no field has a limit of its own: this is only so that a runaway request does not fill the memory
   const corpo = req => new Promise((ok, falha) => {
-    let b = '', estourou = false;
+    let b = '', estourou = false; req.setEncoding('utf8'); // a piece may end in the middle of a letter
     req.on('data', d => { if (estourou) return; b += d; if (b.length > LIMITE_CORPO) { estourou = true; b = ''; } });
     req.on('error', falha);
     req.on('end', () => {
@@ -263,7 +262,6 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
         let dados; try { dados = await corpo(req); } catch (e) { return json(res, e.status || 400, { erro: e.message }); }
         const tema = typeof dados.tema === 'string' ? dados.tema.replace(/\s+/g, ' ').trim() : '';
         if (!tema) return json(res, 400, { erro: 'Escreva a ideia do vídeo.' });
-        if (tema.length > LIMITE_IDEIA) return json(res, 400, { erro: `A ideia pode ter até ${LIMITE_IDEIA} caracteres.` });
         const id = store.novoIdDeTexto(tema);
         fs.mkdirSync(store.pasta(id), { recursive: true });
         const pular = [...salasInativas(salas), ...(dados.pularPesquisa === true ? ['pesquisa'] : [])];

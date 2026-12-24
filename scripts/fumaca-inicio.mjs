@@ -21,6 +21,10 @@ try {
   const seguir = () => page.click('#onb-seguir');
   passo = 'responder o onboarding';
   await campo('nome').fill('Ana'); await campo('email').fill('ana@exemplo.com'); await campo('instagram').fill('@ana.teste'); await seguir();
+  {
+    const longo = 'Sou nutricionista e não paro de contar histórias. '.repeat(1200), antes = (await campo('quem').boundingBox()).height; await campo('quem').fill(longo); const c = await campo('quem').boundingBox(), b = await page.locator('#onb-seguir').boundingBox();
+    ok(antes > 90 && Math.abs(c.height - 450) <= 1 && b.y + b.height <= 900 && await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.id, [b.x + 20, b.y + 10]) === 'onb-seguir' && await campo('quem').inputValue() === longo, `60 mil letras numa pergunta: o campo cresce até meia tela e o Continuar segue à vista (${antes} → ${c.height})`);
+  }
   await campo('quem').fill('Nutricionista'); await page.keyboard.press('Enter');
   await campo('empresa').fill('Consultoria'); await seguir();
   // Closing in the middle: the answers and the place are still there.

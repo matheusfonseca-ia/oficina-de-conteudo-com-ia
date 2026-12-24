@@ -190,7 +190,7 @@ button, input, textarea { font: inherit; color: inherit; }
 .campo::placeholder { color: var(--tinta-3); }
 .etapa .observacoes-rotulo { display: block; margin-top: 28px; }
 .observacoes-rotulo small { color: var(--tinta-3); font-weight: 400; }
-.observacoes { display: block; width: 100%; min-height: 110px; resize: vertical; line-height: 1.5; }
+.observacoes { display: block; width: 100%; min-height: 110px; max-height: 50vh; field-sizing: content; resize: vertical; line-height: 1.5; }
 .campo:focus { outline: none; border-color: var(--violeta); box-shadow: 0 0 0 3px rgba(154, 77, 255, .25); }
 .cor { display: inline-flex; align-items: center; gap: 10px; padding: 6px 12px 6px 6px; border-radius: 12px; border: 1px solid var(--linha-2); background: var(--chapa); font-family: var(--mono); font-size: 13px; }
 .cor input[type="color"] { width: 34px; height: 34px; border: 0; padding: 0; background: none; cursor: pointer; border-radius: 8px; }

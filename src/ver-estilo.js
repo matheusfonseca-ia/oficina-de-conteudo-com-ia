@@ -5,12 +5,12 @@ import { api } from './api.js';
 import { agir, cliqueSemQuerer, telaQueMuda } from './acoes.js';
 import { registrarCamada, aoAbrir, aoFechar, cuidarDoFoco } from './camadas.js';
 import { campo, selo } from './cartoes.js';
-import { $, avisar, esc, guardarRascunhos, pintar, plural, preencherRascunho, rascunho, urlSegura } from './util.js';
+import { $, avisar, comeco, esc, guardarRascunhos, pintar, plural, preencherRascunho, rascunho, urlSegura } from './util.js';
 
 // ---- what a card says, in the gallery and here ----
-export const nomeDoEstilo = c => (c.tipo === 'video' ? c.nome.replace(/^o de "(.*)"$/, '$1') : c.nome);
-export const comoFica = c => [c.formato?.nome || 'Do zero', c.visual?.nome].filter(Boolean).join(' + ');
-const falado = c => (c.tipo === 'ultima' ? 'a mesma escolha do último vídeo' : c.tipo === 'video' ? `o estilo do vídeo “${nomeDoEstilo(c)}”` : `o estilo “${c.nome}”`);
+export const nomeDoEstilo = c => comeco(c.tipo === 'video' ? c.nome.replace(/^o de "(.*)"$/, '$1') : c.nome);
+export const comoFica = c => [c.formato?.nome || 'Do zero', comeco(c.visual?.nome)].filter(Boolean).join(' + ');
+const falado = c => (c.tipo === 'ultima' ? 'a mesma escolha do último vídeo' : c.tipo === 'video' ? `o estilo do vídeo “${nomeDoEstilo(c)}”` : `o estilo “${nomeDoEstilo(c)}”`);
 export const videoDo = c => (c.videoId && window.ESC.ultimoEstado?.videos.find(v => v.id === c.videoId)) || null;
 // The colours in the place of a picture that is gone: a frame of a video, with a card and a caption.
 export const amostra = c => `<span class="amostra" style="${Object.entries(c).map(([k, v]) => `--${esc(k)}:${esc(v)}`).join(';')}"><i></i><b></b><b></b></span>`;
@@ -45,7 +45,7 @@ const largura = e => { const m = e.target, [w, h] = [m.videoWidth || m.naturalWi
 
 // ---- the rest ----
 const botao = (faz, texto, { forte = false, video = '', classe = '' } = {}) => `<button${forte || classe ? ` class="${[forte && 'forte', classe].filter(Boolean).join(' ')}"` : ''} data-ve="${faz}"${video ? ` data-video="${esc(video)}"` : ''} data-foco="ve-${faz}-${esc(video)}"${fazendo ? ' disabled' : ''}>${texto}</button>`;
-const nomeDele = v => `“${esc(v.tema || v.id)}”`;
+const nomeDele = v => `“${esc(comeco(v.tema || v.id))}”`;
 const oVideo = id => window.ESC.ultimoEstado.videos.find(v => v.id === id) || { id };
 const saiu = v => (!v.etapa ? 'Não está mais aqui' : v.etapa === 'cancelado' ? 'Cancelado' : v.erro ? 'Deu erro' : 'Já começou');
 function acompanhar(livres) {
@@ -55,15 +55,15 @@ function acompanhar(livres) {
   a.fila?.push(...ids.filter(id => !a.fila.includes(id)));
 }
 // One of the list. The place of the reason is always there: showing it does not move the others.
-const daFila = id => { const v = oVideo(id), sim = aberto.livres.includes(id); return `<button class="largo" data-ve="usar" data-video="${esc(id)}" data-foco="ve-usar-${esc(id)}"${sim && !fazendo ? '' : ' disabled'}><b>${esc(v.tema || id)}</b><small>${sim ? '' : saiu(v)}</small></button>`; };
+const daFila = id => { const v = oVideo(id), sim = aberto.livres.includes(id); return `<button class="largo" data-ve="usar" data-video="${esc(id)}" data-foco="ve-usar-${esc(id)}"${sim && !fazendo ? '' : ' disabled'}><b>${esc(comeco(v.tema || id))}</b><small>${sim ? '' : saiu(v)}</small></button>`; };
 function dados({ cartao: c, video, fila }) {
   const g = c.tipo === 'guardado' ? sala.guardado(c.id.slice(9)) : null, id = c.id;
-  if (g && !video && mudando.has(id)) return `<div class="mudanca"><label>Nome<input type="text" data-rascunho="nome-${esc(g.id)}" maxlength="60"></label><label>O que ele sempre faz (uma regra por linha)<textarea data-rascunho="regras-${esc(g.id)}" rows="7" maxlength="2000" placeholder="Ex.: legenda grande e amarela"></textarea></label></div>`;
+  if (g && !video && mudando.has(id)) return `<div class="mudanca"><label>Nome<input type="text" data-rascunho="nome-${esc(g.id)}"></label><label>O que ele sempre faz (uma regra por linha)<textarea data-rascunho="regras-${esc(g.id)}" rows="7" placeholder="Ex.: legenda grande e amarela"></textarea></label></div>`;
   const naoServe = c.motivo ? `<div class="nao-serve"><b>${video ? 'Não serve neste vídeo' : 'Não dá pra usar este estilo'}</b>${esc(c.motivo)}</div>` : '';
   const escolher = fila && !c.motivo ? `<div class="em-qual"><h3>Usar em qual vídeo?</h3>${fila.map(daFila).join('')}</div>` : '';
   const veio = g?.link ? `<a href="${urlSegura(g.link) || '#'}" target="_blank" rel="noopener noreferrer">${esc(semHttp(g.link))}</a>` : g?.origem === 'referencia' ? 'Um arquivo que você mandou' : g && videoDo(c) ? `O seu vídeo ${nomeDele(videoDo(c))}` : '';
   const mexer = video ? '' : g ? botao('mudar', 'Mudar nome e regras') + botao('excluir', 'Excluir') : c.tipo === 'video' ? `<button data-ve="guardar" data-acao="salvar-estilo" data-foco="ve-guardar">Guardar com um nome</button>` : '';
-  return `${naoServe}${escolher}<dl>${campo('Formato', esc(c.formato?.nome || 'Do zero, sem formato pronto'))}${campo('Visual', esc(c.visual?.nome || ''))}${campo('Como fica', g?.origem === 'referencia' ? esc(g.resumo || '') : '')}${campo('Cores', cores(c.cores))}${campo('O que ele sempre faz', lista(c.regras))}${campo('De onde veio', veio)}${campo('Usado em', c.usos ? plural(c.usos, 'vídeo', 'vídeos') : '')}</dl>
+  return `${naoServe}${escolher}<dl>${campo('Formato', esc(c.formato?.nome || 'Do zero, sem formato pronto'))}${campo('Visual', esc(comeco(c.visual?.nome)))}${campo('Como fica', g?.origem === 'referencia' ? esc(g.resumo || '') : '')}${campo('Cores', cores(c.cores))}${campo('O que ele sempre faz', lista(c.regras))}${campo('De onde veio', veio)}${campo('Usado em', c.usos ? plural(c.usos, 'vídeo', 'vídeos') : '')}</dl>
     ${c.tipo === 'ultima' ? '<div class="etapa explica">É a escolha que você fez no último vídeo: o mesmo formato, visual, música e efeitos.</div>' : ''}${(g?.avisos || []).map(a => `<div class="aviso-sala">${esc(a)}</div>`).join('')}
     ${mexer ? `<div class="acoes">${mexer}</div>` : ''}${c.tipo === 'video' && !c.ultimo ? botao('esconder', 'Não mostrar este', { classe: 'link' }) : ''}`;
 }
@@ -76,7 +76,7 @@ function pe({ cartao: c, video, alvo, fila, livres }) {
   return linha(!fila ? 'Pra usar, mande uma gravação. Quando ela pedir o estilo, este vai estar na lista.' : livres.length > 1 ? 'Ou escolha um dos vídeos da lista.' : livres.length ? 'Escolha o vídeo na lista.' : 'Nenhum vídeo está esperando agora.');
 }
 // "Usar em todos" that some did not take: they go on waiting, and here is why.
-const oQueDeu = ({ aplicados, pulados }) => `<div class="o-que-deu" role="status"><h3>${aplicados.length ? `A Edição começou em ${plural(aplicados.length, 'vídeo', 'vídeos')}` : 'Nenhum vídeo aceitou este estilo'}</h3><p>${pulados.length === 1 ? 'Este continua esperando você escolher:' : 'Estes continuam esperando você escolher:'}</p><ul>${pulados.map(p => `<li><b>${esc(p.tema || 'Vídeo')}</b>${esc(p.motivo)}</li>`).join('')}</ul></div>`;
+const oQueDeu = ({ aplicados, pulados }) => `<div class="o-que-deu" role="status"><h3>${aplicados.length ? `A Edição começou em ${plural(aplicados.length, 'vídeo', 'vídeos')}` : 'Nenhum vídeo aceitou este estilo'}</h3><p>${pulados.length === 1 ? 'Este continua esperando você escolher:' : 'Estes continuam esperando você escolher:'}</p><ul>${pulados.map(p => `<li><b>${esc(comeco(p.tema || 'Vídeo'))}</b>${esc(p.motivo)}</li>`).join('')}</ul></div>`;
 
 // Answers whether what can be clicked is not the same any more.
 function desenhar() {
@@ -135,7 +135,7 @@ function clicar(b) {
   else if (faz === 'mudar') { const g = sala.guardado(id); preencherRascunho('nome-' + id, g.nome); preencherRascunho('regras-' + id, g.regras || ''); mudando.add(c.id); desenhar(); $('#ver-estilo-dados input').focus(); }
   else if (faz === 'desistir') { mudando.delete(c.id); desenhar(); $('#ver-estilo-dados [data-ve="mudar"]')?.focus(); }
   else if (faz === 'salvar') fazer(async () => { await api.post(`${cada}/modificar`, { nome: rascunho('nome-' + id), regras: rascunho('regras-' + id) }); mudando.delete(c.id); return 'fica'; });
-  else if (faz === 'excluir' && confirm(`Excluir o estilo “${c.nome}”?\n\nOs vídeos feitos com ele continuam aqui. O estilo não volta.`)) fazer(() => api.del(cada));
+  else if (faz === 'excluir' && confirm(`Excluir o estilo “${nomeDoEstilo(c)}”?\n\nOs vídeos feitos com ele continuam aqui. O estilo não volta.`)) fazer(() => api.del(cada));
 }
 export function iniciarVerEstilo(daSala) {
   sala = daSala; const el = $('#ver-estilo'); let noFundo = false; // a text selection that ends outside does not close it

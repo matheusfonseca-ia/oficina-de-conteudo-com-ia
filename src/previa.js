@@ -2,7 +2,7 @@
 // reading of the state never stops what is playing.
 import { agir } from './acoes.js';
 import { registrarCamada, aoAbrir, aoFechar, cuidarDoFoco } from './camadas.js';
-import { $, esc, guardarRascunhos, pintar } from './util.js';
+import { $, comeco, esc, guardarRascunhos, pintar } from './util.js';
 
 let aberto = null, tocando = null; // the video on screen; "<id>-<when>" of the preview in the player
 
@@ -23,7 +23,7 @@ export function atualizarPrevia(estado) {
   if (!aberto) return;
   const v = estado.videos.find(x => x.id === aberto);
   if (!v?.previaEm || v.trabalhando) return void fecharPrevia();
-  $('#previa-titulo').textContent = v.tema || v.id; pintar($('#previa-dados'), `<div data-id="${esc(v.id)}">${dados(v)}</div>`); tocar(v); cuidarDoFoco();
+  $('#previa-titulo').textContent = comeco(v.tema || v.id); pintar($('#previa-dados'), `<div data-id="${esc(v.id)}">${dados(v)}</div>`); tocar(v); cuidarDoFoco();
 }
 export function abrirPrevia(id) {
   aberto = id; $('#previa').classList.add('aberta'); aoAbrir('previa'); atualizarPrevia(window.ESC.ultimoEstado);

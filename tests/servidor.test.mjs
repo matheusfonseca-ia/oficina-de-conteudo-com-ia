@@ -159,11 +159,10 @@ test('ideia door: pesquisa → escolher → roteiro → aprovar → enviar a gra
   assert.ok(fs.existsSync(path.join(dados, 'videos', id, 'bruto.mov')));
 });
 
-test('ideia: empty or too long idea is refused; pularPesquisa goes straight to the script', { timeout: 20000 }, async t => {
+test('ideia: empty idea is refused; pularPesquisa goes straight to the script', { timeout: 20000 }, async t => {
   const { post, ate } = await subir(t);
   const vazia = await post('/api/ideia', { tema: '  ' });
   assert.equal(vazia.status, 400); assert.match((await vazia.json()).erro, /Escreva a ideia/);
-  assert.equal((await post('/api/ideia', { tema: 'x'.repeat(301) })).status, 400);
   const { id } = await (await post('/api/ideia', { tema: 'Sem pesquisa', pularPesquisa: true })).json();
   const e = await ate(e => idDe(e, id)?.etapa === 'aprovacao-roteiro');
   assert.ok(idDe(e, id).pular.includes('pesquisa'));

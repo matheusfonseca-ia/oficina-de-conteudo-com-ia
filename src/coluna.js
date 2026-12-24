@@ -6,14 +6,14 @@ import { resumoVisto } from './analise.js';
 import { barra, grupo, selo, seloDoTipo } from './cartoes.js';
 import { abrirHistorico, prontos } from './historico.js';
 import { abrirSala } from './janela.js';
-import { $, esc, pintar } from './util.js';
+import { $, comeco, esc, pintar } from './util.js';
 
 // The one list of what waits: the column, the counts of the rooms and the room that opens without an item read it.
 export const itensDaColuna = estado => itensEsperando(estado, { resumoVisto });
 // Posts already scheduled or out only wait for the networks and for the clock: they are in the Postagem and in the Análise.
 const PARADOS = ['agendado', 'aguardando-numeros', 'concluido', 'cancelado'];
 
-const linha = ({ sala, item = null, chave, nome, resto, espera = false }) => `<button class="linha${espera ? ' espera' : ''}" data-abrir="${sala}"${item ? ` data-item="${esc(item)}"` : ''} data-chave="${esc(chave)}" data-foco="coluna-${esc(chave)}"><b>${esc(nome)}</b>${resto}</button>`;
+const linha = ({ sala, item = null, chave, nome, resto, espera = false }) => `<button class="linha${espera ? ' espera' : ''}" data-abrir="${sala}"${item ? ` data-item="${esc(item)}"` : ''} data-chave="${esc(chave)}" data-foco="coluna-${esc(chave)}"><b>${esc(comeco(nome))}</b>${resto}</button>`;
 const esperando = i => linha({ ...i, espera: true, resto: `<span class="o-que">${i.tipo ? selo(i.tipo) : ''}<span class="${i.erro ? 'erro' : 'falta'}">${esc(i.falta)}</span></span>` });
 const trabalhando = (v, estado) => linha({ sala: salaDoVideo(v), item: v.id, chave: `andando:${v.id}`, nome: v.tema || v.id,
   resto: `<span class="o-que">${seloDoTipo(v)}<span>${esc(estiloSaindo(v, estado) ? 'A Edição está desenhando o seu estilo' : v.andamento?.mensagem || textoDaEspera(v))}</span></span>${barra(v)}${v.tempo ? `<small>${esc(v.tempo.texto)}</small>` : ''}` });

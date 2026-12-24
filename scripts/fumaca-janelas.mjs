@@ -119,8 +119,26 @@ async function comPostForMe(p) {
 async function salas(p) {
   for (const [w, h] of [[1440, 900], [800, 700]]) { await p.setViewportSize({ width: w, height: h }); for (const s of ['pesquisa', 'roteiro', 'edicao', 'postagem', 'analise']) { await abrirNaSala(p, s); await p.waitForTimeout(150); await captar(p, `${s}-${w}`); await cabe(p, `${s} em ${w}x${h}`); } await fecharASala(p); await captar(p, `coluna-${w}`); }
 }
+// Names of 60 thousand letters with no space to break the line at: the column, the lists and the titles only have the start of them.
+async function compridos(p) {
+  const nome = `Comprido${'é'.repeat(60_000)}`, vai = (etapa, mais, opcoes) => { const id = por(`Comprido ${etapa}`, etapa, mais, opcoes); store.salvar({ ...store.carregar(id), tema: nome }); return id; };
+  const pastaLonga = banco.salvarPastas([...banco.pastas(), { nome, sobre: nome }]).at(-1).id, FEITO = { postagem, analise: { proxima: null, leituras: [leitura('7d', { aprendizado: nome, decisao: null })] } };
+  const itens = [['pesquisa', vai('escolha-referencia', { pesquisa: { referencias } })], ['pesquisa', `pasta:${pastaLonga}`], ['roteiro', vai('aprovacao-roteiro', { roteiro })], ['edicao', vai('escolhas-edicao')], ['edicao', vai('aprovacao-video', {}, { previa: true })], ['postagem', vai('aprovacao-pacote', { postagem })], ['analise', vai('concluido', FEITO)]];
+  await p.reload(); await p.waitForSelector('#lista [data-abrir]:has-text("Comprido")');
+  for (const [w, h] of [[1440, 900], [800, 700]]) {
+    await p.setViewportSize({ width: w, height: h });
+    ok(await p.evaluate(() => { const c = document.querySelector('#painel'); return c.scrollWidth <= c.clientWidth && [...document.querySelectorAll('#lista b')].every(b => b.textContent.length <= 91); }), `coluna em ${w}x${h}: os nomes compridos mostram só o começo`);
+    for (const [sala, id] of itens) {
+      await abrirNaSala(p, sala, id); await p.waitForTimeout(120); await cabe(p, `${sala}, ${id.slice(0, 26)} em ${w}x${h}`);
+      const r = await p.evaluate(s => { const t = document.querySelector(`${s} .nome-pasta`), i = document.querySelector(`${s} .nome-inteiro`); return { titulo: t.textContent.length, inteiro: i?.textContent.length, alto: i?.getBoundingClientRect().height ?? 0 }; }, `#sec-${sala}`);
+      ok(r.titulo <= 201 && r.inteiro === nome.length && r.alto <= 150, `${sala}, ${id.slice(0, 26)} em ${w}x${h}: o título tem o começo e a caixa tem tudo (${JSON.stringify(r)})`);
+    }
+    await captar(p, `comprido-${w}`); await fecharASala(p);
+  }
+}
 
 const partes = { largas, salas }, so = process.argv[2]?.split(',');
 await Promise.all(Object.entries(partes).filter(([k]) => !so || so.includes(k)).map(async ([k, fn]) => passo(k, fn, await novaPagina())));
 if (!so || so.includes('pfm')) await passo('pfm', comPostForMe, page);
+if (!so || so.includes('compridos')) await passo('compridos', compridos, await novaPagina()); // alone and last: the long names would be in every list
 await pfm.fechar(); await terminar();

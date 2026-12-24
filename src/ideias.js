@@ -6,8 +6,8 @@ import { esperandoVoce, salaDoVideo } from '../lib/esperando.mjs';
 import { textoDaEspera } from '../lib/ficha.mjs';
 import { porQueFechou, viraQue } from '../lib/ideia.mjs';
 import { agir } from './acoes.js';
-import { ajuste, blocoDeErro, campo, comecarPor, criarSecao, decisao, duas, folha, grupo, leitura, nadaAberto, pastaDoVideo, pastas, pularPostagem, selo, trabalho, trilha, voltar } from './cartoes.js';
-import { $, esc, urlSegura, rascunho, esquecer, avisar, dois, plural } from './util.js';
+import { ajuste, blocoDeErro, campo, comecarPor, criarSecao, decisao, duas, folha, grupo, inteiro, leitura, nadaAberto, NO_TITULO, pastaDoVideo, pastas, pularPostagem, selo, trabalho, trilha, voltar } from './cartoes.js';
+import { $, comeco, esc, urlSegura, rascunho, esquecer, avisar, dois, plural } from './util.js';
 import { abrirLeitura, abrirChefe } from './formularios.js';
 import { abrirSala, aoAbrirItem, aoMudarSala, salaAberta } from './janela.js';
 import { perguntarCarrossel } from './novo-carrossel.js';
@@ -54,7 +54,7 @@ function acoesDaIdeia(i) {
   const fazer = decisao([i.destinos.video ? botao('video', 'Ver o vídeo') : botao('aprovar', 'Fazer vídeo', ' class="forte"'), i.destinos.carrossel ? botao('ver-carrossel', 'Ver o carrossel') : botao('carrossel', 'Fazer carrossel')]);
   if (i.status === 'aprovada') return `${fazer}${ler ? decisao([ler]) : ''}`;
   if (i.trabalho === 'modificar') return `<div class="trabalho">${trabalhando('ideia:' + i.id) ? 'Refazendo com o que você pediu…' : 'Na fila pra refazer…'}</div>`;
-  if (modificando.has(i.id)) return `<textarea data-rascunho="modificar-${esc(i.id)}" rows="3" maxlength="300" placeholder="O que você quer mudar? Ex.: mais curto, pra quem está começando" aria-label="O que mudar"></textarea>
+  if (modificando.has(i.id)) return `<textarea data-rascunho="modificar-${esc(i.id)}" rows="3" placeholder="O que você quer mudar? Ex.: mais curto, pra quem está começando" aria-label="O que mudar"></textarea>
     ${decisao([botao('cancelar-mudanca', 'Cancelar'), botao('mandar-mudanca', 'Pedir a mudança', ' class="forte"')])}`;
   const roteiro = ler || (i.trabalho === 'roteiro' ? `<button disabled>${trabalhando('ideia:' + i.id) ? 'Escrevendo…' : 'Roteiro na fila…'}</button>` : botao('roteiro', 'Ver roteiro'));
   return fazer + decisao([roteiro, ...(i.trabalho ? [] : [botao('modificar', 'Modificar')]), botao('recusar', 'Recusar')]);
@@ -77,7 +77,7 @@ const abertos = new Set(); // <details> the student opened
 
 function pedidosHtml(tipo, filtro = () => true) {
   return banco.pedidos.filter(p => p.tipo === tipo && filtro(p)).map(p => {
-    const assunto = p.texto ? `“${esc(p.texto)}”` : tipo === 'estilo' ? 'Três roteiros no mesmo estilo' : 'Ideias novas pra esta pasta', id = `data-id="${esc(p.id)}"`;
+    const assunto = p.texto ? `“${esc(comeco(p.texto))}”` : tipo === 'estilo' ? 'Três roteiros no mesmo estilo' : 'Ideias novas pra esta pasta', id = `data-id="${esc(p.id)}"`;
     if (p.estado === 'erro') return `<div class="ficha pedido"><div class="etapa">${assunto}</div><div class="erro">${esc(p.erro)}</div><div class="acoes"><button data-pedido="tentar" ${id}>Tentar de novo</button><button data-pedido="dispensar" ${id}>Deixar pra lá</button></div></div>`;
     if (p.estado === 'pronto') return `<div class="ficha pedido"><div class="etapa">${assunto}</div><div class="aviso-sala">${esc(p.aviso)}</div><div class="acoes"><button data-pedido="dispensar" ${id}>Entendi</button></div></div>`;
     const texto = !trabalhando('pedido:' + p.id) ? 'Na fila' : tipo === 'estilo' ? 'Escrevendo os roteiros…' : 'Procurando vídeos que deram certo…';
@@ -95,13 +95,13 @@ function referencias(v) {
 const doVideo = v => `<div data-id="${esc(v.id)}">${voltar(v.tema || v.id, textoDaEspera(v))}${trilha(v)}<div class="ficha">${v.erro ? blocoDeErro(v) : v.etapa === 'escolha-referencia' && !v.trabalhando ? referencias(v) : trabalho(v)}</div>${pularPostagem(v)}</div>`;
 
 // `forte`: nothing else in the window asks for the click.
-const buscaNova = forte => `<form class="busca nova-pesquisa" data-parte="busca" data-pesquisa=""><label for="busca-nova">Pesquisa nova</label><textarea id="busca-nova" data-rascunho="pesquisa" rows="1" maxlength="300" placeholder="O que você quer pesquisar? Ex.: como vender mais no WhatsApp"></textarea><button${forte ? ' class="forte"' : ''}>Pesquisar</button>
+const buscaNova = forte => `<form class="busca nova-pesquisa" data-parte="busca" data-pesquisa=""><label for="busca-nova">Pesquisa nova</label><textarea id="busca-nova" data-rascunho="pesquisa" rows="1" placeholder="O que você quer pesquisar? Ex.: como vender mais no WhatsApp"></textarea><button${forte ? ' class="forte"' : ''}>Pesquisar</button>
   ${apifyLigado ? '' : '<button type="button" class="link" data-ligar="apify">Quer ver as views de cada vídeo? Ligue o Apify (opcional)</button>'}</form>`;
 function pastaDeIdeias(p) {
   const todas = vivas(p.id), semRoteiro = todas.filter(i => i.status === 'nova' && !i.roteiro && !i.trabalho).length, vazia = !daPasta(p.id).length;
-  return `<div class="topo-da-pasta"><div>${voltar(p.nome, p.sobre)}</div>${semRoteiro > 1 ? `<button data-ideia="todas" data-id="${esc(p.id)}">Escrever o roteiro de todas (${semRoteiro})</button>` : ''}</div>`
+  return `<div class="topo-da-pasta"><div>${voltar(p.nome, comeco(p.sobre, NO_TITULO))}${inteiro(p.sobre)}</div>${semRoteiro > 1 ? `<button data-ideia="todas" data-id="${esc(p.id)}">Escrever o roteiro de todas (${semRoteiro})</button>` : ''}</div>`
     + pedidosHtml('ideias', x => x.pastaId === p.id) + (todas.length ? `<div class="ideias">${todas.map(cartaoDaIdeia).join('')}</div>` : '') + recusadasDe(p.id)
-    + `<form class="ficha nova-pesquisa" data-pesquisa="${esc(p.id)}"><h3>${vazia ? 'Buscar ideias pra esta pasta' : 'Buscar mais ideias pra esta pasta'}</h3><textarea data-rascunho="pesquisa-${esc(p.id)}" rows="2" maxlength="300" placeholder="Quer um assunto específico? Pode deixar em branco" aria-label="Assunto (opcional)"></textarea><div class="acoes"><button>Buscar ideias</button></div></form>`;
+    + `<form class="ficha nova-pesquisa" data-pesquisa="${esc(p.id)}"><h3>${vazia ? 'Buscar ideias pra esta pasta' : 'Buscar mais ideias pra esta pasta'}</h3><textarea data-rascunho="pesquisa-${esc(p.id)}" rows="2" placeholder="Quer um assunto específico? Pode deixar em branco" aria-label="Assunto (opcional)"></textarea><div class="acoes"><button>Buscar ideias</button></div></form>`;
 }
 // Nothing of the bank yet, or it could not be read: the videos of the room do not depend on it.
 const SEM_BANCO = 'A Oficina tenta de novo sozinha em alguns segundos. Se continuar assim, feche e abra a Oficina.';
@@ -143,7 +143,7 @@ export function listaDosRoteiros() {
 function doModelo(m) {
   const ocupado = banco.pedidos.some(p => p.tipo === 'estilo' && p.modeloId === m.id && p.estado === 'fila'), id = `data-id="${esc(m.id)}"`;
   return voltar('Roteiro-modelo', 'O Roteiro escreve tudo seguindo o jeito dos seus modelos.') + leitura(folha(m.roteiro),
-    `<form class="modelo" data-modelo-form="${esc(m.id)}"><div class="titulo-bloco">Quer mais três assim?</div><input type="text" data-rascunho="estilo-${esc(m.id)}" maxlength="300" placeholder="Sobre o quê? (opcional)" aria-label="Assunto dos roteiros novos (opcional)">
+    `<form class="modelo" data-modelo-form="${esc(m.id)}"><div class="titulo-bloco">Quer mais três assim?</div><input type="text" data-rascunho="estilo-${esc(m.id)}" placeholder="Sobre o quê? (opcional)" aria-label="Assunto dos roteiros novos (opcional)">
       <button class="forte largo"${ocupado ? ' disabled' : ''}>${ocupado ? 'Escrevendo…' : 'Gerar mais nesse estilo'}</button></form><hr><button class="largo" data-modelo="ler" ${id}>Ler em tela cheia</button><button class="largo" data-modelo="tirar" ${id}>Tirar dos modelos</button>`);
 }
 export function detalheDosRoteiros(aberta) {

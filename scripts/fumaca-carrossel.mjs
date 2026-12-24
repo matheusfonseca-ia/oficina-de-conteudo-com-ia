@@ -55,7 +55,22 @@ try {
   await page.click('[data-chamada="comentar"]'); ok(await page.inputValue('#nc-palavra') === 'GUIA', 'e lembra a palavra do último');
   passo = 'criar de um texto colado';
   await page.click('[data-de="texto"]'); ok(!(await visivel('#nc-tema')) && await visivel('#nc-texto'), 'dá pra colar um texto no lugar do tema');
-  await page.fill('#nc-texto', 'a'.repeat(12_001)); await page.click('#nc-criar'); ok(/12\.000/.test(await page.innerText('#nc-erro')) && (await page.inputValue('#nc-texto')).length === 12_001, 'texto grande demais recebe aviso, sem cortar');
+  {
+    // A whole article: the field grows up to half of the window and scrolls, and the button is still there, in every size of window.
+    const LONGO = `Um artigo inteiro ${'é só uma ação '.repeat(4300)}`.trim(), altura = () => page.locator('#nc-texto').evaluate(c => c.getBoundingClientRect().height), antes = await altura();
+    for (const [w, h] of [[800, 560], [1366, 650], [1440, 900]]) {
+      await page.setViewportSize({ width: w, height: h }); await page.fill('#nc-texto', ''); await page.fill('#nc-texto', LONGO); await page.locator('#pedir-carrossel .caixa').evaluate(c => { c.scrollTop = 0; });
+      const r = await page.evaluate(() => { const c = document.querySelector('#nc-texto'), b = document.querySelector('#nc-criar').getBoundingClientRect(); return { campo: c.getBoundingClientRect().height, rola: c.scrollHeight > c.clientHeight, naVista: document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)?.id === 'nc-criar' }; });
+      ok(Math.abs(r.campo - h / 2) <= 1 && r.campo > antes && r.rola && r.naVista, `${w}x${h}: colar 60 mil letras faz o campo crescer até meia janela, e o botão continua à vista (${JSON.stringify(r)})`); if (h === 900) await captar('texto-longo');
+    }
+    await page.click('#nc-criar'); await page.waitForSelector('#pedir-carrossel', { state: 'hidden' }); await page.waitForSelector('#lista .linha b:has-text("Um artigo inteiro")');
+    const id = await page.evaluate(() => window.ESC.ultimoEstado.videos.find(v => v.tema.startsWith('Um artigo')).id), texto = await page.locator('#lista .linha b', { hasText: 'Um artigo inteiro' }).innerText();
+    ok(app.carrosseis.ler(id).texto === LONGO || app.carrosseis.origem(id) === LONGO, 'e o texto é guardado inteiro'); ok(texto.length <= 91 && texto.endsWith('…'), `o cartão mostra só o começo: ${texto}`);
+    await page.click('#novo-carrossel'); await page.click('[data-de="tema"]'); await page.fill('#nc-tema', `Tema comprido ${LONGO}`); await page.click('#nc-criar'); await page.waitForSelector('#pedir-carrossel', { state: 'hidden' });
+    await page.click('#lista .linha:has(b:has-text("Tema comprido"))'); await page.waitForSelector('#sala.aberta .nome-inteiro');
+    ok((await page.innerText('#sala.aberta .nome-pasta')).length <= 201 && await page.innerText('#sala.aberta .nome-inteiro') === `Tema comprido ${LONGO}`, 'aberto, o tema aparece inteiro, numa caixa que rola'); await captar('tema-longo'); await fecharASala(page);
+    await page.click('#novo-carrossel'); await page.click('[data-de="texto"]');
+  }
   await page.fill('#nc-texto', '<b>Como cobrar</b>\n\nSem vergonha nenhuma.'); await page.click('#nc-criar'); await page.waitForSelector('#pedir-carrossel', { state: 'hidden' });
   await ate(page.waitForSelector(cartao('<b>Como cobrar</b>')), 'o texto colado vira carrossel, e o que tem nele aparece como texto');
   passo = 'cancelar e voltar';
