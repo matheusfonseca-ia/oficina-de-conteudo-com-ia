@@ -2,7 +2,7 @@
 // leitura.html. The two reports are made from the folders alone, so they always have everything that is in --pasta, also from earlier runs.
 import fs from 'node:fs';
 import path from 'node:path';
-import { historiaEmTexto } from '../lib/apuracao.mjs';
+import { historiaEmTexto, respostaDoTema } from '../lib/apuracao.mjs';
 import { tarefaAgora } from '../lib/tarefa.mjs';
 import { todosOsFatos } from '../lib/paginas-da-historia.mjs';
 import { ehDaWeb, textoDaChamada, visualDe } from '../lib/carrossel.mjs';
@@ -82,7 +82,7 @@ export function guardarTexto({ app, id, destino }) {
   por('Slides', ...c.slides.flatMap((s, i) => [`### ${i + 1}`, Object.values(s.campos).flat().filter(Boolean).join('\n\n')]));
   if (c.de === 'texto') por('O que o dono escreveu', cs.origem(id));
   const tarefa = tarefaAgora(c.tarefa, c.slides); if (tarefa || f?.gesto) por('A tarefa', tarefa ? `Slide ${c.slides.findIndex(s => s.id === tarefa.slide) + 1}: ${tarefa.frase}` : 'A Oficina não sabe dizer qual é.', ...(f?.gesto ? [`Gesto: ${f.gesto}`] : []));
-  if (f?.pergunta) por('A resposta do tema', f.resposta || 'As páginas não respondem.');
+  if (f?.pergunta) por('A resposta do tema', respostaDoTema(f) || 'As páginas não respondem.');
   if (f?.achou) por('A história', historiaEmTexto(f));
   if (f?.candidatas?.length) por('Candidatas', f.candidatas.map((x, i) => `${i + 1}. ${x}`).join('\n'));
   const listar = l => l.map((x, i) => `${i + 1}. ${x.fato}\n   ${x.link}${x.semTexto ? '\n   A Oficina não conseguiu baixar esta página: o trecho é o que o agente anotou.' : ''}${x.trecho ? `\n   Na página: ${x.trecho}` : ''}`).join('\n');

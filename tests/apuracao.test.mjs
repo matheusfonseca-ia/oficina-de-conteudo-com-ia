@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { apurar, fatosEmTexto, historiaEmTexto, historiaNaTela, naoDizerEmTexto, provarNasPaginas } from '../lib/apuracao.mjs';
+import { apurar, fatosEmTexto, historiaEmTexto, historiaNaTela, naoDizerEmTexto, provarNasPaginas, respostaDoTema } from '../lib/apuracao.mjs';
 import { todosOsFatos } from '../lib/paginas-da-historia.mjs';
 import { Carrosseis } from '../lib/carrosseis.mjs';
 import { salvarPerfil } from '../lib/cerebro.mjs';
@@ -86,9 +86,9 @@ test('fato repetido conta uma vez; fatos diferentes da mesma página ficam', asy
   const l = [fato(1), fato(1, { fato: 'FATO  número 1', link: 'https://outro.example.com/x' }), fato(2, { link: fato(1).link }), fato(3, { link: fato(1).link })];
   const tres = (await depois([achada(l)])()).r; assert.equal(tres.achou, false, 'com o repetido seriam quatro'); assert.equal((await depois([achada([...l, fato(4)], { provas: { queria: [1], obstaculo: [3], fez: [4], fim: [5] } })])()).r.fatos.length, 4);
 });
-test('com menos de quatro fatos bons não tem história, e nada sobra dela', async () => {
+test('com menos de quatro fatos bons não tem história; sem fatos de apoio, ficam os dela, pra haver página pra conferir', async () => {
   for (const x of [achada(fatos(3)), achada([]), achada([...fatos(3), fato(9, { link: 'sem link' })]), { achou: false }, achada(fatos(5), { achou: false })]) {
-    const { r, pedidos } = await depois([x])(); assert.deepEqual(r, { achou: false, historia: '', fatos: [], motivo: 'nao-achou', chamadas: 1 }); assert.equal(pedidos.length, 1, 'não paga outra pesquisa por isso'); assert.equal(fatosEmTexto(r), '');
+    const { r, pedidos } = await depois([x])(); assert.deepEqual(r, { achou: false, historia: '', fatos: x.achou && x.fatos.length ? fatos(3) : [], motivo: 'nao-achou', chamadas: 1 }); assert.equal(pedidos.length, 1, 'não paga outra pesquisa por isso');
   }
 });
 test('sem abrir nenhuma página, quatro fatos com link bem escrito não são uma história', async () => {
@@ -125,7 +125,7 @@ test('a história diz quem, o que queria, o que atrapalhou, a virada e o como; a
   assert.deepEqual(r, { achou: true, historia: HISTORIA, ...GENTE, quem: 'Uma confeiteira de bairro', candidatas: ['A confeiteira: queria viver do bolo.', 'O sapateiro.', 'A costureira.'], fatos: fatos(4), motivo: null, chamadas: 1 });
 });
 test('sem uma das peças não é uma história completa: segue sem ela, sem pagar outra pesquisa', async () => {
-  for (const k of ['quem', 'queria', 'obstaculo', 'fez', 'porque', 'fim']) for (const vazio of [undefined, ' ', 7]) { const { r, pedidos } = await depois([achada(fatos(5), { [k]: vazio })])(); assert.deepEqual([r.achou, r.motivo, r.fatos, pedidos.length], [false, 'nao-achou', [], 1], k); }
+  for (const k of ['quem', 'queria', 'obstaculo', 'fez', 'porque', 'fim']) for (const vazio of [undefined, ' ', 7]) { const { r, pedidos } = await depois([achada(fatos(5), { [k]: vazio })])(); assert.deepEqual([r.achou, r.motivo, r.fatos.length, pedidos.length], [false, 'nao-achou', 3, 1], k); }
 });
 test('número derivado não derruba a história: o que queria e o que atrapalhou saem, o resto fica, e nada é pago de novo', async () => {
   const l = [fato(1, { fato: 'Em 1960 ela esperou três semanas e fechou a garrafa.' }), fato(2, { fato: 'Em 2013 a garrafa continuava fechada.' }), ...fatos(2, 3)], { r } = await depois([achada(l, { historia: 'Ela fechou a garrafa por 53 anos.', porque: 'A garrafa ficou 53 anos na janela.', queria: 'Esperar 53 anos.', obstaculo: 'Esperou 3 semanas.' })])();
@@ -152,6 +152,20 @@ test('o que a conferência reprovou fica com os fatos, com a passagem da página
 test('cada peça da história diz quais fatos a sustentam: sem obstáculo, ou com uma peça sem fato, não é história, sem pagar outra pesquisa', async () => {
   const apoio = [fato(20)], tudo = [...fatos(4), ...apoio].map(f => abriu(f.link)), caso = async resto => { const { r, pedidos } = await depois([usou(achada(fatos(4), { fatosDeApoio: apoio, gesto: 'anotar o pedido', ...resto }), ...tudo)])(); assert.equal(pedidos.length, 1); return [r.achou, r.fatos.length, r.motivo, r.gesto]; };
   assert.deepEqual(await caso({}), [true, 4, null, 'anotar o pedido']); for (const k of ['queria', 'obstaculo', 'fez', 'fim']) for (const ruim of [undefined, [], [9], ['x'], null]) assert.deepEqual(await caso({ provas: { ...PROVAS, [k]: ruim } }), [false, 1, 'nao-achou', undefined], `${k} ${ruim}`); for (const k of ['queria', 'obstaculo']) assert.equal((await caso({ [k]: ' ' }))[0], false, k); assert.equal((await caso({ provas: undefined }))[0], false); assert.equal((await caso({ provas: { queria: 1, obstaculo: '2', fez: ['3'], fim: [4] } }))[0], true, 'o número vale de qualquer jeito que venha');
+});
+test('resposta com número que os fatos dela não têm não é resposta', async () => {
+  const l = [fato(1, { fato: 'Misturar as contas custou R$ 14 mil a ela.' }), ...fatos(3, 2)], caso = async resposta => (await depois([achada(l, { pergunta: true, resposta, provas: { ...PROVAS, resposta: [1] } })])()).r.resposta; assert.equal(await caso('Custa R$ 14 mil, no caso dela.'), 'Custa R$ 14 mil, no caso dela.'); assert.equal(await caso('Custa até 27,5% do que entra.'), undefined);
+});
+test('resposta que a conferência recusou some dos pedidos', () => {
+  const f = { achou: true, pergunta: true, resposta: 'Vale a pena abrir empresa a partir de dez mil por mês.', fatos: fatos(4) }; assert.equal(respostaDoTema(f), f.resposta); for (const frase of ['Vale a pena abrir empresa a partir de dez mil por mês.', 'Abrir empresa vale a pena a partir de dez mil.']) assert.equal(respostaDoTema({ ...f, naoDizer: [{ frase, pagina: '' }] }), '', frase); assert.equal(respostaDoTema({ ...f, naoDizer: [{ frase: 'Ele não sabia da dívida.', pagina: '' }] }), f.resposta); assert.equal(respostaDoTema(null), '');
+});
+const CENAS = ['Ela queria viver do bolo que vendia no balcão.', 'Em maio ninguém entrava na loja, e metade dos pedidos sumiu.', 'Passou a anotar cada encomenda num caderno azul.', 'No fim do ano reabriu a loja com a irmã.'].map((f, i) => fato(i + 1, { fato: f })), PECAS = { queria: 'Viver do bolo.', obstaculo: 'Ninguém entrava na loja.', fez: 'Anotou cada encomenda num caderno.', fim: 'Reabriu a loja com a irmã.' };
+test('esqueceu "provas", ou contou do zero: o fato de cada peça é achado pelas palavras, e a história não se perde', async () => {
+  const caso = async (provas, pecas) => (await depois([achada(CENAS, { ...PECAS, ...pecas, provas })])()).r; for (const provas of [undefined, {}, null, { queria: [], obstaculo: ['x'], fez: [77], fim: null }, { queria: [0], obstaculo: [1], fez: [2], fim: [3] }]) assert.equal((await caso(provas)).achou, true, JSON.stringify(provas));
+  const semNada = await caso(undefined, { obstaculo: 'O banco recusou o empréstimo.' }); assert.equal(semNada.achou, false, 'nenhum fato fala do banco'); assert.equal(semNada.fatos.length, 3, 'e três dos fatos provados ficam');
+});
+test('todas as peças apontando pro mesmo fato não provam uma história', async () => {
+  const provas = { queria: [1], obstaculo: [1], fez: [1], fim: [1] }, r = (await depois([achada([fato(1, { fato: 'A enfermeira levou uma planta pra sala sem janela.' }), ...fatos(3, 2)], { queria: 'Um ar mais fresco.', obstaculo: 'As colegas toparam na hora.', fez: 'Convidou as colegas.', fim: 'Virou espaço de todo mundo.', provas })])()).r; assert.equal(r.achou, false); assert.equal(r.fatos.length, 3); assert.equal((await depois([achada(CENAS, { ...PECAS, provas })])()).r.achou, true, 'apontou errado, mas as palavras dizem quais são');
 });
 test('gesto que ensina regra, ou que precisa de condição, não vai pra escrita', async () => { for (const [gesto, fica] of [['guardar o próximo recibo no dia', true], ['pagar o carnê-leão do mês', false], ['regar, desde que a terra esteja seca', false]]) assert.equal((await depois([achada(fatos(4), { gesto })])()).r.gesto, fica ? gesto : undefined); });
 test('o tema que pergunta tem resposta quando um fato sustenta; sem ela, fica dito que faltou', async () => {
