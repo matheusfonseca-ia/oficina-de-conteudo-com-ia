@@ -43,12 +43,14 @@ test('o passo que está sendo feito, e o que já foi, aparecem mesmo fora da lis
   assert.deepEqual(resumo(andarPassos({ passo: 'som', passos: ['cortes', 'conferencia'], vistos: ['graficos'] })), ['Cortes:falta', 'Gráficos:feito', 'Som:agora', 'Conferência:falta']);
 });
 
-test('o motor volta a um passo já feito, ou esquece de dizer qual, e a marca não recua', () => {
-  assert.deepEqual(seguir(['transcricao', 'cortes', 'legendas', 'cortes', null], ['transcricao', 'cortes', 'legendas']).slice(2), Array(3).fill('T✓ C✓ L●'));
+test('o motor volta a um passo já visto: é ele que está sendo feito, e os outros ficam com ✓; sem dizer qual, nada muda', () => {
+  assert.deepEqual(seguir(['transcricao', 'cortes', 'legendas', 'cortes', null, 'legendas'], ['transcricao', 'cortes', 'legendas']).slice(2), ['T✓ C✓ L●', 'T✓ C● L✓', 'T✓ C● L✓', 'T✓ C✓ L●']);
 });
 
-test('as duas edições de verdade: nenhum ✓ antes da hora', () => {
+test('as edições de verdade: nenhum ✓ antes da hora', () => {
   const marcas = ({ linha }) => seguir(linha.filter(([, etapa]) => etapa !== 'previa').map(l => l[3])).filter((x, i, l) => x !== l[i - 1]);
   assert.deepEqual(marcas(EDICOES.edicao1), [null, 'T· C● G· L· S· F·', 'T· C✓ G● L· S· F·', 'T✓ C✓ G✓ L✓ S✓ F●']);
   assert.deepEqual(marcas(EDICOES.edicao2), [null, 'T● C· G· L· S· F·', 'T✓ C● G· L· S· F·', 'T✓ C✓ G· L· S● F·', 'T✓ C✓ G● L· S✓ F·', 'T✓ C✓ G✓ L✓ S✓ F●']);
+  // The graphics are planned, then comes the sound, and then the graphics are drawn.
+  assert.deepEqual(marcas(EDICOES.edicao4), [null, 'T● C· G· L· S· F·', 'T✓ C● G· L· S· F·', 'T✓ C✓ G● L· S· F·', 'T✓ C✓ G✓ L· S● F·', 'T✓ C✓ G● L· S✓ F·', 'T✓ C✓ G✓ L✓ S✓ F●']);
 });

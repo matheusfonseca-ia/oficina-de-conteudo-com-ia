@@ -52,7 +52,8 @@ try {
   await abrirNaSala(p, 'edicao', 'estilos'); await p.fill(`${E} [data-rascunho="estilo-link"]`, 'https://www.inst'); await p.evaluate(() => { document.querySelector('#sec-edicao [data-rascunho="estilo-link"]').dataset.eu = '1'; });
   andar({ passo: 'legendas', progresso: 0.6, mensagem: 'Colocando as legendas' }); await naTela('Colocando as legendas');
   ok(await p.evaluate(() => { const c = document.activeElement; return c.dataset.eu === '1' && c.value === 'https://www.inst'; }), 'a barra andou e o campo que você está digitando é o mesmo');
-  andar({ passo: 'graficos', progresso: 0.5, mensagem: 'Corrigindo um gráfico' }); await naTela('Corrigindo um gráfico'); ok(/Cortes:falta Gráficos:feito Legendas:agora/.test(await passos()), 'o motor voltou um passo: a mensagem muda e as marcas ficam');
+  andar({ passo: 'graficos', progresso: 0.5, mensagem: 'Corrigindo um gráfico' }); await naTela('Corrigindo um gráfico'); ok(/Cortes:falta Gráficos:agora Legendas:feito/.test(await passos()), `o motor voltou um passo: é ele que está sendo feito, e o outro fica com ✓ (${await passos()})`);
+  andar({ passo: 'legendas', progresso: 0.6, mensagem: 'Voltando pras legendas' }); await naTela('Voltando pras legendas'); ok(/Gráficos:feito Legendas:agora/.test(await passos()), 'e de volta');
   { const antes = await tv(); await p.waitForTimeout(3300); ok(await tv() === antes, 'duas leituras iguais não redesenham a TV'); }
 
   passo = 'com o tempo';
