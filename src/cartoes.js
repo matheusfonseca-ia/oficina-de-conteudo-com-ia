@@ -65,7 +65,7 @@ export const pastaDoVideo = (v, espera = false) => ({ id: v.id, nome: v.tema || 
 export function foiPraOutraSala(v) {
   const sala = salaDoVideo(v), destino = v.etapa === 'cancelado' ? 'Cancelados' : sala ? NOMES[sala] : 'Prontos';
   const pra = destino === NOMES.roteiro ? 'pro' : 'pra', ir = sala ? `<button class="forte" data-abrir="${sala}" data-item="${esc(v.id)}">Ir ${pra} ${destino}</button>` : '<button class="forte" data-acao="assistir">Ver em Prontos</button>';
-  return `<div data-id="${esc(v.id)}">${voltar(v.tema || v.id, v.erro?.mensagem || v.andamento?.mensagem || textoDaEspera(v))}<div class="ficha"><h3>Foi ${pra} ${destino}</h3><div class="acoes">${ir}</div></div></div>`;
+  return `<div class="foi" data-id="${esc(v.id)}">${voltar(v.tema || v.id, v.erro?.mensagem || v.andamento?.mensagem || textoDaEspera(v))}<div class="ficha"><h3>Foi ${pra} ${destino}</h3><div class="acoes">${ir}</div></div></div>`;
 }
 
 // `cartoes`: [{ id, numero, nome, selo, ok, corpo, acoes }]. `atual`: the id on screen.
@@ -91,12 +91,14 @@ export function criarSecao(secao, { html, clique, tem, colunas = false, depois =
   const el = $(`#sec-${secao}`); let compondo = false; // between the accent and its letter a repaint would lose the accent
   const s = { aberta: null, naLista: true, naTela: new Map(), modificando: new Set(), el };
   s.vendo = id => salaAberta() === secao && s.aberta === id && (!colunas || !s.naLista || largo());
+  // No sound from a player that is not on the screen: the other side of the narrow window, or a room that was left.
+  const calar = () => { for (const v of el.querySelectorAll('video')) if (!visivel(v)) v.pause(); };
   s.desenhar = () => {
     const estado = window.ESC.ultimoEstado;
     if (!estado || salaAberta() !== secao || compondo) return;
     if (el.contains(document.activeElement) && document.activeElement.matches('input[type="datetime-local"], input[type="color"]')) return; // choosing the time or the colour: wait
     const v = estado.videos.find(x => x.id === s.aberta), era = el.contains(document.activeElement) ? document.activeElement : clicado;
-    pintar(el, html(s, estado, v && !tem(v) ? foiPraOutraSala(v) : null)); depois?.(el, estado); acolherFoco(era);
+    pintar(el, html(s, estado, v && !tem(v) ? foiPraOutraSala(v) : null)); calar(); depois?.(el, estado); acolherFoco(era);
   };
   // The keyboard goes on from somewhere: a repaint takes away the button that was clicked, or the field of a video that left.
   // `era`: who had the focus. The same button drawn again, or Voltar, or the folder the student came from.
@@ -105,7 +107,7 @@ export function criarSecao(secao, { html, clique, tem, colunas = false, depois =
   function acolherFoco(era) {
     if (document.activeElement !== document.body || !era || camadaDeCima()?.id !== 'sala') return;
     if (era.isConnected && era.disabled) return; // whoever disabled it is still working: at the next drawing
-    const alvo = [era.isConnected ? era : mesmoBotao(era), el.querySelector('.voltar'), el.querySelector('.pasta.aqui'), daPasta && el.querySelector(daPasta), el.querySelector('.pasta'), ...el.querySelectorAll('button:not(:disabled)')].find(visivel);
+    const alvo = [era.isConnected ? era : mesmoBotao(era), el.querySelector('.voltar'), el.querySelector('.foi button.forte'), el.querySelector('.pasta.aqui'), daPasta && el.querySelector(daPasta), el.querySelector('.pasta'), ...el.querySelectorAll('button:not(:disabled)')].find(visivel);
     clicado = null; alvo?.focus({ preventScroll: true });
   }
   for (const ev of ['focusin', 'pointerdown']) document.addEventListener(ev, () => { clicado = null; }, true);
@@ -135,6 +137,6 @@ export function criarSecao(secao, { html, clique, tem, colunas = false, depois =
     else clique(d, b);
   });
   if (enviar) el.addEventListener('submit', e => { e.preventDefault(); enviar(e.target); });
-  aoMudarSala(sala => { compondo = false; if (sala !== secao) for (const v of el.querySelectorAll('video')) v.pause(); s.desenhar(); }); // closed in the middle of an accent, the field never says it ended
+  aoMudarSala(sala => { compondo = false; if (sala !== secao) calar(); s.desenhar(); }); // closed in the middle of an accent, the field never says it ended
   return s;
 }

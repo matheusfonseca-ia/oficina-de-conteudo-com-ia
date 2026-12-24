@@ -7,8 +7,8 @@ import { comoEditarDeNovo, ehCarrossel, salaDaEtapa, textoDaEspera } from '../li
 import { escolhidaDaPostagem, opcoesDaPostagem } from '../lib/postagem.mjs';
 import { agir } from './acoes.js';
 import { blocoDeErro, comecarPor, criarSecao, duas, enderecoDaImagem, nadaAberto, pastas, voltar, leitor, grupo, decisao, campo, imagem, paragrafos } from './cartoes.js';
-import { agendado, blocoPublicar, linksDosPosts, mudouPublicar, pintarPublicar, quandoCarregarContas, quandoSai, redesDaPublicacao } from './publicar.js';
-import { aoAbrirItem } from './janela.js';
+import { agendado, barraPublicar, blocoPublicar, levarAoQueFalta, linksDosPosts, mudouPublicar, pintarPublicar, quandoCarregarContas, quandoSai, redesDaPublicacao } from './publicar.js';
+import { aoAbrirItem, aoMudarSala } from './janela.js';
 import { esc, avisar, tirarAvisoDe, dois, plural, rascunho, esquecer, horaTexto, diaTexto } from './util.js';
 
 const DA_SALA = ['postagem', 'aprovacao-pacote', 'pronto-pra-postar', 'publicando', 'agendado'];
@@ -30,19 +30,19 @@ function resumoDoPost(v) {
 }
 
 // The captions still alive, as cards. `mexer`: the post waits for the approval.
-function cartoesDe(s, v, mexer, pfm) {
+function cartoesDe(s, v, mexer) {
   return opcoesDaPostagem(v.postagem).map((o, i) => ({ o, i })).filter(({ o }) => !o.recusada).map(({ o, i }) => {
     const chave = `${v.id}/${i}`, copiar = '<button data-acao="copiar">Copiar legenda</button>', refazendo = v.etapa === 'postagem' && v.refazerOpcao === i;
     const acoes = refazendo ? '<div class="trabalho">Refazendo com o que você pediu…</div>' : !mexer ? `<div class="acoes">${copiar}</div>`
       : s.modificando.has(chave) ? `<div class="mudanca"><textarea data-rascunho="legenda-${esc(chave)}" rows="3" placeholder="O que mudar nesta legenda? Ex.: mais curta, sem emoji" aria-label="O que mudar nesta legenda"></textarea><div class="acoes"><button data-desistir="${esc(chave)}">Cancelar</button><button class="forte" data-post="modificar" data-opcao="${i}">Pedir a mudança</button></div></div>`
-        : `<div class="acoes">${copiar}</div>${decisao([...(pfm || ehCarrossel(v) ? [] : ['<button class="forte" data-acao="aprovar">Aprovar</button>']), `<button data-modificar="${esc(chave)}">Modificar</button>`, `<button data-post="recusar" data-opcao="${i}">Recusar</button>`])}`;
+        : `<div class="acoes">${copiar}</div>${decisao([`<button data-modificar="${esc(chave)}">Modificar</button>`, `<button data-post="recusar" data-opcao="${i}">Recusar</button>`])}`;
     return { id: String(i), numero: o.numero, nome: `Legenda ${dois(o.numero)}`, curto: `Legenda ${o.numero}`, acoes,
       corpo: `<dl>${campo('Jeito', esc(o.angulo))}${campo('Título', o.titulo ? `<b>${esc(o.titulo)}</b>` : '')}${campo('Legenda', `<div class="texto-post">${paragrafos(o.legenda)}</div>`)}${campo('Hashtags', esc((o.hashtags || []).join(' ')))}</dl>` };
   });
 }
 
 // The finished video, ready to play. The address only changes with a new export, so a reading of the state never touches the player.
-const SEM_ARQUIVO = '<div class="sem-video">O arquivo deste vídeo não está mais na pasta da Oficina.</div>', NAO_TOCOU = '<div class="sem-video">O navegador não conseguiu tocar este vídeo. Baixe pra assistir.</div>';
+const SEM_ARQUIVO = '<div class="sem-video">O arquivo deste vídeo não está mais na pasta da Oficina.</div>', NAO_TOCOU = '<div class="sem-video nao-tocou">O navegador não conseguiu tocar este vídeo. Baixe pra assistir.</div>';
 function doVideo(v) {
   if (!v.exportadoEm) return SEM_ARQUIVO;
   const base = `/api/videos/${encodeURIComponent(v.id)}`;
@@ -53,7 +53,7 @@ function doVideo(v) {
 function doPost(s, v, pfm) {
   const carrossel = ehCarrossel(v), mudando = mudandoSlides(v), mexer = v.etapa === 'aprovacao-pacote' && parado(v), todas = opcoesDaPostagem(v.postagem), escolhida = escolhidaDaPostagem(v.postagem);
   // Out of the approval only the chosen one matters (the others stay in the ficha).
-  let cartoes = cartoesDe(s, v, mexer, pfm); if (!mexer && v.etapa !== 'postagem') cartoes = cartoes.filter(c => c.id === String(escolhida));
+  let cartoes = cartoesDe(s, v, mexer); if (!mexer && v.etapa !== 'postagem') cartoes = cartoes.filter(c => c.id === String(escolhida));
   const vista = cartoes.some(c => c.id === s.naTela.get(v.id)) ? s.naTela.get(v.id) : String(v.etapa === 'postagem' ? v.refazerOpcao ?? escolhida : escolhida);
   const recusadas = mexer ? todas.map((o, i) => ({ o, i })).filter(({ o }) => o.recusada) : [], chaveLixo = 'recusadas-' + v.id;
   const lixo = recusadas.length ? `<details data-guardado="${esc(chaveLixo)}"${abertos.has(chaveLixo) ? ' open' : ''}><summary class="grupo">Recusadas (${recusadas.length})</summary>${recusadas.map(({ o, i }) => `<div class="recusada"><span>Legenda ${dois(o.numero)} · ${esc(o.titulo || o.legenda.slice(0, 60))}</span><button data-post="recuperar" data-opcao="${i}">Recuperar</button></div>`).join('')}</details>` : '';
@@ -64,23 +64,28 @@ function doPost(s, v, pfm) {
   else if (mudando) extra = `<div class="trabalho">${esc(resumoDoPost(v))}</div>`;
   else if (v.etapa === 'postagem' && v.refazerOpcao === undefined) extra = `<div class="trabalho">${todas.length ? 'Escrevendo outras três…' : 'Escrevendo três legendas…'}</div>`;
   else if (v.etapa === 'publicando') extra = '<div class="trabalho">Enviando pro Post for Me…</div>';
-  else if (v.etapa === 'pronto-pra-postar') extra = `${naHora(v) ? '<div class="hora">Hora de postar!</div>' : ''}<div class="acoes"><button class="forte" data-acao="postado">Já postei</button>${carrossel ? '<button data-acao="voltar-pra-aprovacao">Voltar e mudar</button>' : ''}</div>`;
+  else if (v.etapa === 'pronto-pra-postar') extra = carrossel ? '<div class="etapa">Quer mudar algum slide ou a legenda antes de postar?</div><div class="acoes"><button data-acao="voltar-pra-aprovacao">Voltar e mudar</button></div>' : '';
   else if (v.etapa === 'agendado') extra = agendado(v);
   else if (v.etapa === 'aguardando-numeros') extra = redesDaPublicacao(v);
   else if (v.etapa === 'concluido') extra = linksDosPosts(v);
   if (extra) extra = `<div class="ficha">${extra}</div>`;
   // The Edição is making the slides again, or stopped halfway: this is where the carousel is, so this is where it is cancelled.
   if (salaDaEtapa(v.etapa) === 'edicao') extra += '<button class="link" data-acao="cancelar-edicao">Cancelar este carrossel</button>';
-  // A carousel has a single approval, for the slides and for the caption on screen; it closes the page.
+  // A carousel has a single approval, for the slides and for the caption on screen.
   const velhas = mexer && carrossel && v.carrossel?.legendasVelhas ? '<div class="aviso-sala">Os slides mudaram depois que estas legendas foram escritas.<div class="acoes"><button data-acao="refazer-legendas">Refazer as legendas</button></div></div>' : '';
-  const final = !mexer || !carrossel ? '' : `<div class="ficha aprovacao-final">${avisosDosSlides()}${!cartoes.length ? '<div class="etapa">Escolha uma legenda pra poder aprovar.</div>' : pfm ? blocoPublicar(v) : '<div class="etapa">Vale pros slides e pra legenda que está na tela.</div><div class="acoes"><button class="forte" data-acao="aprovar" data-trava>Aprovar</button></div>'}<button class="link" data-acao="recusar-carrossel">Recusar o carrossel</button></div>`;
-  const aprovar = !mexer ? '' : `${v.publicacao?.erro ? `<div class="erro">${esc(v.publicacao.erro)}</div>` : ''}${pfm && cartoes.length && !carrossel ? `<div class="ficha">${blocoPublicar(v)}</div>` : ''}`
-    + `${cartoes.length ? '' : '<div class="etapa explica">Você recusou todas. Recupere uma ou peça outras três.</div>'}${lixo}`
+  const final = !mexer || !carrossel ? '' : `<div class="ficha aprovacao-final">${avisosDosSlides()}${!cartoes.length ? '<div class="etapa">Escolha uma legenda pra poder aprovar.</div>' : pfm ? blocoPublicar(v) : '<div class="etapa">Aprovar vale pros slides e pra legenda que está na tela.</div>'}<button class="link" data-acao="recusar-carrossel">Recusar o carrossel</button></div>`;
+  const aprovar = !mexer ? '' : `${v.publicacao?.erro ? `<div class="erro">${esc(v.publicacao.erro)}</div>` : ''}${cartoes.length ? '' : '<div class="etapa explica">Você recusou todas. Recupere uma ou peça outras três.</div>'}${lixo}`
+    + (carrossel ? final : pfm && cartoes.length ? `<div class="ficha">${blocoPublicar(v)}</div>` : '')
     + `<form class="ficha" data-outras><h3>Quer outras legendas?</h3><textarea data-rascunho="outras-${esc(v.id)}" rows="2" placeholder="Diga o que você quer. Ex.: mais engraçada, falando com quem está começando" aria-label="Como você quer as outras legendas"></textarea><div class="acoes"><button>Pedir outras três</button></div></form>`
-    + final + (pfm ? '' : '<button class="link" data-acao="conectar-pfm">Conectar o Post for Me pra publicar daqui</button>');
-  // Three pieces, each redrawn on its own: a new caption does not touch the video. data-opcao: which caption the approval is about.
-  return `<div class="post" data-id="${esc(v.id)}"><div data-parte="topo">${voltar(v.tema || v.id, resumoDoPost(v))}</div><div class="post-lados${carrossel ? ' de-slides' : ''}"><div class="post-midia" data-parte="midia">${slides}</div>
-    <div data-parte="texto"><div${cartoes.length ? ` data-opcao="${esc(vista)}"` : ''}>${extra}${textos}${velhas}${carrossel && cartoes.length ? grupo('Legendas', leitor(cartoes, vista)) : leitor(cartoes, vista)}${sugestao}${aprovar}</div></div></div></div>`;
+    + (pfm ? '' : '<button class="link" data-acao="conectar-pfm">Conectar o Post for Me pra publicar daqui</button>');
+  // The bar at the bottom: the one thing to do now, always in view. While a change is being written, that is the thing to do.
+  const mudandoAqui = s.modificando.has(`${v.id}/${vista}`) || s.modificando.has(`slides-${v.id}`), legenda = `<b>Legenda ${todas[Number(vista)]?.numero}</b>`, daBarra = (recado, botao) => `<span>${recado}</span>${botao}`;
+  const barra = v.etapa === 'pronto-pra-postar' && parado(v) ? daBarra(naHora(v) ? '<b class="hora">Hora de postar!</b>' : 'Postou? Avise aqui.', '<button class="forte" data-acao="postado">Já postei</button>')
+    : !mexer || mudandoAqui ? '' : !cartoes.length ? daBarra('Falta uma legenda pra aprovar.', '<button class="forte" data-post="ir-pras-outras">Pedir outras legendas</button>')
+    : daBarra(carrossel ? `Os slides e a ${legenda}` : `Vai com a ${legenda}`, pfm ? barraPublicar(v) : `<button class="forte" data-acao="aprovar"${carrossel ? ' data-trava' : ''}>Aprovar</button>`);
+  // Pieces, each redrawn on its own: a new caption does not touch the video. data-opcao: which caption the approval is about.
+  return `<div class="post" data-id="${esc(v.id)}"><div class="rolagem"><div data-parte="topo">${voltar(v.tema || v.id, resumoDoPost(v))}</div><div class="post-lados${carrossel ? ' de-slides' : ''}"><div class="post-midia" data-parte="midia">${slides}</div>
+    <div data-parte="texto"><div${cartoes.length ? ` data-opcao="${esc(vista)}"` : ''}>${extra}${textos}${velhas}${carrossel && cartoes.length ? grupo('Legendas', leitor(cartoes, vista)) : leitor(cartoes, vista)}${sugestao}${aprovar}</div></div></div></div><div class="barra-do-post" data-parte="barra">${barra && `<div${cartoes.length ? ` data-opcao="${esc(vista)}"` : ''}>${barra}</div>`}</div></div>`;
 }
 
 // The posts that already went out stay here too.
@@ -107,9 +112,10 @@ export function iniciarPosts() {
     aoTrocar(_, opcao) { const v = oPost(); if (v?.etapa === 'aprovacao-pacote' && parado(v)) evento(v.id, { tipo: 'escolheu-legenda', opcao: Number(opcao) }).catch(err => console.warn('legenda:', err.message)); },
     clique(d, b) {
       if (cliqueNoCarrossel(d, b)) return;
-      if (d.acao === 'assistir') s.el.querySelector('.post-midia video')?.pause(); // it goes on in the bigger one
+      const v = oPost(); if (d.acao === 'publicar' && levarAoQueFalta(s.el, v)) return;
       if (d.acao) return void agir(b);
-      const v = oPost(), opcao = Number(d.opcao); if (!d.post || !v) return;
+      if (d.post === 'ir-pras-outras') return s.el.querySelector('[data-outras] textarea').focus();
+      const opcao = Number(d.opcao); if (!d.post || !v) return;
       if (d.post === 'modificar') {
         const chave = `${v.id}/${opcao}`, texto = rascunho('legenda-' + chave).trim();
         if (!texto) return avisar('Escreva o que mudar.');
@@ -122,7 +128,11 @@ export function iniciarPosts() {
       s.fazer(async () => { await evento(v.id, { tipo: 'revisar', texto: texto || 'Quero outras opções, diferentes destas.' }); esquecer(chave); s.naTela.delete(v.id); }, form.querySelector('button'));
     } });
   aoAbrirItem('postagem', ({ item, chave }) => { s.chegar(item, chave); });
-  s.el.addEventListener('error', e => { if (e.target.matches?.('.post-midia video')) e.target.outerHTML = NAO_TOCOU; }, true);
+  s.el.addEventListener('error', e => { if (e.target.matches?.('.post-midia video')) { e.target.hidden = true; e.target.insertAdjacentHTML('afterend', NAO_TOCOU); } }, true);
+  // Until it knows its own size, Chrome draws the player with none: src/shell.html keeps the place.
+  s.el.addEventListener('loadedmetadata', e => { e.target.dataset.tamanho = 'sabe'; }, true);
+  // Every way into the room is another try for a player that failed.
+  aoMudarSala(() => { for (const v of s.el.querySelectorAll('.post-midia video[hidden]')) { v.parentElement.querySelector('.nao-tocou')?.remove(); v.hidden = false; v.load(); } });
   iniciarCarrossel(s);
   quandoCarregarContas(s.desenhar);
   const mudou = e => { const campo = e.target.closest?.('.publicar input'), v = oPost(); if (campo && v) mudouPublicar(campo, s.el, v); };

@@ -37,6 +37,7 @@ function achar({ quem, seletor, raiz }) {
 // disables its button before the window shows up (a disabled button loses the focus).
 export function aoAbrir(id, quem = document.activeElement) {
   const el = elementoDe(id); if (!el) return;
+  for (const v of document.querySelectorAll('video')) if (!el.contains(v)) v.pause(); // what is under it is not being watched
   if (!anteriores.has(id)) anteriores.set(id, lembrar(quem));
   // Under another window, the focus stays up there.
   if (camadaDeCima()?.id === id && !el.contains(document.activeElement)) focaveis(el)[0]?.focus({ preventScroll: true });

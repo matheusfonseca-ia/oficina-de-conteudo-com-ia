@@ -13,7 +13,7 @@ import { abrirSala, aoAbrirItem, aoMudarSala, salaAberta } from './janela.js';
 import { perguntarCarrossel } from './novo-carrossel.js';
 
 const ESTILO = 'estilo'; // the "folder" of the scripts born from a model (pastaId null)
-let banco = null, revLida = null, lendo = false, apifyLigado = false;
+let banco = null, falhou = false, revLida = null, lendo = false, apifyLigado = false;
 const modificando = new Set();          // ideas with the "what to change" field open
 const vistasAqui = new Set();           // ideas seen for the first time since the room opened: seen is not decided
 const novasAqui = new Set();            // unseen ideas of the folder that is open (the server already marked them as seen)
@@ -103,29 +103,35 @@ function pastaDeIdeias(p) {
     + pedidosHtml('ideias', x => x.pastaId === p.id) + (todas.length ? `<div class="ideias">${todas.map(cartaoDaIdeia).join('')}</div>` : '') + recusadasDe(p.id)
     + `<form class="ficha nova-pesquisa" data-pesquisa="${esc(p.id)}"><h3>${vazia ? 'Buscar ideias pra esta pasta' : 'Buscar mais ideias pra esta pasta'}</h3><textarea data-rascunho="pesquisa-${esc(p.id)}" rows="2" maxlength="300" placeholder="Quer um assunto específico? Pode deixar em branco" aria-label="Assunto (opcional)"></textarea><div class="acoes"><button>Buscar ideias</button></div></form>`;
 }
+// Nothing of the bank yet, or it could not be read: the videos of the room do not depend on it.
+const SEM_BANCO = 'A Oficina tenta de novo sozinha em alguns segundos. Se continuar assim, feche e abra a Oficina.';
+const semBanco = oQue => (falhou ? `<div class="ficha"><div class="erro">Não consegui abrir ${oQue}.</div><div class="etapa">${SEM_BANCO}</div></div>` : '<div class="trabalho">Abrindo…</div>');
 function htmlDasIdeias(_, e, foi) {
-  if (!banco) return '';
   const daqui = e.videos.filter(v => salaDoVideo(v) === 'pesquisa'), espera = daqui.filter(v => v.erro || esperandoVoce(v, e));
-  if (!foi) s.escolher([...daqui.map(v => v.id), ...banco.pastas.map(p => PASTA + p.id)]);
-  const v = daqui.find(x => x.id === s.aberta), aberta = banco.pastas.find(p => p.id === pastaAberta());
+  const asPastas = banco?.pastas || [];
+  if (!foi) s.escolher([...daqui.map(v => v.id), ...asPastas.map(p => PASTA + p.id)]);
+  const v = daqui.find(x => x.id === s.aberta), aberta = asPastas.find(p => p.id === pastaAberta());
   if (aberta && s.vendo(s.aberta)) marcarVistas(aberta.id);
-  const nasPastas = banco.pastas.map(p => {
+  const nasPastas = asPastas.map(p => {
     const lista = vivas(p.id), novas = lista.filter(i => !i.vista || (p === aberta && novasAqui.has(i.id))).length;
     return { id: PASTA + p.id, nome: p.nome, sobre: p.sobre, conta: novas ? plural(novas, 'nova', 'novas') : '', etapa: lista.length ? plural(lista.length, 'ideia', 'ideias') : 'Nenhuma ideia ainda', aqui: p === aberta };
   });
   const cartao = (x, sim = false) => ({ ...pastaDoVideo(x, sim), aqui: x.id === s.aberta }), comNovas = nasPastas.find(p => p.conta);
   const nada = () => (espera.length ? nadaAberto(espera.length === 1 ? 'Um vídeo espera você' : `${espera.length} vídeos esperam você`, 'Escolha a referência e o Roteiro começa a escrever.', comecarPor(espera))
+    : !banco ? (falhou ? nadaAberto('Não consegui abrir as suas pastas', SEM_BANCO) : '')
     : nadaAberto('Escolha uma pasta', 'Cada ideia que a Pesquisa traz fica guardada numa das suas pastas. Abra uma na lista, ou escreva um assunto novo lá em cima.', comNovas ? comecarPor([comNovas], 'Ver as ideias novas') : ''));
   // A request of the folder on the right shows up there.
   return buscaNova(!foi && !v && !espera.length && !comNovas && !(aberta && vivas(aberta.id).some(emAberto))) + duas({ aberto: !s.naLista && !!s.aberta, detalhe: foi || (v ? doVideo(v) : aberta ? pastaDeIdeias(aberta) : nada()),
-    lista: pedidosHtml('ideias', x => !aberta || x.pastaId !== aberta.id || s.naLista) + grupo('Esperando você', pastas(espera.map(x => cartao(x, true)))) + grupo('Trabalhando', pastas(daqui.filter(x => !espera.includes(x)).map(x => cartao(x))))
-      + `<div class="grupo">Suas pastas<button data-editar-pastas>Mudar pastas</button></div>${pastas(nasPastas)}` });
+    lista: (banco ? pedidosHtml('ideias', x => !aberta || x.pastaId !== aberta.id || s.naLista) : '') + grupo('Esperando você', pastas(espera.map(x => cartao(x, true)))) + grupo('Trabalhando', pastas(daqui.filter(x => !espera.includes(x)).map(x => cartao(x))))
+      + `<div class="grupo">Suas pastas${banco ? '<button data-editar-pastas>Mudar pastas</button>' : ''}</div>${banco ? pastas(nasPastas) : semBanco('as suas pastas')}` });
 }
 
 // ---- the new scripts and the models, for the Roteiro ----
 export const idsDosRoteiros = () => (banco ? [...vivas(ESTILO).map(i => IDEIA + i.id), ...banco.modelos.map(m => MODELO + m.id)] : []);
+// Something of the list that is not an item: with nothing else in the room, it still has to be reached.
+export const soNaLista = () => !banco || banco.pedidos.some(p => p.tipo === 'estilo') || daPasta(ESTILO).some(i => i.status === 'recusada');
 export function listaDosRoteiros() {
-  if (!banco) return '';
+  if (!banco) return `<div class="grupo">Roteiros novos e modelos</div>${semBanco('os roteiros novos e os modelos')}`;
   // Seen once one of them is open, or nothing is. While reading something else, they go on waiting in the column.
   if (!sRoteiro.aberta || sRoteiro.naLista || semPrefixo(IDEIA, sRoteiro.aberta)) marcarVistas(ESTILO);
   const aqui = id => sRoteiro.aberta === id, novos = vivas(ESTILO), pedidos = pedidosHtml('estilo');
@@ -189,7 +195,8 @@ function chegouAgora() {
 async function ler() {
   if (lendo) return;
   lendo = true;
-  try { const antes = banco; banco = await api.get('/api/ideias'); revLida = banco.rev; if (antes) avisarNovidades(antes); desenhar(); chegouAgora(); }
+  try { const antes = banco; banco = await api.get('/api/ideias'); falhou = false; revLida = banco.rev; if (antes) avisarNovidades(antes); desenhar(); chegouAgora(); }
+  catch (e) { if (!banco && !falhou) { falhou = true; desenhar(); } throw e; } // the next reading of the state tries again
   finally { lendo = false; }
 }
 // Every reading of the state (1.5 s): the bank is asked again only when it changed.

@@ -42,17 +42,33 @@ export const contasDe = id => contasPFM.get(id);
 // "Onde postar" + "Quando". Ticks and the date are painted after the render (pintarPublicar), so toggling them never
 // changes the HTML that the section compares.
 export function blocoPublicar(v) {
-  const info = contasPFM.get(v.id), titulo = '<div class="titulo-bloco">Onde postar</div>', carrossel = ehCarrossel(v), trava = carrossel ? ' data-trava' : '', cancelar = `<button data-acao="aprovar"${trava}>Postar na mão</button>`;
-  if (!info || info.carregando) return `<div class="publicar">${titulo}<div class="etapa">Carregando suas redes…</div><div class="acoes"><button class="forte" disabled>Publicar</button>${cancelar}</div></div>`;
-  if (info.erro) return `<div class="publicar">${titulo}<div class="erro">${esc(info.erro)}</div><div class="acoes">${cancelar}</div></div>`;
-  if (!info.contas.length) return `<div class="publicar">${titulo}<div class="etapa">O Post for Me ainda não tem nenhuma rede conectada. Conecte as suas em <a href="https://app.postforme.dev" target="_blank" rel="noopener">app.postforme.dev</a> ou poste na mão.</div><div class="acoes">${cancelar}</div></div>`;
+  const info = contasPFM.get(v.id), titulo = '<div class="titulo-bloco">Onde postar</div>', carrossel = ehCarrossel(v), trava = carrossel ? ' data-trava' : '', cancelar = `<button data-acao="aprovar"${trava}>Postar na mão</button>`; // the main button is in the bar (barraPublicar)
+  if (!info || info.carregando) return `<div class="publicar">${titulo}<div class="etapa">Carregando suas redes…</div><div class="acoes">${cancelar}</div></div>`;
+  if (info.erro) return `<div class="publicar">${titulo}<div class="erro">${esc(info.erro)}</div></div>`;
+  if (!info.contas.length) return `<div class="publicar">${titulo}<div class="etapa">O Post for Me ainda não tem nenhuma rede conectada. Conecte as suas em <a href="https://app.postforme.dev" target="_blank" rel="noopener">app.postforme.dev</a> ou poste na mão.</div></div>`;
   // A network that does not take this carousel is off, with the reason.
   const redes = info.contas.map(c => { const nao = carrossel && motivoDaRede(c.plataforma, v.carrossel?.slides || 0), aviso = nao || (carrossel ? AVISOS_CARROSSEL : AVISOS_REDE)[c.plataforma]; return `<label class="rede${nao ? ' desligada' : ''}"><input type="checkbox" data-conta="${esc(c.id)}" data-foco="conta-${esc(c.id)}"${nao ? ' disabled' : ''}><span>${esc(rotuloConta(c))}</span></label>`
     + (aviso ? `<div class="aviso-rede">${esc(aviso)}</div>` : ''); }).join('');
   return `<div class="publicar">${titulo}${redes}<div class="titulo-bloco">Quando</div>
     <div class="quando"><label><input type="radio" name="quando" data-quando="agora" data-foco="agora">Publicar agora</label><label><input type="radio" name="quando" data-quando="agendar" data-foco="agendar">Agendar</label></div>
     <input type="datetime-local" data-campo="quando" aria-label="Dia e hora da publicação" hidden>
-    <div class="acoes"><button class="forte" data-acao="publicar"${trava}>Publicar</button>${cancelar}</div></div>`;
+    <div class="acoes">${cancelar}</div></div>`;
+}
+// The main button of a post that can be published: it publishes or, while a choice is missing, goes to it (levarAoQueFalta).
+export function barraPublicar(v) {
+  const info = contasPFM.get(v.id), trava = ehCarrossel(v) ? ' data-trava' : '';
+  if (!info || info.carregando) return '<button class="forte" disabled>Carregando suas redes…</button>';
+  return info.erro || !info.contas.length ? `<button class="forte" data-acao="aprovar"${trava}>Postar na mão</button>` : `<button class="forte" data-acao="publicar"${trava}>Publicar</button>`;
+}
+// The field with the choice that is missing, or null.
+function oQueFalta(el, v) {
+  const bloco = el.querySelector('.publicar'), hora = bloco?.querySelector('input[data-campo="quando"]'); if (!hora) return null;
+  if (!bloco.querySelector('input[data-conta]:checked')) return bloco.querySelector('input[data-conta]:not(:disabled)');
+  return escolhaDe(v.id).quando === 'agendar' && !hora.value ? hora : null;
+}
+export function levarAoQueFalta(el, v) {
+  const campo = oQueFalta(el, v); if (!campo) return false;
+  campo.focus({ preventScroll: true }); el.querySelector('.publicar').scrollIntoView({ block: 'center' }); campo.scrollIntoView({ block: 'nearest' }); return true;
 }
 export function pintarPublicar(el, v) {
   const bloco = el.querySelector('.publicar'); if (!bloco || !v) return;
@@ -64,7 +80,8 @@ export function pintarPublicar(el, v) {
     campo.hidden = e.quando !== 'agendar';
     if (document.activeElement !== campo) campo.value = e.editado ? e.horario : paraCampo(v.postagem?.horario);
   }
-  const btn = bloco.querySelector('button[data-acao="publicar"]'); if (btn) btn.textContent = e.quando === 'agendar' ? 'Agendar' : 'Publicar';
+  const btn = el.querySelector('button[data-acao="publicar"]'), falta = btn && oQueFalta(el, v);
+  if (btn) btn.textContent = falta?.dataset.conta ? 'Escolher onde postar' : falta ? 'Escolher dia e hora' : e.quando === 'agendar' ? 'Agendar' : 'Publicar';
 }
 // A tick, "agora"/"agendar" or the time changed.
 export function mudouPublicar(campo, el, v) {

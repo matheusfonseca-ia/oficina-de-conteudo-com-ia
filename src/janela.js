@@ -38,7 +38,7 @@ export function mostrarSala(sala) {
   // What had the focus stayed in the other room, or was the shortcut that is hidden now.
   if (trocou && camadaDeCima()?.id === 'sala' && !(el.contains(document.activeElement) && document.activeElement.checkVisibility()))
     [`#sec-${sala} .voltar`, `#sec-${sala} .pasta.aqui`, '#sala-topo [data-sala]:not([hidden])'].map($).find(c => c?.checkVisibility()).focus({ preventScroll: true });
-  for (const c of ['#sala-corpo', `#sec-${sala} .lado-detalhe`].map($)) if (c) c.scrollTop = 0;
+  for (const c of ['#sala-corpo', `#sec-${sala} .lado-detalhe`, `#sec-${sala} .rolagem`].map($)) if (c) c.scrollTop = 0;
   $(`#sec-${sala} .pasta.aqui`)?.scrollIntoView({ block: 'nearest' });
 }
 export function fecharSala() {

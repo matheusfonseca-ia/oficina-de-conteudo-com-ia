@@ -5,7 +5,7 @@ import { esperandoVoce, salaDoVideo } from '../lib/esperando.mjs';
 import { textoDaEspera } from '../lib/ficha.mjs';
 import { aoAbrirItem } from './janela.js';
 import { ajuste, blocoDeErro, comecarPor, duas, folha, grupo, leitura, nadaAberto, pastaDoVideo, pastas, pularPostagem, trabalho, trilha, voltar } from './cartoes.js';
-import { criarSalaComIdeias, detalheDosRoteiros, idsDosRoteiros, ligarRoteiro, listaDosRoteiros, mostrarNosRoteiros } from './ideias.js';
+import { criarSalaComIdeias, detalheDosRoteiros, idsDosRoteiros, ligarRoteiro, listaDosRoteiros, mostrarNosRoteiros, soNaLista } from './ideias.js';
 import { comAviso, esc } from './util.js';
 
 const oRoteiro = v => folha(v.roteiro) + (v.referencia ? `<div class="etapa">Inspirado em: ${esc(v.referencia.titulo)}</div>` : '');
@@ -28,8 +28,8 @@ function html(s, e, foi) {
     : gravar.length ? nadaAberto(gravar.length === 1 ? 'Um roteiro pronto pra gravar' : `${gravar.length} roteiros prontos pra gravar`, 'Abra o roteiro, grave o vídeo e mande o arquivo.', comecarPor(gravar))
     : ids.length ? nadaAberto('Escolha um roteiro', 'Clique num roteiro da lista pra ler ele inteiro aqui.')
     : nadaAberto('Nenhum roteiro ainda', 'Escolha uma ideia na Pesquisa e clique em <b>Fazer vídeo</b>. O roteiro aparece aqui pra você ler e aprovar.', '<button class="forte" data-abrir="pesquisa" data-chave="lista">Ver as ideias</button>'));
-  // With nothing to open, the narrow window shows where to start.
-  return duas({ aberto: !ids.length || (!s.naLista && !!s.aberta), detalhe: foi || (v ? doVideo(v) : detalheDosRoteiros(s.aberta) || nada()),
+  // With nothing to open nor to list, the narrow window shows where to start.
+  return duas({ aberto: (!ids.length && !soNaLista()) || (!s.naLista && !!s.aberta), detalhe: foi || (v ? doVideo(v) : detalheDosRoteiros(s.aberta) || nada()),
     lista: grupo('Esperando você', lista(espera, true)) + grupo('Esperando a gravação', lista(gravar, true)) + grupo('Trabalhando', lista(andando)) + listaDosRoteiros() });
 }
 

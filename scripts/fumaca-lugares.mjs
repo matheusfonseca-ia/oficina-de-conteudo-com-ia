@@ -55,6 +55,7 @@ const V = {
   slidesQuebrados: por('Slides que falharam', 'montando-carrossel', { tipo: 'carrossel', bruto: null, postagem, erro: falha('edicao') }),
   slides: por('Carrossel sem estilo', 'esperando-estilo', { tipo: 'carrossel', bruto: null }),
   legenda: por('Post pra aprovar', 'aprovacao-pacote', { postagem }), envio: por('Envio que falhou', 'publicando', { postagem, erro: falha('postagem'), publicacao: publicacao({ spc_yt: conta('enviando', { postId: null }) }, { postIds: [] }) }),
+  longa: por('Legenda comprida pra aprovar', 'aprovacao-pacote', { postagem: { ...postagem, opcoes: [opcao(1, 'Uma linha da legenda que conta a história inteira.\n\n'.repeat(14)), opcao(2, 'Legenda dois')] } }), paraPostar: por('Falta só postar', 'pronto-pra-postar', { postagem }), fica: por('Fica na Pesquisa', 'escolha-referencia', { pesquisa: { referencias } }),
   publicar: por('Post pra publicar', 'aprovacao-pacote', { postagem }), agendado: por('Post agendado', 'agendado', { postagem, publicacao: publicacao({ spc_yt: conta('esperando') }) }),
   redeA: por('Rede que falhou', 'aguardando-numeros', { postagem, analise: { proxima: null, leituras: [] }, publicacao: publicacao({ spc_yt: conta('falhou', { erro: 'Vídeo curto' }), spc_ig: conta('publicado', { plataforma: 'instagram', link: 'https://example.com/ig' }) }, { publicadoEm: new Date().toISOString() }) }),
   redeB: por('Outra rede que falhou', 'aguardando-numeros', { postagem, analise: { proxima: null, leituras: [] }, publicacao: publicacao({ spc_yt: conta('falhou'), spc_ig: conta('publicado', { plataforma: 'instagram' }) }, { publicadoEm: new Date().toISOString() }) }),
@@ -194,7 +195,9 @@ async function carrossel(p) {
   aceitar(p); await clicar(p, 'edicao', V.slides, 'cancelar-edicao', () => nota(V.slides, 'edição cancelada')); await p.click(acao('edicao', 'voltar-pra-edicao')); await nota(V.slides, 'voltou pra edição'); aceitar(p); await etapaNaTela(p, V.slides, 'esperando-estilo'); await p.click(acao('edicao', 'cancelar-edicao')); await etapaNaTela(p, V.slides, 'cancelado');
   estiloPronto(app, 'Caderno');
   const { id } = await chamar('api/carrosseis', { de: 'tema', texto: 'Organizar a semana', objetivo: 'ensinar', chamada: { para: 'seguir' } }); await etapaNaTela(p, id, 'aprovacao-pacote');
-  await fecharASala(p); await p.click(`#lista [data-item="${id}"]`); await p.waitForSelector('#sec-postagem .slide-atual img'); ok(await p.locator('#sec-postagem .tira [data-slide]').count() === 6, 'o carrossel na coluna abre direto nele, na Postagem'); { const f = await caixa(p, '#sec-postagem .moldura'), t = await caixa(p, '#sec-postagem .ideia'); ok(f.x + f.width <= t.x, 'os slides de um lado e as legendas do outro'); } await captar(p, 'carrossel');
+  await fecharASala(p); await p.click(`#lista [data-item="${id}"]`); await p.waitForSelector('#sec-postagem .slide-atual img'); ok(await p.locator('#sec-postagem .tira [data-slide]').count() === 6, 'o carrossel na coluna abre direto nele, na Postagem'); { const f = await caixa(p, '#sec-postagem .moldura'), t = await caixa(p, '#sec-postagem .ideia'); ok(f.x + f.width <= t.x, 'os slides de um lado e as legendas do outro');
+    ok((await caixa(p, '#sec-postagem .aprovacao-final')).y < (await caixa(p, '#sec-postagem [data-outras]')).y, 'a aprovação do carrossel vem antes de pedir outras legendas');
+    for (const [w, h] of TAMANHOS) { await p.setViewportSize({ width: w, height: h }); await conferirBarra(p, 'carrossel', `em ${w}x${h}`); } await p.setViewportSize({ width: 1440, height: 900 }); } await captar(p, 'carrossel');
   const slides = () => app.carrosseis.ler(id).slides, ate2 = async (f, msg) => { for (let i = 0; i < 100 && !f(); i++) await p.waitForTimeout(100); ok(f(), msg); };
   { const ordem = slides().map(x => x.id); await p.click('#sec-postagem .tira [data-slide] >> nth=1'); await p.click('#sec-postagem [data-slide-acao="depois"]:enabled'); await ate2(() => slides()[2].id === ordem[1], 'data-slide-acao depois: postagem');
     app.carrosseis.guardar(id, c => { c.slides[2].desenho = '<svg viewBox="0 0 10 10"><rect width="5" height="5"/></svg>'; }); await p.click('#sec-postagem [data-slide-acao="sem-imagem"]'); await ate2(() => !slides()[2].desenho, 'data-slide-acao sem-imagem tira o desenho'); await p.click('#sec-postagem [data-slide-acao="desenho"]'); await ate2(() => !!slides()[2].desenho, 'data-slide-acao desenho: postagem'); }
@@ -205,13 +208,13 @@ async function carrossel(p) {
   await etapaNaTela(p, id, 'montando-carrossel'); await ate(p.waitForSelector(acao('postagem', 'cancelar-edicao'), { timeout: 4000 }), 'refazendo os slides, dá pra cancelar o carrossel'); aceitar(p); await p.click(acao('postagem', 'cancelar-edicao'), { timeout: 2000 }); await ate(nota(id, 'edição cancelada'), 'cancelar-edicao: postagem'); render.esperar = 0;
   await p.waitForSelector('#sec-postagem :text("Foi pra Cancelados")'); await p.click('#sec-postagem [data-abrir="edicao"]'); await p.click(acao('edicao', 'voltar-pra-edicao')); await p.click('#sec-edicao [data-abrir="postagem"]'); await etapaNaTela(p, id, 'aprovacao-pacote');
   aceitar(p); await clicar(p, 'postagem', V.slidesQuebrados, 'cancelar-edicao', () => nota(V.slidesQuebrados, 'edição cancelada'), async () => ok(await visivel(p, acao('postagem', 'tentar')), 'slides que falharam: tentar de novo')); await abrirNaSala(p, 'postagem', id);
-  await p.waitForSelector('#sec-postagem .aprovacao-final [data-acao="aprovar"]:enabled'); await p.click('#sec-postagem button:text-is("Modificar os slides")'); await p.fill('#sec-postagem [data-rascunho^="pedido-"]', 'mais direto'); await p.click('#sec-postagem [data-slide-acao="pedir"]'); await nota(id, 'pedido nos slides'); await p.waitForSelector(`${acao('postagem', 'desfazer-carrossel')}:enabled`, { timeout: 30_000 });
+  await p.waitForSelector('#sec-postagem .barra-do-post [data-acao="aprovar"]:enabled'); await p.click('#sec-postagem button:text-is("Modificar os slides")'); await p.fill('#sec-postagem [data-rascunho^="pedido-"]', 'mais direto'); await p.click('#sec-postagem [data-slide-acao="pedir"]'); await nota(id, 'pedido nos slides'); await p.waitForSelector(`${acao('postagem', 'desfazer-carrossel')}:enabled`, { timeout: 30_000 });
   await etapaNaTela(p, id, 'aprovacao-pacote'); aceitar(p); await p.click(acao('postagem', 'desfazer-carrossel')); await ate(nota(id, 'desfeito'), 'desfazer-carrossel: postagem');
-  await p.waitForSelector(`#sec-postagem .aprovacao-final [data-acao="aprovar"]:enabled`); await p.click('#sec-postagem .aprovacao-final [data-acao="aprovar"]'); await etapaNaTela(p, id, 'pronto-pra-postar'); await clicar(p, 'postagem', id, 'voltar-pra-aprovacao', () => nota(id, 'voltou pra aprovação'));
+  await p.waitForSelector(`#sec-postagem .barra-do-post [data-acao="aprovar"]:enabled`); await p.click('#sec-postagem .barra-do-post [data-acao="aprovar"]'); await etapaNaTela(p, id, 'pronto-pra-postar'); await clicar(p, 'postagem', id, 'voltar-pra-aprovacao', () => nota(id, 'voltou pra aprovação'));
   await clicar(p, 'postagem', id, 'recusar-carrossel', () => nota(id, 'carrossel recusado')); await ate(p.waitForSelector('#sec-postagem :text("Foi pra Cancelados")'), 'recusado, a janela diz que foi pra Cancelados');
   // Back from Cancelados, approved, posted; in Prontos, a picture that is gone is made again.
   await p.click('#sec-postagem [data-abrir="edicao"]'); await p.click(acao('edicao', 'voltar-pra-edicao')); await ate(p.waitForSelector('#sec-edicao :text("Foi pra Postagem")'), 'voltou de Cancelados: diz que foi pra Postagem'); await p.click('#sec-edicao [data-abrir="postagem"]');
-  await p.click('#sec-postagem .aprovacao-final [data-acao="aprovar"]:enabled'); await etapaNaTela(p, id, 'pronto-pra-postar'); { const [d] = await Promise.all([p.waitForEvent('download'), p.click(acao('postagem', 'baixar-slides'))]); ok(d.suggestedFilename().endsWith('.zip'), 'baixar-slides: postagem'); }
+  await p.click('#sec-postagem .barra-do-post [data-acao="aprovar"]:enabled'); await etapaNaTela(p, id, 'pronto-pra-postar'); { const [d] = await Promise.all([p.waitForEvent('download'), p.click(acao('postagem', 'baixar-slides'))]); ok(d.suggestedFilename().endsWith('.zip'), 'baixar-slides: postagem'); }
   await clicar(p, 'postagem', id, 'postado', () => nota(id, 'postado')); { const pasta = app.carrosseis.pasta(id, 'slides'); for (const a of fs.readdirSync(pasta)) fs.rmSync(path.join(pasta, a)); } await p.waitForFunction(i => !window.ESC.ultimoEstado.videos.find(v => v.id === i).capaEm, id);
   await fecharASala(p); await p.click('[data-acao-lista="historico"]'); await p.click(`#hist-lista [data-ver="${id}"]`); await p.click('#hist-video [data-acao="refazer-imagens"]'); await ate(p.waitForSelector('#hist-video .slides-prontos img', { timeout: 30_000 }), 'refazer-imagens: Prontos'); await p.keyboard.press('Escape');
   // The styles of carousel and the photos.
@@ -244,40 +247,89 @@ async function postagemEAnalise(p) {
 }
 async function comPostForMe(p) {
   await chamar('api/conexoes', { servico: 'postForMe', chave: CHAVE_PFM });
-  await abrirNaSala(p, 'postagem', V.publicar); await p.waitForSelector('#sec-postagem .publicar input[data-conta]'); await p.check('#sec-postagem .publicar .rede:has-text("YouTube") input'); await captar(p, 'postagem');
+  await abrirNaSala(p, 'postagem', V.publicar); await p.waitForSelector('#sec-postagem .publicar input[data-conta]');
+  for (const [w, h] of TAMANHOS) { await p.setViewportSize({ width: w, height: h }); await conferirBarra(p, 'post pra publicar', `em ${w}x${h}`); }
+  await p.click('#sec-postagem .barra-do-post button:text-is("Escolher onde postar")'); ok(await p.evaluate(() => { const r = document.activeElement.getBoundingClientRect(), c = document.querySelector('#sec-postagem .rolagem').getBoundingClientRect(); return document.activeElement.matches('.publicar input[data-conta]') && r.top >= c.top && r.bottom <= c.bottom; }) && store.carregar(V.publicar).etapa === 'aprovacao-pacote', 'sem rede marcada, o botão leva até "Onde postar" e não publica'); await p.setViewportSize({ width: 1440, height: 900 }); await p.check('#sec-postagem .publicar .rede:has-text("YouTube") input'); ok(await visivel(p, '#sec-postagem .barra-do-post button:text-is("Publicar")'), 'marcada a rede, o botão publica');
+  await p.check('#sec-postagem [data-quando="agendar"]'); await p.fill('#sec-postagem [data-campo="quando"]', ''); await p.click('#sec-postagem .barra-do-post button:text-is("Escolher dia e hora")'); ok(await p.evaluate(() => document.activeElement.matches('[data-campo="quando"]')) && store.carregar(V.publicar).etapa === 'aprovacao-pacote', 'agendar sem hora leva até o campo da hora'); await p.check('#sec-postagem [data-quando="agora"]'); await captar(p, 'postagem');
   await clicar(p, 'postagem', V.publicar, 'publicar', () => nota(V.publicar, 'aprovado pra publicar'));
   aceitar(p); await clicar(p, 'postagem', V.agendado, 'cancelar-agendamento', () => nota(V.agendado, 'agendamento cancelado'));
   await clicar(p, 'postagem', V.redeA, 'tentar-rede', () => nota(V.redeA, 'tentar de novo numa rede')); await clicar(p, 'postagem', V.redeB, 'postar-na-mao', () => nota(V.redeB, 'postado na mão'));
 }
 // The wide windows: the list on the left and what was chosen on the right; under 900 px, one of them at a time.
 const caixa = (p, s) => p.locator(s).first().boundingBox();
-const cabe = async (p, msg) => ok(await p.evaluate(() => [...document.querySelectorAll('#sala-corpo, #sala-corpo .lado-lista, #sala-corpo .lado-detalhe')].every(c => c.scrollWidth <= c.clientWidth)), `${msg}: nada passa da largura`);
+const COLUNAS = '#sala-corpo, #sala-corpo .lado-lista, #sala-corpo .lado-detalhe, #sala-corpo .rolagem';
+// Nothing wider than its column: neither for who scrolls nor cut at the edge of the window.
+const cabe = async (p, msg) => ok(await p.evaluate(s => [...document.querySelectorAll(s)].every(c => c.scrollWidth <= c.clientWidth) && [...document.querySelectorAll('#sala-corpo *')].filter(c => c.checkVisibility()).every(c => c.getBoundingClientRect().right <= document.querySelector('#sala-corpo').getBoundingClientRect().right + 1), COLUNAS), `${msg}: nada passa da largura`);
+// Read from the first to the last line: nothing between the text and its column hides a piece of it, and the end can be scrolled to.
+const inteiro = (p, sala, s) => p.evaluate(([sec, alvo]) => {
+  const texto = document.querySelector(`${sec} ${alvo}`), rola = texto.closest('.rolagem') || texto.closest('.lado-detalhe');
+  const cortam = [...texto.querySelectorAll('*'), ...(function* () { for (let c = texto; c !== rola; c = c.parentElement) yield c; })()].filter(c => getComputedStyle(c).overflowY !== 'visible' && c.scrollHeight > c.clientHeight + 1);
+  const antes = rola.scrollTop; rola.scrollTop = 1e6; const fim = texto.getBoundingClientRect().bottom <= rola.getBoundingClientRect().bottom + 1; rola.scrollTop = antes; return !cortam.length && fim && /auto|scroll/.test(getComputedStyle(rola).overflowY);
+}, [`#sec-${sala}`, s]);
+// Where the right side of the Postagem ends there is a bar with the one thing to do now: always in view, over nothing.
+async function conferirBarra(p, nome, onde) {
+  const r = await p.evaluate(() => {
+    const cx = s => document.querySelector(`#sec-postagem ${s}`)?.getBoundingClientRect(), b = cx('.barra-do-post button.forte'), barra = cx('.barra-do-post'), rola = cx('.rolagem'), janela = document.querySelector('.sala-caixa').getBoundingClientRect();
+    if (!b?.width || !rola) return null;
+    const campo = document.querySelector('#sec-postagem [data-outras] textarea'); let foco = true; if (campo) { campo.focus(); foco = campo.getBoundingClientRect().bottom <= barra.top + 1; campo.blur(); }
+    document.querySelector('#sec-postagem .rolagem').scrollTop = 0;
+    return { vista: b.top >= janela.top && b.bottom <= janela.bottom && b.left >= janela.left && b.right <= janela.right, cobre: rola.bottom > barra.top + 1, foco, fortes: [...document.querySelectorAll('#sec-postagem .forte')].filter(x => x.checkVisibility()).length };
+  });
+  ok(!!r && r.vista && !r.cobre && r.foco && r.fortes === 1, `${nome} ${onde}: o botão principal fica à vista, é o único forte e não cobre nada (${JSON.stringify(r)})`);
+}
+const TAMANHOS = [[1440, 900], [1280, 720], [960, 800], [800, 700]];
 async function largas(p) {
+  // The other pages make notices all the time, and one of them may be over the row that is clicked here.
+  await p.addInitScript(() => addEventListener('DOMContentLoaded', () => document.head.insertAdjacentHTML('beforeend', '<style>#aviso { display: none !important; }</style>'))); await p.reload(); await p.waitForSelector('#lista [data-abrir]');
   const soCom = async (...ids) => p.route('**/api/estado', async x => { const j = await (await x.fetch()).json(); if (ids.length) j.videos = j.videos.filter(v => ids.includes(v.id)); await x.fulfill({ json: j }); });
-  for (const [w, h] of [[1440, 900], [800, 700]]) {
+  for (const [w, h] of [[1440, 900], [960, 800], [800, 700]]) {
     const largo = w >= 900, onde = `em ${w}x${h}`; await fecharASala(p); await p.setViewportSize({ width: w, height: h });
-    const ladoALado = async (sala, aberto = true) => { const [l, d] = [await visivel(p, `#sec-${sala} .lado-lista`), await visivel(p, `#sec-${sala} .lado-detalhe`)]; ok(largo ? l && d : aberto ? !l && d : l && !d, `${sala} ${onde}: ${largo ? 'a lista e o item ao mesmo tempo' : aberto ? 'só o item' : 'só a lista'}`); };
+    const ladoALado = async (sala, aberto = true) => { const [l, d] = await Promise.all(['.lado-lista', '.lado-detalhe'].map(s => caixa(p, `#sec-${sala} ${s}`)));
+      const juntos = l && d && Math.abs(l.width - 280) <= 2 && l.x + l.width <= d.x + 1 && d.width > l.width && Math.abs(l.y - d.y) <= 1, so = c => c && c.width >= w - 40;
+      ok(largo ? juntos : aberto ? !l && so(d) : so(l) && !d, `${sala} ${onde}: ${largo ? 'a lista e o item ao mesmo tempo' : aberto ? 'só o item' : 'só a lista'}`); };
     await abrirNaSala(p, 'pesquisa', `pasta:${autoridade}`); await ladoALado('pesquisa');
     const cartoes = await p.evaluate(() => [...document.querySelectorAll('#sec-pesquisa .ideia')].map(c => c.getBoundingClientRect()).map(r => [Math.round(r.top), Math.round(r.left)])); ok(cartoes.length === 3 && cartoes[0][0] === cartoes[1][0] && cartoes[0][1] !== cartoes[1][1], `pesquisa ${onde}: ideias lado a lado`);
     ok(!(await p.locator('#sec-pesquisa .ideia:has-text("Virou carrossel com erro") [data-ideia="de-novo"]').count()), 'ideia que já virou carrossel não oferece "Tentar de novo"'); await cabe(p, `pesquisa ${onde}`);
     await abrirNaSala(p, 'roteiro', V.longo); await ladoALado('roteiro'); await cabe(p, `roteiro ${onde}`);
-    ok((await p.innerText('#sec-roteiro .folha')).includes('Último bloco do roteiro') && await p.evaluate(() => [...document.querySelectorAll('#sec-roteiro .lado-detalhe *')].filter(c => c.scrollHeight > c.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(c).overflowY) && c.tagName !== 'TEXTAREA').length === 0), `roteiro ${onde}: o texto inteiro, sem rolagem dentro de caixa`);
+    ok((await p.innerText('#sec-roteiro .folha')).includes('Último bloco do roteiro') && await inteiro(p, 'roteiro', '.folha'), `roteiro ${onde}: o texto inteiro, sem rolagem dentro de caixa`);
+    { const f = await caixa(p, '#sec-roteiro .folha'), b = await caixa(p, acao('roteiro', 'aprovar')); ok(f.x + f.width <= b.x && b.y + b.height <= h, `roteiro ${onde}: Aprovar fica ao lado do texto, à vista`); }
     await abrirNaSala(p, 'postagem', V.agendado); await ladoALado('postagem'); await cabe(p, `postagem ${onde}`);
     { const v = await caixa(p, '#sec-postagem .post-midia'), t = await caixa(p, '#sec-postagem .texto-post'); ok(await p.locator('#sec-postagem .post-midia video').count() === 1 && v.x + v.width <= t.x && v.y < t.y + t.height && t.y < v.y + v.height, `postagem ${onde}: o vídeo ao lado da legenda`); }
     await abrirNaSala(p, 'analise', V.numeros); await ladoALado('analise'); await cabe(p, `analise ${onde}`); ok(await visivel(p, '#sec-analise .placar'), `analise ${onde}: o relatório aparece`);
+    { const t = await caixa(p, '#sec-analise .relatorio'), l = await caixa(p, '#sec-analise .aprendizado'), c = await caixa(p, '#sec-analise .ficha.ideia'); ok(t.x + t.width <= l.x && Math.abs(t.y - l.y) < 20 && l.x + l.width <= c.x + c.width - 10, `analise ${onde}: o que decidir ao lado do relatório`); }
     if (!largo) {
       ok(await p.evaluate(() => { const r = document.querySelector('.sala-caixa').getBoundingClientRect(); return r.width === innerWidth && r.height === innerHeight; }), 'em 800 px a janela ocupa tudo');
-      await p.click('#sec-analise .voltar'); await ladoALado('analise', false); await ate(foco(p, '#sec-analise .pasta'), 'e o Voltar devolve o foco pra lista'); await cabe(p, `lista ${onde}`);
+      await p.click('#sec-analise .voltar'); await ladoALado('analise', false); await ate(foco(p, '#sec-analise .pasta'), 'e o Voltar devolve o foco pra lista'); 
+      for (const s of ['pesquisa', 'roteiro', 'postagem', 'analise']) { await abrirNaSala(p, s); if (await visivel(p, `#sec-${s} .voltar`)) await p.click(`#sec-${s} .voltar`); await ladoALado(s, false); await cabe(p, `lista de ${s} ${onde}`); }
       await p.focus('#sec-analise .pasta'); await p.keyboard.press('Enter'); await ate(foco(p, '#sec-analise .voltar'), 'abrir pelo teclado põe o foco no Voltar');
     }
   }
   // What is on the right stays as it is when the list changes: the video does not start again and the scroll does not move.
   await fecharASala(p); await p.setViewportSize({ width: 1280, height: 720 }); await abrirNaSala(p, 'postagem', V.agendado);
-  await p.evaluate(async () => { const v = document.querySelector('#sec-postagem video'); v.muted = true; v.loop = true; v.dataset.eu = '1'; await v.play(); const d = document.querySelector('#sec-postagem .lado-detalhe'); d.scrollTop = 40; window.__rolagem = d.scrollTop; });
+  await p.evaluate(async () => { const v = document.querySelector('#sec-postagem video'); v.muted = true; v.loop = true; v.dataset.eu = '1'; await v.play(); const d = document.querySelector('#sec-postagem .rolagem'); d.scrollTop = 40; window.__rolagem = d.scrollTop; });
   por('Chegou com o vídeo tocando', 'pronto-pra-postar', { postagem }); await p.waitForSelector('#sec-postagem .lado-lista :text("Chegou com o vídeo tocando")');
   store.salvar({ ...store.carregar(V.agendado), etapa: 'pronto-pra-postar', publicacao: null }); await p.waitForSelector('#sec-postagem [data-acao="postado"]');
-  ok(await p.evaluate(() => { const v = document.querySelector('#sec-postagem video'); return v.dataset.eu === '1' && !v.paused && document.querySelector('#sec-postagem .lado-detalhe').scrollTop === window.__rolagem; }), 'a lista e a etapa mudaram: o vídeo continua tocando e a rolagem fica no lugar');
+  ok(await p.evaluate(() => { const v = document.querySelector('#sec-postagem video'); return v.dataset.eu === '1' && !v.paused && document.querySelector('#sec-postagem .rolagem').scrollTop === window.__rolagem; }), 'a lista e a etapa mudaram: o vídeo continua tocando e a rolagem fica no lugar');
   store.salvar({ ...store.carregar(V.agendado), etapa: 'agendado', publicacao: publicacao({ spc_yt: conta('esperando') }) }); await p.click('#sala-fechar'); ok(await p.evaluate(() => [...document.querySelectorAll('#sec-postagem video')].every(v => v.paused)), 'fechar a janela para o vídeo');
+  // No sound without a picture: going to the list of the narrow window, or another window on top.
+  const tocar = () => p.evaluate(async () => { const v = document.querySelector('#sec-postagem video'); v.muted = true; v.loop = true; await v.play(); }), parou = () => p.waitForFunction(() => document.querySelector('#sec-postagem video')?.paused ?? true, null, { timeout: 2500 });
+  await p.setViewportSize({ width: 800, height: 700 }); await abrirNaSala(p, 'postagem', V.agendado); await tocar(); await p.click('#sec-postagem .voltar'); await ate(parou(), 'Voltar pra lista para o vídeo');
+  await abrirNaSala(p, 'postagem', V.longa); await tocar(); await p.click(acao('postagem', 'conectar-pfm')); await p.waitForSelector('#cerebro.aberta'); await ate(parou(), 'abrir o chefe por cima para o vídeo'); await p.keyboard.press('Escape');
+  // A player that failed tries again when the post is opened again.
+  await fecharASala(p); await p.route('**/assistir.mp4*', x => x.abort()); await abrirNaSala(p, 'postagem', V.longa); await p.evaluate(() => document.querySelector('#sec-postagem video')?.load()); await ate(p.waitForSelector('#sec-postagem .sem-video:has-text("não conseguiu tocar")', { state: 'visible' }), 'vídeo que não toca diz por quê'); await p.unroute('**/assistir.mp4*');
+  await fecharASala(p); await p.click(`#lista [data-item="${V.longa}"]`); await ate(p.waitForFunction(() => { const v = document.querySelector('#sec-postagem video'); return v?.checkVisibility() && v.readyState > 0; }, null, { timeout: 5000 }), 'e reabrir o post tenta de novo');
+  // The main thing to do, at every size.
+  for (const [w, h] of TAMANHOS) { await p.setViewportSize({ width: w, height: h }); await abrirNaSala(p, 'postagem', V.longa); await conferirBarra(p, 'post pra aprovar', `em ${w}x${h}`); await abrirNaSala(p, 'postagem', V.paraPostar); await conferirBarra(p, 'post pra postar', `em ${w}x${h}`); }
+  // Without the idea bank, the videos of the Pesquisa are still there, and it says what is missing.
+  await fecharASala(p); await p.setViewportSize({ width: 1440, height: 900 }); await p.route('**/api/ideias', x => x.fulfill({ status: 500, json: { erro: 'Caiu.' } })); await p.reload(); await p.waitForSelector('#lista [data-abrir]'); await abrirNaSala(p, 'pesquisa');
+  await ate(p.waitForSelector(`#sec-pesquisa [data-pasta="${V.fica}"]`, { state: 'visible', timeout: 4000 }), 'sem o banco de ideias, os vídeos da Pesquisa continuam lá'); await ate(p.waitForSelector('#sec-pesquisa :text("Não consegui abrir as suas pastas")', { timeout: 4000 }), 'e a sala diz que não abriu as pastas');
+  await p.unrouteAll({ behavior: 'wait' }); await ate(p.waitForSelector(`#sec-pesquisa [data-pasta="pasta:${autoridade}"]`, { timeout: 5000 }), 'voltou a responder: as pastas aparecem sozinhas');
+  // In the Roteiro, what was refused (or a request that failed) is reached in the narrow window even when there is nothing else.
+  await fecharASala(p); await p.setViewportSize({ width: 800, height: 700 });
+  await p.route('**/api/estado', async x => { const j = await (await x.fetch()).json(); j.videos = []; await x.fulfill({ json: j }); });
+  await p.route('**/api/ideias', async x => { const j = await (await x.fetch()).json(); j.modelos = []; j.pedidos = [{ id: 'p1', tipo: 'estilo', modeloId: 'm', pastaId: null, texto: 'sobre preço', estado: 'erro', erro: 'O Claude parou.' }]; j.ideias = [{ id: 'i1', numero: 1, pastaId: null, titulo: 'Recusada sozinha', abertura: '', porQueDeuCerto: '', porQueServe: '', referencia: null, roteiro: null, status: 'recusada', vista: true, destinos: { video: null, carrossel: null }, trabalho: null, erro: null, criadaEm: 1 }]; await x.fulfill({ json: j }); });
+  await p.reload(); await p.waitForFunction(() => window.ESC?.ultimoEstado?.videos.length === 0); await p.waitForTimeout(400); await abrirNaSala(p, 'roteiro'); await p.waitForTimeout(300);
+  ok(await visivel(p, '#sec-roteiro .pedido .erro') && await visivel(p, '#sec-roteiro summary:has-text("Recusadas (1)")'), 'roteiro em 800 px: pedido com erro e Recusadas aparecem mesmo sem mais nada'); await fecharASala(p); await p.unrouteAll({ behavior: 'wait' }); await p.reload(); await p.waitForSelector('#lista [data-abrir]');
   // A room with a single item opens on it, also when it does not wait for the person.
   for (const w of [1440, 800]) { await p.setViewportSize({ width: w, height: 800 }); await soCom(V.pronto); await p.waitForFunction(() => window.ESC.ultimoEstado.videos.length === 1); await abrirNaSala(p, 'postagem'); ok(await visivel(p, `#sec-postagem [data-id="${V.pronto}"]`), `sala com um item só abre nele (${w} px)`); if (w === 800) { await p.click('#sec-postagem .voltar'); ok(await visivel(p, '#sec-postagem .lado-lista') && !(await visivel(p, '#sec-postagem .lado-detalhe')), 'e o Voltar mostra a lista'); } await fecharASala(p); await p.unrouteAll({ behavior: 'wait' }); }
 }
@@ -290,7 +342,7 @@ async function porUltimo(p) {
   ok(await visivel(p, acao('roteiro', 'pular-postagem')), 'e com o Pular postagem'); await p.click(acao('roteiro', 'pular-postagem')); await p.waitForTimeout(1700); ok(await p.locator('#sala-agora').isHidden(), 'enquanto algo espera, a janela não diz que acabou');
   await p.focus(acao('roteiro', 'aprovar')); store.salvar({ ...store.carregar(id), roteiro: { ...roteiro, titulo: 'Título que mudou' } }); await p.waitForSelector('#sec-roteiro :text("Título que mudou")'); await ate(foco(p, acao('roteiro', 'aprovar')), 'a tela se redesenha e o foco continua no mesmo botão');
   await p.focus('#sec-roteiro [data-campo="revisao"]'); store.salvar({ ...store.carregar(id), etapa: 'concluido' });
-  await ate(p.waitForSelector('#sala-agora:has-text("Nada mais espera você aqui")', { state: 'visible' }), 'resolvido o último item da sala, a janela diz que acabou'); await ate(foco(p, '#sec-roteiro *'), 'o vídeo saiu com o foco num campo dele: o foco continua na sala');
+  await ate(p.waitForSelector('#sala-agora:has-text("Nada mais espera você aqui")', { state: 'visible' }), 'resolvido o último item da sala, a janela diz que acabou'); await ate(foco(p, '#sec-roteiro .foi [data-acao="assistir"]'), 'o vídeo saiu com o foco num campo dele: o foco vai pro botão que leva até ele');
   await captar(p, 'acabou'); ok(await aberta(p) === 'roteiro' && await p.evaluate(() => document.querySelector('#sala-agora').textContent.includes(window.ESC.ultimoEstado.salas.find(s => s.chave === 'roteiro').texto)), 'continua aberta e conta o que a sala faz agora');
   // Seen is not solved: a new idea (or script) still waits for the decision.
   await fecharASala(p); for (const f of store.listar()) if (salaDoVideo(f) === 'pesquisa') store.salvar({ ...f, etapa: 'concluido', erro: null });
@@ -301,7 +353,7 @@ async function porUltimo(p) {
     ok(await p.locator('#sala-agora').isHidden(), `${sala}: abrir o que chegou de novo não é resolver`); await p.click(`#sec-${sala} .ideia:has-text("Chegou agora") [data-ideia="${sala === 'pesquisa' ? 'aprovar' : 'recusar'}"]`); await ate(p.waitForSelector('#sala-agora:has-text("Nada mais espera você aqui")', { state: 'visible', timeout: 5000 }), `${sala}: ${sala === 'pesquisa' ? 'aprovado' : 'recusado'} o que chegou, a janela diz que acabou`); await fecharASala(p);
     for (const f of store.listar()) if (f.tema === 'Chegou agora') store.salvar({ ...f, etapa: 'concluido', erro: null }); // approved, it waits in the Roteiro
   }
-  for (const [w, h] of [[1440, 900], [800, 700]]) { await p.setViewportSize({ width: w, height: h }); for (const s of ['pesquisa', 'roteiro', 'edicao', 'postagem', 'analise']) { await abrirNaSala(p, s); await p.waitForTimeout(150); await captar(p, `${s}-${w}`); ok(await p.evaluate(() => { const c = document.querySelector('#sala-corpo'); return c.scrollWidth <= c.clientWidth; }), `${s} em ${w}x${h}: nada passa da largura da janela`); } await fecharASala(p); await captar(p, `coluna-${w}`); }
+  for (const [w, h] of [[1440, 900], [800, 700]]) { await p.setViewportSize({ width: w, height: h }); for (const s of ['pesquisa', 'roteiro', 'edicao', 'postagem', 'analise']) { await abrirNaSala(p, s); await p.waitForTimeout(150); await captar(p, `${s}-${w}`); await cabe(p, `${s} em ${w}x${h}`); } await fecharASala(p); await captar(p, `coluna-${w}`); }
 }
 
 const passo = async (nome, fn, p) => { try { await p.goto(url); await p.waitForSelector('#lista [data-abrir]'); await fn(p); } catch (e) { ok(false, `parou em "${nome}": ${String(e.message || e).split(/\r?\n/)[0]}`); await captar(p, `erro-${nome}`).catch(() => {}); } };

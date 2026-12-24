@@ -235,7 +235,7 @@ await page.waitForFunction(b => document.querySelectorAll(`${b} input[data-conta
   .then(() => ok(true, 'aprovação mostra as redes do Post for Me (3 caixinhas)'), () => ok(false, 'aprovação mostra as redes do Post for Me (3 caixinhas)'));
 ok(await page.locator(`${bloco2} .aviso-rede:has-text("sem música")`).first().isVisible(), 'aprovação mostra o aviso do Instagram (Reels sem música)');
 await marcarRedes(id2);
-await page.click(`${bloco2} [data-acao="publicar"]`);
+await page.click(`${post} [data-id="${id2}"] [data-acao="publicar"]`);
 // A página olha a cada 1,5 s: a Análise pode já ter lido os 48h quando ela olha, então vale qualquer etapa depois de publicado.
 await page.waitForFunction(i => ['aguardando-numeros', 'analise', 'concluido'].includes(window.ESC.ultimoEstado.videos.find(v => v.id === i)?.etapa), id2, { timeout: 15000 })
   .then(() => ok(pfm.posts.length === 1 && pfm.posts[0].social_accounts.length === 3, 'publicar agora leva a ficha a aguardar os números'), () => ok(false, 'publicar agora leva a ficha a aguardar os números'));
