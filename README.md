@@ -1,18 +1,18 @@
 # Oficina de Conteúdo com IA
 
-Uma oficina que roda no seu computador: cinco salas com agentes de IA que levam o seu vídeo do bruto até o post pronto, usando a Máquina de Edição. Você vê tudo numa cena 3D no navegador e só é chamado quando precisa decidir alguma coisa.
+Uma oficina que roda no seu computador: cinco salas com agentes de IA que levam o seu vídeo do bruto até o post pronto, usando a Máquina de Edição, e o seu carrossel do tema até o post. Você vê tudo numa cena 3D no navegador e só é chamado quando precisa decidir alguma coisa.
 
 ## As cinco salas
 
-1. **Pesquisa** (funciona): traz ideias de vídeo pro seu conteúdo, cada uma com a abertura pronta e um vídeo que já deu certo como referência
-2. **Roteiro** (funciona): escreve o roteiro no seu tom de voz pra você gravar lendo, e aprende com os roteiros que você aprova como estilo
-3. **Edição** (funciona): edita o vídeo com a Máquina de Edição e aprende os estilos de edição que você gosta
+1. **Pesquisa** (funciona): traz ideias pro seu conteúdo, cada uma com a abertura pronta e um vídeo que já deu certo como referência. A mesma ideia pode virar vídeo e carrossel
+2. **Roteiro** (funciona): escreve o roteiro no seu tom de voz pra você gravar lendo, e aprende com os roteiros que você aprova como estilo. No carrossel, escreve o texto dos slides
+3. **Edição** (funciona): edita o vídeo com a Máquina de Edição e aprende os estilos de edição que você gosta. No carrossel, desenha o seu estilo, monta e confere cada slide
 4. **Postagem** (funciona): escreve três legendas pra você escolher; com o Post for Me, publica ou agenda nas suas redes
 5. **Análise** (funciona, com o Post for Me): lê os números de 48 horas e 7 dias, conta o que funcionou e faz um resumo por semana
 
-Você pode começar de dois jeitos. **Tenho uma ideia**: a Pesquisa traz de 3 a 5 ideias com referência, você lê o roteiro das que quiser, aprova a melhor, grava lendo e manda a gravação pelo próprio cartão. As outras ideias continuam guardadas. **Já gravei**: você joga o vídeo e ele vai direto pra Edição. Nos dois casos, você escolhe o formato e o estilo, aprova o vídeo e escolhe uma das três legendas.
+Você pode começar de três jeitos. **Tenho uma ideia**: a Pesquisa traz de 3 a 5 ideias com referência, você lê o roteiro das que quiser, aprova a melhor, grava lendo e manda a gravação pelo próprio cartão. As outras ideias continuam guardadas. **Novo carrossel**: você escreve um tema ou cola um texto e só volta no fim, pra ver os slides e aprovar. **Já gravei**: você joga o vídeo e ele vai direto pra Edição. Nos vídeos, você escolhe o formato e o estilo, aprova o vídeo e escolhe uma das três legendas.
 
-Se você conectar o Post for Me, a Postagem publica (ou agenda) nas suas redes e a Análise volta nos posts depois de 48 horas e de 7 dias pra ler os números e contar o que funcionou. Sem o Post for Me, você copia a legenda, baixa o vídeo e posta na mão; a Análise fica parada, porque não tem de onde ler os números.
+Se você conectar o Post for Me, a Postagem publica (ou agenda) nas suas redes e a Análise volta nos posts depois de 48 horas e de 7 dias pra ler os números e contar o que funcionou. Sem o Post for Me, você copia a legenda, baixa o vídeo ou os slides e posta na mão; a Análise fica parada, porque não tem de onde ler os números.
 
 ## O que você precisa antes
 
@@ -37,27 +37,45 @@ O instalador confere tudo, prepara a Oficina e instala no seu Claude Code o coma
 1. No Claude Code, digite `/oficina-de-conteudo`. A Oficina abre no navegador (endereço `http://localhost:4540`).
 2. Na primeira vez, o **chefe** faz algumas perguntas sobre você e o seu negócio e sugere as suas pastas de conteúdo. Dá pra parar no meio e continuar depois.
 3. Logo em seguida começa o **guia**, que mostra cada sala de perto e o que ela faz. Pra ver de novo, clique em **Ver o guia**, no canto de baixo da tela. Ao lado dele, **Dúvidas** abre as perguntas mais comuns.
-4. Escolha como começar: **Tenho uma ideia** (a Pesquisa traz ideias e o Roteiro escreve o texto pra você gravar) ou **Já gravei** / solte o vídeo bruto na tela (ele vai direto pra Edição).
+4. Escolha como começar: **Tenho uma ideia** (a Pesquisa traz ideias e o Roteiro escreve o texto pra você gravar), **Novo carrossel** (veja "Carrosséis", mais abaixo) ou **Já gravei** / solte o vídeo bruto na tela (ele vai direto pra Edição).
 5. Quando a Oficina pedir, escolha o **formato** e o **estilo** do vídeo.
 6. Clique em **Assistir a prévia**: o vídeo toca ali mesmo, dentro da Oficina. Se gostou, aprove, e a Oficina gera o vídeo final na qualidade que você escolheu. Se não, escreva o que mudar e peça o ajuste. Desistiu no meio? Clique em **Cancelar a edição**: a sala para na hora e o vídeo fica em **Cancelados**, no fim da lista. Pra continuar, clique em **Voltar pra edição**.
 7. Escolha uma das três legendas e aprove. Com o Post for Me conectado, marque as redes e clique em **Publicar** (agora) ou em **Agendar**. Sem ele, copie o texto, baixe o vídeo e poste na mão.
-8. O vídeo fica guardado em **Vídeos prontos**, com a legenda, pra você assistir, copiar ou editar de novo quando quiser.
+8. O vídeo fica guardado em **Prontos**, com a legenda, pra você assistir, copiar ou editar de novo quando quiser.
 
 Se preferir, também dá pra abrir sem o Claude Code: `npm start` dentro da pasta.
 
 ## As abas
 
-No topo da lista tem seis abas. **Vídeos** mostra em que pé está cada vídeo e o que ele precisa de você. **Ideias**, **Roteiros**, **Edição**, **Postagem** e **Análise** guardam o trabalho de cada sala, sempre do mesmo jeito: pastas e, dentro delas, um cartão por vez, com setas pra passar e botões pra aprovar, modificar ou recusar. Clicar numa sala na cena abre a aba dela.
+No topo da lista tem seis abas. **Conteúdos** mostra em que pé está cada vídeo e cada carrossel e o que ele precisa de você. **Ideias**, **Roteiros**, **Edição**, **Postagem** e **Análise** guardam o trabalho de cada sala, sempre do mesmo jeito: pastas e, dentro delas, um cartão por vez, com setas pra passar e botões pra aprovar, modificar ou recusar. Clicar numa sala na cena abre a aba dela.
 
-## Vídeos prontos
+## Carrosséis
 
-Todo vídeo exportado fica em **Vídeos prontos**, na aba Vídeos. Clique nele (ou em **Ver todos**) pra abrir o histórico. Ali você:
+Clique em **Novo carrossel**, escreva um tema (ou cole um texto seu), escolha o objetivo e pra onde a chamada leva. Uma ideia guardada também vira carrossel: abra a ideia e clique em **Fazer carrossel**.
 
-- assiste o vídeo e baixa o arquivo
+O Roteiro escreve de 6 a 10 slides, a Edição monta e confere cada um e a Postagem escreve três legendas. Você só é chamado no fim, numa tela só, onde dá pra:
+
+- corrigir qualquer texto ali mesmo (a imagem se refaz sozinha)
+- trocar a imagem de um slide, mudar a ordem, tirar ou acrescentar slides
+- pedir uma mudança por escrito, no slide da tela ou no carrossel inteiro, e **desfazer** se não gostar
+- trocar o estilo, o objetivo ou a chamada
+- aprovar tudo de uma vez, baixar os slides ou recusar
+
+**O seu estilo.** No primeiro carrossel, a Oficina pede pra criar o seu estilo, na aba **Edição**, em **Estilos de carrossel**. Mande as cores, a fonte, o logo e as fotos que tiver; o que faltar, ela propõe a partir do seu perfil. Você vê oito tipos de slide e aprova, pede mudança ou recusa. Dá pra ter mais de um estilo.
+
+**As suas fotos.** O Claude olha cada foto e escreve o que aparece nela, pra saber onde usar, e você pode corrigir. Vale JPG, PNG e WEBP. Foto do iPhone em HEIC precisa ser convertida antes.
+
+Pra postar: o Instagram, o Facebook, o Threads, o LinkedIn e o TikTok recebem até 10 slides; o X e o Bluesky, até 4. O YouTube e o Pinterest não recebem carrossel por aqui. No Instagram, o carrossel publicado pela Oficina sai sem música.
+
+## Prontos
+
+Todo vídeo exportado e todo carrossel aprovado ficam em **Prontos**, na aba Conteúdos. Clique nele (ou em **Ver todos**) pra abrir o histórico. Ali você:
+
+- assiste o vídeo ou passa os slides, e baixa o arquivo
 - copia a legenda, mesmo depois de postar
 - vê os links do post e os números, se ele saiu pelo Post for Me
-- guarda o estilo de edição dele
-- clica em **Editar de novo**
+- guarda o estilo de edição de um vídeo
+- clica em **Editar de novo**, nos vídeos
 
 **Editar de novo** faz outra versão sem apagar a que existe. Dá pra pedir **uma mudança só** (a Edição continua do mesmo vídeo e mexe no que você pediu) ou fazer **de outro jeito** (volta pra sua gravação e você escolhe outro formato, outro visual ou um estilo guardado). A legenda que você já tinha vai junto, então ninguém escreve tudo de novo.
 
@@ -76,11 +94,11 @@ Alguns vídeos a rede não deixa baixar sem login (acontece no Instagram). Nesse
 
 Em **Ideias**, clique em **Pesquisa nova** e escreva sobre o que você quer falar. Dentro de uma pasta dá pra deixar em branco, que a Pesquisa decide pelo seu perfil. Cada ideia cai numa das suas pastas e traz:
 
-- a **ideia de vídeo** e a **abertura**, a primeira frase pra você falar
+- a **ideia** e a **abertura**, a primeira frase pra você falar
 - a **referência**: um vídeo que já deu certo, com o link do post e do perfil
 - **por que deu certo** e **por que serve pra você**
 
-Use as setas pra passar de uma ideia pra outra. Em cada uma você pode **aprovar** (ela vira um vídeo na aba Vídeos), **modificar** (escreva o que quer mudar) ou **recusar** (vai pras Recusadas, e dá pra recuperar). Aprovar uma ideia não apaga as outras.
+Use as setas pra passar de uma ideia pra outra. Em cada uma você pode **fazer vídeo**, **fazer carrossel** (ou os dois), **modificar** (escreva o que quer mudar) ou **recusar** (vai pras Recusadas, e dá pra recuperar). Escolher uma ideia não apaga as outras.
 
 Pra comparar antes de escolher, clique em **Ver roteiro** na ideia, ou peça o roteiro de todas da pasta de uma vez. Cada roteiro usa o seu plano do Claude, por isso ele só é escrito quando você pede.
 
@@ -100,11 +118,13 @@ Os valores aceitos são `claude`, `codex` e `opencode`. Pra escolher o modelo de
 - **OpenCode** (versão 2 ou mais nova): abre com `@oficina-de-conteudo` no chat, ou com `npm start`. Precisa de um provedor seu conectado (`opencode auth login`): os modelos grátis do OpenCode não funcionam com a Oficina.
 - **Freebuff**: a Máquina de Edição funciona nele pelo chat, mas a Oficina não, porque o Freebuff não tem um jeito de ser chamado por outro programa.
 
+Nem todo agente enxerga imagens. Quando ele não enxerga, você escreve o que aparece em cada foto sua, e os slides são conferidos só pela medição da Oficina, sem o olhar da IA.
+
 A qualidade da edição depende do modelo. A Oficina foi criada e testada no Claude Code; com outros agentes, comece por um vídeo curto pra ver como fica.
 
 ## Onde ficam os seus dados
 
-Tudo fica na pasta `~/.oficina-de-conteudo` (na pasta do seu usuário), fora desta pasta. Por isso atualizar a Oficina nunca apaga os seus vídeos nem as suas fichas.
+Tudo fica na pasta `~/.oficina-de-conteudo` (na pasta do seu usuário), fora desta pasta. Por isso atualizar a Oficina nunca apaga os seus vídeos nem os seus carrosséis.
 
 ## Conte pra Oficina quem você é
 
@@ -140,4 +160,4 @@ Se você baixou com git, dentro da pasta rode `git pull` e depois o instalador d
 
 ## O que vem nas próximas versões
 
-Calendário e números sem o Post for Me.
+Carrossel a partir de um vídeo pronto, imagens da internet nos slides, calendário e números sem o Post for Me.

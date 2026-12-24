@@ -5,7 +5,7 @@ import path from 'node:path';
 import { abrir, captura, pastaTemporaria } from './comum.mjs';
 
 const dados = pastaTemporaria('inicio');
-const { app, page, ok, url, terminar } = await abrir({ dados, jaEntrou: false });
+const { app, page, ok, ate, url, terminar } = await abrir({ dados, jaEntrou: false });
 const ideias = async () => (await (await fetch(url + 'api/ideias')).json());
 const visivel = s => page.locator(s).isVisible();
 let passo = 'abrir';
@@ -118,6 +118,16 @@ try {
   ok(await visivel('#guia-fechar'), 'Ver o guia mostra de novo, com Fechar');
   await page.keyboard.press('Escape');
   await page.waitForSelector('#painel', { state: 'visible' }).then(() => ok(true, 'na repetição, Esc fecha o guia'), () => ok(false, 'na repetição, Esc fecha o guia'));
+  // ---- Someone who saw the guide before the carousels
+  passo = 'novidade';
+  ok(!(await visivel('#novidade')), 'quem acabou de ver o guia não recebe a novidade');
+  fs.writeFileSync(path.join(dados, 'inicio.json'), JSON.stringify({ guiaVistoEm: '2026-11-20T10:00:00.000Z' })); await page.reload();
+  await ate(page.waitForSelector('#novidade:has-text("carross")'), 'quem já usava recebe o aviso dos carrosséis'); ok(!(await visivel('#guia')), 'sem ter que ver o guia de novo');
+  await page.screenshot({ path: captura('fumaca-novidade') });
+  await page.click('#novidade button:text-is("Entendi")'); ok(!(await visivel('#novidade')), 'Entendi fecha na hora');
+  await page.reload(); await page.waitForSelector('#lista .ficha, #lista .vazio, #lista .grupo'); await page.waitForTimeout(400); ok(!(await visivel('#novidade')), 'e não volta');
+  await page.click('#ver-guia'); for (let i = 0; i < 6; i++) { await page.click('#guia-seguir'); if (i === 2) { await page.waitForTimeout(500); await page.screenshot({ path: captura('fumaca-guia-edicao') }); } } await page.waitForTimeout(500); await page.screenshot({ path: captura('fumaca-guia-fim') });
+  await page.click('#guia-inicio [data-destino="carrossel"]'); await ate(page.waitForSelector('#pedir-carrossel.aberta'), 'o guia também leva pro carrossel novo'); await page.keyboard.press('Escape');
   passo = 'janela do chefe';
   await page.evaluate(() => dispatchEvent(new CustomEvent('abrir-chefe')));
   await page.waitForSelector('#cerebro.aberta #cerebro-perguntas [name="nome"]');

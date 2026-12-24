@@ -206,7 +206,7 @@ function avisarProntos(e) {
   comPrevia = new Set(previas.keys());
   // The only stop of a carousel.
   const montados = new Map(e.videos.filter(v => ehCarrossel(v) && v.etapa === 'aprovacao-pacote').map(v => [v.id, v]));
-  if (comSlides) for (const [id, v] of montados) if (!comSlides.has(id) && !olhandoOPost(id)) avisar(`“${v.tema || 'O carrossel'}” está pronto pra você ver.`, 'Ver', () => irPraPostagem(id));
+  if (comSlides) for (const [id, v] of montados) if (!comSlides.has(id) && !olhandoOPost(id)) avisar(`“${v.tema || 'O carrossel'}” está pronto pra você ver.`, 'Ver', () => irPraPostagem(id), id);
   comSlides = new Set(montados.keys());
 }
 
@@ -256,7 +256,7 @@ async function enviarArquivos(arquivos) {
   }
 }
 // The first visit: the talk with the boss and then the guide, both mandatory. What is already done is skipped.
-let visitando = false, visitou = false;
+let visitando = false, visitou = false, novidadeVista = false;
 async function primeiraVisita(ESC, e) {
   if (visitando || visitou || !e.inicio) return;
   visitando = true;
@@ -268,7 +268,7 @@ async function primeiraVisita(ESC, e) {
   } catch (err) { console.warn('primeira visita:', err.message); } // no answer from the server: the next reading tries again
   finally { visitando = false; }
 }
-const depoisDoGuia = destino => { if (destino === 'ideias') abrirPesquisa(); else if (destino === 'videos') mostrarSecao('videos'); };
+const depoisDoGuia = destino => { if (destino === 'carrossel') $('#novo-carrossel').click(); else if (destino === 'ideias') abrirPesquisa(); else if (destino === 'videos') mostrarSecao('videos'); };
 // A video on the panel, from the other sections or from the scene.
 function verVideo(id) {
   mostrarSecao('videos');
@@ -288,6 +288,11 @@ export function iniciarPainel(ESC) {
   irPraPostagem = semHistorico(posts.abrir); olhandoOPost = id => posts.aberta === id && secaoAtual() === 'postagem';
   ligarCaminhos({ estiloDeCarrossel: semHistorico(abrirEstilosDeCarrossel), historico: abrirHistorico, previa: abrirPrevia, edicao: semHistorico(edicao.abrir), postagem: semHistorico(posts.abrir), analise: semHistorico(analise.abrir), estilo: semHistorico(abrirEstilo) });
   aoMudarSecao(() => { if (ESC.ultimoEstado) renderLista(ESC.ultimoEstado); });
+  $('#novidade').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    novidadeVista = true; $('#novidade').hidden = true; api.post('/api/novidade').catch(err => console.warn('novidade:', err.message));
+    if (b.dataset.novidade === 'carrossel') $('#novo-carrossel').click();
+  });
   $('#ver-guia').addEventListener('click', () => abrirGuia(ESC).then(depoisDoGuia));
   guardarRascunhos($('#lista'));
   $('#lista').addEventListener('click', e => {
@@ -329,6 +334,7 @@ export function iniciarPainel(ESC) {
   const receber = e => {
     ESC.ultimoEstado = e;
     aplicarEstado(ESC, e, pacotes); ESC.aoEstado?.(e); placas(e);
+    $('#novidade').hidden = novidadeVista || !e.inicio?.novidade;
     cuidarDasContas(e); avisarProntos(e);
     renderLista(e); for (const s of dasSalas) s.desenhar(); atualizarHistorico(e); atualizarPrevia(e);
     document.body.classList.remove('carregando');

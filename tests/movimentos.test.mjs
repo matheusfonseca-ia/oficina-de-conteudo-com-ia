@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { calcularMovimentos } from '../src/movimentos.js';
-import { salaDaEtapa } from '../lib/ficha.mjs';
+import { salaDaEtapa, SEQUENCIA_CARROSSEL } from '../lib/ficha.mjs';
 
 const REAIS = ['pesquisa', 'roteiro', 'edicao', 'postagem', 'analise'];
 const run = (m, videos) => calcularMovimentos(m, videos, salaDaEtapa, REAIS);
@@ -16,6 +16,11 @@ test('edicao -> fim gives no move and keeps the last room', () => {
   run(m, [{ id: 'a', etapa: 'escolhas-edicao' }]);
   assert.deepEqual(run(m, [{ id: 'a', etapa: 'concluido' }]), []);
   assert.equal(m.get('a'), 'edicao');
+});
+test('carrossel vai do Roteiro pra Edição e pra Postagem, sem passar pela gravação', () => {
+  const m = new Map(), todas = [];
+  for (const etapa of SEQUENCIA_CARROSSEL) todas.push(...run(m, [{ id: 'c', tipo: 'carrossel', etapa }]).map(x => `${x.de}>${x.para}`));
+  assert.deepEqual(todas, ['roteiro>edicao', 'edicao>postagem', 'postagem>analise']); assert.ok(!SEQUENCIA_CARROSSEL.some(e => salaDaEtapa(e) === 'gravacao'));
 });
 test('a vanished id is pruned', () => {
   const m = new Map();

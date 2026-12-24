@@ -23,16 +23,18 @@ async function subir(t, dados = fs.mkdtempSync(path.join(os.tmpdir(), 'ofc-rot-'
 
 test('first visit: questions, folders suggested by the boss, guide; each step is remembered', { timeout: 20000 }, async t => {
   const { post, estado, dados } = await subir(t);
-  assert.deepEqual((await estado()).inicio, { onboarding: false, guia: false });
+  assert.deepEqual((await estado()).inicio, { onboarding: false, guia: false, novidade: false });
   assert.equal((await post('/api/pastas/sugerir')).status, 409); // before the questions
   await post('/api/cerebro', PERFIL);
   assert.equal((await estado()).inicio.onboarding, false); // the folders are still missing
   const s = await post('/api/pastas/sugerir'); assert.equal(s.corpo.pastas.length, 3); assert.equal(s.corpo.aviso, null);
   assert.equal((await post('/api/pastas', { pastas: [] })).status, 409);
   assert.equal((await post('/api/pastas', { pastas: s.corpo.pastas })).status, 200);
-  assert.deepEqual((await estado()).inicio, { onboarding: true, guia: false });
+  assert.deepEqual((await estado()).inicio, { onboarding: true, guia: false, novidade: false });
   await post('/api/guia');
-  const outra = await subir(t, dados); assert.deepEqual((await outra.estado()).inicio, { onboarding: true, guia: true });
+  const outra = await subir(t, dados); assert.deepEqual((await outra.estado()).inicio, { onboarding: true, guia: true, novidade: false });
+  fs.writeFileSync(path.join(dados, 'inicio.json'), JSON.stringify({ guiaVistoEm: '2026-11-20T10:00:00.000Z' })); assert.equal((await estado()).inicio.novidade, true);
+  await post('/api/novidade'); assert.equal((await estado()).inicio.novidade, false);
 });
 
 test('search → see a script → approve one → the others stay; the video starts on the script approval', { timeout: 30000 }, async t => {

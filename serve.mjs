@@ -96,7 +96,7 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
   const refazendo = new Set(); // videos whose recording is being copied to a new version
   const exportadoEm = id => { try { return Math.round(fs.statSync(mp4Final(id)).mtimeMs); } catch { return null; } };
   // The onboarding is done when today's questions are answered AND the content folders exist (closing in between continues from the folders).
-  const inicio = cerebro => ({ onboarding: cerebro.completo && banco.pastas().length > 0, guia: lerInicio(config.dados).guia });
+  const inicio = cerebro => ({ onboarding: cerebro.completo && banco.pastas().length > 0, ...lerInicio(config.dados) });
   // The weekly summary runs on the Análise room's queue (one Claude at a time there), with the signal of the clock lap that asked for it.
   let resumoEmAndamento = null;
   const resumir = (semana, signal) => {

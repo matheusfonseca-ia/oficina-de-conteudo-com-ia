@@ -8,7 +8,7 @@ import { agir } from './acoes.js';
 import { criarSecao, pastas, voltar, leitor, grupo, decisao, campo, imagem, paragrafos } from './cartoes.js';
 import { agendado, blocoPublicar, linksDosPosts, mudouPublicar, pintarPublicar, quandoCarregarContas, quandoSai, redesDaPublicacao, temFalha } from './publicar.js';
 import { aoMudarSecao, secaoAtual } from './secoes.js';
-import { esc, avisar, dois, plural, rascunho, esquecer, horaTexto, diaTexto } from './util.js';
+import { esc, avisar, tirarAvisoDe, dois, plural, rascunho, esquecer, horaTexto, diaTexto } from './util.js';
 
 const DA_SALA = ['postagem', 'aprovacao-pacote', 'pronto-pra-postar', 'publicando', 'agendado'];
 const parado = v => !v.erro && !v.trabalhando;
@@ -87,7 +87,7 @@ export function iniciarPosts() {
   const evento = (id, ev) => api.post(`/api/videos/${encodeURIComponent(id)}/evento`, ev);
   const doVideo = () => window.ESC.ultimoEstado?.videos.find(x => x.id === s.aberta);
   const s = criarSecao('postagem', { html,
-    depois: el => { const v = doVideo(); pintarPublicar(el, v); pintarCarrossel(el, v); larguraDoPainel(); },
+    depois: el => { const v = doVideo(); pintarPublicar(el, v); pintarCarrossel(el, v); larguraDoPainel(); tirarAvisoDe(v?.id); },
     // The caption on screen is the chosen one: the copy button of the other sections and a reload agree with it.
     aoTrocar(_, opcao) { const v = doVideo(); if (v?.etapa === 'aprovacao-pacote' && parado(v)) evento(v.id, { tipo: 'escolheu-legenda', opcao: Number(opcao) }).catch(err => console.warn('legenda:', err.message)); },
     clique(d, b) {

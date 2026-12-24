@@ -30,10 +30,12 @@ export const guardarRascunhos = el => el.addEventListener('input', e => { const 
 
 // A short notice at the bottom of the screen, with an optional button.
 let sumir;
-export function avisar(texto, botao = null, aoClicar = null) {
-  const el = $('#aviso'); clearTimeout(sumir);
+// `de`: what it is about; opening that takes the notice out of the way.
+export function avisar(texto, botao = null, aoClicar = null, de = '') {
+  const el = $('#aviso'); clearTimeout(sumir); el.dataset.de = de;
   el.innerHTML = `<span>${esc(texto)}</span>${botao ? `<button type="button">${esc(botao)}</button>` : ''}`;
   if (botao) el.querySelector('button').addEventListener('click', () => { el.hidden = true; aoClicar(); });
   el.hidden = false;
   sumir = setTimeout(() => { el.hidden = true; }, 7000);
 }
+export const tirarAvisoDe = id => { const el = $('#aviso'); if (id && el.dataset.de === id) el.hidden = true; };
