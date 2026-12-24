@@ -268,3 +268,11 @@ test('número digitado à mão fica anotado; o que já estava no texto, não', a
   const { cs } = await comTweet(t), mudar = texto => cs.mudar(T, { tipo: 'texto', slide: 's2', campos: { texto } }); cs.guardar(T, c => { c.slides[1].campos.texto = 'Foram **480** bolos'; });
   await mudar('Foram **480** bolos lindos'); assert.deepEqual(cs.ler(T).digitados, []); await mudar('Foram **480** bolos, 37 tortas e 480% a mais, por R$ 90'); assert.deepEqual(cs.ler(T).digitados, ['37 tortas', '480%', 'R$ 90']); await mudar('Mais de 300'); assert.equal(cs.ler(T).digitados.at(-1), '300');
 });
+test('digitados: o que só passou pela digitação sai, o que o aluno tirou também; o que a IA reescreveu e o que ele pediu por escrito ficam', async t => {
+  const { cs } = await comTweet(t), mudar = (texto, slide = 's2') => cs.aplicar(T, { tipo: 'texto', slide, campos: { texto } }).digitados;
+  for (const x of ['Foram 1', 'Foram 15', 'Foram 150', 'Foram 1500', 'Foram 1500 pessoas']) mudar(x); assert.deepEqual(cs.ler(T).digitados, ['1500']); assert.deepEqual(mudar('Foram **1.500** pessoas mesmo'), ['1500'], 'o mesmo número, escrito de outro jeito');
+  assert.deepEqual(mudar('E 1500 aqui', 's3'), ['1500']); assert.deepEqual(mudar('Ninguém'), ['1500'], 'ainda está em outro slide'); assert.deepEqual(mudar('Ninguém', 's3'), []);
+  mudar('Foram 40%'); assert.deepEqual(mudar('Foram 40 pessoas'), ['40 pessoas'], 'porcentagem é outro número'); mudar('Por 1 real'); assert.deepEqual(cs.ler(T).digitados, ['R$ 1']); assert.deepEqual(mudar('De graça'), []);
+  mudar('Foram 77 bolos'); cs.guardar(T, c => { c.slides[1].campos.texto = 'A IA tirou'; c.numerosDoPedido = ['88 bolos']; }); assert.deepEqual(mudar('Outra coisa'), ['77 bolos']); mudar('Agora 88 bolos e 99 tortas'); assert.deepEqual(mudar('Nada'), ['77 bolos']); assert.deepEqual(cs.ler(T).numerosDoPedido, ['88 bolos']);
+  mudar('Com 66 bolos'); assert.deepEqual(cs.aplicar(T, { tipo: 'tirar', slide: 's2' }).digitados, ['77 bolos']);
+});

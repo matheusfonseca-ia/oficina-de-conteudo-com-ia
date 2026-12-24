@@ -424,3 +424,6 @@ test('a arte não deu conta de abrir as imagens: a foto do aluno continua no sli
 test('virou Tweet: a imagem que estava na chamada fica como opção do slide anterior', async t => {
   const m = trocado(t, [[4, WA], [3, 'f1']], { para: 'tweet' }); await m.rodar(); assert.deepEqual(m.noSlide(3).opcoes, ['f1', WA]); assert.equal(m.cs.ler(id).slides.at(-1).imagem, null); assert.deepEqual(m.cs.ler(id).slides.at(-1).opcoes, []);
 });
+test('agente que não enxerga: onde o estilo não tem lugar pra imagem, a foto fica só como opção', async t => {
+  const m = trocado(t, [[0, 'f1'], [1, 'f2']], { motor: 'codex', caixa: x => (x.tipo === 'frase' ? [0, 0] : [900, 700]), por: { ARTE: [{ slides: [] }] } }); await m.rodar(); assert.equal(m.noSlide(0).imagem.fotoId, 'f1'); assert.equal(m.noSlide(1).imagem, null); assert.deepEqual(m.noSlide(1).opcoes, ['f2']); assert.equal('espacos' in m.cs.ler(id), false);
+});
