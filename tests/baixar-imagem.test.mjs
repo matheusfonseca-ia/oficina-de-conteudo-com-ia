@@ -220,9 +220,9 @@ test('página feita pra travar a leitura não trava', async t => {
   for (const [i, x] of ['<meta', '<meta ', '<meta a="', "<meta a='", '<meta a=', '<meta a ', '<title', '<title ', '<title>', '&', '<!--', ' ', '<meta "', '<meta =', '&#', '<meta name=a content=b>', '<meta name=og:image content=x:>'].entries()) { rotas[`/${i}`] = ['text/html', cheio(x)]; rotas[`/t${i}`] = ['text/html', '<meta a' + cheio(x)]; }
   // The work of this process, and not the clock on the wall: with the computer busy, waiting for a turn took more than the reading. All of them together
   // are about 1 s of work, and a reading that goes back over the page would take minutes.
-  const pasta = tmp(t), s = await falso(t, rotas), antes = process.cpuUsage();
+  const pasta = tmp(t), s = await falso(t, rotas), antes = process.cpuUsage(), relogio = performance.now();
   for (const c of Object.keys(rotas)) await recusa('sem-imagem', baixar(s.url + c, pasta), pasta);
-  assert.ok(process.cpuUsage(antes).user < 10_000_000);
+  assert.ok(process.cpuUsage(antes).user < 10_000_000); assert.ok(performance.now() - relogio < 120_000, 'nem fica esperando à toa');
 });
 test('o site recusa, some no meio ou não responde nada que preste', async t => {
   const pasta = tmp(t), s = await falso(t, {
