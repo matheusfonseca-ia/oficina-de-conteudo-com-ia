@@ -46,5 +46,5 @@ test('o que só o aluno resolve: login, limite do plano, modelo grátis e agente
 });
 test('pedido grande demais, nas palavras de cada serviço, não vira "instável"', () => {
   for (const m of ['Request too large (max 32MB). Try with a smaller file.', "This model's maximum context length is 128000 tokens. However, you requested 152900 tokens", 'Input is too long for requested model.']) { assert.equal(tipoDoErro(new Error(m)), 'grande', m); assert.match(mensagemAmigavel(m), /passou do que a IA consegue ler/); }
-  for (const m of ['API Error: 400 messages.3.content.0.image: image exceeds 5 MB maximum', 'API Error: 400 Could not process image']) assert.equal(tipoDoErro(new Error(m)), 'imagem', m);
+  for (const m of ['API Error: 400 messages.3.content.0.image: image exceeds 5 MB maximum', 'API Error: 400 Could not process image']) { assert.equal(tipoDoErro(new Error(m)), 'imagem', m); assert.match(mensagemAmigavel(m), /^Uma das imagens não abriu/); assert.doesNotMatch(mensagemAmigavel(m), /API|image /); }
 });

@@ -485,3 +485,16 @@ test('estilo juntando prints continua lá ao reabrir a Oficina', async t => {
   const b = await subir(t, { estilo: false, dados: a.dados }), [e] = (await b.ler('/api/estilos-de-carrossel')).estilos; assert.equal(e.id, id); assert.equal(e.rascunho.estado, 'juntando'); assert.deepEqual(e.prints.map(p => p.n), [1, 2, 3]);
   assert.equal((await b.post(`/api/estilos-de-carrossel/${id}/desenhar`)).status, 200); await b.app.desenhista.esperarOcioso(); assert.equal(b.app.desenhista.estado().estilos[0].rascunho.estado, 'pra-ver');
 });
+test('print ainda chegando quando o estilo vai pra Edição ou é excluído: é recusado e não deixa nada', async t => {
+  const { app, base, post, chamar, dados } = await subir(t, { estilo: false }), pasta = path.join(dados, 'estilos-carrossel');
+  // Half of the file goes first; the rest only when the test says so.
+  const enviarAosPoucos = async u => {
+    const bytes = PRINT(7), meio = bytes.length >> 1; let responder; const resposta = new Promise((ok, falha) => { responder = http.request(base + u, { method: 'POST', headers: { 'x-oficina': '1', 'content-length': bytes.length } }, r => { let b = ''; r.on('data', d => { b += d; }).on('end', () => ok({ status: r.statusCode, corpo: JSON.parse(b) })); }).on('error', falha); });
+    responder.write(bytes.subarray(0, meio)); for (let i = 0; !sobras(dados).length; i++) { assert.ok(i < 400, 'o envio não começou'); await new Promise(r => setTimeout(r, 5)); }
+    return () => { responder.end(bytes.subarray(meio)); return resposta; };
+  };
+  const { corpo: { id } } = await post('/api/estilos-de-carrossel', { de: 'referencia' }), u = `/api/estilos-de-carrossel/${id}`; for (let i = 0; i < 3; i++) await post(`${u}/prints`, PRINT(i));
+  let terminar = await enviarAosPoucos(`${u}/prints`); assert.equal((await post(`${u}/desenhar`)).status, 200); let r = await terminar(); assert.equal(r.status, 409); assert.match(r.corpo.erro, /já foi pra Edição/);
+  await app.desenhista.esperarOcioso(); assert.equal(app.desenhista.estado().estilos[0].rascunho.estado, 'pra-ver'); assert.equal(app.desenhista.prints(id).length, 3); assert.deepEqual(sobras(dados), []); await chamar('DELETE', u);
+  const { corpo: outro } = await post('/api/estilos-de-carrossel', { de: 'referencia' }), v = `/api/estilos-de-carrossel/${outro.id}`; terminar = await enviarAosPoucos(`${v}/prints`); assert.equal((await chamar('DELETE', v)).status, 200); r = await terminar(); assert.equal(r.status, 404); assert.deepEqual(fs.readdirSync(pasta), ['estilos.json']);
+});

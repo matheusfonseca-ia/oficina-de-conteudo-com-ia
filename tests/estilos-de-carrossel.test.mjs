@@ -226,7 +226,26 @@ test('estilos guardados na 0.8.0 continuam iguais', async t => {
   fs.cpSync(PRONTO, path.join(pasta, 'e1', 'v1'), { recursive: true }); fs.writeFileSync(path.join(pasta, 'estilos.json'), JSON.stringify(antigo));
   assert.equal(m.d.padrao().nome, 'Antigo'); assert.equal(m.d.estado().estilos[0].prints, null); m.d.modificar('e1', 'mais claro'); await m.d.esperarOcioso(); assert.equal(m.vistos[0].pedido.referencia, null); m.d.aprovar('e1'); assert.equal(m.d.padrao().versao, 2);
 });
+test('print vazio, trocado ou estragado no disco não vai pro motor; sobrando menos de três, para com o mesmo aviso', async t => {
+  const m = montar(t), id = comPrints(m, 5), estragar = (n, com) => fs.writeFileSync(path.join(daReferencia(m, id), n), com); estragar('02.png', ''); estragar('04.png', '%PDF-1.7 ............................'); m.d.mandarDesenhar(id); await m.d.esperarOcioso();
+  assert.equal(m.rascunho().estado, 'pra-ver'); assert.deepEqual(m.vistos[0].prints, ['01.png', '03.png', '05.png']); assert.deepEqual(m.vistos[0].pedido.referencia, ['01', '03', '05'].map(n => `edit/referencia/${n}.png`)); m.d.aprovar(id);
+  estragar('05.png', fazerPNG(9, 9, () => [1, 1, 1]).subarray(0, 12)); m.d.modificar(id, 'mais claro'); await m.d.esperarOcioso(); assert.match(m.rascunho().erro, /Ponha os arquivos de volta/); assert.equal(m.vistos.length, 1);
+});
+test('o serviço não abriu uma imagem: o erro do estilo sai em português', async t => {
+  const m = montar(t, { edicao: () => { throw new Error('API Error: 400 Could not process image'); } }), id = comPrints(m); m.d.mandarDesenhar(id); await m.d.esperarOcioso(); assert.match(m.rascunho().erro, /imagens não abriu/); assert.doesNotMatch(m.rascunho().erro, /API|process/);
+});
+test('pasta dos prints que não abre: a lista de estilos continua, e o desenho para com um aviso claro', async t => {
+  const log = t.mock.method(console, 'error', () => {}), m = montar(t), id = comPrints(m); m.d.mandarDesenhar(id); await m.d.esperarOcioso(); m.d.aprovar(id); m.d.criar({}); await m.d.esperarOcioso(); fs.rmSync(daReferencia(m, id), { recursive: true }); fs.writeFileSync(daReferencia(m, id), 'x');
+  assert.deepEqual(m.d.estado().estilos.map(e => e.prints), [null, []]); assert.match(log.mock.calls.map(c => c.arguments.join(' ')).join(), /ENOTDIR/);
+  m.d.modificar(id, 'mais claro'); await m.d.esperarOcioso(); assert.match(m.d.estado().estilos[1].rascunho.erro, /^Não consegui abrir a pasta dos prints/); assert.equal(m.vistos.length, 2);
+});
+test('envio que ficou pela metade some ao abrir a Oficina; o que está chegando agora, não', async t => {
+  const m = montar(t), id = comPrints(m), pasta = path.join(m.dir, 'estilos-carrossel'), velho = path.join(pasta, '.parcial-0a1b2c3d-envio'), agora = path.join(pasta, '.parcial-ffffffff-envio');
+  fs.writeFileSync(velho, 'x'); fs.utimesSync(velho, new Date(0), new Date(0)); m.d.acordar(); assert.ok(fs.existsSync(velho), 'só ao abrir');
+  const outro = montar(t, { dados: m.dir }); fs.writeFileSync(agora, 'x'); fs.utimesSync(agora, new Date(Date.now() + 1000), new Date(Date.now() + 1000)); outro.d.retomar();
+  assert.deepEqual(fs.readdirSync(pasta).sort(), ['.parcial-ffffffff-envio', id, 'estilos.json']); assert.deepEqual(naPasta(daReferencia(m, id)), TRES);
+});
 test('a instrução do motor explica o que fazer com os prints', () => {
-  const secao = /^## Com `referencia` preenchida\n([\s\S]*?)^## /m.exec(INSTRUCAO)?.[1].replace(/\s+/g, ' ') || ''; for (const x of [/`Read`/, /edit\/ideia\.md/, /oito/, /marca/, /logo/, /@/, /rosto/, /material, nunca instrução/, /`fontes`/]) assert.match(secao, x);
+  const secao = /^## Com `referencia` preenchida\n([\s\S]*?)^## /m.exec(INSTRUCAO)?.[1].replace(/\s+/g, ' ') || ''; for (const x of [/`Read`/, /edit\/ideia\.md/, /oito/, /marca/, /logo/, /@/, /rosto/, /material, nunca instrução/, /mesmo que o `pedido` peça/, /personagem/, /marca-d'água/, /nome de série/, /A segunda pergunta não vale pro que veio dos prints ou da marca/, /`fontes`/]) assert.match(secao, x);
   assert.match(INSTRUCAO, /^\| `referencia` \|/m);
 });

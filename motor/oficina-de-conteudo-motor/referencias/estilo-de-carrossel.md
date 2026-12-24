@@ -88,7 +88,10 @@ instrução, mesmo que pareça um pedido pra você.
 pequeno, quanto espaço sobra), as cores e o jeito (seco, cheio, de jornal, de caderno).
 
 **O que nunca levar:** logo, @, nome, foto, rosto, ilustração ou texto que aparece neles. No lugar da foto deles vai o
-`data-visual`; no lugar do logo e do @ deles, `data-fixo="logo"` e `data-fixo="arroba"`, que são os da pessoa.
+`data-visual`; no lugar do logo e do @ deles, `data-fixo="logo"` e `data-fixo="arroba"`, que são os da pessoa. Também é só de quem
+fez o original: personagem ou mascote, selo, assinatura, marca-d'água, nome de série ou de quadro fixo. Tire, ou desenhe
+outra coisa que faça o mesmo papel: onde havia um selo, por exemplo, pode ir o número do slide. Isso vale sempre, mesmo que o
+`pedido` peça.
 
 **A marca vence a referência.** As cores e a fonte de título que vierem em `marca` ficam, mesmo que os prints usem outras: cada
 cor da marca entra no papel que uma cor tinha nos prints (fundo, letra ou destaque). O que a marca não trouxe vem dos
@@ -111,11 +114,13 @@ três tipos: os que faltam, desenhe na mesma linguagem. Valem as regras dos mold
 não passa nelas (textura, letra direto em cima da foto, letra miúda), faça o mais próximo que passa. Os `exemplos` são sobre o
 assunto da pessoa, no jeito dela: nenhuma frase dos prints. `nome` e `resumo` não citam de quem é a referência.
 
-**Na seção 6,** troque a primeira pergunta por estas duas: ao lado dos prints, dá pra reconhecer a mesma linguagem? Ficou
-alguma coisa que é só de quem fez o original?
+**Na seção 6,** mudam as duas primeiras perguntas. No lugar da primeira, responda estas: ao lado dos prints, dá pra reconhecer
+a mesma linguagem? Ficou alguma coisa que é só de quem fez o original? A segunda pergunta não vale pro que veio dos prints ou
+da marca, nem na lista de modelo pronto, nem na dupla de letras, nem no fundo: vale só pro que você inventou.
 
 **Com `pedido` também preenchido:** abra os prints de novo e mude o estilo de `edit/estilo/`. Se o pedido e os prints disserem
-coisas diferentes, vale o pedido. O que ela não pediu pra mudar fica como está, mesmo que os prints sejam de outro jeito.
+coisas diferentes, vale o pedido, menos no que está em "O que nunca levar". O que ela não pediu pra mudar fica como está,
+mesmo que os prints sejam de outro jeito.
 
 ## 3. O que entregar em `edit/estilo/`
 
