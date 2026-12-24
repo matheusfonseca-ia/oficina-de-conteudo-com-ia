@@ -69,6 +69,12 @@ test('três correções seguidas no mesmo slide: a última vence', async t => {
   const { cs, pasta } = await montar(t, { espera: 5 }); await Promise.all(['a', 'b', 'c'].map(x => cs.mudar(id, troca(x))));
   assert.equal(cs.ler(id).slides[1].campos.titulo, 'c'); assert.equal(cs.pendente(id), false); assert.equal(fs.readdirSync(path.join(pasta, 'slides')).length, 10, 'sem sobras');
 });
+test('mudou e voltou atrás com a imagem ainda saindo: a limpeza não apaga a pasta em uso', async t => {
+  const { cs, pasta } = await montar(t), montando = path.join(pasta, 'slides', '.montar'), falso = cs.renderizar; let sumiu = null;
+  cs.renderizar = async a => { fs.mkdirSync(montando, { recursive: true }); await new Promise(r => setTimeout(r, 40)); sumiu = !fs.existsSync(montando); fs.rmSync(montando, { recursive: true, force: true }); return falso(a); };
+  const antes = cs.ler(id).slides[1].campos.titulo, p = cs.mudar(id, troca('Por um instante')); await new Promise(r => setTimeout(r, 10)); // drawing
+  await cs.mudar(id, troca(antes)); await p; assert.equal(sumiu, false); assert.equal(cs.pendente(id), false); assert.equal(fs.readdirSync(path.join(pasta, 'slides')).length, 10, 'no fim, só sobra o que se usa');
+});
 test('reordenar e tirar: arquivos e zip seguem a tela', async t => {
   const { cs } = await montar(t); await cs.mudar(id, { tipo: 'mover', slide: 's4', para: 1 }); await cs.mudar(id, { tipo: 'tirar', slide: 's3' });
   assert.deepEqual(lidos(cs.arquivos(id)), ['capa', 's4', 's2', 's5']);

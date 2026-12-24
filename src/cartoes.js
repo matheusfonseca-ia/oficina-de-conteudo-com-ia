@@ -36,11 +36,11 @@ export const decisao = botoes => `<div class="decisao">${botoes.join('')}</div>`
 // One section of the panel. `html(s, estado)` draws it; `s.aberta` is the open folder, `s.naTela` (folder → card) what is on
 // screen and `s.modificando` the cards with the "what to change" field open. `clique(d, botao)` gets the other buttons.
 export function criarSecao(secao, { html, clique, depois = null, aoTrocar = null, enviar = null }) {
-  const el = $(`#sec-${secao}`);
+  const el = $(`#sec-${secao}`); let compondo = false; // between the accent and its letter a repaint would lose the accent
   const s = { aberta: null, naTela: new Map(), modificando: new Set(), el };
   s.desenhar = () => {
     const estado = window.ESC.ultimoEstado;
-    if (!estado || secaoAtual() !== secao) return;
+    if (!estado || secaoAtual() !== secao || compondo) return;
     if (el.contains(document.activeElement) && document.activeElement.matches('input[type="datetime-local"], input[type="color"]')) return; // choosing the time or the colour: wait
     pintar(el, html(s, estado)); depois?.(el, estado);
   };
@@ -53,6 +53,7 @@ export function criarSecao(secao, { html, clique, depois = null, aoTrocar = null
     finally { if (btn) btn.disabled = false; }
   };
   guardarRascunhos(el);
+  el.addEventListener('compositionstart', () => { compondo = true; }); el.addEventListener('compositionend', () => { compondo = false; });
   el.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b || b.disabled) return;
     const d = b.dataset;

@@ -1,6 +1,6 @@
 // The panel: reads the state every 1.5 s, moves the scene, draws the Conteúdos section (the key is still "videos") and keeps the other sections up to date.
 import { api } from './api.js';
-import { ehCarrossel, salaDaEtapa, textoDaEspera, podeVoltarPraAprovacao } from '../lib/ficha.mjs';
+import { ehCarrossel, podeDesfazer, salaDaEtapa, textoDaEspera, podeVoltarPraAprovacao } from '../lib/ficha.mjs';
 import { criarPacotes } from './pacote.js';
 import { calcularMovimentos } from './movimentos.js';
 import { ORDEM } from './layout.js';
@@ -16,6 +16,7 @@ import { iniciarDuvidas } from './duvidas.js';
 import { iniciarPrevia, atualizarPrevia, abrirPrevia, fecharPrevia, botaoDaPrevia } from './previa.js';
 import { agir, conferirModal, fecharModal, ligarCaminhos } from './acoes.js';
 import { agendado, cuidarDasContas, redesDaPublicacao, temFalha } from './publicar.js';
+import { atualizarCarrossel } from './carrossel.js';
 import { imagem, seloDoTipo } from './cartoes.js';
 import { iniciarNovoCarrossel, perguntarCarrossel } from './novo-carrossel.js';
 import { opcoesDaPostagem } from '../lib/postagem.mjs';
@@ -126,7 +127,7 @@ function cartao(v, estado) {
   const livre = !v.erro && !v.trabalhando, mp4 = !!v.exportadoEm, carrossel = ehCarrossel(v), baixar = carrossel && jaExportado(v);
   let corpo = `${topoDo(v)}${trilha(v)}<div class="etapa">${esc(estiloSaindo(v, estado) ? 'A Edição está desenhando o seu estilo' : v.andamento?.mensagem || textoDaEspera(v))}</div>`;
   if (v.andamento) corpo += `<div class="barra"><b style="width:${Math.round(v.andamento.progresso * 100)}%"></b></div>`;
-  if (v.erro) corpo += `<div class="erro">${esc(v.erro.mensagem)}</div><div class="acoes"><button data-acao="tentar">Tentar de novo</button>${v.etapa === 'publicando' && podeVoltarPraAprovacao(v.publicacao) ? '<button data-acao="voltar-pra-aprovacao">Voltar pra aprovação</button>' : ''}${v.erro.sala === 'pesquisa' ? '<button data-acao="pular-pesquisa">Seguir sem pesquisa</button>' : ''}</div>`;
+  if (v.erro) corpo += `<div class="erro">${esc(v.erro.mensagem)}</div><div class="acoes"><button data-acao="tentar">Tentar de novo</button>${podeDesfazer(v) ? '<button data-acao="desfazer-carrossel">Desfazer</button>' : ''}${v.etapa === 'publicando' && podeVoltarPraAprovacao(v.publicacao) ? '<button data-acao="voltar-pra-aprovacao">Voltar pra aprovação</button>' : ''}${v.erro.sala === 'pesquisa' ? '<button data-acao="pular-pesquisa">Seguir sem pesquisa</button>' : ''}</div>`;
   if (mp4) corpo += `<div class="video-do-post"><button class="mini tocar" data-acao="assistir" aria-label="Assistir ${esc(v.tema || 'o vídeo')}">${imagem(v)}</button><div class="acoes"><button data-acao="assistir">Assistir</button><a class="botao" download href="/api/videos/${encodeURIComponent(v.id)}/final.mp4">Baixar vídeo</a>${v.postagem?.legenda && v.etapa !== 'aprovacao-pacote' ? '<button data-acao="copiar">Copiar legenda</button>' : ''}</div></div>`;
   if (carrossel && v.capaEm && !v.erro) corpo += `<div class="video-do-post"><button class="mini slide" data-acao="${baixar ? 'assistir' : 'legendas'}" aria-label="Ver os slides">${imagem(v)}</button><div class="acoes">${baixar ? `<button data-acao="assistir">Ver os slides</button><a class="botao" download href="/api/carrosseis/${encodeURIComponent(v.id)}/baixar.zip">Baixar</a><button data-acao="copiar">Copiar legenda</button>` : v.etapa === 'aprovacao-pacote' ? '<button class="forte" data-acao="legendas">Ver os slides e aprovar</button>' : ''}</div></div>`;
   if (livre) {
@@ -144,7 +145,7 @@ function cartao(v, estado) {
     if (v.etapa === 'aprovacao-pacote' && !carrossel) { const n = opcoesDaPostagem(v.postagem).filter(o => !o.recusada).length; corpo += `${v.postagem?.legenda ? `<div class="legenda">${esc(v.postagem.legenda)}</div>` : ''}<div class="acoes"><button class="forte" data-acao="legendas">${n > 1 ? `Ver as ${n} legendas e aprovar` : 'Ver a legenda e aprovar'}</button></div>`; }
     if (v.etapa === 'agendado') corpo += agendado(v);
     if (v.etapa === 'aguardando-numeros') corpo += redesDaPublicacao(v);
-    if (v.etapa === 'pronto-pra-postar') corpo += `${naHora(v) ? '<div class="hora">Hora de postar!</div>' : ''}<div class="acoes"><button class="forte" data-acao="postado">Já postei</button></div>`;
+    if (v.etapa === 'pronto-pra-postar') corpo += `${naHora(v) ? '<div class="hora">Hora de postar!</div>' : ''}<div class="acoes"><button class="forte" data-acao="postado">Já postei</button>${carrossel ? '<button data-acao="voltar-pra-aprovacao">Voltar e mudar</button>' : ''}</div>`;
   }
   if (!carrossel && ORDEM.indexOf(salaDaEtapa(v.etapa)) < ORDEM.indexOf('postagem') && !v.pular.includes('postagem'))
     corpo += '<div class="acoes"><button data-acao="pular-postagem">Pular postagem (eu mesmo posto)</button></div>';
@@ -194,7 +195,7 @@ async function mesmasEmTodos(btn) {
 
 // A video that just got its MP4: a notice with the way to watch it.
 let comMp4 = null, comPrevia = null, comSlides = null;
-let irPraPostagem = () => {}; // set below, with the sections
+let irPraPostagem = () => {}, olhandoOPost = () => false; // set below, with the sections
 function avisarProntos(e) {
   const agora = new Map(e.videos.filter(v => v.exportadoEm).map(v => [v.exportadoEm + v.tema, v]));
   if (comMp4) for (const [chave, v] of agora) if (!comMp4.has(chave)) avisar(`“${v.tema || 'O vídeo'}” ficou pronto.`, 'Assistir', () => abrirHistorico(v.id));
@@ -205,7 +206,7 @@ function avisarProntos(e) {
   comPrevia = new Set(previas.keys());
   // The only stop of a carousel.
   const montados = new Map(e.videos.filter(v => ehCarrossel(v) && v.etapa === 'aprovacao-pacote').map(v => [v.id, v]));
-  if (comSlides) for (const [id, v] of montados) if (!comSlides.has(id)) avisar(`“${v.tema || 'O carrossel'}” está pronto pra você ver.`, 'Ver', () => irPraPostagem(id));
+  if (comSlides) for (const [id, v] of montados) if (!comSlides.has(id) && !olhandoOPost(id)) avisar(`“${v.tema || 'O carrossel'}” está pronto pra você ver.`, 'Ver', () => irPraPostagem(id));
   comSlides = new Set(montados.keys());
 }
 
@@ -284,7 +285,7 @@ export function iniciarPainel(ESC) {
   const edicao = iniciarEdicao(), posts = iniciarPosts(), analise = iniciarAnalise(), dasSalas = [edicao, posts, analise];
   // Going to a section takes the history out of the way.
   const semHistorico = abrir => (...a) => { fecharHistorico(); fecharPrevia(); abrir(...a); };
-  irPraPostagem = semHistorico(posts.abrir);
+  irPraPostagem = semHistorico(posts.abrir); olhandoOPost = id => posts.aberta === id && secaoAtual() === 'postagem';
   ligarCaminhos({ estiloDeCarrossel: semHistorico(abrirEstilosDeCarrossel), historico: abrirHistorico, previa: abrirPrevia, edicao: semHistorico(edicao.abrir), postagem: semHistorico(posts.abrir), analise: semHistorico(analise.abrir), estilo: semHistorico(abrirEstilo) });
   aoMudarSecao(() => { if (ESC.ultimoEstado) renderLista(ESC.ultimoEstado); });
   $('#ver-guia').addEventListener('click', () => abrirGuia(ESC).then(depoisDoGuia));
@@ -335,6 +336,7 @@ export function iniciarPainel(ESC) {
     contarSecoes({ videos: e.videos.filter(v => esperandoVoce(v) || v.erro).length, ideias: e.ideias?.novas.pesquisa, roteiros: e.ideias?.novas.roteiro,
       edicao: e.videos.filter(esperaNaEdicao).length + pedidosComErro() + estilosEsperando(), postagem: e.videos.filter(esperaNaPostagem).length, analise: e.videos.filter(decidirAprendizado).length + (resumoNovo(e) ? 1 : 0) });
     atualizarIdeias(e).catch(err => console.warn('ideias:', err.message));
+    if (posts.aberta) atualizarCarrossel(e, posts.aberta).catch(err => console.warn('carrossel:', err.message));
     atualizarEdicao(e).catch(err => console.warn('estilos:', err.message));
     atualizarEstilosDeCarrossel(e).catch(err => console.warn('estilos de carrossel:', err.message));
     conferirModal(e);

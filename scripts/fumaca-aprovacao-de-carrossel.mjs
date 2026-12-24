@@ -1,0 +1,108 @@
+// Smoke test of the single stop of a carousel: changing the slides by hand and in writing, undoing, the captions, refusing and
+// coming back, downloading, posting by hand and publishing. Fake Claude and Post for Me, real HyperFrames, real Chrome/Edge.
+import fs from 'node:fs';
+import path from 'node:path';
+import { escreverPNG } from '../lib/png.mjs';
+import { CHAVE_PFM, iniciarPostForMeFalso } from '../tests/fixtures/postforme-falso.mjs';
+import { abrir, captura, estiloPronto, pastaTemporaria } from './comum.mjs';
+
+const dados = pastaTemporaria('aprovacao'), pfm = await iniciarPostForMeFalso();
+Object.assign(process.env, { OFC_POSTFORME_URL: pfm.base, OFC_RELOGIO_MS: '700', OFC_PRAZO_48H_MS: '1500', OFC_PRAZO_7D_MS: '4000' });
+const { app, page, ok, esperar, ate, url, terminar } = await abrir({ dados, viewport: { width: 1280, height: 800 } });
+const P = '#sec-postagem', visivel = s => page.locator(s).first().isVisible(), captar = nome => page.screenshot({ path: captura(`fumaca-aprovacao-${nome}`) });
+const chamar = async (caminho, corpo) => { const r = await fetch(url + caminho, corpo === undefined ? {} : { method: 'POST', headers: { 'x-oficina': '1' }, body: JSON.stringify(corpo) }), b = await r.json(); if (!r.ok) throw new Error(b.erro); return b; };
+const etapaDe = (id, etapas, timeout = 30_000) => page.waitForFunction(([i, e]) => e.includes(window.ESC.ultimoEstado?.videos.find(v => v.id === i)?.etapa), [id, [etapas].flat()], { timeout });
+const doServidor = () => chamar(`api/carrosseis/${id}`), imagem = () => page.getAttribute(`${P} .slide-atual img`, 'src');
+const campo = nome => `${P} [data-campo-slide="${nome}"]`, irPro = n => page.click(`${P} .tira [data-slide] >> nth=${n - 1}`);
+// The picture on screen is the one of the server and nothing is still coming out.
+const assentar = () => esperar(async i => { const c = await (await fetch(`/api/carrosseis/${i}`)).json(), img = document.querySelector('#sec-postagem .slide-atual img'), b = document.querySelector('#sec-postagem [data-acao="aprovar"]'); return !c.pendente && b && !b.disabled && img?.complete && img.naturalWidth === 1080 && c.slides.some(s => img.src.includes(`v=${s.digital}`)); }, id);
+const lerZip = arq => { const b = fs.readFileSync(arq), nomes = []; let p = 0; const arquivos = {}; while (b.readUInt32LE(p) === 0x04034b50) { const t = b.readUInt32LE(p + 18), n = b.readUInt16LE(p + 26), x = b.readUInt16LE(p + 28), nome = b.toString('utf8', p + 30, p + 30 + n); nomes.push(nome); arquivos[nome] = b.subarray(p + 30 + n + x, p + 30 + n + x + t); p += 30 + n + x + t; } return { nomes, arquivos }; };
+const foto = path.join(dados, 'mesa.png'); fs.writeFileSync(foto, escreverPNG(1200, 1500, (x, y) => [40 + (x >> 4), 90 + (y >> 5), 120]));
+const novo = async texto => (await chamar('api/carrosseis', { de: 'tema', texto, objetivo: 'ensinar', chamada: { para: 'seguir' } })).id;
+let passo = 'abrir', id;
+try {
+  await chamar('api/ideias').catch(() => {}); const outro = estiloPronto(app, 'Caderno'), noite = estiloPronto(app, 'Noite', { fundo: '#1c1a17', texto: '#f4efe4' }); void outro;
+  id = await novo('Organizar a semana'); await page.goto(url); await page.waitForSelector('#novo-carrossel', { timeout: 5000 }); await etapaDe(id, 'aprovacao-pacote');
+  await page.click('#lista button:text-is("Ver os slides e aprovar")'); await page.waitForSelector(`${P} .slide-atual img`, { timeout: 5000 }); await assentar();
+  ok(await page.locator(`${P} .tira [data-slide]`).count() === 6, 'a tela mostra os seis slides'); ok(/1 de 6/.test(await page.innerText(`${P} .slide-atual`)), 'e começa na capa');
+  ok(await visivel(`${P} .ideia:has-text("Legenda 01")`) && await page.locator(`${P} .numeros-ideias button`).count() === 3, 'com as três legendas embaixo');
+  ok(await page.locator(`${P} [data-acao="aprovar"]`).count() === 1, 'e um botão de aprovar só'); await captar('1280');
+
+  passo = 'texto à mão';
+  let antes = await imagem(); await page.fill(campo('titulo'), 'Título corrigido');
+  ok(await page.isDisabled(`${P} [data-acao="aprovar"]`), 'digitou, o aprovar desliga na hora');
+  await page.waitForFunction(a => document.querySelector('#sec-postagem .slide-atual img')?.getAttribute('src') !== a, antes); await assentar(); ok(true, 'a imagem se refaz sozinha e o aprovar volta');
+  await page.click(campo('titulo')); await page.keyboard.press('End'); await page.keyboard.type(' com espaço '); await page.waitForTimeout(2600); await page.keyboard.type('e mais');
+  ok(await page.inputValue(campo('titulo')) === 'Título corrigido com espaço e mais', 'a leitura do estado não apaga o texto nem tira o cursor'); await assentar();
+  await page.fill(campo('titulo'), 'Um título comprido demais pra caber aqui dentro desta capa, muito além do que o estilo aceita'); await page.waitForSelector(`${P} .aviso-do-slide:has-text("não coube")`); ok(true, 'texto que não cabe mostra o motivo em cima do slide');
+  ok(await visivel(`${P} .conta-letras.passou`), 'e a contagem de letras acusa'); await page.fill(campo('titulo'), 'Título corrigido'); await assentar();
+  await irPro(2); await page.waitForSelector(campo('itens')); await page.fill(campo('itens'), 'Primeiro <b>item</b>\nSegundo item'); await assentar();
+  { const l = (await doServidor()).slides[1].campos.itens.join('|'); ok(l === 'Primeiro <b>item</b>|Segundo item', 'lista: um item por linha, e código vira texto: ' + l); }
+  ok(await visivel(`${P} button:text-is("Refazer as legendas")`), 'mudou os slides, a tela oferece refazer as legendas');
+
+  passo = 'ordem';
+  const ids = async () => (await doServidor()).slides.map(s => s.id), ordem0 = await ids();
+  await irPro(1); ok(!(await page.locator(`${P} [data-slide-acao="tirar"]:not(:disabled)`).count()), 'a capa não sai nem muda de lugar');
+  await irPro(3); await page.click(`${P} [data-slide-acao="antes"]`); await assentar(); ok((await ids()).join() === [ordem0[0], ordem0[2], ordem0[1], ...ordem0.slice(3)].join(), 'dá pra mudar a ordem');
+  ok(/2 de 6/.test(await page.innerText(`${P} .slide-atual`)), 'o slide que você moveu continua na tela');
+  await irPro(5); await page.click(`${P} [data-slide-acao="tirar"]`); await assentar(); ok((await ids()).length === 5 && !(await ids()).includes(ordem0[4]), 'dá pra tirar um slide');
+  await irPro(4); await page.selectOption(`${P} [data-novo-slide]`, 'frase'); await page.waitForSelector(campo('frase')); ok(/5 de 6/.test(await page.innerText(`${P} .slide-atual`)), 'o slide novo entra depois do que está na tela, e já abre');
+  await page.waitForSelector(`${P} .aviso-do-slide:has-text("Falta o texto")`); await page.fill(campo('frase'), 'Semana boa começa no domingo.'); await assentar();
+
+  passo = 'imagem';
+  await irPro(1); antes = await imagem(); await page.setInputFiles(`${P} [data-foto-do-slide]`, foto); await page.waitForFunction(a => document.querySelector('#sec-postagem .slide-atual img')?.getAttribute('src') !== a, antes); await assentar();
+  ok((await doServidor()).slides[0].foto === 'f1' && (await chamar('api/fotos')).length === 1, 'arquivo novo entra nas suas fotos e já é usado');
+  await page.click(`${P} [data-slide-acao="sem-imagem"]`); await assentar(); ok((await doServidor()).slides[0].foto === null, 'dá pra deixar sem imagem');
+  await page.click(`${P} [data-slide-acao="ver-fotos"]`); await page.click(`${P} .fotos-pra-escolher [data-usar-foto="f1"]`); await assentar(); ok((await doServidor()).slides[0].foto === 'f1', 'dá pra escolher uma foto da sua coleção');
+  await captar('foto');
+
+  passo = 'baixar';
+  { const [d] = await Promise.all([page.waitForEvent('download'), page.click(`${P} [data-acao="baixar-slides"]`)]), z = lerZip(await d.path()), c = await doServidor(), pasta = app.carrosseis.pasta(id, 'slides');
+    ok(z.nomes.join() === 'slide-01.png,slide-02.png,slide-03.png,slide-04.png,slide-05.png,slide-06.png,legenda.txt' && c.slides.every((s, i) => z.arquivos[`slide-0${i + 1}.png`].equals(fs.readFileSync(path.join(pasta, `${s.digital}.png`)))), 'o arquivo baixado tem a ordem da tela, sem o slide tirado'); }
+
+  passo = 'pedido por escrito';
+  await irPro(2); const textos = async () => (await doServidor()).slides.map(s => JSON.stringify(s.campos)), t0 = await textos(), legendas = () => app.caixa.store.carregar(id).postagem.opcoes.map(o => o.legenda).join('|'), l0 = legendas();
+  await page.click(`${P} button:text-is("Modificar os slides")`); await page.fill(`${P} [data-rascunho^="pedido-"]`, 'deixa mais direto'); ok(await page.isChecked(`${P} [data-alcance="slide"]`), 'o pedido vale pro slide da tela');
+  await page.click(`${P} button:text-is("Pedir a mudança")`); await page.waitForFunction(i => window.ESC.ultimoEstado.videos.find(v => v.id === i).etapa !== 'aprovacao-pacote', id); ok(await visivel(`${P} .slide-atual img`) && await visivel(`${P} .trabalho`), 'enquanto muda, os slides continuam na tela');
+  await etapaDe(id, 'aprovacao-pacote'); await assentar(); const t1 = await textos();
+  ok(t1.every((t, i) => (i === 1 ? /Texto mudado/.test(t) : t === t0[i])) && legendas() === l0, 'só o slide citado muda, e as legendas ficam');
+  await page.click(`${P} button:text-is("Desfazer")`); await page.waitForFunction(() => !/Texto mudado/.test(document.querySelector('#sec-postagem [data-campo-slide]')?.value || '')); await assentar(); ok((await textos()).join() === t0.join() && legendas() === l0, 'Desfazer devolve os slides');
+  passo = 'limite do Claude no meio';
+  process.env.OFC_TEST_MODO = 'limite'; await page.click(`${P} button:text-is("Modificar os slides")`); await page.fill(`${P} [data-rascunho^="pedido-"]`, 'mais curto'); await page.click(`${P} button:text-is("Pedir a mudança")`);
+  await page.waitForSelector(`${P} .erro:has-text("limite de uso")`); ok(await visivel(`${P} button:text-is("Tentar de novo")`) && await visivel(`${P} button:text-is("Desfazer")`), 'se o Claude falhar, dá pra tentar de novo ou desfazer');
+  delete process.env.OFC_TEST_MODO; await page.click(`${P} button:text-is("Desfazer")`); await etapaDe(id, 'aprovacao-pacote'); await assentar(); ok((await textos()).join() === t0.join() && legendas() === l0, 'e desfazer volta pra tela de aprovação, igual antes');
+
+  passo = 'pedido que é do estilo';
+  process.env.OFC_TEST_CARROSSEL = JSON.stringify({ MUDAR: { slides: [], arte: [], doEstilo: 'Fundo escuro é do estilo, não deste carrossel.' } });
+  await page.click(`${P} button:text-is("Modificar os slides")`); await page.fill(`${P} [data-rascunho^="pedido-"]`, 'fundo escuro'); await page.click(`${P} button:text-is("Pedir a mudança")`);
+  await page.waitForSelector(`${P} .aviso-sala:has-text("Fundo escuro é do estilo")`); delete process.env.OFC_TEST_CARROSSEL; await assentar(); ok((await textos()).join() === t0.join(), 'pedido que é do estilo não mexe nos slides e avisa');
+  ok(await page.locator('#aviso').isHidden(), 'nenhum aviso de "está pronto" na frente de quem já está olhando');
+  await page.click(`${P} button:text-is("Mudar o estilo")`); await page.waitForFunction(() => /^Caderno/.test(document.querySelector('#sec-edicao .slide-exemplo') ? document.querySelector('#sec-edicao h2, #sec-edicao h3').textContent : '')); ok(true, 'e o botão leva pro estilo dele');
+  await page.click('#secoes [data-secao="postagem"]'); await assentar();
+
+  passo = 'trocar o estilo';
+  antes = await imagem(); await page.selectOption(`${P} [data-trocar-estilo]`, noite); await page.waitForFunction(a => document.querySelector('#sec-postagem .slide-atual img')?.getAttribute('src') !== a, antes); await assentar(); ok((await doServidor()).estilo.nome === 'Noite' && (await textos()).join() === t0.join(), 'troca o estilo inteiro sem mexer nos textos');
+  await page.click(`${P} button:text-is("Trocar o objetivo ou a chamada")`); ok(await page.isChecked('[data-objetivo="ensinar"]') && !(await visivel('#nc-tema')), 'trocar o objetivo abre a janela com o de agora'); await page.keyboard.press('Escape');
+
+  passo = 'legendas';
+  await page.click(`${P} [data-modificar="${id}/0"]`); await page.fill(`${P} .mudanca textarea`, 'mais curta'); await page.click(`${P} [data-post="modificar"]`); await etapaDe(id, 'postagem').catch(() => {}); await etapaDe(id, 'aprovacao-pacote'); await assentar(); ok((await textos()).join() === t0.join(), 'mudar uma legenda não mexe nos slides');
+  await page.click(`${P} button:text-is("Refazer as legendas")`); await page.waitForFunction(i => { const v = window.ESC.ultimoEstado.videos.find(x => x.id === i); return v.etapa === 'aprovacao-pacote' && !v.carrossel.legendasVelhas; }, id); await assentar(); ok(!(await visivel(`${P} button:text-is("Refazer as legendas")`)), 'legendas novas, o botão some');
+
+  passo = 'recusar e voltar';
+  await page.click(`${P} button:text-is("Recusar o carrossel")`); await etapaDe(id, 'cancelado'); await page.click('#secoes [data-secao="videos"]'); await page.click('#lista summary:has-text("Cancelados (1)")'); await page.click('#lista button:text-is("Voltar pro carrossel")'); await etapaDe(id, 'aprovacao-pacote');
+  await page.click('#lista button:text-is("Ver os slides e aprovar")'); await assentar(); ok((await textos()).join() === t0.join(), 'recusado, volta de Cancelados pra mesma tela');
+  passo = 'aprovar pra postar na mão';
+  await page.click(`${P} button:text-is("Aprovar")`); await etapaDe(id, 'pronto-pra-postar'); await page.waitForSelector(`${P} button:text-is("Já postei")`); ok(!(await page.locator(`${P} [data-campo-slide]`).count()) && await visivel(`${P} .slide-atual img`), 'aprovado, os slides ficam só pra ver');
+  await page.click(`${P} button:text-is("Voltar e mudar")`); await etapaDe(id, 'aprovacao-pacote'); await page.waitForSelector(campo('titulo')); ok(true, '"Voltar e mudar" reabre a aprovação'); await assentar();
+
+  passo = 'publicar';
+  await chamar('api/conexoes', { servico: 'postForMe', chave: CHAVE_PFM }); await page.waitForSelector(`${P} .publicar .rede`);
+  ok(await page.isDisabled(`${P} .rede:has-text("YouTube") input`) && /não recebe carrossel/.test(await page.innerText(`${P} .publicar`)), 'rede que não recebe carrossel fica desligada, com o motivo'); ok(/sem música/.test(await page.innerText(`${P} .publicar`)), 'o Instagram avisa que sai sem música');
+  await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(300); ok(await page.evaluate(() => { const p = document.querySelector('#painel').getBoundingClientRect(); return p.left >= 0 && p.right <= innerWidth && document.querySelector('#painel').scrollWidth <= document.querySelector('#painel').clientWidth; }), 'no celular nada sai pra fora da tela'); await captar('390');
+  await page.evaluate(() => { document.querySelector('#painel').scrollTop = 1e6; }); await captar('390-fim'); await page.setViewportSize({ width: 1280, height: 800 }); await captar('publicar');
+  for (const rede of ['TikTok', 'Instagram']) await page.check(`${P} .rede:has-text("${rede}") input`);
+  await page.click(`${P} button:text-is("Publicar")`); await etapaDe(id, ['aguardando-numeros', 'analise', 'concluido']);
+  ok(pfm.posts.length === 1 && pfm.posts[0].media.length === 6 && pfm.posts[0].media.map(m => Number(m.url.split('/').pop())).every((n, i, l) => !i || n > l[i - 1]), 'sai um post só, com as seis imagens na ordem');
+  await etapaDe(id, 'concluido'); ok((await page.evaluate(i => window.ESC.ultimoEstado.videos.find(v => v.id === i).analise.leituras.map(l => l.marco).join(), id)) === '48h,7d', 'e a Análise lê os números de 48 horas e de 7 dias');
+} catch (e) { ok(false, `parou em "${passo}": ${String(e.message).split(/\r?\n/)[0]}`); await captar('erro').catch(() => {}); }
+await pfm.fechar(); await terminar();

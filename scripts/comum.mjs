@@ -9,6 +9,8 @@ import { criarServidor } from '../serve.mjs';
 import { loadConfig, MOTOR } from '../config.mjs';
 import { salvarPerfil } from '../lib/cerebro.mjs';
 import { BancoDeIdeias } from '../lib/banco-de-ideias.mjs';
+import { TIPOS } from '../lib/carrossel.mjs';
+import { escreverPNG } from '../lib/png.mjs';
 import { marcarGuiaVisto } from '../lib/inicio.mjs';
 import { PERFIL } from '../tests/fixtures/perfil.mjs';
 
@@ -24,6 +26,7 @@ export function videoDeTeste(arq, fonte = 'testsrc') {
 export function estiloPronto(app, nome, cores = {}) {
   const banco = app.desenhista.banco, { id } = banco.novo({ nome, nomeDele: true, versao: 1, rascunho: null }), pasta = banco.pastaDaVersao(id, 1), arq = path.join(pasta, 'estilo.json');
   fs.cpSync(path.resolve('tests/fixtures/estilo-de-carrossel'), pasta, { recursive: true }); const e = JSON.parse(fs.readFileSync(arq, 'utf8')); Object.assign(e.combinacoes[0], cores); fs.writeFileSync(arq, JSON.stringify(e));
+  fs.mkdirSync(path.join(pasta, 'exemplos')); for (const tipo of Object.keys(TIPOS)) fs.writeFileSync(path.join(pasta, 'exemplos', `${tipo}.png`), escreverPNG(4, 5, () => [200, 190, 170]));
   banco.mudar(b => { b.padrao ||= id; }); app.desenhista.giro++; return id;
 }
 // `jaEntrou`: someone who already went through the first visit.
@@ -42,7 +45,9 @@ export async function abrir({ dados, jaEntrou = true, viewport = { width: 1440, 
   const page = await browser.newPage({ viewport }); page.setDefaultTimeout(15000);
   const erros = [], checks = [], ok = (cond, msg) => checks.push([cond, msg]);
   page.on('pageerror', e => erros.push(e.message)); page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource|ERR_CONNECTION_REFUSED/.test(m.text())) erros.push(m.text()); });
-  return { app, page, ok, url: `http://127.0.0.1:${app.server.address().port}/`,
+  // page.waitForFunction does not wait for an async function: it takes the promise as "yes". This one does.
+  const esperar = async (fn, arg, tempo = 30_000) => { const fim = Date.now() + tempo; while (!await page.evaluate(fn, arg).catch(() => false)) { if (Date.now() > fim) throw new Error(`Não aconteceu em ${tempo / 1000} s: ${String(fn).slice(0, 90)}`); await page.waitForTimeout(60); } };
+  return { app, page, ok, esperar, url: `http://127.0.0.1:${app.server.address().port}/`,
     // The step that waits for something: a timeout becomes a check with its name, and the test goes on.
     ate: (promessa, msg) => promessa.then(() => ok(true, msg), () => ok(false, msg)),
     async terminar() {

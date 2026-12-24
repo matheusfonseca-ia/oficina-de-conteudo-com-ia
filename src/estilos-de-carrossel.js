@@ -11,6 +11,7 @@ let dados = null, revLida = null, lendo = false, s = null;
 let novaCor = false, fotoAberta = null, recusadas = [], enviando = ''; // what is only on this screen
 
 export const estilosEsperando = () => (dados?.estilos || []).filter(e => ['pra-ver', 'erro'].includes(e.rascunho?.estado)).length;
+export const estilosAprovados = () => (dados?.estilos || []).filter(e => e.versao);
 const versaoDaMarca = () => { const [estilos, marca] = dados.rev.split('|'); return `${estilos.split('-')[0]}-${marca}`; };
 
 // ---- the brand ----
@@ -85,7 +86,7 @@ export function pastaDosEstilosDeCarrossel() {
   return pastas([{ id: PASTA, nome: 'Estilos de carrossel', etapa: espera || andando ? situacao(espera || andando) : padrao ? `Padrão: ${padrao.nome}` : 'Crie o seu a partir da sua marca', espera: !!espera, img: padrao ? `<img src="${esc(imagemDo(padrao, 'capa'))}" alt="">` : '' }]);
 }
 // From a carousel that waits: straight to the style that needs the student, or to where one is created.
-export function abrirEstilosDeCarrossel() { const l = dados?.estilos || [], e = l.find(x => x.rascunho) || null; s.abrir(e ? doEstilo(e.id) : PASTA); }
+export function abrirEstilosDeCarrossel(id = null) { const l = dados?.estilos || [], e = l.find(x => x.id === id) || (id ? null : l.find(x => x.rascunho)) || null; s.abrir(e ? doEstilo(e.id) : PASTA); }
 
 async function ler() {
   if (lendo) return;

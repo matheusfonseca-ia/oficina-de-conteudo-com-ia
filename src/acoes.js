@@ -2,6 +2,7 @@
 // with the engine's panel of choices.
 import { api } from './api.js';
 import { abrirLeitura, nomearEstilo, pedirOutraVersao } from './formularios.js';
+import { desfazerCarrossel, travado } from './carrossel.js';
 import { mostrarSecao } from './secoes.js';
 import { ehCarrossel } from '../lib/ficha.mjs';
 import { pedidoDePublicacao } from './publicar.js';
@@ -34,14 +35,19 @@ export async function agir(btn) {
   if (acao === 'previa') return ir.previa(id);
   if (acao === 'legendas') return ir.postagem(id);
   if (acao === 'estilos') return ir.edicao(id);
-  if (acao === 'estilo-de-carrossel') return ir.estiloDeCarrossel();
+  if (acao === 'estilo-de-carrossel') return ir.estiloDeCarrossel(btn.dataset.estilo || null);
   if (acao === 'relatorio') return ir.analise(id);
   if (acao === 'ler') return abrirLeitura(v.roteiro);
+  if (btn.dataset.trava !== undefined && travado(v)) return avisar('Espere a imagem nova dos slides ficar pronta.');
   btn.disabled = true;
   try {
     if (EVENTOS[acao]) await evento({ tipo: EVENTOS[acao] });
     else if (acao === 'painel') { const { url } = await api.post(base + '/painel'); abrirModal(url, id); }
     else if (acao === 'refazer-imagens') await api.post(`/api/carrosseis/${encodeURIComponent(id)}/imagens`);
+    else if (acao === 'desfazer-carrossel') await desfazerCarrossel(id);
+    else if (acao === 'refazer-legendas') await api.post(`/api/carrosseis/${encodeURIComponent(id)}/legendas`);
+    else if (acao === 'baixar-slides') { const a = document.createElement('a'); a.href = `/api/carrosseis/${encodeURIComponent(id)}/baixar.zip`; a.download = ''; a.click(); return; }
+    else if (acao === 'recusar-carrossel') { await evento({ tipo: 'recusou-carrossel' }); avisar('Carrossel recusado. Ele está em Cancelados.', 'Desfazer', () => evento({ tipo: 'voltar-pra-edicao' }).then(() => window.ESC.lerEstado()).then(() => ir.postagem(id)).catch(e => avisar(e.message))); }
     else if (acao === 'montar-previa') await api.post(base + '/previa');
     else if (acao === 'mesmas') await api.post(base + '/mesmas-escolhas');
     else if (acao === 'revisar') { const texto = el.querySelector('[data-campo="revisao"]').value.trim(); if (!texto) { el.querySelector('[data-campo="revisao"]').focus(); throw new Error('Escreva o que mudar.'); } await evento({ tipo: 'revisar', texto }); }

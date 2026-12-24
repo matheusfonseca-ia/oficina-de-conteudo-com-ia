@@ -8,11 +8,11 @@ import { renderFalso } from '../tests/fixtures/carrossel.mjs';
 import { abrir, captura, pastaTemporaria } from './comum.mjs';
 
 const dados = pastaTemporaria('estilo');
-const { app, page, ok, ate, url, terminar } = await abrir({ dados });
+const { app, page, ok, esperar, ate, url, terminar } = await abrir({ dados });
 const E = '#sec-edicao', visivel = s => page.locator(s).first().isVisible(), captar = nome => page.screenshot({ path: captura(`fumaca-estilo-${nome}`) });
 const criarCarrossel = texto => fetch(url + 'api/carrosseis', { method: 'POST', headers: { 'x-oficina': '1' }, body: JSON.stringify({ de: 'tema', texto, objetivo: 'ensinar', chamada: { para: 'seguir' } }) });
 const etapaDe = (tema, etapa, timeout = 60_000) => page.waitForFunction(([t, e]) => window.ESC.ultimoEstado?.videos.find(v => v.tema === t)?.etapa === e, [tema, etapa], { timeout });
-const marcaSalva = teste => page.waitForFunction(async t => new Function('m', `return ${t}`)(await (await fetch('/api/marca')).json()), teste);
+const marcaSalva = teste => esperar(async t => new Function('m', `return ${t}`)(await (await fetch('/api/marca')).json()), teste);
 const foto = path.join(dados, 'mesa.png'), heic = path.join(dados, 'praia.jpg'), logo = path.join(dados, 'logo.png');
 fs.writeFileSync(foto, escreverPNG(1200, 1500, (x, y) => [40 + (x >> 4), 90 + (y >> 5), 120])); fs.writeFileSync(logo, escreverPNG(200, 80, () => [200, 60, 30]));
 fs.writeFileSync(heic, Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypheic'), Buffer.alloc(200)]));
@@ -50,7 +50,7 @@ try {
   await page.click(`${E} .fotos [data-foto]`); await page.waitForFunction(() => /Mesa/.test(document.querySelector('#sec-edicao .foto-aberta textarea')?.value || ''));
   ok(true, 'a descrição que o Claude fez aparece pra corrigir');
   await page.fill(`${E} .foto-aberta textarea`, 'Minha mesa com o caderno aberto'); await page.waitForTimeout(1800); ok(await page.inputValue(`${E} .foto-aberta textarea`) === 'Minha mesa com o caderno aberto', 'a leitura do estado não apaga o que você digita');
-  await page.click(`${E} [data-carrossel="descrever"]`); await page.waitForFunction(async () => (await (await fetch('/api/fotos')).json())[0].descricao === 'Minha mesa com o caderno aberto'); ok(true, 'a descrição corrigida fica guardada');
+  await page.click(`${E} [data-carrossel="descrever"]`); await esperar(async () => (await (await fetch('/api/fotos')).json())[0].descricao === 'Minha mesa com o caderno aberto'); ok(true, 'a descrição corrigida fica guardada');
   await captar('fotos');
   app.fotos.config.motor = 'codex'; await page.click(`${E} .voltar`);
   app.fotos.giro++; await page.waitForTimeout(1800); await page.click(`${E} [data-pasta="carrossel"]`);

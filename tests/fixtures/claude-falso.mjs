@@ -14,6 +14,7 @@ const modo = process.env.OFC_TEST_MODO || 'ok';
 // sem-conversa: the old conversation is gone (what Claude Code answers to --resume after it was cleaned up).
 if (modo === 'sem-conversa' && val('--resume')) { emit({ type: 'result', subtype: 'error_during_execution', is_error: true, errors: ['No conversation found with session ID: ' + val('--resume')] }); process.exit(1); }
 if (modo === 'sem-resultado') process.exit(0);
+if (modo === 'limite') { emit({ type: 'result', subtype: 'success', is_error: true, result: 'Claude AI usage limit reached|1790000000' }); process.exit(1); }
 // lento: grava o próprio PID em OFC_TEST_PID e fica rodando (pra testar o fechamento da Oficina).
 if (modo === 'lento') { if (process.env.OFC_TEST_PID) fs.writeFileSync(process.env.OFC_TEST_PID, String(process.pid)); setTimeout(() => {}, 120000); }
 const cmd = modo === 'lento' ? null : prompt.match(/^\/oficina-de-conteudo-motor (\S+)/)?.[1];

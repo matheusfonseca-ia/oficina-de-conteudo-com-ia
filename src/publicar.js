@@ -1,6 +1,7 @@
 // Publishing through Post for Me, on the page: where to post, when, what is scheduled and the links of what is live.
 import { api } from './api.js';
-import { podeCancelar } from '../lib/ficha.mjs';
+import { motivoDaRede } from '../lib/carrossel.mjs';
+import { ehCarrossel, podeCancelar } from '../lib/ficha.mjs';
 import { esc, urlSegura, horaTexto } from './util.js';
 
 // Same names as lib/publicar.mjs (that file imports node:fs, so the page cannot bundle it).
@@ -10,6 +11,7 @@ const AVISOS_REDE = {
   tiktok: 'Chega como rascunho no app do TikTok: você escolhe a música e publica de lá.',
 };
 AVISOS_REDE.tiktok_business = AVISOS_REDE.tiktok;
+const AVISOS_CARROSSEL = { ...AVISOS_REDE, instagram: 'Pela API o carrossel sai sem música. Se quiser música, baixe os slides e poste pelo aplicativo.' };
 const rotuloConta = c => [NOMES_REDE[c.plataforma] || String(c.plataforma ?? ''), c.usuario].filter(Boolean).join(' · ');
 const linkDaConta = (c, texto) => { const u = urlSegura(c.link); return u ? `<a href="${u}" target="_blank" rel="noopener">${esc(texto)}</a>` : esc(texto); };
 // ISO → "AAAA-MM-DDTHH:mm" in the hour of the computer, for <input type="datetime-local">
@@ -41,21 +43,22 @@ export const contasDe = id => contasPFM.get(id);
 // "Onde postar" + "Quando". Ticks and the date are painted after the render (pintarPublicar), so toggling them never
 // changes the HTML that the section compares.
 export function blocoPublicar(v) {
-  const info = contasPFM.get(v.id), titulo = '<div class="titulo-bloco">Onde postar</div>', cancelar = '<button data-acao="aprovar">Postar na mão</button>';
+  const info = contasPFM.get(v.id), titulo = '<div class="titulo-bloco">Onde postar</div>', carrossel = ehCarrossel(v), trava = carrossel ? ' data-trava' : '', cancelar = `<button data-acao="aprovar"${trava}>Postar na mão</button>`;
   if (!info || info.carregando) return `<div class="publicar">${titulo}<div class="etapa">Carregando suas redes…</div><div class="acoes"><button class="forte" disabled>Publicar</button>${cancelar}</div></div>`;
   if (info.erro) return `<div class="publicar">${titulo}<div class="erro">${esc(info.erro)}</div><div class="acoes">${cancelar}</div></div>`;
   if (!info.contas.length) return `<div class="publicar">${titulo}<div class="etapa">O Post for Me ainda não tem nenhuma rede conectada. Conecte as suas em <a href="https://app.postforme.dev" target="_blank" rel="noopener">app.postforme.dev</a> ou poste na mão.</div><div class="acoes">${cancelar}</div></div>`;
-  const redes = info.contas.map(c => `<label class="rede"><input type="checkbox" data-conta="${esc(c.id)}" data-foco="conta-${esc(c.id)}"><span>${esc(rotuloConta(c))}</span></label>`
-    + (AVISOS_REDE[c.plataforma] ? `<div class="aviso-rede">${esc(AVISOS_REDE[c.plataforma])}</div>` : '')).join('');
+  // A network that does not take this carousel is off, with the reason.
+  const redes = info.contas.map(c => { const nao = carrossel && motivoDaRede(c.plataforma, v.carrossel?.slides || 0), aviso = nao || (carrossel ? AVISOS_CARROSSEL : AVISOS_REDE)[c.plataforma]; return `<label class="rede${nao ? ' desligada' : ''}"><input type="checkbox" data-conta="${esc(c.id)}" data-foco="conta-${esc(c.id)}"${nao ? ' disabled' : ''}><span>${esc(rotuloConta(c))}</span></label>`
+    + (aviso ? `<div class="aviso-rede">${esc(aviso)}</div>` : ''); }).join('');
   return `<div class="publicar">${titulo}${redes}<div class="titulo-bloco">Quando</div>
     <div class="quando"><label><input type="radio" name="quando" data-quando="agora" data-foco="agora">Publicar agora</label><label><input type="radio" name="quando" data-quando="agendar" data-foco="agendar">Agendar</label></div>
     <input type="datetime-local" data-campo="quando" aria-label="Dia e hora da publicação" hidden>
-    <div class="acoes"><button class="forte" data-acao="publicar">Publicar</button>${cancelar}</div></div>`;
+    <div class="acoes"><button class="forte" data-acao="publicar"${trava}>Publicar</button>${cancelar}</div></div>`;
 }
 export function pintarPublicar(el, v) {
   const bloco = el.querySelector('.publicar'); if (!bloco || !v) return;
   const e = escolhaDe(v.id), marcadas = marcadasDe(v.id, contasPFM.get(v.id));
-  for (const cx of bloco.querySelectorAll('input[data-conta]')) cx.checked = marcadas.has(cx.dataset.conta);
+  for (const cx of bloco.querySelectorAll('input[data-conta]')) cx.checked = !cx.disabled && marcadas.has(cx.dataset.conta);
   for (const r of bloco.querySelectorAll('input[data-quando]')) { r.checked = r.dataset.quando === e.quando; r.closest('label').classList.toggle('marcada', r.checked); }
   const campo = bloco.querySelector('input[data-campo="quando"]');
   if (campo) {
