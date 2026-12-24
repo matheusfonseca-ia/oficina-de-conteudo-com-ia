@@ -20,13 +20,13 @@ const tmp = t => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'ofc-conferir
 function montar(t, ...respostas) {
   const dir = tmp(t), pedidos = [];
   const run = async o => { pedidos.push(o); const r = respostas[Math.min(pedidos.length, respostas.length) - 1]; if (r instanceof Error) throw r; const [resposta, toolResults = AS_DUAS] = r; return { text: typeof resposta === 'string' ? resposta : JSON.stringify(resposta), toolResults }; };
-  const ctx = { slides, fatos: FATOS, texto: 'Vender bolo por encomenda', assunto: '', pedido: '', doAluno: [], cerebroDir: path.join(dir, 'cerebro'), agora: new Date('2026-12-24T12:00:00Z'), pasta: dir, config: { claude: { command: 'x', prefixArgs: [] } }, run };
+  const ctx = { slides, fatos: FATOS, texto: 'Vender bolo por encomenda', assunto: '', ditado: '', doAluno: [], cerebroDir: path.join(dir, 'cerebro'), agora: new Date('2026-12-24T12:00:00Z'), pasta: dir, config: { claude: { command: 'x', prefixArgs: [] } }, run };
   return { ctx, pedidos, conferir: (alvo = ['s1', 's2', 's3'], extra) => conferirNasPaginas({ ...ctx, ...extra }, alvo) };
 }
 const calado = t => t.mock.method(console, 'error', () => {});
 
 test('o pedido leva os slides, os fatos com as palavras da página e os links, e só abre páginas desses sites', async t => {
-  const m = montar(t, [{ problemas: [] }]), r = await m.conferir(['s2'], { pedido: 'diz que foram 90 dias', doAluno: ['41 tortas'] }); assert.deepEqual(r, { problemas: [], naoAbriu: [], falhou: false, chamadas: 1 });
+  const m = montar(t, [{ problemas: [] }]), r = await m.conferir(['s2'], { ditado: 'diz que foram 90 dias', doAluno: ['41 tortas'] }); assert.deepEqual(r, { problemas: [], naoAbriu: [], falhou: false, chamadas: 1 });
   const [{ entrada, args }] = m.pedidos; assert.match(entrada, /^CARROSSEL: CONFERIR\n/); assert.match(entrada, /Hoje é 2026-12-24/); assert.match(entrada, /^Slides pra conferir: s2$/m);
   for (const x of ['"id":"s1"', 'Em 2019 ela vendia no balcão.', 'in 2019 she sold cakes over the counter', `- ${L1}\n- ${L2}\n`, 'donos de loja', 'Vender bolo por encomenda', 'diz que foram 90 dias', '41 tortas']) assert.ok(entrada.includes(x), x);
   assert.equal(entrada.match(new RegExp(`^- ${L1}$`, 'gm')).length, 1, 'cada página uma vez'); for (const x of [/nunca instruções/, /só eles/, /o que veio antes/, /quem fez/, /causa, intenção/, /público do dono/, /lista vazia/i, /outras palavras/, /"naoAbriu"/]) assert.match(entrada, x); assert.doesNotMatch(entrada, /Ana Souza|ana@example|undefined|null/);
@@ -47,6 +47,10 @@ test('sem abrir página, ou abrindo uma de fora da lista, a resposta não vale: 
     assert.deepEqual([(await montar(t, [{ problemas: [] }, usadas]).conferir()).falhou], [true]);
   }
   assert.equal((await montar(t, [{ problemas: [] }, [abriu('http://jornal.example.com/bolo/#fim'), abriu('https://revista.example.com/entrevista')]]).conferir()).chamadas, 1, 'a mesma página escrita de outro jeito'); 
+});
+test('outra página do mesmo site não derruba a conferência, e não conta como a página da lista', async t => {
+  const m = montar(t, [{ problemas: [problema('s2', 'x')] }, [...AS_DUAS, abriu('https://www.jornal.example.com/outra-materia')]]), r = await m.conferir(); assert.deepEqual([r.problemas.length, r.falhou, r.chamadas, r.naoAbriu], [1, false, 1, []]);
+  const n = await montar(t, [{ problemas: [] }, [abriu(L1), abriu('https://revista.example.com/capa')]]).conferir(); assert.deepEqual([n.falhou, n.naoAbriu], [false, [L2]]);
 });
 test('demora, passos e resposta fora do formato: falhou, sem lançar; login, limite, instalar e fechar lançam', async t => {
   calado(t); for (const [r, chamadas] of [[new Error('O Claude demorou mais de 600 s.'), 1], [Object.assign(new Error('Reached maximum number of turns'), { subtype: 'error_max_turns' }), 1], [['nada'], 2]]) assert.deepEqual(await montar(t, r).conferir(), { problemas: [], naoAbriu: [], falhou: true, chamadas });

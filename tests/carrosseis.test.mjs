@@ -276,3 +276,16 @@ test('digitados: o que só passou pela digitação sai, o que o aluno tirou tamb
   mudar('Foram 77 bolos'); cs.guardar(T, c => { c.slides[1].campos.texto = 'A IA tirou'; c.numerosDoPedido = ['88 bolos']; }); assert.deepEqual(mudar('Outra coisa'), ['77 bolos']); mudar('Agora 88 bolos e 99 tortas'); assert.deepEqual(mudar('Nada'), ['77 bolos']); assert.deepEqual(cs.ler(T).numerosDoPedido, ['88 bolos']);
   mudar('Com 66 bolos'); assert.deepEqual(cs.aplicar(T, { tipo: 'tirar', slide: 's2' }).digitados, ['77 bolos']);
 });
+test('Tweet: link colado num par tem que aguentar o quadro em pé, e não só ter 500 px de largura', async t => {
+  const { cs, pastaT } = await comTweet(t); for (const r of [WA, WB]) cs.guardarDaWeb(T, baixada(pastaT, r)); cs.guardar(T, c => { c.slides[0].imagem = cs.imagemPraSlide(T, WA); }); const por = (lugar, resto) => cs.porBaixada(T, 's1', lugar, baixada(pastaT, WC, resto), cs.noLugar(cs.ler(T), 's1', lugar));
+  assert.throws(() => por(1, { largura: 640, altura: 360 }), { codigo: 'pequena' }); assert.equal(por(1, { largura: 640, altura: 480 }).slides[0].segunda.fotoId, WC);
+  cs.guardar(T, c => { c.slides[0].segunda = cs.imagemPraSlide(T, WB); }); assert.throws(() => por(0, { largura: 750, altura: 393 }), { codigo: 'pequena' }, 'a primeira de um par também');
+});
+test('Tweet: o lembrete de foto sai quando o dono muda o texto daquele slide', async t => {
+  const { cs } = await comTweet(t); cs.guardar(T, c => { for (const s of c.slides) s.fotoSua = 'o kit'; }); const { texto } = cs.ler(T).slides[0].campos;
+  await cs.mudar(T, { tipo: 'texto', slide: 's1', campos: { texto } }); assert.equal(cs.ler(T).slides[0].fotoSua, 'o kit', 'salvou sem mudar nada'); await cs.mudar(T, { tipo: 'texto', slide: 's1', campos: { texto: 'Outro assunto' } }); assert.deepEqual(cs.ler(T).slides.map(s => s.fotoSua ?? null), [null, 'o kit', 'o kit']);
+});
+test('refazer uma legenda só não apaga o aviso das outras duas', async t => {
+  const { cs } = await comTweet(t), SEM = 'Desta vez não consegui conferir as legendas. Leia cada uma antes de aprovar.', recado = () => cs.ler(T).recado; cs.recadoDasLegendas(T, SEM); assert.equal(recado(), SEM);
+  cs.recadoDasLegendas(T, null, { uma: true }); assert.equal(recado(), SEM); cs.recadoDasLegendas(T, SEM, { uma: true }); assert.equal(recado(), SEM, 'uma vez só'); cs.recadoDasLegendas(T, null); assert.equal(recado(), null);
+});
