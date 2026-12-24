@@ -44,6 +44,10 @@ test('a chamada leva pra onde o aluno disse', async t => {
   const certo = { slides: SEIS.with(5, s('chamada', { titulo: 'Quer o guia?', acao: 'Comente GUIA' })) }, { ctx } = montar(t, { ESCREVER: [{ slides: SEIS }, certo], REVISAR: [{ slides: [{ id: 's6', campos: { titulo: 'Quer?', acao: 'Fale comigo' } }] }] }, { chamada: { para: 'comentar', palavra: 'GUIA' } });
   const r = await escreverSlides(ctx); assert.match(JSON.stringify(r.slides.at(-1).campos), /GUIA/, 'nem a revisão tira a palavra'); assert.equal(r.chamadas, 3);
 });
+test('a ação do último slide é um convite falado, não o nome de um botão', async t => {
+  const { ctx, pedidos } = montar(t, {}, { chamada: { para: 'salvar', palavra: '' } }); await escreverSlides(ctx).catch(() => {});
+  assert.match(JSON.stringify(pedidos[0]), /nunca o nome de um botão/); assert.match(JSON.stringify(pedidos[0]), /consequência/);
+});
 test('cada objetivo pede a sua ordem, e os limites do estilo vão no pedido', async t => {
   for (const [objetivo, o] of [['ensinar', /promessa/i], ['vender', /oferta/i], ['contato', /pergunta/i]]) { const m = montar(t, { ESCREVER: [{ slides: SEIS }] }, { objetivo, limites: limitesDoEstilo({ capa: { titulo: 41 } }) }); await escreverSlides(m.ctx); assert.match(m.pedidos[0].prompt, o); assert.match(m.pedidos[0].prompt, /"titulo" até 41/); }
 });

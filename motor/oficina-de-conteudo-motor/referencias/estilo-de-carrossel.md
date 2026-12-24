@@ -21,6 +21,7 @@ o estado final. Além disso:
 | `perfil` | quem é a pessoa, o que vende, pra quem fala, de que jeito fala |
 | `marca` | `cores` (0 a 4, em hexadecimal), `fonte` (id ou `null`), `logo` (se ela mandou um) |
 | `fontes` | as fontes que existem: `id`, `nome` e `arquivo`. Não há outras |
+| `partida` | o ponto de partida sorteado pra esta pessoa: `fontesDeTitulo` (três `id`, ou `null` se a marca já tem fonte) e `fundo` (`claro`, `cor cheia` ou `escuro`). `null` numa mudança |
 | `campos` | os campos de cada tipo de slide, com o tamanho máximo e o que é opcional |
 | `limites` | quantas letras cabem em cada campo. O seu estilo pode aceitar menos, nunca mais |
 | `pedido` | `null` num estilo novo; ou o que a pessoa quer mudar no estilo que já existe |
@@ -46,9 +47,14 @@ Escreva `edit/ideia.md`, em até 25 linhas, antes de abrir qualquer arquivo de m
 2. **O que isso vira no slide.** A forma, não a fantasia: a etiqueta vira um corte no canto e o número grande alinhado à
    direita, não um desenho de etiqueta com barbante. Se tirar o texto e ainda der pra reconhecer de quem é, funcionou.
 3. **A grade.** Margens, colunas, onde o título começa, o que fica preso embaixo.
-4. **A hierarquia.** O tamanho do título, do texto e do detalhe, com diferença grande entre eles.
-5. **Um elemento que se repete** nos oito, sempre com uma função (separar, contar, apontar).
-6. **O que muda de um tipo pro outro.** Escreva uma linha pra cada um dos oito. Eles precisam parecer da mesma família sem
+4. **As letras e o fundo.** Saem da `partida`, que é diferente pra cada pessoa: sem ela, todo mundo recebe o mesmo estilo.
+   A letra do título é uma das três de `fontesDeTitulo` (ou a da marca): fique com a que mais combina com a ideia e escreva
+   por quê. A do texto é livre. O fundo da primeira combinação é o que veio em `fundo`: `claro` é um tom claro que se
+   reconhece, nunca creme ou quase branco; `cor cheia` é uma cor viva, da marca ou da ideia; `escuro` é um tom fundo com cor,
+   nunca preto. Se a ideia não funciona com a partida, troque a ideia. A cor da marca que não virou fundo aparece no resto.
+5. **A hierarquia.** O tamanho do título, do texto e do detalhe, com diferença grande entre eles.
+6. **Um elemento que se repete** nos oito, sempre com uma função (separar, contar, apontar).
+7. **O que muda de um tipo pro outro.** Escreva uma linha pra cada um dos oito. Eles precisam parecer da mesma família sem
    ser a mesma página: o número não é a lista com um algarismo grande, a frase não é a capa sem apoio.
 
 ### O que denuncia modelo pronto
@@ -60,6 +66,7 @@ Não use, a não ser que a marca da pessoa peça:
 - ícone genérico dentro de um círculo; seta, estrela ou faísca de enfeite;
 - tudo centralizado;
 - etiqueta ou "selo" em cima do título em toda capa, risquinho embaixo de todo título;
+- fundo creme, gelo ou quase branco com título em Archivo Black e texto em Inter: é o que sai quando ninguém escolheu;
 - bege com letra serifada e um tom de terracota só porque parece caro;
 - a mesma moldura repetida oito vezes, mudando só o texto;
 - enfeite que não ajuda a ler (bolhas, ondas, grade de pontos, textura).
@@ -164,6 +171,26 @@ Pra passar com folga:
 - Sem imagem, o slide precisa ficar de pé sozinho: use `data-so-sem-visual`, `.sem-visual` e tamanho de letra maior, pra não
   sobrar um buraco onde a foto ficaria. **A maioria dos slides sai sem imagem.**
 
+### Pouco texto é o caso comum
+
+A maioria dos slides chega com dois ou três itens curtos e sem imagem. É aí que o slide fica com cara de inacabado: letra
+miúda em cima, um terço vazio embaixo. Desenhe esse caso primeiro e só depois confira o texto no limite.
+
+- Sem imagem: título com 84 px ou mais, texto de leitura com 44 ou mais. Se o texto no limite não couber assim, baixe o
+  `limites` do campo antes de diminuir a letra.
+- Conte os itens no CSS e aumente a letra quando são poucos. Com até três:
+  `.lista.sem-visual .itens:not(:has(> :nth-child(4))) .item { font-size: 60px; }`. Vale pra `lista`, `passos` e pros dois
+  lados da `comparacao`.
+- Os itens dividem entre eles a altura que sobra (`flex: 1`, sem altura máxima). Caixa alta com uma linha miúda dentro também
+  é vazio: a letra cresce junto, e fica no meio da altura da caixa.
+- Na `comparacao`, os dois lados começam e terminam na mesma altura, mesmo quando o nome de um deles quebra em duas linhas.
+- Caixa tem o tamanho do que está dentro. Não estique o bloco da ação nem a caixa do número pra tampar um buraco: aumente
+  a letra ou ancore o conjunto.
+- Respiro é de um lado só e de propósito, como tudo ancorado embaixo com o alto livre. Buraco no meio do mesmo recado, entre
+  o texto e a ação da `chamada` por exemplo, parece erro.
+- Nos `exemplos`, escreva a `lista` e os `passos` com três itens curtos e a `comparacao` com dois de cada lado: é o que a
+  pessoa mais vai ver, e é o que você vai olhar na seção 6.
+
 ## 5. Escreva
 
 Grave `etapa: "desenhando-estilo"` com `progresso: 0.1`. Suba pra `0.3` com a ideia escrita e pra `0.6` com os oito moldes
@@ -177,9 +204,9 @@ errado, e grava as oito imagens em `edit/olhar/`. Leva mais ou menos meio minuto
 arquivo e responda pra você mesmo, com sinceridade:
 
 - Se eu tirasse o @, daria pra saber que é dessa pessoa, ou serviria pra qualquer perfil?
-- Um designer reconheceria algum item da lista da seção 2?
+- Um designer reconheceria algum item da lista da seção 2? A dupla de letras e o fundo são os que sairiam pra qualquer pessoa?
 - O título é a primeira coisa que se vê? Dá pra ler tudo num celular?
-- Sobra um vazio sem motivo, ou está tudo apertado? As margens batem de um slide pro outro?
+- Na `lista`, nos `passos`, na `comparacao` e na `chamada`, sobra mais de um quarto do slide sem nada? Está tudo apertado? As margens batem de um slide pro outro?
 - Os oito, lado a lado, são uma família? Tem dois que são a mesma página?
 
 Corrija e rode de novo, até três vezes. Se o comando não rodar, siga sem ele: a Oficina mede do mesmo jeito.

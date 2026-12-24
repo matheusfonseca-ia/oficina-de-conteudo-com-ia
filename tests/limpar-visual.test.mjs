@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { escrever, limparCSS, limparDesenho, limparMolde } from '../lib/limpar-visual.mjs';
 
 const FRASE = '<div class="folha"><div data-visual></div><p class="f" data-campo="frase">exemplo</p><p data-campo="autor"></p></div>';
@@ -72,4 +74,9 @@ test('um campo pode ter um lugar com imagem e outro sem, desde que nunca falte',
 });
 test('encolher a letra por zoom ou scale não pode: a medida do tamanho não enxerga', () => {
   for (const d of ['zoom: .3', 'scale: .3']) { const { css, recusados } = limparCSS(`.a { ${d}; top: 0 }`); assert.equal(css, '.slide .a{top:0}'); assert.match(recusados[0], /font-size/); }
+});
+test('o CSS que a instrução do estilo ensina passa no limpador', () => {
+  const texto = fs.readFileSync(path.join(import.meta.dirname, '..', 'motor', 'oficina-de-conteudo-motor', 'referencias', 'estilo-de-carrossel.md'), 'utf8');
+  const exemplos = [...texto.matchAll(/`(\.[a-z][^`{]*\{[^`]*\})`/g)].map(m => m[1].replace('...', 'color: var(--cor-texto);')); assert.ok(exemplos.length >= 2);
+  for (const e of exemplos) assert.deepEqual(limparCSS(e).recusados, [], e);
 });

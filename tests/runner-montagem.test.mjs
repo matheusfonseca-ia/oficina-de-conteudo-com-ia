@@ -93,3 +93,11 @@ test('coleção enorme de fotos: vão as mais novas que cabem no pedido', async 
   const m = montar(t); m.args.fotos.lista = () => Array.from({ length: 200 }, (_, i) => ({ id: `f${i + 1}`, largura: 10, altura: 10, descricao: `Foto ${i + 1} `.padEnd(200, 'x') })); await m.rodar();
   assert.ok(m.pedidos[0].prompt.length < 24_000, String(m.pedidos[0].prompt.length)); assert.match(m.pedidos[0].prompt, /- f200 /); assert.doesNotMatch(m.pedidos[0].prompt, /- f1 /);
 });
+test('escolher e conferir imagens pode levar mais que os 5 minutos das outras salas', async t => {
+  const m = montar(t), tempos = []; await m.rodar({ run: async a => { tempos.push(a.timeout); return m.args.run(a); } });
+  assert.ok(tempos.length >= 2); assert.ok(tempos.every(x => x >= 10 * 60_000), String(tempos));
+});
+test('a conferência só aponta o que o dono consegue ver errado: vazio vem com a solução junto', async t => {
+  const m = montar(t); await m.rodar(); const p = m.pedidos.find(x => /CARROSSEL: OLHAR/.test(typeof x === 'string' ? x : JSON.stringify(x))), texto = typeof p === 'string' ? p : JSON.stringify(p);
+  assert.match(texto, /Espaço vazio só é problema/);
+});

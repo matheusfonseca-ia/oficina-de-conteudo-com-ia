@@ -146,3 +146,12 @@ test('versão antiga presa por outro programa não impede de aprovar a nova', as
   const apagar = fs.rmSync; t.mock.method(console, 'error', () => {}); t.mock.method(fs, 'rmSync', (p, o) => { if (/v1$/.test(p)) throw Object.assign(new Error('EBUSY: resource busy'), { code: 'EBUSY' }); return apagar(p, o); });
   assert.equal(d.aprovar(id).versao, 2); assert.equal(avisos.length, 2); assert.equal(d.padrao().versao, 2);
 });
+test('cada estilo novo parte de um sorteio de letras e de fundo, pra dois alunos não saírem iguais', async t => {
+  const vistos = new Set(), fundos = new Set();
+  for (let i = 0; i < 12; i++) { const m = montar(t); m.d.criar({}); await m.d.esperarOcioso(); const { partida } = m.vistos[0].pedido; assert.equal(new Set(partida.fontesDeTitulo).size, 3); for (const f of partida.fontesDeTitulo) assert.ok(m.vistos[0].pedido.fontes.some(x => x.id === f)); vistos.add(partida.fontesDeTitulo.toSorted().join()); fundos.add(partida.fundo); }
+  assert.ok(vistos.size > 3, [...vistos].join(' | ')); assert.ok(fundos.size > 1);
+});
+test('com a fonte da marca escolhida, o sorteio não traz letra; numa mudança, não há sorteio', async t => {
+  const m = montar(t); m.marca.salvar({ cores: [], fonte: 'playfair' }); const e = m.d.criar({}); await m.d.esperarOcioso(); assert.equal(m.vistos[0].pedido.partida.fontesDeTitulo, null);
+  m.d.aprovar(e.id); m.d.modificar(e.id, 'mais claro'); await m.d.esperarOcioso(); assert.equal(m.vistos.at(-1).pedido.partida, null);
+});

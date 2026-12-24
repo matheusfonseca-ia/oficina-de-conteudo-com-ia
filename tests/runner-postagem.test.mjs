@@ -98,6 +98,13 @@ test('a legenda lê o texto dos slides e fecha com a mesma chamada', async () =>
     run: async a => { prompt = JSON.stringify(a.args ?? a); return { code: 0, stdout: JSON.stringify({ type: 'result', result: '{"legenda":"Oi","hashtags":[]}' }), stderr: '' }; } }).catch(e => e);
   assert.ok(prompt, String(r?.stack || r)); assert.match(prompt, /Título do slide 2/); assert.match(prompt, /comentar a palavra GUIA/); assert.doesNotMatch(prompt, /vídeo|YouTube/i);
 });
+test('legenda do carrossel fora do formato: pede de novo uma vez, sozinha; no vídeo segue como era', async () => {
+  const pastaVideo = fs.mkdtempSync(path.join(os.tmpdir(), 'ofc-leg-')); fs.mkdirSync(path.join(pastaVideo, 'edit')); fs.writeFileSync(path.join(pastaVideo, 'edit', 'resumo.md'), 'Tema: IA');
+  const pedir = async carrossel => { const pedidos = []; const r = await rodarPostagem({ pastaVideo, cerebroDir: pastaVideo, config, ficha: { postagem: null }, agora: AGORA, carrossel,
+    run: async a => { pedidos.push(a.args[1]); return { text: pedidos.length === 1 ? '{"opcoes": [{"legenda": "Ela disse "oi" e' : '{"legenda":"Oi","hashtags":[]}' }; } }).catch(e => e); return { r, pedidos }; };
+  const c = await pedir({ texto: 'Slide 1', chamada: 'seguir o perfil' }); assert.equal(c.r.opcoes?.[0].legenda, 'Oi'); assert.equal(c.pedidos.length, 2); assert.match(c.pedidos[1], /não pôde ser usada/);
+  const v = await pedir(null); assert.match(v.r.message, /não devolveu a legenda/); assert.equal(v.pedidos.length, 1);
+});
 test('o pedido da legenda do vídeo não mudou', () => {
   const p = montarPrompt({ resumo: 'Tema: IA', perfil: 'x', agora: AGORA }); assert.match(p, /de um vídeo curto pro Instagram e TikTok\./); assert.match(p, /## O vídeo\nTema: IA/); assert.match(p, /pro YouTube e pro TikTok/); assert.doesNotMatch(p, /carrossel|slide/i);
 });
