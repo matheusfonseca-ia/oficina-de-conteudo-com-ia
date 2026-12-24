@@ -63,9 +63,10 @@ export function guardarCarrossel({ app, id, v, destino }) {
   if (v.visual === 'tweet' && v.historia && !v.fatos.length) problemas.push('conta uma história sem nenhum fato com link');
   // Everything the pages were found not to say, solved or not; what nobody solved is also a warning of its slide.
   const conferencia = c.conferencia && { falhou: c.conferencia.passo === 'falhou', achados: (c.conferencia.achados || []).map(({ slide, ...a }) => ({ slide: c.slides.findIndex(s => s.id === slide) + 1, ...a })) };
-  gravarJSON(path.join(destino, 'carrossel.json'), { tema: ficha.tema, de: c.de, assunto: c.assunto, pedido: cs.origem(id), visual: v.visual, objetivo: v.objetivo, chamada: v.chamada, estilo: v.estilo?.nome ?? null, historia: v.historia, recado: v.recado, conferencia,
+  gravarJSON(path.join(destino, 'carrossel.json'), { tema: ficha.tema, de: c.de, assunto: c.assunto, pedido: cs.origem(id), visual: v.visual, objetivo: v.objetivo, chamada: v.chamada, estilo: v.estilo?.nome ?? null, historia: v.historia, recado: v.recado, conferencia, jeito: c.jeito ?? null,
     slides: v.slides.map(s => ({ tipo: s.tipo, campos: s.campos, foto: s.foto, segunda: s.segunda?.foto ?? null, fotoSua: s.fotoSua, desenho: s.desenho, avisos: s.avisos })), postagem: ficha.postagem });
-  gravarJSON(path.join(destino, 'fatos.json'), v.fatos); gravarJSON(path.join(destino, 'imagens.json'), daWeb);
+  // The words of each page, which the screen never gets, go along: whoever checks the facts starts from them.
+  const trechos = new Map((cs.fatos(id)?.fatos || []).map(f => [`${f.fato}\n${f.link}`, f.trecho])); gravarJSON(path.join(destino, 'fatos.json'), v.fatos.map(f => ({ ...f, trecho: trechos.get(`${f.fato}\n${f.link}`) }))); gravarJSON(path.join(destino, 'imagens.json'), daWeb);
   fs.writeFileSync(path.join(destino, 'legendas.md'), legendas.map((o, i) => `## ${i + 1}. ${o.angulo || o.titulo || 'Legenda'}\n\n${o.legenda}\n\n${(o.hashtags || []).join(' ')}\n`).join('\n'));
   return { visual: v.visual, slides: v.slides.length, avisos: v.slides.reduce((n, s) => n + s.avisos.length, 0), fatos: v.fatos.length, achados: conferencia?.achados.length ?? null, lembretes: v.slides.filter(s => s.fotoSua).length, imagens: daWeb.filter(i => i.uso === 'no slide').length, medicao: c.medicao, problemas };
 }
