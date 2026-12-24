@@ -2,16 +2,19 @@
 // video that waits for the choices, each card is a style that can be used right there. A new style comes from the link (or
 // the file) of a video the student likes, or from one of their own finished videos.
 import { api } from './api.js';
-import { textoDaEspera } from '../lib/ficha.mjs';
+import { ehCarrossel, textoDaEspera } from '../lib/ficha.mjs';
 import { agir } from './acoes.js';
 import { criarSecao, pastas, voltar, leitor, grupo, decisao, campo, imagem } from './cartoes.js';
 import { botaoDaPrevia } from './previa.js';
+import { cliqueNosEstilosDeCarrossel, htmlDosEstilosDeCarrossel, iniciarEstilosDeCarrossel, pastaDosEstilosDeCarrossel } from './estilos-de-carrossel.js';
 import { mostrarSecao } from './secoes.js';
 import { $, esc, urlSegura, avisar, plural, rascunho, esquecer, preencherRascunho } from './util.js';
 
-const TRABALHO = ['bruto-recebido', 'editando', 'exportando'];
-const daEdicao = v => [...TRABALHO, 'escolhas-edicao', 'aprovacao-video'].includes(v.etapa);
-export const esperaNaEdicao = v => daEdicao(v) && (!!v.erro || (!v.trabalhando && !TRABALHO.includes(v.etapa)));
+const TRABALHO = ['bruto-recebido', 'editando', 'exportando', 'montando-carrossel'];
+const daEdicao = v => [...TRABALHO, 'escolhas-edicao', 'aprovacao-video', 'esperando-estilo'].includes(v.etapa);
+// While the style is being drawn, the carousel that waits for it does not need the student.
+export const estiloSaindo = (v, e = window.ESC.ultimoEstado) => v.etapa === 'esperando-estilo' && !!e?.estilosDeCarrossel?.desenhando && !e.estilosDeCarrossel.praVer;
+export const esperaNaEdicao = v => daEdicao(v) && (!!v.erro || (!v.trabalhando && !TRABALHO.includes(v.etapa) && !estiloSaindo(v)));
 const esperandoEscolha = e => e.videos.filter(v => v.etapa === 'escolhas-edicao' && !v.erro && !v.trabalhando);
 
 let banco = { estilos: [], pedidos: [] }, revLida = null, lendo = false, referencias = [];
@@ -38,6 +41,14 @@ function cartaoDoEstilo(s, x, i, e, video = null) {
   return { id: x.id, numero: i + 1, nome: 'Estilo ' + String(i + 1).padStart(2, '0'), corpo: corpoDoEstilo(x), acoes };
 }
 
+// ---- a carousel ----
+function doCarrossel(v, e) {
+  const passo = estiloSaindo(v, e) ? 'A Edição está desenhando o seu estilo' : v.andamento?.mensagem || textoDaEspera(v);
+  const corpo = v.erro ? `<div class="erro">${esc(v.erro.mensagem)}</div><div class="acoes"><button class="forte" data-acao="tentar">Tentar de novo</button></div>`
+    : v.etapa === 'esperando-estilo' && !v.trabalhando ? `<div class="etapa">O texto dos slides já está escrito. Quando você aprovar o seu estilo, ele é montado sozinho.</div><div class="acoes"><button class="forte" data-acao="estilo-de-carrossel">${e.estilosDeCarrossel?.total ? 'Ver o meu estilo' : 'Criar o meu estilo'}</button></div>`
+    : `<div class="trabalho">${esc(passo)}…</div>${v.andamento ? `<div class="barra"><b style="width:${Math.round(v.andamento.progresso * 100)}%"></b></div>` : ''}`;
+  return `<div data-id="${esc(v.id)}">${voltar(v.tema || v.id, passo)}<div class="ficha">${corpo}</div><button class="link" data-acao="cancelar-edicao">Cancelar este carrossel</button></div>`;
+}
 // ---- a video ----
 function doVideo(s, v, e) {
   const topo = voltar(v.tema || v.id, v.andamento?.mensagem || textoDaEspera(v)), cancelar = '<button class="link" data-acao="cancelar-edicao">Cancelar a edição</button>';
@@ -67,19 +78,21 @@ function pedidos() {
 }
 function html(s, e) {
   const v = e.videos.find(x => x.id === s.aberta && daEdicao(x));
-  if (v) return doVideo(s, v, e);
+  if (v) return ehCarrossel(v) ? doCarrossel(v, e) : doVideo(s, v, e);
+  const deCarrossel = htmlDosEstilosDeCarrossel(); if (deCarrossel) return deCarrossel;
   if (PASTAS[s.aberta] && daPasta(s.aberta).length) return voltar(PASTAS[s.aberta].nome, PASTAS[s.aberta].sobre) + leitor(daPasta(s.aberta).map((x, i) => cartaoDoEstilo(s, x, i, e)), s.naTela.get(s.aberta));
   s.aberta = null;
   const videos = e.videos.filter(daEdicao), espera = videos.filter(esperaNaEdicao), andando = videos.filter(x => !espera.includes(x));
-  const cartao = (x, sim = false) => ({ id: x.id, nome: x.tema || x.id, espera: sim, etapa: x.erro ? 'Precisa de você' : x.andamento?.mensagem || textoDaEspera(x) });
+  const cartao = (x, sim = false) => ({ id: x.id, nome: x.tema || x.id, espera: sim, sobre: ehCarrossel(x) ? 'Carrossel' : '', etapa: x.erro ? 'Precisa de você' : estiloSaindo(x, e) ? 'A Edição está desenhando o seu estilo' : x.andamento?.mensagem || textoDaEspera(x) });
   const usadas = new Set([...banco.estilos, ...banco.pedidos].map(x => x.link).filter(Boolean)), sugestoes = referencias.filter(l => !usadas.has(l)).slice(0, 3);
   const guardados = Object.entries(PASTAS).map(([id, p]) => ({ id, nome: p.nome, n: daPasta(id).length, etapa: plural(daPasta(id).length, 'estilo', 'estilos') })).filter(p => p.n);
   return grupo('Esperando você', pastas(espera.map(x => cartao(x, true)))) + grupo('Trabalhando', pastas(andando.map(x => cartao(x))))
-    + `<form class="ficha" data-novo-estilo><h3>Estilo novo</h3><div class="etapa">Gostou da edição de um vídeo? Cole o link que a Edição aprende o estilo.</div>
+    + grupo('Carrosséis', pastaDosEstilosDeCarrossel()) + grupo('Vídeos', ' ')
+    + `<form class="ficha" data-novo-estilo><h3>Estilo de vídeo novo</h3><div class="etapa">Gostou da edição de um vídeo? Cole o link que a Edição aprende o estilo.</div>
       <input type="text" inputmode="url" data-rascunho="estilo-link" placeholder="Link do Reels, TikTok ou YouTube" aria-label="Link do vídeo de referência" autocomplete="off" spellcheck="false">
       ${sugestoes.length ? `<div class="sugestoes"><small>Das referências do seu perfil:</small>${sugestoes.map(l => `<button type="button" data-sugestao="${esc(l)}">${esc(l.replace(/^https?:\/\/(www\.)?/i, '').slice(0, 34))}</button>`).join('')}</div>` : ''}
       <div class="acoes"><button class="forte">Aprender este estilo</button><label class="botao">Mandar o arquivo<input type="file" accept="video/*" data-arquivo-estilo hidden></label></div></form>`
-    + pedidos() + grupo('Estilos guardados', guardados.length ? pastas(guardados) : '<div class="etapa explica">Nenhum ainda. Você também pode guardar a edição de um vídeo seu: abra ele em <b>Prontos</b> e clique em <b>Guardar este estilo de edição</b>.</div>');
+    + pedidos() + grupo('Estilos de vídeo guardados', guardados.length ? pastas(guardados) : '<div class="etapa explica">Nenhum ainda. Você também pode guardar a edição de um vídeo seu: abra ele em <b>Prontos</b> e clique em <b>Guardar este estilo de edição</b>.</div>');
 }
 
 async function ler() {
@@ -103,6 +116,7 @@ export function iniciarEdicao() {
   const lerReferencias = () => api.get('/api/cerebro').then(r => { referencias = [r.perfil?.referencias?.edicao].flat().filter(l => typeof l === 'string' && /^https?:\/\/\S+$/.test(l) && /\/(reel|reels|p|video|shorts|watch)\b|youtu\.be\/|vm\.tiktok/.test(l)); }).catch(() => {});
   const s = secao = criarSecao('edicao', { html,
     clique(d, b) {
+      if (cliqueNosEstilosDeCarrossel(d, b)) return;
       if (d.acao) return void (async () => { const v = s.aberta; await agir(b); if (d.acao === 'revisar') { s.modificando.delete(v); } s.desenhar(); })();
       if (d.abrirMudanca) { const x = banco.estilos.find(y => y.id === d.abrirMudanca); if (x) { preencherRascunho('nome-' + x.id, x.nome); preencherRascunho('regras-' + x.id, x.regras || ''); } return; }
       if (d.sugestao) { preencherRascunho('estilo-link', d.sugestao); const c = s.el.querySelector('[data-rascunho="estilo-link"]'); c.value = d.sugestao; c.focus(); return; }
@@ -126,6 +140,7 @@ export function iniciarEdicao() {
     $('#envio').textContent = `Enviando ${f.name}…`; $('#envio').hidden = false;
     fazer(() => api.uploadEstilo(f)).finally(() => { $('#envio').hidden = true; });
   });
+  iniciarEstilosDeCarrossel(s);
   lerReferencias(); addEventListener('perfil-salvo', () => lerReferencias().then(s.desenhar));
   return s;
 }

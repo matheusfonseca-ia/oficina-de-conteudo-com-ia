@@ -285,6 +285,17 @@
   .slides-prontos .falta { aspect-ratio: 4 / 5; border-radius: 12px; background: #0F1013; display: grid; place-items: center; text-align: center; padding: 24px; font-size: 13px; color: var(--grey); }
   .passar { display: flex; align-items: center; justify-content: center; gap: 14px; margin-top: 10px; font-size: 13px; color: var(--grey); }
   .topo-cartao { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; } .topo-cartao .selo-ideia { flex-shrink: 0; } .mini.slide::after { display: none; } .mini.slide { height: 80px; }
+  /* the student's carousel style: brand, photos and the example slides */
+  .marca > .botao { display: inline-block; margin-top: 8px; } .marca .titulo-campo:first-of-type { margin-top: 14px; }
+  .cor { display: flex; gap: 8px; align-items: center; margin-bottom: 7px; } .ficha .cor input[type=text] { flex: 1; min-width: 0; margin: 0; } .cor button { width: 34px; height: 34px; padding: 0; font-size: 18px; flex-shrink: 0; }
+  .cor input[type=color] { width: 42px; height: 34px; padding: 2px; border: 1px solid var(--hairline); border-radius: 8px; background: #1B1C21; cursor: pointer; flex-shrink: 0; } .cor input[type=color]:focus-visible { outline: 2px solid #D1DECD; outline-offset: 2px; }
+  .fontes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; } .fonte { position: relative; display: flex; align-items: center; min-height: 46px; padding: 7px 10px; border: 1px solid var(--hairline); border-radius: 9px; cursor: pointer; font-size: 17px; line-height: 1.15; overflow-wrap: anywhere; } .fonte:first-child { font-size: 14px; }
+  .fonte input { position: absolute; opacity: 0; } .fonte:hover { border-color: rgba(236,234,227,.35); } .fonte:has(input:checked) { border-color: #D1DECD; background: rgba(209,222,205,.08); } .fonte:has(input:focus-visible) { box-shadow: 0 0 0 3px rgba(209,222,205,.25); }
+  .logo-da-marca { display: block; max-width: 100%; max-height: 70px; padding: 8px; border-radius: 8px; background: repeating-conic-gradient(#3a3b41 0 25%, #2b2c31 0 50%) 0 0 / 16px 16px; }
+  .grade-de-fotos { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-top: 12px; } .grade-de-fotos button { position: relative; padding: 0; aspect-ratio: 4 / 5; overflow: hidden; border-radius: 8px; background: #0F1013; } .grade-de-fotos img { width: 100%; height: 100%; object-fit: cover; display: block; } .grade-de-fotos .aqui { outline: 2px solid #D1DECD; outline-offset: 1px; }
+  .grade-de-fotos i { position: absolute; inset: auto 0 0; padding: 4px 3px; font: 600 11px var(--ui); color: #F2D38B; background: rgba(15,16,19,.86); }
+  .foto-aberta label { display: block; font-size: 13px; color: var(--grey); margin-top: 12px; } .fotos-recusadas { margin-top: 10px; line-height: 1.5; overflow-wrap: anywhere; } .botao.ocupado { opacity: .6; cursor: default; }
+  .slide-exemplo { display: block; width: 100%; aspect-ratio: 4 / 5; border-radius: 10px; background: #0F1013; margin-bottom: 10px; }
   @media (max-width: 560px) { .opcoes.tres-lado { grid-template-columns: 1fr; } }
   #aviso { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); z-index: 80; display: flex; align-items: center; gap: 12px; max-width: min(560px, 92vw); background: var(--ink); color: #15161A; border-radius: 12px; padding: 11px 14px; font-size: 14px; font-weight: 600; box-shadow: 0 14px 40px rgba(0,0,0,.45); }
   #aviso button { background: #15161A; color: var(--ink); border: 0; flex-shrink: 0; }

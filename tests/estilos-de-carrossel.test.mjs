@@ -113,7 +113,7 @@ test('de ponta a ponta com o Claude falso', async t => {
   const { id } = m.d.criar({}); await m.d.esperarOcioso(); assert.equal(m.rascunho().erro, null); assert.equal(m.rascunho().estado, 'pra-ver'); m.d.aprovar(id); assert.equal(m.d.padrao().nome, 'Caderno de campo');
 });
 test('resumo pra sala: trabalhando, pra ver e erro', async t => {
-  const { d } = montar(t), { id } = d.criar({}); assert.deepEqual(d.resumo(), { trabalho: true, novas: 0, erro: null }); await d.esperarOcioso(); assert.deepEqual(d.resumo(), { trabalho: false, novas: 1, erro: null }); d.aprovar(id); assert.equal(d.resumo().novas, 0);
+  const { d } = montar(t), { id } = d.criar({}); assert.deepEqual(d.resumo(), { trabalho: true, desenhando: 1, novas: 0, erro: null }); await d.esperarOcioso(); assert.deepEqual(d.resumo(), { trabalho: false, desenhando: 0, novas: 1, erro: null }); d.aprovar(id); assert.equal(d.resumo().novas, 0);
 });
 
 test('rotas: estilos, marca e fotos', async t => {
@@ -133,4 +133,11 @@ test('rotas: estilos, marca e fotos', async t => {
   const foto = (await chamar('POST', '/api/fotos', null, png)).corpo; assert.equal(foto.id, 'f1'); assert.equal((await chamar('POST', '/api/fotos/f1/descricao', { texto: 'eu' })).corpo.descricao, 'eu');
   assert.match((await chamar('GET', '/api/fotos/f1')).arquivo, /f1\.png$/); assert.equal((await chamar('DELETE', '/api/fotos/f1')).status, 200); assert.equal((await chamar('GET', '/api/fotos/f1')).status, 404);
   assert.equal((await chamar('DELETE', `/api/estilos-de-carrossel/${id}`)).status, 200);
+});
+test('os exemplos dizem de que versão são e quando foram feitos: refazer a mesma versão troca a imagem', async t => {
+  const { d } = montar(t), { id } = d.criar({}), exemplos = () => d.estado().estilos[0].exemplos;
+  assert.equal(exemplos(), null); assert.equal(d.resumo().desenhando, 1); await d.esperarOcioso();
+  const primeira = exemplos(); assert.equal(primeira.versao, 1); assert.ok(primeira.em > 0); assert.equal(d.resumo().desenhando, 0); d.aprovar(id);
+  d.modificar(id, 'mais escuro'); assert.deepEqual(exemplos(), primeira, 'enquanto desenha, mostra o aprovado'); await d.esperarOcioso(); const segunda = exemplos(); assert.equal(segunda.versao, 2);
+  await d.recusar(id); assert.deepEqual(exemplos(), primeira); d.modificar(id, 'mais claro'); await d.esperarOcioso(); assert.equal(exemplos().versao, 2); assert.notEqual(exemplos().em, segunda.em);
 });

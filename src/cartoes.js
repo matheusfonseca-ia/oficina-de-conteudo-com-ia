@@ -19,7 +19,7 @@ export function pasta({ id, nome, etapa = '', sobre = '', conta = '', img = '', 
   return `<button class="pasta${espera ? ' espera' : ''}${img ? ' com-imagem' : ''}" data-pasta="${esc(id)}" data-foco="pasta-${esc(id)}">${img ? `<span class="mini">${img}</span>` : ''}<span class="pasta-topo"><b>${esc(nome)}</b>${conta ? `<span class="conta">${esc(conta)}</span>` : ''}</span>${sobre ? `<small>${esc(sobre)}</small>` : ''}${etapa ? `<span class="etapa">${esc(etapa)}</span>` : ''}</button>`;
 }
 export const pastas = lista => (lista.length ? `<div class="pastas">${lista.map(pasta).join('')}</div>` : '');
-export const voltar = (nome, sobre = '') => `<button class="link voltar" data-pasta="" data-foco="voltar">‹ Voltar</button><h2 class="nome-pasta">${esc(nome)}</h2>${sobre ? `<div class="etapa">${esc(sobre)}</div>` : ''}`;
+export const voltar = (nome, sobre = '', para = '') => `<button class="link voltar" data-pasta="${esc(para)}" data-foco="voltar">‹ Voltar</button><h2 class="nome-pasta">${esc(nome)}</h2>${sobre ? `<div class="etapa">${esc(sobre)}</div>` : ''}`;
 
 // `cartoes`: [{ id, numero, nome, selo, ok, corpo, acoes }]. `atual`: the id on screen.
 export function leitor(cartoes, atual) {
@@ -41,7 +41,7 @@ export function criarSecao(secao, { html, clique, depois = null, aoTrocar = null
   s.desenhar = () => {
     const estado = window.ESC.ultimoEstado;
     if (!estado || secaoAtual() !== secao) return;
-    if (el.contains(document.activeElement) && document.activeElement.matches('input[type="datetime-local"]')) return; // choosing the time: wait
+    if (el.contains(document.activeElement) && document.activeElement.matches('input[type="datetime-local"], input[type="color"]')) return; // choosing the time or the colour: wait
     pintar(el, html(s, estado)); depois?.(el, estado);
   };
   s.abrir = (id, cartao = null) => { s.aberta = id || null; if (id && cartao !== null) s.naTela.set(id, String(cartao)); s.modificando.clear(); if (secaoAtual() !== secao) mostrarSecao(secao); else { s.desenhar(); $('#painel').scrollTop = 0; } };

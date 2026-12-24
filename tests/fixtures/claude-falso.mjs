@@ -52,6 +52,8 @@ if (modo === 'lento') { /* sem resposta */ } else if (cmd) {
     MUDAR: { slides: dele.slice(0, 1).map(x => mexer(x, 'Texto mudado')), arte: [], doEstilo: null }, ENCURTAR: { slides: dele.map(x => mexer(x, 'Curto')) }, CORRIGIR: { slides: dele.map(x => mexer(x, 'Corrigido')) },
     ARTE: { slides: [{ id: lista[0]?.id, opcoes: [...prompt.matchAll(/^- (f\d+) \(/gm)].slice(0, 3).map(x => x[1]), ajustes: {} }] }, OLHAR: { problemas: [] } }[marca];
   emit({ type: 'result', subtype: 'success', result: JSON.stringify(JSON.parse(process.env.OFC_TEST_CARROSSEL || '{}')[marca] ?? r) });
+} else if (/^Você cuida das fotos/.test(prompt)) {
+  emit({ type: 'result', subtype: 'success', result: JSON.stringify({ fotos: [...prompt.matchAll(/^- (f\d+): /gm)].map(x => ({ id: x[1], descricao: 'Mesa de madeira vista de cima, com luz da janela.' })) }) });
 } else if (/RESUMO DA SEMANA/.test(prompt)) {
   const texto = process.env.OFC_TEST_RESUMO ?? JSON.stringify({ melhor: 'Post A', pior: 'Post B', padrao: 'Ganchos com número', sugestao: 'Fale de preços' });
   emit({ type: 'result', subtype: 'success', result: texto });

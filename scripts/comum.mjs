@@ -20,6 +20,12 @@ export function videoDeTeste(arq, fonte = 'testsrc') {
   if (spawnSync('ffmpeg', ['-y', '-v', 'error', '-f', 'lavfi', '-i', `${fonte}=size=360x640:rate=10`, '-t', '3', '-pix_fmt', 'yuv420p', arq]).status !== 0) { console.error('Precisa do FFmpeg pro teste de fumaça.'); process.exit(1); }
   return arq;
 }
+// A carousel style already approved, without drawing it. `cores`: changes in the first combination.
+export function estiloPronto(app, nome, cores = {}) {
+  const banco = app.desenhista.banco, { id } = banco.novo({ nome, nomeDele: true, versao: 1, rascunho: null }), pasta = banco.pastaDaVersao(id, 1), arq = path.join(pasta, 'estilo.json');
+  fs.cpSync(path.resolve('tests/fixtures/estilo-de-carrossel'), pasta, { recursive: true }); const e = JSON.parse(fs.readFileSync(arq, 'utf8')); Object.assign(e.combinacoes[0], cores); fs.writeFileSync(arq, JSON.stringify(e));
+  banco.mudar(b => { b.padrao ||= id; }); app.desenhista.giro++; return id;
+}
 // `jaEntrou`: someone who already went through the first visit.
 export async function abrir({ dados, jaEntrou = true, viewport = { width: 1440, height: 900 } }) {
   for (const f of ['reels-com-broll', 'reels-de-negocio']) for (const a of ['SKILL.md', 'formato.md']) { fs.mkdirSync(path.join(dados, 'skills', f), { recursive: true }); fs.writeFileSync(path.join(dados, 'skills', f, a), `# ${f}`); }

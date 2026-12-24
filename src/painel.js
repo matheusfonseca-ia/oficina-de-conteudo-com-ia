@@ -7,7 +7,8 @@ import { ORDEM } from './layout.js';
 import { iniciarFormularios, escolherDestino } from './formularios.js';
 import { iniciarSecoes, mostrarSecao, contarSecoes, secaoAtual, aoMudarSecao } from './secoes.js';
 import { iniciarIdeias, atualizarIdeias, abrirPesquisa } from './ideias.js';
-import { iniciarEdicao, atualizarEdicao, abrirEstilo, esperaNaEdicao, pedidosComErro } from './edicao.js';
+import { iniciarEdicao, atualizarEdicao, abrirEstilo, esperaNaEdicao, estiloSaindo, pedidosComErro } from './edicao.js';
+import { abrirEstilosDeCarrossel, atualizarEstilosDeCarrossel, estilosEsperando } from './estilos-de-carrossel.js';
 import { iniciarPosts, esperaNaPostagem, naHora } from './posts.js';
 import { iniciarAnalise, abrirResumo, decidirAprendizado, resumoNovo } from './analise.js';
 import { iniciarHistorico, atualizarHistorico, abrirHistorico, fecharHistorico, jaExportado, prontos } from './historico.js';
@@ -91,7 +92,7 @@ function imprimir(papel) {
 
 const ESPERAS = new Set(['escolha-referencia', 'aprovacao-roteiro', 'aguardando-gravacao', 'escolhas-edicao', 'aprovacao-video', 'aprovacao-pacote', 'pronto-pra-postar', 'esperando-estilo']);
 const notificados = new Set();
-const esperandoVoce = v => (ESPERAS.has(v.etapa) && !v.trabalhando) || temFalha(v);
+const esperandoVoce = v => (ESPERAS.has(v.etapa) && !v.trabalhando && !estiloSaindo(v)) || temFalha(v);
 
 function trilha(v) {
   const sala = salaDaEtapa(v.etapa === 'cancelado' ? v.canceladoDe : v.etapa);
@@ -123,7 +124,7 @@ const cartaoCancelado = v => `<div class="ficha" data-id="${esc(v.id)}">${topoDo
 function cartao(v, estado) {
   if (v.etapa === 'cancelado') return cartaoCancelado(v);
   const livre = !v.erro && !v.trabalhando, mp4 = !!v.exportadoEm, carrossel = ehCarrossel(v), baixar = carrossel && jaExportado(v);
-  let corpo = `${topoDo(v)}${trilha(v)}<div class="etapa">${esc(v.andamento?.mensagem || textoDaEspera(v))}</div>`;
+  let corpo = `${topoDo(v)}${trilha(v)}<div class="etapa">${esc(estiloSaindo(v, estado) ? 'A Edição está desenhando o seu estilo' : v.andamento?.mensagem || textoDaEspera(v))}</div>`;
   if (v.andamento) corpo += `<div class="barra"><b style="width:${Math.round(v.andamento.progresso * 100)}%"></b></div>`;
   if (v.erro) corpo += `<div class="erro">${esc(v.erro.mensagem)}</div><div class="acoes"><button data-acao="tentar">Tentar de novo</button>${v.etapa === 'publicando' && podeVoltarPraAprovacao(v.publicacao) ? '<button data-acao="voltar-pra-aprovacao">Voltar pra aprovação</button>' : ''}${v.erro.sala === 'pesquisa' ? '<button data-acao="pular-pesquisa">Seguir sem pesquisa</button>' : ''}</div>`;
   if (mp4) corpo += `<div class="video-do-post"><button class="mini tocar" data-acao="assistir" aria-label="Assistir ${esc(v.tema || 'o vídeo')}">${imagem(v)}</button><div class="acoes"><button data-acao="assistir">Assistir</button><a class="botao" download href="/api/videos/${encodeURIComponent(v.id)}/final.mp4">Baixar vídeo</a>${v.postagem?.legenda && v.etapa !== 'aprovacao-pacote' ? '<button data-acao="copiar">Copiar legenda</button>' : ''}</div></div>`;
@@ -222,7 +223,7 @@ function criarPlacas(ESC) {
       const esperando = s.estado === 'esperando' || s.estado === 'problema';
       el.innerHTML = `<div class="b-heading"><div class="b-name"><span class="dot" style="background:${esc(el.style.getPropertyValue('--sw'))}"></span><span class="b-title">${esc(s.nome)}</span></div>`
         + (esperando ? `<span class="b-appr" title="${s.estado === 'problema' ? 'Precisa de você' : 'Esperando você'}">⚠</span>` : '') + '</div>'
-        + (s.ativa ? `<div class="b-count"><span class="b-num">${s.fila}</span><span class="b-lab">${s.fila === 1 ? 'vídeo na sala' : 'vídeos na sala'}</span></div>` : '')
+        + (s.ativa ? `<div class="b-count"><span class="b-num">${s.fila}</span><span class="b-lab">${s.fila === 1 ? 'conteúdo na sala' : 'conteúdos na sala'}</span></div>` : '')
         + `<div class="b-metrics"><div class="m-row"><span class="m-lab b-status">${esc(s.texto)}</span></div>`
         + (s.ativa ? `<div class="m-row"><span class="m-lab">${esc(s.rotuloContador)}</span><span class="m-val">${s.contador}</span></div>` : '') + '</div>'
         + (s.chave === 'edicao' && !e.checagem.ok ? '<button data-acao="checar">Conferir de novo</button>' : '')
@@ -284,7 +285,7 @@ export function iniciarPainel(ESC) {
   // Going to a section takes the history out of the way.
   const semHistorico = abrir => (...a) => { fecharHistorico(); fecharPrevia(); abrir(...a); };
   irPraPostagem = semHistorico(posts.abrir);
-  ligarCaminhos({ estiloDeCarrossel: semHistorico(() => mostrarSecao('edicao')), historico: abrirHistorico, previa: abrirPrevia, edicao: semHistorico(edicao.abrir), postagem: semHistorico(posts.abrir), analise: semHistorico(analise.abrir), estilo: semHistorico(abrirEstilo) });
+  ligarCaminhos({ estiloDeCarrossel: semHistorico(abrirEstilosDeCarrossel), historico: abrirHistorico, previa: abrirPrevia, edicao: semHistorico(edicao.abrir), postagem: semHistorico(posts.abrir), analise: semHistorico(analise.abrir), estilo: semHistorico(abrirEstilo) });
   aoMudarSecao(() => { if (ESC.ultimoEstado) renderLista(ESC.ultimoEstado); });
   $('#ver-guia').addEventListener('click', () => abrirGuia(ESC).then(depoisDoGuia));
   guardarRascunhos($('#lista'));
@@ -332,9 +333,10 @@ export function iniciarPainel(ESC) {
     document.body.classList.remove('carregando');
     primeiraVisita(ESC, e);
     contarSecoes({ videos: e.videos.filter(v => esperandoVoce(v) || v.erro).length, ideias: e.ideias?.novas.pesquisa, roteiros: e.ideias?.novas.roteiro,
-      edicao: e.videos.filter(esperaNaEdicao).length + pedidosComErro(), postagem: e.videos.filter(esperaNaPostagem).length, analise: e.videos.filter(decidirAprendizado).length + (resumoNovo(e) ? 1 : 0) });
+      edicao: e.videos.filter(esperaNaEdicao).length + pedidosComErro() + estilosEsperando(), postagem: e.videos.filter(esperaNaPostagem).length, analise: e.videos.filter(decidirAprendizado).length + (resumoNovo(e) ? 1 : 0) });
     atualizarIdeias(e).catch(err => console.warn('ideias:', err.message));
     atualizarEdicao(e).catch(err => console.warn('estilos:', err.message));
+    atualizarEstilosDeCarrossel(e).catch(err => console.warn('estilos de carrossel:', err.message));
     conferirModal(e);
   };
   // Right after a click: the panel shows the result without waiting for the next turn.

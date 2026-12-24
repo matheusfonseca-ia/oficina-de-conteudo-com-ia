@@ -1,0 +1,156 @@
+// The carousel styles, inside the Edição section: the student's brand and photos, the eight example slides of each style and
+// what to do with them. The brand saves itself; it only goes into the next style that is drawn.
+import { api } from './api.js';
+import { TIPOS } from '../lib/carrossel.mjs';
+import { campo, decisao, grupo, leitor, pastas, voltar } from './cartoes.js';
+import { avisar, esc, esquecer, preencherRascunho, rascunho } from './util.js';
+
+export const PASTA = 'carrossel';
+const doEstilo = id => `${PASTA}:${id}`, cada = id => `/api/estilos-de-carrossel/${encodeURIComponent(id)}`, MAX_CORES = 4;
+let dados = null, revLida = null, lendo = false, s = null;
+let novaCor = false, fotoAberta = null, recusadas = [], enviando = ''; // what is only on this screen
+
+export const estilosEsperando = () => (dados?.estilos || []).filter(e => ['pra-ver', 'erro'].includes(e.rascunho?.estado)).length;
+const versaoDaMarca = () => { const [estilos, marca] = dados.rev.split('|'); return `${estilos.split('-')[0]}-${marca}`; };
+
+// ---- the brand ----
+// Each font drawn with itself. The browser only downloads the ones that appear on the screen.
+function carregarFontes() {
+  let el = document.querySelector('#fontes-da-marca'); if (!el) { el = document.createElement('style'); el.id = 'fontes-da-marca'; document.head.append(el); }
+  const css = [...dados.fontes.map(f => [f.id, '1']), ...(dados.marca.minhaFonte ? [['minha', versaoDaMarca()]] : [])].map(([id, v]) => `@font-face { font-family: "ofc-${id}"; src: url("/api/fontes/${id}?v=${v}"); font-display: swap; }`).join('\n');
+  if (el.textContent !== css) el.textContent = css;
+}
+function daMarca() {
+  const { marca, fontes } = dados, cores = [...marca.cores, ...(novaCor ? [''] : [])];
+  const cor = (c, i) => `<div class="cor"><input type="color" data-cor="${i}" value="${esc(c || '#888888')}" aria-label="Escolher a cor ${i + 1}"><input type="text" data-cor-texto="${i}" data-rascunho="cor-${i}" value="${esc(c)}" placeholder="#1A2B3C" maxlength="7" spellcheck="false" autocomplete="off" aria-label="Código da cor ${i + 1}"><button data-tirar-cor="${i}" aria-label="Tirar a cor ${i + 1}" title="Tirar">×</button></div>`;
+  const fonte = (id, nome) => `<label class="fonte"><input type="radio" name="marca-fonte" data-fonte="${esc(id)}" data-foco="fonte-${esc(id)}"${(marca.fonte || '') === id ? ' checked' : ''}><span${id ? ` style="font-family:'ofc-${esc(id)}'"` : ''}>${esc(nome)}</span></label>`;
+  return `<div class="ficha marca"><h3>Sua marca</h3><div class="etapa">Preencha o que tiver. O que faltar, a Edição propõe a partir do seu perfil.</div>
+    <div class="titulo-campo">Cores</div>${cores.map(cor).join('')}${cores.length < MAX_CORES ? `<button data-carrossel="nova-cor">${cores.length ? 'Mais uma cor' : 'Escolher uma cor'}</button>` : ''}
+    <div class="titulo-campo">Fonte dos títulos</div><div class="fontes">${fonte('', 'A Edição escolhe')}${fontes.map(f => fonte(f.id, f.nome)).join('')}${marca.minhaFonte ? fonte('minha', 'A sua fonte') : ''}</div>
+    <label class="botao">${marca.minhaFonte ? 'Trocar o arquivo da sua fonte' : 'Usar a minha fonte'}<input type="file" accept=".ttf,.otf,.woff2" data-arquivo-fonte hidden></label>
+    <div class="titulo-campo">Logo</div>${marca.logo ? `<img class="logo-da-marca" src="/api/marca/logo?v=${esc(versaoDaMarca())}" alt="O seu logo">` : ''}
+    <div class="acoes"><label class="botao">${marca.logo ? 'Trocar o logo' : 'Mandar o logo'}<input type="file" accept="image/*" data-arquivo-logo hidden></label>${marca.logo ? '<button data-carrossel="tirar-logo">Tirar</button>' : ''}</div></div>`;
+}
+
+// ---- the photos ----
+function dasFotos() {
+  const { fotos, enxerga } = dados, aberta = fotos.find(f => f.id === fotoAberta), semTexto = fotos.filter(f => !f.descricao).length;
+  const estadoDa = f => (f.descricao ? '' : f.erro || !enxerga ? '<i>Falta descrever</i>' : '<i>Olhando…</i>');
+  const mini = f => `<button data-foto="${esc(f.id)}" data-foco="foto-${esc(f.id)}" class="${f === aberta ? 'aqui' : ''}" aria-label="${esc(f.descricao || f.nome || 'Foto')}"><img src="/api/fotos/${encodeURIComponent(f.id)}?v=1" alt="" loading="lazy">${estadoDa(f)}</button>`;
+  const detalhe = aberta ? `<div class="foto-aberta">${aberta.erro && enxerga ? `<div class="erro">${esc(aberta.erro)}</div>` : ''}<label>O que aparece nessa foto<textarea data-rascunho="foto-${esc(aberta.id)}" rows="4" maxlength="400" placeholder="Ex.: eu de meio corpo, sorrindo, com a parede clara atrás">${esc(aberta.descricao || '')}</textarea></label>
+      <div class="acoes"><button class="forte" data-carrossel="descrever">Guardar a descrição</button>${aberta.erro && enxerga ? '<button data-carrossel="olhar-foto">Tentar de novo</button>' : ''}<button data-carrossel="excluir-foto">Excluir a foto</button></div></div>` : '';
+  return `<div class="ficha fotos"><h3>Suas fotos</h3><div class="etapa">${enxerga ? 'O Claude olha cada foto e escreve o que aparece nela, pra saber em que slide usar. Clique numa foto pra corrigir.' : `O agente que você usa não enxerga imagens. Clique em cada foto e escreva o que aparece nela: sem isso, a Oficina não sabe onde usar.${semTexto ? ` Faltam ${semTexto}.` : ''}`}</div>
+    ${fotos.length ? `<div class="grade-de-fotos">${fotos.map(mini).join('')}</div>` : ''}${detalhe}
+    ${recusadas.length ? `<div class="erro fotos-recusadas" role="alert">${recusadas.map(r => `<div><b>${esc(r.nome)}</b>: ${esc(r.motivo)}</div>`).join('')}</div>` : ''}
+    <div class="acoes"><label class="botao${enviando ? ' ocupado' : ''}">${enviando ? esc(enviando) : 'Mandar fotos'}<input type="file" accept="image/*" multiple data-arquivos-fotos hidden${enviando ? ' disabled' : ''}></label></div></div>`;
+}
+
+// ---- a style ----
+const imagemDo = (e, tipo) => `/api/estilos-de-carrossel/${encodeURIComponent(e.id)}/${e.exemplos.versao}/${tipo}.png?v=${e.exemplos.em}`;
+const combinacoes = lista => (lista?.length ? `<div class="cores">${lista.map(c => `<span>${['fundo', 'texto', 'destaque', 'apoio'].map(k => `<i style="background:${esc(c[k])}"></i>`).join('')}${esc(c.nome)}</span>`).join('')}</div>` : '');
+function situacao(e) {
+  const r = e.rascunho;
+  if (r?.estado === 'desenhando') return r.passo || 'Na fila da Edição';
+  return r?.estado === 'pra-ver' ? 'Veja os slides e aprove' : r?.estado === 'erro' ? 'Precisa de você' : 'Aprovado';
+}
+function htmlDoEstilo(e) {
+  const r = e.rascunho, id = `carrossel-${e.id}`, novo = r?.estado === 'pra-ver';
+  const pedido = r?.pedido ? `<div class="etapa">Você pediu: “${esc(r.pedido)}”</div>` : '';
+  let topo = voltar(e.nome, e.padrao && e.versao ? 'É o padrão: os carrosséis novos saem com ele.' : '', PASTA), acoes = '';
+  if (r?.estado === 'desenhando') topo += `<div class="ficha andando"><div class="trabalho">${esc(situacao(e))}…</div>${pedido}<div class="etapa">A Edição desenha os oito slides, testa cada um com pouco e com muito texto e corrige o que não passar.${e.versao ? ' Enquanto isso, o estilo aprovado continua valendo.' : ' Você pode fechar esta tela: eu aviso quando ficar pronto.'}</div><button class="link" data-carrossel="recusar">Cancelar</button></div>`;
+  if (r?.estado === 'erro') topo += `<div class="ficha"><div class="erro">${esc(r.erro)}</div>${pedido}<div class="acoes"><button class="forte" data-carrossel="tentar">Tentar de novo</button><button data-carrossel="recusar">${e.versao ? 'Desistir da mudança' : 'Desistir'}</button></div></div>`;
+  if (!e.exemplos) return topo;
+  if (s.modificando.has(id)) acoes = `<div class="mudanca"><textarea data-rascunho="${esc(id)}" rows="4" maxlength="1000" placeholder="O que mudar no estilo? Ex.: fundo mais escuro, título menor, menos enfeite" aria-label="O que mudar no estilo"></textarea><div class="acoes"><button data-desistir="${esc(id)}">Cancelar</button><button class="forte" data-carrossel="modificar">Pedir a mudança</button></div></div>`;
+  else if (novo) acoes = `${pedido}${decisao(['<button class="forte" data-carrossel="aprovar">Aprovar</button>', `<button data-modificar="${esc(id)}">Pedir mudança</button>`, '<button data-carrossel="recusar">Recusar</button>'])}${e.versao ? '<div class="etapa explica">Até você aprovar, vale o estilo de antes.</div>' : ''}`;
+  else if (!r) acoes = decisao([...(e.padrao ? [] : ['<button class="forte" data-carrossel="padrao">Usar como padrão</button>']), `<button data-modificar="${esc(id)}">Pedir mudança</button>`, '<button data-carrossel="excluir">Excluir</button>']);
+  const cartoes = Object.entries(TIPOS).map(([tipo, t], i) => ({ id: tipo, numero: i + 1, nome: t.nome, corpo: `<img class="slide-exemplo" src="${esc(imagemDo(e, tipo))}" alt="Exemplo de slide: ${esc(t.nome)}">`, acoes }));
+  return `${topo}${leitor(cartoes, s.naTela.get(doEstilo(e.id)))}<div class="ficha"><dl>${campo('Como é', esc(e.resumo))}${campo('Combinações de cor', combinacoes(e.combinacoes))}</dl></div>`;
+}
+
+// ---- the folder ----
+const aberto = () => (s.aberta?.startsWith(`${PASTA}:`) ? dados?.estilos.find(e => doEstilo(e.id) === s.aberta) : null);
+// null: what is open does not belong here.
+export function htmlDosEstilosDeCarrossel() {
+  if (s.aberta !== PASTA && !s.aberta?.startsWith(`${PASTA}:`)) return null;
+  if (!dados) return voltar('Estilos de carrossel', 'Abrindo…');
+  const e = aberto(); if (e) return htmlDoEstilo(e);
+  s.aberta = PASTA; carregarFontes();
+  const { estilos } = dados, lista = estilos.map(x => ({ id: doEstilo(x.id), nome: x.nome, sobre: x.padrao && x.versao ? 'Padrão' : '', etapa: situacao(x), espera: ['pra-ver', 'erro'].includes(x.rascunho?.estado), img: x.exemplos ? `<img src="${esc(imagemDo(x, 'capa'))}" alt="">` : '' }));
+  return `<div class="de-carrossel">${voltar('Estilos de carrossel', 'A cara dos seus carrosséis, feita a partir da sua marca.')}${grupo('Seus estilos', pastas(lista))}${daMarca()}${dasFotos()}
+    <div class="ficha"><h3>${estilos.length ? 'Outro estilo' : 'Agora é com a Edição'}</h3><div class="etapa">Ela desenha oito tipos de slide, testa todos e mostra pra você aprovar.${estilos.length ? ' O que você mudou na marca entra no próximo estilo ou na próxima mudança que você pedir.' : ''}</div><div class="acoes"><button class="${estilos.length ? '' : 'forte'}" data-carrossel="criar">${estilos.length ? 'Criar outro estilo' : 'Criar meu estilo'}</button></div></div></div>`;
+}
+// The folder on the first screen of the section.
+export function pastaDosEstilosDeCarrossel() {
+  const l = dados?.estilos || [], padrao = l.find(e => e.padrao && e.exemplos), espera = l.find(e => ['pra-ver', 'erro'].includes(e.rascunho?.estado)), andando = l.find(e => e.rascunho?.estado === 'desenhando');
+  return pastas([{ id: PASTA, nome: 'Estilos de carrossel', etapa: espera || andando ? situacao(espera || andando) : padrao ? `Padrão: ${padrao.nome}` : 'Crie o seu a partir da sua marca', espera: !!espera, img: padrao ? `<img src="${esc(imagemDo(padrao, 'capa'))}" alt="">` : '' }]);
+}
+// From a carousel that waits: straight to the style that needs the student, or to where one is created.
+export function abrirEstilosDeCarrossel() { const l = dados?.estilos || [], e = l.find(x => x.rascunho) || null; s.abrir(e ? doEstilo(e.id) : PASTA); }
+
+async function ler() {
+  if (lendo) return;
+  lendo = true;
+  try {
+    const antes = new Map((dados?.estilos || []).map(e => [e.id, e.rascunho?.estado])); dados = await api.get('/api/estilos-de-carrossel');
+    const pronto = dados.estilos.find(e => e.rascunho?.estado === 'pra-ver' && antes.get(e.id) === 'desenhando');
+    if (pronto && s.aberta !== doEstilo(pronto.id)) avisar(`O estilo “${pronto.nome}” está pronto pra você ver.`, 'Ver', () => s.abrir(doEstilo(pronto.id)));
+  } finally { lendo = false; }
+}
+export async function atualizarEstilosDeCarrossel(estado) {
+  const rev = `${estado.estilosDeCarrossel?.rev}|${estado.fotos?.rev}`; if (rev === revLida || lendo) return;
+  await ler(); revLida = rev; s.desenhar();
+}
+
+// ---- the clicks ----
+const fazer = (fn, b = null) => s.fazer(async () => { await fn(); await ler(); }, b);
+function salvarMarca(mudanca) {
+  const { cores, fonte } = dados.marca;
+  return fazer(async () => { await api.post('/api/marca', { cores, fonte, ...mudanca }); if (mudanca.cores) { novaCor = false; for (let i = 0; i < MAX_CORES; i++) esquecer(`cor-${i}`); } });
+}
+function mudarCor(i, valor) { const cores = [...dados.marca.cores]; if (valor === (cores[i] || '')) return; cores[i] = valor; return salvarMarca({ cores }); }
+async function mandarFotos(arquivos) {
+  recusadas = [];
+  for (const [i, f] of arquivos.entries()) {
+    enviando = arquivos.length > 1 ? `Enviando ${i + 1} de ${arquivos.length}…` : 'Enviando…'; s.desenhar();
+    try { await api.uploadFoto(f); } catch (e) { recusadas.push({ nome: f.name, motivo: e.message }); }
+  }
+  enviando = ''; await fazer(async () => {});
+}
+const CLIQUES = {
+  'nova-cor': () => { novaCor = true; s.desenhar(); s.el.querySelector(`[data-cor-texto="${dados.marca.cores.length}"]`)?.focus(); },
+  'tirar-logo': b => fazer(() => api.del('/api/marca/logo'), b),
+  descrever: b => fazer(async () => { const id = fotoAberta, texto = s.el.querySelector('.foto-aberta textarea').value; await api.post(`/api/fotos/${encodeURIComponent(id)}/descricao`, { texto }); esquecer(`foto-${id}`); avisar(texto.trim() ? 'Descrição guardada.' : 'Sem descrição, essa foto não entra sozinha nos slides.'); }, b),
+  'olhar-foto': b => fazer(() => api.post(`/api/fotos/${encodeURIComponent(fotoAberta)}/tentar`), b),
+  'excluir-foto': b => { if (confirm('Excluir esta foto?\n\nOs carrosséis que já usam ela continuam iguais.')) fazer(async () => { await api.del(`/api/fotos/${encodeURIComponent(fotoAberta)}`); fotoAberta = null; }, b); },
+  criar: b => { let e; fazer(async () => { e = await api.post('/api/estilos-de-carrossel'); }, b).then(ok => { if (ok) s.abrir(doEstilo(e.id)); }); },
+  aprovar: (b, e) => fazer(async () => { await api.post(`${cada(e.id)}/aprovar`); avisar('Estilo aprovado. Os carrosséis que esperavam por ele já estão andando.'); }, b),
+  recusar: (b, e) => { if (confirm(e.versao ? 'Desistir desta mudança?\n\nO estilo aprovado continua como está.' : 'Desistir deste estilo?\n\nEle é apagado. A sua marca e as suas fotos continuam aqui.')) fazer(() => api.post(`${cada(e.id)}/recusar`), b); },
+  tentar: (b, e) => fazer(() => api.post(`${cada(e.id)}/tentar`), b),
+  padrao: (b, e) => fazer(() => api.post(`${cada(e.id)}/padrao`), b),
+  modificar: (b, e) => fazer(async () => { const chave = `carrossel-${e.id}`; await api.post(`${cada(e.id)}/modificar`, { texto: rascunho(chave) }); esquecer(chave); s.modificando.delete(chave); }, b),
+  excluir: (b, e) => { if (confirm(`Excluir o estilo “${e.nome}”?\n\nOs carrosséis feitos com ele continuam aqui, iguais. O estilo não volta.`)) fazer(() => api.del(cada(e.id)), b); },
+};
+// true: the click was from here.
+export function cliqueNosEstilosDeCarrossel(d, b) {
+  if (d.foto) { fotoAberta = fotoAberta === d.foto ? null : d.foto; s.desenhar(); }
+  else if (d.tirarCor !== undefined) { const i = Number(d.tirarCor); if (i < dados.marca.cores.length) salvarMarca({ cores: dados.marca.cores.filter((_, n) => n !== i) }); else { novaCor = false; esquecer(`cor-${i}`); s.desenhar(); } }
+  else if (d.carrossel) CLIQUES[d.carrossel]?.(b, aberto());
+  else return false;
+  return true;
+}
+export function iniciarEstilosDeCarrossel(secao) {
+  s = secao;
+  s.el.addEventListener('change', e => {
+    const c = e.target, d = c.dataset, arquivos = c.type === 'file' ? [...c.files] : [];
+    if (c.type === 'file') c.value = '';
+    if (d.cor !== undefined) { c.blur(); preencherRascunho(`cor-${d.cor}`, c.value); mudarCor(Number(d.cor), c.value); }
+    else if (d.corTexto !== undefined) { if (c.value.trim()) mudarCor(Number(d.corTexto), c.value.trim()); }
+    else if (d.fonte !== undefined) salvarMarca({ fonte: d.fonte || null });
+    else if (!arquivos.length) return;
+    else if (d.arquivoFonte !== undefined) fazer(() => api.uploadFonte(arquivos[0]));
+    else if (d.arquivoLogo !== undefined) fazer(() => api.uploadLogo(arquivos[0]));
+    else if (d.arquivosFotos !== undefined) mandarFotos(arquivos);
+  });
+  // Enter in a colour: the browser only tells about the change when the field loses the focus.
+  s.el.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset?.corTexto !== undefined) { e.preventDefault(); e.target.dispatchEvent(new Event('change', { bubbles: true })); } });
+}
