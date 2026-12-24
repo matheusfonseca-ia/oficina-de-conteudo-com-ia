@@ -11,6 +11,19 @@ export const diaTexto = quando => new Date(quando).toLocaleDateString('pt-BR', {
 
 // Repaints `el` only when its HTML changed. What the person is typing (fields with data-rascunho), the focus and
 // the cursor survive the repaint.
+// `data-parte="name"`: a piece redrawn on its own. While what is around the pieces stays the same, only the ones that changed are
+// touched: a list that changes neither stops the video next to it nor moves the scroll of the other side. Pieces go inside pieces.
+// The class of a piece may change by itself.
+const molde = html => { const t = document.createElement('template'); t.innerHTML = '<div></div>'; const el = t.content.firstChild; el.innerHTML = html; return el; }; // inert: nothing in it loads
+const partesDe = el => [...el.querySelectorAll('[data-parte]')].filter(p => { const dona = p.parentElement.closest('[data-parte]'); return !dona || dona === el || !el.contains(dona); });
+const emVolta = el => { const c = el.cloneNode(true); for (const p of partesDe(c)) { p.innerHTML = ''; p.className = ''; } return c.innerHTML; };
+function trocar(vivo, antes, agora, mudaram = []) {
+  if (antes.innerHTML === agora.innerHTML) return mudaram;
+  const [velhas, novas, vivas] = [antes, agora, vivo].map(partesDe);
+  if (novas.length && novas.length === vivas.length && emVolta(antes) === emVolta(agora)) novas.forEach((p, i) => { if (velhas[i].className !== p.className) vivas[i].className = p.className; trocar(vivas[i], velhas[i], p, mudaram); });
+  else { vivo.replaceChildren(...document.importNode(agora, true).childNodes); mudaram.push(vivo); }
+  return mudaram;
+}
 const rascunhos = new Map(), ultimos = new WeakMap();
 export const rascunho = chave => rascunhos.get(chave) || '';
 export const esquecer = chave => rascunhos.delete(chave);
@@ -19,8 +32,9 @@ export function pintar(el, html) {
   if (ultimos.get(el) === html) return false;
   const foco = document.activeElement, dentro = el.contains(foco), chave = dentro ? foco.dataset.rascunho : null, marca = dentro && !chave ? foco.dataset.foco : null;
   const cursor = chave ? [foco.selectionStart, foco.selectionEnd, foco.scrollTop] : null;
-  ultimos.set(el, html); el.innerHTML = html;
-  for (const c of el.querySelectorAll('[data-rascunho]')) if (rascunhos.has(c.dataset.rascunho)) c.value = rascunhos.get(c.dataset.rascunho);
+  const mudaram = trocar(el, molde(ultimos.get(el) || ''), molde(html)); ultimos.set(el, html);
+  for (const p of mudaram) for (const c of p.querySelectorAll('[data-rascunho]')) if (rascunhos.has(c.dataset.rascunho)) c.value = rascunhos.get(c.dataset.rascunho);
+  if (!dentro || foco.isConnected) return true; // what had the focus was not touched
   const novo = chave && el.querySelector(`[data-rascunho="${CSS.escape(chave)}"]`);
   if (novo) { novo.focus({ preventScroll: true }); if (cursor[0] != null) novo.setSelectionRange(cursor[0], cursor[1]); novo.scrollTop = cursor[2]; }
   if (marca) el.querySelector(`[data-foco="${CSS.escape(marca)}"]`)?.focus({ preventScroll: true }); // buttons that stay in place (the arrows)

@@ -6,7 +6,7 @@ import { esperaNaPostagem, mudandoSlides, temFalha } from '../lib/esperando.mjs'
 import { comoEditarDeNovo, ehCarrossel, salaDaEtapa, textoDaEspera } from '../lib/ficha.mjs';
 import { escolhidaDaPostagem, opcoesDaPostagem } from '../lib/postagem.mjs';
 import { agir } from './acoes.js';
-import { blocoDeErro, criarSecao, pastas, voltar, leitor, grupo, decisao, campo, imagem, paragrafos } from './cartoes.js';
+import { blocoDeErro, comecarPor, criarSecao, duas, enderecoDaImagem, nadaAberto, pastas, voltar, leitor, grupo, decisao, campo, imagem, paragrafos } from './cartoes.js';
 import { agendado, blocoPublicar, linksDosPosts, mudouPublicar, pintarPublicar, quandoCarregarContas, quandoSai, redesDaPublicacao } from './publicar.js';
 import { aoAbrirItem } from './janela.js';
 import { esc, avisar, tirarAvisoDe, dois, plural, rascunho, esquecer, horaTexto, diaTexto } from './util.js';
@@ -36,9 +36,18 @@ function cartoesDe(s, v, mexer, pfm) {
     const acoes = refazendo ? '<div class="trabalho">Refazendo com o que você pediu…</div>' : !mexer ? `<div class="acoes">${copiar}</div>`
       : s.modificando.has(chave) ? `<div class="mudanca"><textarea data-rascunho="legenda-${esc(chave)}" rows="3" placeholder="O que mudar nesta legenda? Ex.: mais curta, sem emoji" aria-label="O que mudar nesta legenda"></textarea><div class="acoes"><button data-desistir="${esc(chave)}">Cancelar</button><button class="forte" data-post="modificar" data-opcao="${i}">Pedir a mudança</button></div></div>`
         : `<div class="acoes">${copiar}</div>${decisao([...(pfm || ehCarrossel(v) ? [] : ['<button class="forte" data-acao="aprovar">Aprovar</button>']), `<button data-modificar="${esc(chave)}">Modificar</button>`, `<button data-post="recusar" data-opcao="${i}">Recusar</button>`])}`;
-    return { id: String(i), numero: o.numero, nome: `Legenda ${dois(o.numero)}`, acoes,
+    return { id: String(i), numero: o.numero, nome: `Legenda ${dois(o.numero)}`, curto: `Legenda ${o.numero}`, acoes,
       corpo: `<dl>${campo('Jeito', esc(o.angulo))}${campo('Título', o.titulo ? `<b>${esc(o.titulo)}</b>` : '')}${campo('Legenda', `<div class="texto-post">${paragrafos(o.legenda)}</div>`)}${campo('Hashtags', esc((o.hashtags || []).join(' ')))}</dl>` };
   });
+}
+
+// The finished video, ready to play. The address only changes with a new export, so a reading of the state never touches the player.
+const SEM_ARQUIVO = '<div class="sem-video">O arquivo deste vídeo não está mais na pasta da Oficina.</div>', NAO_TOCOU = '<div class="sem-video">O navegador não conseguiu tocar este vídeo. Baixe pra assistir.</div>';
+function doVideo(v) {
+  if (!v.exportadoEm) return SEM_ARQUIVO;
+  const base = `/api/videos/${encodeURIComponent(v.id)}`;
+  return `<video controls playsinline preload="metadata" poster="${esc(enderecoDaImagem(v))}" src="${base}/assistir.mp4?v=${v.exportadoEm}"></video>
+    <div class="acoes"><a class="botao" download href="${base}/final.mp4">Baixar vídeo</a><button data-acao="assistir">Ver maior</button>${comoEditarDeNovo(v).refazer ? '' : '<button data-acao="editar-de-novo">Editar de novo</button>'}</div>`;
 }
 
 function doPost(s, v, pfm) {
@@ -49,7 +58,7 @@ function doPost(s, v, pfm) {
   const recusadas = mexer ? todas.map((o, i) => ({ o, i })).filter(({ o }) => o.recusada) : [], chaveLixo = 'recusadas-' + v.id;
   const lixo = recusadas.length ? `<details data-guardado="${esc(chaveLixo)}"${abertos.has(chaveLixo) ? ' open' : ''}><summary class="grupo">Recusadas (${recusadas.length})</summary>${recusadas.map(({ o, i }) => `<div class="recusada"><span>Legenda ${dois(o.numero)} · ${esc(o.titulo || o.legenda.slice(0, 60))}</span><button data-post="recuperar" data-opcao="${i}">Recuperar</button></div>`).join('')}</details>` : '';
   const sugestao = v.postagem?.horario && ['aprovacao-pacote', 'pronto-pra-postar'].includes(v.etapa) ? `<div class="etapa explica">Melhor horário: <b>${esc(horaTexto(v.postagem.horario))}</b>${v.postagem.motivoHorario ? '. ' + esc(v.postagem.motivoHorario) : ''}</div>` : '';
-  const video = carrossel ? doCarrossel(s, v, mexer) : v.exportadoEm ? `<div class="video-do-post"><button class="mini tocar" data-acao="assistir" aria-label="Assistir o vídeo">${imagem(v)}</button><div class="acoes"><button data-acao="assistir">Assistir</button><a class="botao" download href="/api/videos/${encodeURIComponent(v.id)}/final.mp4">Baixar vídeo</a>${comoEditarDeNovo(v).refazer ? '' : '<button data-acao="editar-de-novo">Editar de novo</button>'}</div></div>` : '';
+  const { slides, textos } = carrossel ? doCarrossel(s, v, mexer) : { slides: doVideo(v), textos: '' };
   let extra = '';
   if (v.erro) extra = blocoDeErro(v);
   else if (mudando) extra = `<div class="trabalho">${esc(resumoDoPost(v))}</div>`;
@@ -69,34 +78,38 @@ function doPost(s, v, pfm) {
     + `${cartoes.length ? '' : '<div class="etapa explica">Você recusou todas. Recupere uma ou peça outras três.</div>'}${lixo}`
     + `<form class="ficha" data-outras><h3>Quer outras legendas?</h3><textarea data-rascunho="outras-${esc(v.id)}" rows="2" placeholder="Diga o que você quer. Ex.: mais engraçada, falando com quem está começando" aria-label="Como você quer as outras legendas"></textarea><div class="acoes"><button>Pedir outras três</button></div></form>`
     + final + (pfm ? '' : '<button class="link" data-acao="conectar-pfm">Conectar o Post for Me pra publicar daqui</button>');
-  // data-opcao: which caption the approval is about.
-  return `<div data-id="${esc(v.id)}"${cartoes.length ? ` data-opcao="${esc(vista)}"` : ''}>${voltar(v.tema || v.id, resumoDoPost(v))}${carrossel && !mexer ? extra + video : video + (v.etapa === 'aprovacao-pacote' ? '' : extra)}${velhas}${carrossel && cartoes.length ? grupo('Legendas', leitor(cartoes, vista)) : leitor(cartoes, vista)}${sugestao}${v.etapa === 'aprovacao-pacote' ? extra : ''}${aprovar}</div>`;
+  // Three pieces, each redrawn on its own: a new caption does not touch the video. data-opcao: which caption the approval is about.
+  return `<div class="post" data-id="${esc(v.id)}"><div data-parte="topo">${voltar(v.tema || v.id, resumoDoPost(v))}</div><div class="post-lados${carrossel ? ' de-slides' : ''}"><div class="post-midia" data-parte="midia">${slides}</div>
+    <div data-parte="texto"><div${cartoes.length ? ` data-opcao="${esc(vista)}"` : ''}>${extra}${textos}${velhas}${carrossel && cartoes.length ? grupo('Legendas', leitor(cartoes, vista)) : leitor(cartoes, vista)}${sugestao}${aprovar}</div></div></div></div>`;
 }
 
 // The posts that already went out stay here too.
 const temPost = v => DA_SALA.includes(v.etapa) || mudandoSlides(v) || (['aguardando-numeros', 'analise', 'concluido'].includes(v.etapa) && !!(v.postagem || v.publicacao));
-function html(s, e) {
-  const v = e.videos.find(x => x.id === s.aberta && temPost(x)), pfm = !!e.conexoes?.postForMe;
-  if (v) return doPost(s, v, pfm);
-  s.aberta = null;
-  const posts = e.videos.filter(temPost), espera = posts.filter(esperaNaPostagem), resto = posts.filter(x => !espera.includes(x));
-  const cartao = (x, sim = false) => ({ id: x.id, nome: x.tema || x.id, sobre: ehCarrossel(x) ? 'Carrossel' : '', etapa: resumoDoPost(x), espera: sim, img: imagem(x) });
+function html(s, e, foi) {
+  const posts = e.videos.filter(temPost), espera = posts.filter(esperaNaPostagem), resto = posts.filter(x => !espera.includes(x)), pfm = !!e.conexoes?.postForMe;
+  if (!foi) s.escolher(posts.map(x => x.id));
+  const v = posts.find(x => x.id === s.aberta);
+  const cartao = (x, sim = false) => ({ id: x.id, nome: x.tema || x.id, sobre: ehCarrossel(x) ? 'Carrossel' : '', etapa: resumoDoPost(x), espera: sim, aqui: x === v, img: imagem(x) });
   const de = (...etapas) => pastas(resto.filter(x => etapas.includes(x.etapa)).map(x => cartao(x)));
-  return grupo('Esperando você', pastas(espera.map(x => cartao(x, true)))) + grupo('Trabalhando', de('roteiro', 'montando-carrossel', 'postagem', 'aprovacao-pacote', 'pronto-pra-postar', 'publicando')) + grupo('Agendados', de('agendado')) + grupo('Já saíram', de('aguardando-numeros', 'analise', 'concluido'))
-    + (posts.length ? '' : '<div class="etapa explica">Nenhum post ainda. Quando você aprova um vídeo ou um carrossel fica montado, a Postagem escreve três legendas e tudo aparece aqui pra você aprovar.</div>');
+  const nada = () => (espera.length ? nadaAberto(espera.length === 1 ? 'Um post espera você' : `${espera.length} posts esperam você`, 'Assista, escolha a legenda e aprove. Os outros continuam na lista.', comecarPor(espera))
+    : posts.length ? nadaAberto('Nada esperando você', 'Clique num post da lista pra ver o vídeo e a legenda dele.')
+    : nadaAberto('Nenhum post ainda', 'Quando você aprova um vídeo ou um carrossel fica montado, a Postagem escreve três legendas e tudo aparece aqui pra você aprovar.'));
+  return duas({ aberto: !s.naLista && !!s.aberta, detalhe: foi || (v ? doPost(s, v, pfm) : nada()),
+    lista: grupo('Esperando você', pastas(espera.map(x => cartao(x, true)))) + grupo('Trabalhando', de('roteiro', 'montando-carrossel', 'postagem', 'aprovacao-pacote', 'pronto-pra-postar', 'publicando')) + grupo('Agendados', de('agendado')) + grupo('Já saíram', de('aguardando-numeros', 'analise', 'concluido')) });
 }
 
 export function iniciarPosts() {
   const evento = async (id, ev) => { await guardarDigitado(id); return api.post(`/api/videos/${encodeURIComponent(id)}/evento`, ev); };
-  const doVideo = () => window.ESC.ultimoEstado?.videos.find(x => x.id === s.aberta);
-  const s = criarSecao('postagem', { html, tem: temPost,
-    depois: el => { const v = doVideo(); pintarPublicar(el, v); pintarCarrossel(el, v); tirarAvisoDe(v?.id); },
+  const oPost = () => window.ESC.ultimoEstado?.videos.find(x => x.id === s.aberta);
+  const s = criarSecao('postagem', { html, tem: temPost, colunas: true,
+    depois: el => { const v = oPost(); pintarPublicar(el, v); pintarCarrossel(el, v); if (s.vendo(v?.id)) tirarAvisoDe(v.id); },
     // The caption on screen is the chosen one: the copy button of the other sections and a reload agree with it.
-    aoTrocar(_, opcao) { const v = doVideo(); if (v?.etapa === 'aprovacao-pacote' && parado(v)) evento(v.id, { tipo: 'escolheu-legenda', opcao: Number(opcao) }).catch(err => console.warn('legenda:', err.message)); },
+    aoTrocar(_, opcao) { const v = oPost(); if (v?.etapa === 'aprovacao-pacote' && parado(v)) evento(v.id, { tipo: 'escolheu-legenda', opcao: Number(opcao) }).catch(err => console.warn('legenda:', err.message)); },
     clique(d, b) {
       if (cliqueNoCarrossel(d, b)) return;
+      if (d.acao === 'assistir') s.el.querySelector('.post-midia video')?.pause(); // it goes on in the bigger one
       if (d.acao) return void agir(b);
-      const v = doVideo(), opcao = Number(d.opcao); if (!d.post || !v) return;
+      const v = oPost(), opcao = Number(d.opcao); if (!d.post || !v) return;
       if (d.post === 'modificar') {
         const chave = `${v.id}/${opcao}`, texto = rascunho('legenda-' + chave).trim();
         if (!texto) return avisar('Escreva o que mudar.');
@@ -105,13 +118,14 @@ export function iniciarPosts() {
       else if (d.post === 'recuperar') s.fazer(async () => { await evento(v.id, { tipo: 'recuperou-legenda', opcao }); s.naTela.set(v.id, String(opcao)); }, b);
     },
     enviar(form) {
-      const v = doVideo(), chave = 'outras-' + v?.id, texto = rascunho(chave).trim(); if (!v || form.dataset.outras === undefined) return;
+      const v = oPost(), chave = 'outras-' + v?.id, texto = rascunho(chave).trim(); if (!v || form.dataset.outras === undefined) return;
       s.fazer(async () => { await evento(v.id, { tipo: 'revisar', texto: texto || 'Quero outras opções, diferentes destas.' }); esquecer(chave); s.naTela.delete(v.id); }, form.querySelector('button'));
     } });
-  aoAbrirItem('postagem', ({ item }) => { s.aberta = item; });
+  aoAbrirItem('postagem', ({ item, chave }) => { s.chegar(item, chave); });
+  s.el.addEventListener('error', e => { if (e.target.matches?.('.post-midia video')) e.target.outerHTML = NAO_TOCOU; }, true);
   iniciarCarrossel(s);
   quandoCarregarContas(s.desenhar);
-  const mudou = e => { const campo = e.target.closest?.('.publicar input'), v = doVideo(); if (campo && v) mudouPublicar(campo, s.el, v); };
+  const mudou = e => { const campo = e.target.closest?.('.publicar input'), v = oPost(); if (campo && v) mudouPublicar(campo, s.el, v); };
   s.el.addEventListener('change', mudou); s.el.addEventListener('input', mudou);
   s.el.addEventListener('toggle', e => { const n = e.target.dataset?.guardado; if (n) abertos[e.target.open ? 'add' : 'delete'](n); }, true);
   return s;

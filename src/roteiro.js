@@ -4,36 +4,39 @@ import { api } from './api.js';
 import { esperandoVoce, salaDoVideo } from '../lib/esperando.mjs';
 import { textoDaEspera } from '../lib/ficha.mjs';
 import { aoAbrirItem } from './janela.js';
-import { ajuste, blocoDeErro, grupo, pastaDoVideo, pastas, pularPostagem, trabalho, trilha, voltar } from './cartoes.js';
-import { criarSalaComIdeias, htmlDosRoteiros, ligarRoteiro, mostrarNosRoteiros } from './ideias.js';
+import { ajuste, blocoDeErro, comecarPor, duas, folha, grupo, leitura, nadaAberto, pastaDoVideo, pastas, pularPostagem, trabalho, trilha, voltar } from './cartoes.js';
+import { criarSalaComIdeias, detalheDosRoteiros, idsDosRoteiros, ligarRoteiro, listaDosRoteiros, mostrarNosRoteiros } from './ideias.js';
 import { comAviso, esc } from './util.js';
 
-const roteiroCurto = r => `${r.titulo}\n\nGancho: ${r.gancho}\n\n${r.desenvolvimento.map((b, i) => `${i + 1}. ${b}`).join('\n')}${r.cta ? `\n\nChamada: ${r.cta}` : ''}`;
-
-const paraAprovar = v => `<div class="legenda">${esc(roteiroCurto(v.roteiro))}</div>${v.referencia ? `<div class="etapa">Inspirado em: ${esc(v.referencia.titulo)}</div>` : ''}
-  ${ajuste(v, 'O que mudar no roteiro? Ex.: gancho mais forte, mais curto')}
-  <div class="acoes"><button data-acao="ler">Ler em tela cheia</button><button data-acao="revisar">Pedir ajuste</button></div>
-  <div class="acoes"><button class="forte" data-acao="aprovar">Aprovar roteiro</button><button data-acao="aprovar-estilo" title="O Roteiro passa a escrever seguindo o jeito deste">Aprovar e usar como estilo</button></div>`;
-const paraGravar = v => `<div class="etapa">Grave o vídeo e mande o arquivo aqui.</div>${v.roteiro ? `<div class="legenda">${esc(roteiroCurto(v.roteiro))}</div>` : ''}
-  <div class="acoes">${v.roteiro ? '<button data-acao="ler">Ler pra gravar</button>' : ''}<label class="botao forte">Enviar gravação<input type="file" accept="video/*" data-acao="enviar-bruto" hidden></label></div>`;
+const oRoteiro = v => folha(v.roteiro) + (v.referencia ? `<div class="etapa">Inspirado em: ${esc(v.referencia.titulo)}</div>` : '');
+const paraAprovar = v => leitura(oRoteiro(v), `<button class="forte largo" data-acao="aprovar">Aprovar roteiro</button><button class="largo" data-acao="aprovar-estilo">Aprovar e usar como estilo</button><div class="etapa">Como estilo, os próximos roteiros saem parecidos com este.</div>
+  <hr><div class="titulo-bloco">Quer mudar algo?</div>${ajuste(v, 'Ex.: gancho mais forte, mais curto')}<button class="largo" data-acao="revisar">Pedir ajuste</button><hr><button class="largo" data-acao="ler">Ler em tela cheia</button>${pularPostagem(v)}`);
+const enviar = '<label class="botao forte largo">Enviar gravação<input type="file" accept="video/*" data-acao="enviar-bruto" hidden></label>';
+const paraGravar = v => (v.roteiro ? leitura(oRoteiro(v), `<div class="titulo-bloco">Agora é com você</div><div class="etapa">Grave o vídeo lendo o roteiro e mande o arquivo aqui.</div>${enviar}<hr><button class="largo" data-acao="ler">Ler pra gravar</button>${pularPostagem(v)}`)
+  : `<div class="ficha"><div class="etapa">Grave o vídeo e mande o arquivo aqui.</div><div class="acoes">${enviar}</div></div>${pularPostagem(v)}`);
 function doVideo(v) {
-  const corpo = v.erro ? blocoDeErro(v) : v.trabalhando ? trabalho(v) : v.etapa === 'aprovacao-roteiro' && v.roteiro ? paraAprovar(v) : v.etapa === 'aguardando-gravacao' ? paraGravar(v) : trabalho(v);
-  return `<div data-id="${esc(v.id)}">${voltar(v.tema || v.id, textoDaEspera(v))}${trilha(v)}<div class="ficha">${corpo}</div>${pularPostagem(v)}</div>`;
+  const corpo = v.erro || v.trabalhando ? null : v.etapa === 'aprovacao-roteiro' && v.roteiro ? paraAprovar(v) : v.etapa === 'aguardando-gravacao' ? paraGravar(v) : null;
+  return `<div data-id="${esc(v.id)}">${voltar(v.tema || v.id, textoDaEspera(v))}${trilha(v)}${corpo ?? `<div class="ficha">${v.erro ? blocoDeErro(v) : trabalho(v)}</div>${pularPostagem(v)}`}</div>`;
 }
 
-function html(s, e) {
-  const v = e.videos.find(x => x.id === s.aberta); if (v) return doVideo(v);
-  s.aberta = null;
+function html(s, e, foi) {
   const daqui = e.videos.filter(x => salaDoVideo(x) === 'roteiro'), gravar = daqui.filter(x => x.etapa === 'aguardando-gravacao' && !x.erro && !x.trabalhando);
   const espera = daqui.filter(x => !gravar.includes(x) && (x.erro || esperandoVoce(x, e))), andando = daqui.filter(x => !gravar.includes(x) && !espera.includes(x));
-  return grupo('Esperando você', pastas(espera.map(x => pastaDoVideo(x, true)))) + grupo('Esperando a gravação', pastas(gravar.map(x => pastaDoVideo(x, true))))
-    + grupo('Trabalhando', pastas(andando.map(x => pastaDoVideo(x)))) + htmlDosRoteiros();
+  const ids = [...daqui.map(x => x.id), ...idsDosRoteiros()]; if (!foi) s.escolher(ids);
+  const v = daqui.find(x => x.id === s.aberta), lista = (l, sim = false) => pastas(l.map(x => ({ ...pastaDoVideo(x, sim), aqui: x.id === s.aberta })));
+  const nada = () => (espera.length ? nadaAberto(espera.length === 1 ? 'Um roteiro espera você' : `${espera.length} roteiros esperam você`, 'Leia, peça o que quiser mudar e aprove. Depois é só gravar.', comecarPor(espera))
+    : gravar.length ? nadaAberto(gravar.length === 1 ? 'Um roteiro pronto pra gravar' : `${gravar.length} roteiros prontos pra gravar`, 'Abra o roteiro, grave o vídeo e mande o arquivo.', comecarPor(gravar))
+    : ids.length ? nadaAberto('Escolha um roteiro', 'Clique num roteiro da lista pra ler ele inteiro aqui.')
+    : nadaAberto('Nenhum roteiro ainda', 'Escolha uma ideia na Pesquisa e clique em <b>Fazer vídeo</b>. O roteiro aparece aqui pra você ler e aprovar.', '<button class="forte" data-abrir="pesquisa" data-chave="lista">Ver as ideias</button>'));
+  // With nothing to open, the narrow window shows where to start.
+  return duas({ aberto: !ids.length || (!s.naLista && !!s.aberta), detalhe: foi || (v ? doVideo(v) : detalheDosRoteiros(s.aberta) || nada()),
+    lista: grupo('Esperando você', lista(espera, true)) + grupo('Esperando a gravação', lista(gravar, true)) + grupo('Trabalhando', lista(andando)) + listaDosRoteiros() });
 }
 
 export function iniciarRoteiro() {
-  const s = criarSalaComIdeias('roteiro', { html });
+  const s = criarSalaComIdeias('roteiro', { html, colunas: true });
   ligarRoteiro(s);
-  aoAbrirItem('roteiro', pedido => { s.aberta = pedido.item; return pedido.item ? null : mostrarNosRoteiros(pedido); });
+  aoAbrirItem('roteiro', mostrarNosRoteiros);
   s.el.addEventListener('change', async e => {
     const input = e.target.closest('input[data-acao="enviar-bruto"]'); if (!input) return;
     const f = input.files[0], { id } = input.closest('[data-id]').dataset; input.value = '';

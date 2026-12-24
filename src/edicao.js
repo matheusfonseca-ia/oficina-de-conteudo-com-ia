@@ -77,7 +77,8 @@ function pedidos() {
       : `<div class="ficha pedido andando"><div class="etapa">${esc(nome)}</div><div class="trabalho">${esc(p.passo || 'Na fila da Edição')}…</div><button class="link" data-pedido="dispensar" ${id}>Cancelar</button></div>`;
   }).join('');
 }
-function html(s, e) {
+function html(s, e, foi) {
+  if (foi) return foi;
   const v = e.videos.find(x => x.id === s.aberta), cancelados = e.videos.filter(cancelado);
   if (v && cancelado(v)) return `${voltar('Cancelados', '', CANCELADOS)}${cartaoCancelado(v)}`;
   if (v) return ehCarrossel(v) ? doCarrossel(v, e) : doVideo(s, v, e);

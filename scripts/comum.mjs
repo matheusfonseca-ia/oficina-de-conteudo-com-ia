@@ -35,9 +35,11 @@ export async function abrirNaSala(page, sala, item = null) {
   const aberta = await page.evaluate(() => document.querySelector('#sala.aberta')?.dataset.sala || null), sec = `#sec-${sala}`;
   if (!aberta) await page.click(`.badge[data-sala="${sala}"] .b-title`); else if (aberta !== sala) await page.click(`#sala-topo [data-sala="${sala}"]`);
   await page.waitForSelector(sec, { state: 'visible' });
-  const dele = `${sec} [data-id="${item}"]`, naLista = `${sec} [data-pasta="${item}"]`; if (!item || await page.locator(dele).count()) return;
-  if (!await page.locator(naLista).count()) await page.click(`${sec} .voltar`);
-  await page.click(naLista); await page.waitForSelector(dele, { state: 'attached' });
+  // On the screen: what it is or, for a folder, the side that shows it.
+  const naLista = `${sec} [data-pasta="${item}"]`, naTela = ([s, i]) => { const ve = c => !!c?.checkVisibility(); return ve(document.querySelector(`${s} [data-id="${i}"]`)) || (ve(document.querySelector(`${s} .lado-detalhe`)) && !!document.querySelector(`${s} [data-pasta="${i}"].aqui`)); };
+  if (!item || await page.evaluate(naTela, [sec, item])) return;
+  if (!await page.locator(naLista).first().isVisible() && await page.locator(`${sec} .voltar`).first().isVisible()) await page.click(`${sec} .voltar`);
+  await page.click(naLista); await page.waitForFunction(naTela, [sec, item]);
 }
 export const fecharASala = async page => { if (await page.locator('#sala.aberta').count()) await page.click('#sala-fechar'); };
 // `jaEntrou`: someone who already went through the first visit.

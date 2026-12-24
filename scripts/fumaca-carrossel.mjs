@@ -75,7 +75,7 @@ try {
   const { id: estilo } = await chamar('api/estilos-de-carrossel');
   await app.desenhista.esperarOcioso(); await chamar(`api/estilos-de-carrossel/${estilo}/aprovar`);
   await etapaDe('Organizar a semana', 'aprovacao-pacote'); await page.click(`${cartao('Organizar a semana')}:has-text("Aprovar carrossel")`);
-  await ate(page.waitForSelector('#sec-postagem .slide-atual img'), 'o cartão leva pros slides'); await page.click('#sec-postagem .voltar');
+  await ate(page.waitForSelector('#sec-postagem .slide-atual img'), 'o cartão leva pros slides');
   await ate(page.waitForFunction(() => { const i = document.querySelector('#sec-postagem .pasta .mini img'); return i?.complete && i.naturalWidth === 1080; }), 'na lista, ele mostra a capa');
   await captar('conteudos'); await fecharASala(page);
   passo = 'prontos';

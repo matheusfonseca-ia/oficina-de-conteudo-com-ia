@@ -1,5 +1,5 @@
-// The slides of a carousel on its final screen, inside the room of Postagem: one slide at a time with its texts next to it, the
-// picture, the order and what applies to all of them. A text saves itself shortly after the last key; every change makes the
+// The slides of a carousel on its final screen, inside the room of Postagem: one slide at a time, the order and what applies to all of
+// them on one side; the texts and the picture of that slide on the other, above the captions. A text saves itself shortly after the last key; every change makes the
 // picture again. While something is still being saved or drawn, nothing can be approved or downloaded.
 import { api } from './api.js';
 import { CHAMADAS, MAX_SLIDES, MIN_SLIDES, OBJETIVOS, TIPOS, letras } from '../lib/carrossel.mjs';
@@ -48,7 +48,7 @@ function imagemDo(x) {
 }
 function ordemDo(x, i) {
   const n = dados.slides.length, capa = i === 0, cheio = n >= MAX_SLIDES;
-  return `<div class="titulo-campo">Lugar</div><div class="acoes"><button data-slide-acao="antes" data-foco="antes"${capa || i === 1 ? ' disabled' : ''}>← Pra antes</button><button data-slide-acao="depois" data-foco="depois"${capa || i === n - 1 ? ' disabled' : ''}>Pra depois →</button><button data-slide-acao="tirar"${capa || n <= MIN_SLIDES ? ' disabled' : ''}>Tirar este slide</button></div>
+  return `<div class="acoes"><button data-slide-acao="antes" data-foco="antes"${capa || i === 1 ? ' disabled' : ''}>← Pra antes</button><button data-slide-acao="depois" data-foco="depois"${capa || i === n - 1 ? ' disabled' : ''}>Pra depois →</button><button data-slide-acao="tirar"${capa || n <= MIN_SLIDES ? ' disabled' : ''}>Tirar este slide</button></div>
     <select data-novo-slide aria-label="Pôr um slide novo depois deste"${cheio ? ' disabled' : ''}><option value="">${cheio ? `Já tem ${MAX_SLIDES} slides, o máximo` : 'Pôr um slide novo depois deste…'}</option>${Object.entries(TIPOS).filter(([t]) => t !== 'capa').map(([t, { nome }]) => `<option value="${t}">${esc(nome)}</option>`).join('')}</select>${capa ? '<div class="etapa">A capa é sempre o primeiro slide.</div>' : ''}`;
 }
 function doConjunto(v) {
@@ -58,20 +58,21 @@ function doConjunto(v) {
       <div class="acoes"><button data-desistir="${esc(id)}">Cancelar</button><button class="forte" data-slide-acao="pedir">Pedir a mudança</button></div><div class="etapa">Usa o Claude. As legendas ficam como estão, e dá pra desfazer.</div></div>`;
   // The version in use may be older than the approved one, or its style may be gone: the carousel keeps its own copy.
   const outros = estilosAprovados().filter(e => !(e.id === usado?.id && e.versao === usado?.versao));
-  return `<div class="ficha"><div class="acoes sem-topo"><button data-modificar="${esc(id)}">Modificar os slides</button>${podeDesfazer(v) ? '<button data-acao="desfazer-carrossel" title="Volta os slides e as legendas de antes da última mudança grande">Desfazer</button>' : ''}<button data-acao="baixar-slides" data-trava>Baixar</button></div>
+  return `<div class="ficha"><h3>O carrossel inteiro</h3><div class="acoes"><button data-modificar="${esc(id)}">Modificar os slides</button>${podeDesfazer(v) ? '<button data-acao="desfazer-carrossel" title="Volta os slides e as legendas de antes da última mudança grande">Desfazer</button>' : ''}<button data-acao="baixar-slides" data-trava>Baixar</button></div>
     <div class="linha-do-conjunto"><span>Estilo</span><select data-trocar-estilo aria-label="Estilo do carrossel"><option value="">${esc(usado?.nome || '')}</option>${outros.map(e => `<option value="${esc(e.id)}">${esc(e.nome)}${e.id === usado?.id ? ' (versão nova)' : ''}</option>`).join('')}</select></div>
     <div class="linha-do-conjunto"><span>Objetivo</span><div>${esc(OBJETIVOS[dados.objetivo])} · ${esc(CHAMADAS[dados.chamada.para])}${dados.chamada.palavra ? `: <b>${esc(dados.chamada.palavra)}</b>` : ''}<br><button class="link" data-slide-acao="objetivo">Trocar o objetivo ou a chamada</button></div></div></div>`;
 }
-// `mexer`: the carousel waits for the approval. Without it the slides are only to be seen.
+// → { slides, textos }: the two sides. `mexer`: the carousel waits for the approval. Without it the slides are only to be seen.
 export function doCarrossel(secao, v, mexer) {
-  s = secao;
-  if (dados?.id !== v.id) return falhou === v.id ? '<div class="ficha"><div class="erro">Não consegui abrir os slides.</div><div class="acoes"><button data-slide-acao="abrir-de-novo">Tentar de novo</button></div></div>' : '<div class="ficha"><div class="trabalho">Abrindo os slides…</div></div>';
-  if (!dados.slides.length) return '';
+  s = secao; const so = slides => ({ slides, textos: '' });
+  if (dados?.id !== v.id) return so(falhou === v.id ? '<div class="ficha"><div class="erro">Não consegui abrir os slides.</div><div class="acoes"><button data-slide-acao="abrir-de-novo">Tentar de novo</button></div></div>' : '<div class="ficha"><div class="trabalho">Abrindo os slides…</div></div>');
+  if (!dados.slides.length) return so('');
   const x = slideAtual(), i = dados.slides.indexOf(x);
   const recado = dados.recado && mexer ? `<div class="aviso-sala">${esc(dados.recado)}${dados.recadoDoEstilo ? `<div class="acoes"><button data-acao="estilo-de-carrossel" data-estilo="${esc(dados.estilo?.id || '')}">Mudar o estilo</button></div>` : ''}</div>` : '';
   const erro = dados.erro && mexer ? `<div class="ficha"><div class="erro">${esc(dados.erro)}</div><div class="acoes"><button class="forte" data-acao="refazer-imagens">Tentar de novo</button></div></div>` : '';
-  if (!mexer) return `<div class="ficha slides-do-post">${mostrador(v, x, i)}${tira(v, x)}${v.etapa === 'aprovacao-pacote' || mudandoSlides(v) || v.etapa === 'postagem' ? '' : '<div class="acoes"><button data-acao="baixar-slides">Baixar os slides</button></div>'}</div>`;
-  return `${recado}${erro}<div class="ficha slides-do-post mexendo"><div class="lado-da-imagem">${mostrador(v, x, i)}${tira(v, x)}</div><div class="lado-do-texto">${camposDo(x)}${imagemDo(x)}${ordemDo(x, i)}</div></div>${doConjunto(v)}`;
+  if (!mexer) return so(`<div class="slides-do-post">${mostrador(v, x, i)}${tira(v, x)}${v.etapa === 'aprovacao-pacote' || mudandoSlides(v) || v.etapa === 'postagem' ? '' : '<div class="acoes"><button data-acao="baixar-slides">Baixar os slides</button></div>'}</div>`);
+  return { slides: `<div class="slides-do-post">${mostrador(v, x, i)}${tira(v, x)}</div><div class="ficha"><h3>Este slide</h3>${ordemDo(x, i)}</div>${doConjunto(v)}`,
+    textos: `${recado}${erro}<div class="ficha"><h3>${i ? `Textos do slide ${i + 1}` : 'Textos da capa'}</h3>${camposDo(x)}${imagemDo(x)}</div>` };
 }
 export function avisosDosSlides() { const n = (dados?.slides || []).filter(x => x.avisos.length).length; return n ? `<div class="etapa explica">${plural(n, 'slide tem um aviso', 'slides têm aviso')} em amarelo. Dá pra aprovar assim mesmo.</div>` : ''; }
 // After every drawing: what is locked and the count of letters do not go into the HTML that the section compares.

@@ -64,10 +64,9 @@ try {
   await page.fill('[data-rascunho="pesquisa"]', 'como vender marmita'); await page.keyboard.press('Enter');
   await page.waitForSelector('.pasta .conta');
   await page.click('.pasta:has(.conta)');
-  ok(await page.locator('.numeros-ideias button').count() === 3, 'pesquisa traz três ideias na pasta');
+  ok(await page.locator('#sec-pesquisa .ideia').count() === 3, 'pesquisa traz três ideias na pasta');
   passo = 'roteiro de uma ideia, sem aprovar';
-  await page.click('.seta[title="Próxima"]');
-  await page.click('[data-ideia="roteiro"]');
+  await page.click('#sec-pesquisa .ideia >> nth=1 >> [data-ideia="roteiro"]');
   await page.waitForSelector('#leitura.aberta');
   ok((await page.textContent('#leitura-texto')).includes('Gancho de teste'), 'Ver roteiro escreve e abre o roteiro sem aprovar a ideia');
   // With the reading window open, Esc closes it and the camera stays where it is; only the next one is the scene's.
@@ -86,12 +85,12 @@ try {
   await page.waitForSelector('.ideia [data-ideia="aprovar"]');
   await page.click('[data-ideia="aprovar"]');
   await page.waitForSelector('.selo-ideia.ok');
-  { const b = await ideias(); ok(b.ideias.length === 3 && b.ideias.filter(i => i.status === 'aprovada').length === 1 && await page.locator('.numeros-ideias button').count() === 3, 'aprovar uma ideia não some com as outras'); }
+  { const b = await ideias(); ok(b.ideias.length === 3 && b.ideias.filter(i => i.status === 'aprovada').length === 1 && await page.locator('#sec-pesquisa .ideia').count() === 3, 'aprovar uma ideia não some com as outras'); }
   passo = 'recusar e recuperar';
-  await page.click('.numeros-ideias button:not(.aqui)'); await page.click('[data-ideia="recusar"]');
+  await page.click('[data-ideia="recusar"]');
   await page.waitForSelector('#sec-pesquisa summary:has-text("Recusadas (1)")');
   await page.click('#sec-pesquisa summary:has-text("Recusadas")'); await page.click('[data-ideia="recuperar"]');
-  await page.waitForFunction(() => document.querySelectorAll('.numeros-ideias button').length === 3)
+  await page.waitForFunction(() => document.querySelectorAll('#sec-pesquisa .ideia').length === 3)
     .then(() => ok(true, 'recusada vai pra Recusadas e volta'), () => ok(false, 'recusada vai pra Recusadas e volta'));
 
   // ---- Numbers and text that come from outside
@@ -99,7 +98,7 @@ try {
   const pastaId = (await ideias()).pastas[1].id, pedido = app.pesquisador.banco.criarPedido({ tipo: 'ideias', pastaId, texto: 'x' });
   app.pesquisador.banco.entregar(pedido.id, [{ pastaId, titulo: '<img src=x onerror="window.INVADIU=1">', abertura: 'a', porQueDeuCerto: 'b', porQueServe: 'c',
     referencia: { titulo: 'Post', url: 'javascript:window.INVADIU=1', plataforma: 'instagram', criador: '@x', perfil: 'https://www.instagram.com/x/', views: 170000, vezesAMedia: 8.5 } }]);
-  await page.click('[data-pasta-abrir=""]'); await page.click(`[data-pasta-abrir="${pastaId}"]:has(.conta)`);
+  await page.click(`[data-pasta="pasta:${pastaId}"]:has(.conta)`);
   const cartao = await page.locator('.ideia').innerText();
   ok(/170\smil views, 8,5x a média/.test(cartao), 'cartão mostra as views e quantas vezes a média');
   ok(cartao.includes('<img src=x') && await page.locator('.ideia img, .ideia a[href^="javascript"]').count() === 0 && !(await page.evaluate(() => window.INVADIU)), 'texto de fora aparece como texto');
@@ -109,11 +108,11 @@ try {
   await abrirNaSala(page, 'roteiro', await page.evaluate(() => window.ESC.ultimoEstado.videos[0].id));
   await page.click('[data-acao="aprovar-estilo"]');
   await page.waitForFunction(() => window.ESC.ultimoEstado.videos[0]?.etapa === 'aguardando-gravacao');
-  await page.click('#sec-roteiro .voltar');
+  await page.click('#sec-roteiro [data-pasta^="modelo:"]');
   await page.click('.modelo button.forte');
-  await page.waitForSelector('#sec-roteiro .ideia');
-  ok(await page.locator('#sec-roteiro .numeros-ideias button').count() === 3, 'roteiro aprovado como estilo gera mais três');
-  await page.click('#sec-roteiro [data-ideia="aprovar"]');
+  await page.waitForSelector('#sec-roteiro [data-pasta^="ideia:"]');
+  ok(await page.locator('#sec-roteiro [data-pasta^="ideia:"]').count() === 3, 'roteiro aprovado como estilo gera mais três');
+  await page.click('#sec-roteiro [data-pasta^="ideia:"]'); await page.click('#sec-roteiro [data-ideia="aprovar"]');
   await page.waitForFunction(() => window.ESC.ultimoEstado.videos.filter(v => v.etapa === 'aguardando-gravacao').length === 2)
     .then(() => ok(true, 'roteiro novo aprovado já espera a gravação'), () => ok(false, 'roteiro novo aprovado já espera a gravação'));
   // The question of which video a recording belongs to waits for an answer: Esc does nothing.

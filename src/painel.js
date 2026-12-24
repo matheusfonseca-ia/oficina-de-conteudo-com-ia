@@ -6,7 +6,7 @@ import { camadaDeCima } from './camadas.js';
 import { criarPacotes } from './pacote.js';
 import { calcularMovimentos } from './movimentos.js';
 import { iniciarFormularios, escolherDestino } from './formularios.js';
-import { abrirSala, aoMudarSala, contarSalas, iniciarJanela, salaAberta } from './janela.js';
+import { abrirSala, aoMudarSala, contarSalas, iniciarJanela } from './janela.js';
 import { desenharColuna, iniciarColuna, itensDaColuna } from './coluna.js';
 import { iniciarIdeias, atualizarIdeias, abrirPesquisa, porDecidir } from './ideias.js';
 import { iniciarRoteiro } from './roteiro.js';
@@ -188,7 +188,7 @@ export function iniciarPainel(ESC) {
   iniciarNovoCarrossel(); iniciarFormularios(); const pesquisa = iniciarIdeias({ verVideo }), roteiro = iniciarRoteiro(); iniciarDuvidas(); iniciarPrevia(); iniciarHistorico();
   const posts = iniciarPosts(), dasSalas = [pesquisa, roteiro, iniciarEdicao(), posts, iniciarAnalise()];
   iniciarColuna();
-  olhandoOPost = id => posts.aberta === id && salaAberta() === 'postagem';
+  olhandoOPost = posts.vendo;
   ligarCaminhos({ estiloDeCarrossel: abrirEstilosDeCarrossel, historico: abrirHistorico, previa: abrirPrevia, estilo: abrirEstilo });
   $('#novidade').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;

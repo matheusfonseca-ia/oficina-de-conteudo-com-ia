@@ -30,7 +30,7 @@ const LIMPAM = ['revisar', 'aprovar', 'aprovar-estilo', 'publicar', 'referencia'
 export async function agir(btn) {
   const el = btn.parentElement.closest('[data-id]'), id = el.dataset.id, base = `/api/videos/${encodeURIComponent(id)}`;
   const v = window.ESC.ultimoEstado.videos.find(x => x.id === id), acao = btn.dataset.acao;
-  const evento = ev => api.post(base + '/evento', ev), opcao = el.dataset.opcao === undefined ? {} : { opcao: Number(el.dataset.opcao) };
+  const evento = ev => api.post(base + '/evento', ev), daTela = btn.closest('[data-opcao]')?.dataset.opcao, opcao = daTela === undefined ? {} : { opcao: Number(daTela) }; // the caption on screen
   // What only opens something never waits for the server.
   if (acao === 'assistir') return ir.historico(id);
   if (acao === 'previa') return ir.previa(id);

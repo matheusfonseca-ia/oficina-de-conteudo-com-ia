@@ -47,6 +47,7 @@ function por(tema, etapa, mais = {}, { previa = false, escolhido = false } = {})
 const V = {
   referencia: por('Escolher referência', 'escolha-referencia', { pesquisa: { referencias } }), semReferencia: por('Seguir sem referência', 'escolha-referencia', { pesquisa: { referencias } }),
   outras: por('Buscar outras referências', 'escolha-referencia', { pesquisa: { referencias } }), semPesquisa: por('Pesquisa que falhou', 'pesquisa', { erro: falha('pesquisa') }), pesquisaDeNovo: por('Pesquisa de novo', 'pesquisa', { erro: falha('pesquisa') }),
+  longo: por('Roteiro comprido pra ler', 'aprovacao-roteiro', { roteiro: { ...roteiro, desenvolvimento: [...Array.from({ length: 9 }, (_, i) => `Bloco ${i + 1}: ${'explica com calma o que a pessoa faz de errado e mostra o jeito certo, com um exemplo do dia a dia. '.repeat(2)}`), 'Último bloco do roteiro'] } }),
   aprovar: por('Roteiro pra aprovar', 'aprovacao-roteiro', { roteiro }), estilo: por('Roteiro que vira estilo', 'aprovacao-roteiro', { roteiro }), ajuste: por('Roteiro com ajuste', 'aprovacao-roteiro', { roteiro }), gravar: por('Esperando gravar', 'aguardando-gravacao', { roteiro }),
   painel: por('Escolher na hora', 'escolhas-edicao'), mesmas: por('As mesmas do último', 'escolhas-edicao'), todosA: por('Em todos A', 'escolhas-edicao'), todosB: por('Em todos B', 'escolhas-edicao'),
   previa: por('Editado com prévia', 'aprovacao-video', {}, { previa: true }), semPrevia: por('Editado sem prévia', 'aprovacao-video'), cancelar: por('Editado pra cancelar', 'aprovacao-video', {}, { previa: true }), quebrou: por('Edição que falhou', 'editando', { erro: falha('edicao') }),
@@ -70,6 +71,10 @@ banco.entregar(banco.criarPedido({ tipo: 'ideias', pastaId, texto: 'x' }).id, [{
 banco.mudarPedido(banco.criarPedido({ tipo: 'ideias', pastaId: null, texto: 'pesquisa quebrada' }).id, { estado: 'erro', erro: 'A internet caiu.' });
 banco.mudarPedido(banco.criarPedido({ tipo: 'ideias', pastaId: null, texto: 'essa não quero mais' }).id, { estado: 'erro', erro: 'A internet caiu.' });
 { const p = app.estilista.banco.criarPedido({ link: 'https://www.instagram.com/reel/XYZ/', nome: 'Estilo quebrado' }); app.estilista.banco.mudarPedido(p.id, { estado: 'erro', erro: 'Não deu pra baixar.' }); }
+// A folder of its own, for the ideas side by side: three already seen, one of them with a mistake from before it became a carousel.
+const { id: autoridade } = banco.salvarPastas([...banco.pastas(), { nome: 'Autoridade' }])[1], daAutoridade = titulo => ({ pastaId: autoridade, titulo, abertura: 'Você ainda faz isso?', porQueDeuCerto: 'Fala de um erro que todo mundo comete.', porQueServe: 'O seu público vive isso.', referencia: null, vista: true });
+{ const [a, b, c] = banco.entregar(banco.criarPedido({ tipo: 'ideias', pastaId: autoridade, texto: 'x' }).id, ['Primeira do lado', 'Segunda do lado', 'Virou carrossel com erro'].map(daAutoridade)); void a; void b;
+  banco.mudarIdeia(c.id, { status: 'aprovada', destinos: { video: null, carrossel: 'x' }, erro: { trabalho: 'roteiro', mensagem: 'O roteiro não saiu.' } }); }
 const render = renderFalso(); app.carrosseis.renderizar = app.desenhista.runners.renderizar = render;
 const previaDeVerdade = app.orquestrador.runners.previa; let quebrar = true;
 app.orquestrador.runners.previa = a => { if (quebrar && a.pastaVideo.endsWith(V.semPrevia)) throw new Error('sem prévia, de propósito'); return previaDeVerdade(a); };
@@ -106,13 +111,14 @@ async function pesquisa(p) {
   await p.click('#sec-pesquisa [data-ligar="apify"]'); await ate(p.waitForSelector('#cerebro.aberta #conexoes:not([hidden])'), 'data-ligar: pesquisa'); await p.keyboard.press('Escape'); ok(await aberta(p) === 'pesquisa', 'e fechar o chefe volta pra sala');
   const id = banco.ler().ideias.find(i => i.titulo === 'Ideia nova da pasta').id; banco.mudarIdeia(id, { erro: { trabalho: 'roteiro', mensagem: 'O roteiro não saiu.' } });
   await fecharASala(p); await p.click('#lista [data-chave="erro-ideias"]'); ok(await visivel(p, `#sec-pesquisa .ideia[data-id="${id}"] .erro`), 'ideia que deu errado abre nela'); await p.click('#sec-pesquisa [data-ideia="de-novo"]'); await ate(p.waitForSelector('#leitura.aberta, #aviso:has-text("está pronto")'), 'data-ideia de-novo: pesquisa'); await p.keyboard.press('Escape');
-  await abrirNaSala(p, 'pesquisa'); if (!await visivel(p, '#sec-pesquisa .ideia')) await p.click('#sec-pesquisa [data-pasta-abrir]:has-text("Vendas")');
-  await ate(p.waitForSelector(`#sec-pesquisa .numeros-ideias [data-id="${id}"]`), 'data-ideia abrir: a ideia está nos números da pasta'); await p.click(`#sec-pesquisa .numeros-ideias [data-id="${id}"]`); await p.click('#sec-pesquisa [data-ideia="modificar"]'); await p.click('#sec-pesquisa [data-ideia="cancelar-mudanca"]'); await p.click('#sec-pesquisa [data-ideia="modificar"]');
+  await abrirNaSala(p, 'pesquisa', `pasta:${pastaId}`);
+  const cartao = `#sec-pesquisa .ideia[data-id="${id}"]`; await ate(p.waitForSelector(cartao), 'a ideia está na grade da pasta'); await p.click(`${cartao} [data-ideia="modificar"]`); await p.click(`${cartao} [data-ideia="cancelar-mudanca"]`); await p.click(`${cartao} [data-ideia="modificar"]`);
   await p.fill(`#sec-pesquisa [data-rascunho="modificar-${id}"]`, 'mais curta'); await p.click('#sec-pesquisa [data-ideia="mandar-mudanca"]'); await ate(p.waitForSelector('#sec-pesquisa .ideia:has-text("Ideia refeita")'), 'data-ideia modificar, cancelar e mandar: pesquisa');
-  await p.click('#sec-pesquisa [data-ideia="aprovar"]'); await p.click('#sec-pesquisa [data-ideia="video"]'); await ate(p.waitForSelector('#sec-roteiro .nome-pasta:has-text("Ideia refeita")', { state: 'visible' }), 'data-ideia video ("Ver o vídeo"): abre a sala dele'); await abrirNaSala(p, 'pesquisa');
+  await p.click(`${cartao} [data-ideia="aprovar"]`); await p.click(`${cartao} [data-ideia="video"]`); await ate(p.waitForSelector('#sec-roteiro .nome-pasta:has-text("Ideia refeita")', { state: 'visible' }), 'data-ideia video ("Ver o vídeo"): abre a sala dele'); await abrirNaSala(p, 'pesquisa');
   // The keyboard follows: into a folder, back to the same one, and from a room to another by the shortcut.
-  if (await visivel(p, '#sec-pesquisa .voltar')) await p.click('#sec-pesquisa .voltar'); await p.focus('#sec-pesquisa [data-pasta-abrir]:has-text("Vendas")'); await p.keyboard.press('Enter'); await ate(foco(p, '#sec-pesquisa .voltar'), 'abrir uma pasta pelo teclado põe o foco no Voltar');
-  await p.keyboard.press('Enter'); await ate(foco(p, '#sec-pesquisa .pasta[data-pasta-abrir]'), 'e voltar devolve o foco pra pasta'); await p.click('#sala-topo [data-sala="analise"]'); await ate(foco(p, '#sala *'), 'trocar de sala pelo atalho mantém o foco dentro da janela');
+  const daPasta = `#sec-pesquisa [data-pasta="pasta:${pastaId}"]`; await p.focus(daPasta); await p.keyboard.press('Enter'); await ate(foco(p, `${daPasta}.aqui`), 'abrir uma pasta pelo teclado mantém o foco nela, na lista');
+  await p.setViewportSize({ width: 800, height: 700 }); await p.click('#sec-pesquisa .voltar'); await p.focus(daPasta); await p.keyboard.press('Enter'); await ate(foco(p, '#sec-pesquisa .voltar'), 'na janela estreita, abrir uma pasta pelo teclado põe o foco no Voltar');
+  await p.keyboard.press('Enter'); await ate(foco(p, daPasta), 'e voltar devolve o foco pra pasta'); await p.setViewportSize({ width: 1440, height: 900 }); await p.click('#sala-topo [data-sala="analise"]'); await ate(foco(p, '#sala *'), 'trocar de sala pelo atalho mantém o foco dentro da janela');
   // "Tenho uma ideia": straight to a video, only the column changes; with the search, the Pesquisa opens.
   await fecharASala(p); await p.click('#tenho-ideia'); await p.fill('#ideia-tema', 'Ideia que já é vídeo'); await p.check('#ideia-pular'); await p.click('#ideia-enviar'); await ate(p.waitForSelector('#lista .linha:has-text("Ideia que já é vídeo")'), 'Tenho uma ideia, sem pesquisa: aparece na coluna'); ok(await aberta(p) === null, 'e nenhuma janela abre sozinha');
   await p.click('#tenho-ideia'); await p.fill('#ideia-tema', 'cobrar melhor'); await p.uncheck('#ideia-pular'); await p.click('#ideia-enviar'); await ate(p.waitForSelector('#sec-pesquisa .nova-pesquisa', { state: 'visible' }), 'Tenho uma ideia, com pesquisa: abre a Pesquisa');
@@ -138,7 +144,7 @@ async function escritorio(p) {
   await ate(p.waitForFunction(() => document.activeElement?.matches('.badge[data-sala="edicao"]')), 'e fechar devolve o foco pra placa');
   await clicar(p, 'roteiro', V.roteiroQuebrou, 'tentar', () => nota(V.roteiroQuebrou, 'tentar de novo'));
   await clicar(p, 'roteiro', V.aprovar, 'aprovar', () => nota(V.aprovar, 'aprovado'));
-  await noAviso(p, 'Ele virou modelo'); await clicar(p, 'roteiro', V.estilo, 'aprovar-estilo', () => nota(V.estilo, 'aprovado')); await ate(p.waitForSelector('#sec-roteiro .modelo:has-text("Três erros")', { state: 'visible' }), 'o aviso leva pros roteiros-modelo, na mesma sala');
+  await noAviso(p, 'Ele virou modelo'); await clicar(p, 'roteiro', V.estilo, 'aprovar-estilo', () => nota(V.estilo, 'aprovado')); await ate(p.waitForSelector('#sec-roteiro .lado-detalhe:has(.modelo) .folha:has-text("Três erros")', { state: 'visible' }), 'o aviso leva pros roteiros-modelo, na mesma sala');
   await p.click('#sec-roteiro [data-modelo="ler"]'); await ate(p.waitForSelector('#leitura.aberta'), 'data-modelo ler: roteiro'); await p.keyboard.press('Escape'); aceitar(p); await p.click('#sec-roteiro [data-modelo="tirar"]'); await ate(p.waitForSelector('#sec-roteiro .modelo', { state: 'detached' }), 'data-modelo tirar: roteiro');
   await clicar(p, 'roteiro', 'pular-a-postagem-roteiro', 'pular-postagem', () => p.waitForFunction(() => window.ESC.ultimoEstado.videos.find(v => v.id === 'pular-a-postagem-roteiro').pular.includes('postagem')));
   await captar(p, 'roteiro');
@@ -188,7 +194,7 @@ async function carrossel(p) {
   aceitar(p); await clicar(p, 'edicao', V.slides, 'cancelar-edicao', () => nota(V.slides, 'edição cancelada')); await p.click(acao('edicao', 'voltar-pra-edicao')); await nota(V.slides, 'voltou pra edição'); aceitar(p); await etapaNaTela(p, V.slides, 'esperando-estilo'); await p.click(acao('edicao', 'cancelar-edicao')); await etapaNaTela(p, V.slides, 'cancelado');
   estiloPronto(app, 'Caderno');
   const { id } = await chamar('api/carrosseis', { de: 'tema', texto: 'Organizar a semana', objetivo: 'ensinar', chamada: { para: 'seguir' } }); await etapaNaTela(p, id, 'aprovacao-pacote');
-  await fecharASala(p); await p.click(`#lista [data-item="${id}"]`); await p.waitForSelector('#sec-postagem .slide-atual img'); ok(await p.locator('#sec-postagem .tira [data-slide]').count() === 6, 'o carrossel na coluna abre direto nele, na Postagem'); await captar(p, 'carrossel');
+  await fecharASala(p); await p.click(`#lista [data-item="${id}"]`); await p.waitForSelector('#sec-postagem .slide-atual img'); ok(await p.locator('#sec-postagem .tira [data-slide]').count() === 6, 'o carrossel na coluna abre direto nele, na Postagem'); { const f = await caixa(p, '#sec-postagem .moldura'), t = await caixa(p, '#sec-postagem .ideia'); ok(f.x + f.width <= t.x, 'os slides de um lado e as legendas do outro'); } await captar(p, 'carrossel');
   const slides = () => app.carrosseis.ler(id).slides, ate2 = async (f, msg) => { for (let i = 0; i < 100 && !f(); i++) await p.waitForTimeout(100); ok(f(), msg); };
   { const ordem = slides().map(x => x.id); await p.click('#sec-postagem .tira [data-slide] >> nth=1'); await p.click('#sec-postagem [data-slide-acao="depois"]:enabled'); await ate2(() => slides()[2].id === ordem[1], 'data-slide-acao depois: postagem');
     app.carrosseis.guardar(id, c => { c.slides[2].desenho = '<svg viewBox="0 0 10 10"><rect width="5" height="5"/></svg>'; }); await p.click('#sec-postagem [data-slide-acao="sem-imagem"]'); await ate2(() => !slides()[2].desenho, 'data-slide-acao sem-imagem tira o desenho'); await p.click('#sec-postagem [data-slide-acao="desenho"]'); await ate2(() => !!slides()[2].desenho, 'data-slide-acao desenho: postagem'); }
@@ -234,7 +240,7 @@ async function postagemEAnalise(p) {
   await fecharASala(p); await p.click('[data-acao-lista="historico"]'); await p.click('#hist-lista .item:has-text("Post com relatório")'); await p.click('#hist-dados [data-acao="relatorio"]'); await ate(p.waitForSelector(`#sec-analise [data-id="${V.numeros}"] .placar`, { state: 'visible' }), 'relatorio: Prontos leva pra janela da Análise'); await captar(p, 'analise');
   await p.click('#sec-analise [data-aprendizado="recusar"]'); await p.click('#sec-analise [data-aprendizado="recuperar"]'); await p.click('#sec-analise [data-modificar]'); await p.fill('#sec-analise .aprendizado textarea', 'Do meu jeito.');
   await p.click('#sec-analise [data-aprendizado="aprovar"]'); await ate(p.waitForSelector('#sec-analise .aprendizado.ok'), 'data-aprendizado recusar, recuperar, modificar e aprovar: analise');
-  await fecharASala(p); await p.click('#lista [data-chave="resumo"]'); await p.click('#sec-analise [data-resumo]'); await p.waitForSelector('#leitura.aberta'); ok(/Ganchos com número/.test(await p.innerText('#leitura-texto')), 'o resumo da semana na coluna leva até ele'); await p.keyboard.press('Escape');
+  await fecharASala(p); await p.click('#lista [data-chave="resumo"]'); await ate(p.waitForSelector('#sec-analise .resumo-da-semana:has-text("Ganchos com número")'), 'o texto do resumo aparece na direita'); await ate(p.waitForSelector('#lista [data-chave="resumo"]', { state: 'detached' }), 'e lido, sai da coluna'); await p.click('#sec-analise [data-resumo]'); await p.waitForSelector('#leitura.aberta'); ok(/Ganchos com número/.test(await p.innerText('#leitura-texto')), 'o resumo da semana na coluna leva até ele'); await p.keyboard.press('Escape');
 }
 async function comPostForMe(p) {
   await chamar('api/conexoes', { servico: 'postForMe', chave: CHAVE_PFM });
@@ -242,6 +248,38 @@ async function comPostForMe(p) {
   await clicar(p, 'postagem', V.publicar, 'publicar', () => nota(V.publicar, 'aprovado pra publicar'));
   aceitar(p); await clicar(p, 'postagem', V.agendado, 'cancelar-agendamento', () => nota(V.agendado, 'agendamento cancelado'));
   await clicar(p, 'postagem', V.redeA, 'tentar-rede', () => nota(V.redeA, 'tentar de novo numa rede')); await clicar(p, 'postagem', V.redeB, 'postar-na-mao', () => nota(V.redeB, 'postado na mão'));
+}
+// The wide windows: the list on the left and what was chosen on the right; under 900 px, one of them at a time.
+const caixa = (p, s) => p.locator(s).first().boundingBox();
+const cabe = async (p, msg) => ok(await p.evaluate(() => [...document.querySelectorAll('#sala-corpo, #sala-corpo .lado-lista, #sala-corpo .lado-detalhe')].every(c => c.scrollWidth <= c.clientWidth)), `${msg}: nada passa da largura`);
+async function largas(p) {
+  const soCom = async (...ids) => p.route('**/api/estado', async x => { const j = await (await x.fetch()).json(); if (ids.length) j.videos = j.videos.filter(v => ids.includes(v.id)); await x.fulfill({ json: j }); });
+  for (const [w, h] of [[1440, 900], [800, 700]]) {
+    const largo = w >= 900, onde = `em ${w}x${h}`; await fecharASala(p); await p.setViewportSize({ width: w, height: h });
+    const ladoALado = async (sala, aberto = true) => { const [l, d] = [await visivel(p, `#sec-${sala} .lado-lista`), await visivel(p, `#sec-${sala} .lado-detalhe`)]; ok(largo ? l && d : aberto ? !l && d : l && !d, `${sala} ${onde}: ${largo ? 'a lista e o item ao mesmo tempo' : aberto ? 'só o item' : 'só a lista'}`); };
+    await abrirNaSala(p, 'pesquisa', `pasta:${autoridade}`); await ladoALado('pesquisa');
+    const cartoes = await p.evaluate(() => [...document.querySelectorAll('#sec-pesquisa .ideia')].map(c => c.getBoundingClientRect()).map(r => [Math.round(r.top), Math.round(r.left)])); ok(cartoes.length === 3 && cartoes[0][0] === cartoes[1][0] && cartoes[0][1] !== cartoes[1][1], `pesquisa ${onde}: ideias lado a lado`);
+    ok(!(await p.locator('#sec-pesquisa .ideia:has-text("Virou carrossel com erro") [data-ideia="de-novo"]').count()), 'ideia que já virou carrossel não oferece "Tentar de novo"'); await cabe(p, `pesquisa ${onde}`);
+    await abrirNaSala(p, 'roteiro', V.longo); await ladoALado('roteiro'); await cabe(p, `roteiro ${onde}`);
+    ok((await p.innerText('#sec-roteiro .folha')).includes('Último bloco do roteiro') && await p.evaluate(() => [...document.querySelectorAll('#sec-roteiro .lado-detalhe *')].filter(c => c.scrollHeight > c.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(c).overflowY) && c.tagName !== 'TEXTAREA').length === 0), `roteiro ${onde}: o texto inteiro, sem rolagem dentro de caixa`);
+    await abrirNaSala(p, 'postagem', V.agendado); await ladoALado('postagem'); await cabe(p, `postagem ${onde}`);
+    { const v = await caixa(p, '#sec-postagem .post-midia'), t = await caixa(p, '#sec-postagem .texto-post'); ok(await p.locator('#sec-postagem .post-midia video').count() === 1 && v.x + v.width <= t.x && v.y < t.y + t.height && t.y < v.y + v.height, `postagem ${onde}: o vídeo ao lado da legenda`); }
+    await abrirNaSala(p, 'analise', V.numeros); await ladoALado('analise'); await cabe(p, `analise ${onde}`); ok(await visivel(p, '#sec-analise .placar'), `analise ${onde}: o relatório aparece`);
+    if (!largo) {
+      ok(await p.evaluate(() => { const r = document.querySelector('.sala-caixa').getBoundingClientRect(); return r.width === innerWidth && r.height === innerHeight; }), 'em 800 px a janela ocupa tudo');
+      await p.click('#sec-analise .voltar'); await ladoALado('analise', false); await ate(foco(p, '#sec-analise .pasta'), 'e o Voltar devolve o foco pra lista'); await cabe(p, `lista ${onde}`);
+      await p.focus('#sec-analise .pasta'); await p.keyboard.press('Enter'); await ate(foco(p, '#sec-analise .voltar'), 'abrir pelo teclado põe o foco no Voltar');
+    }
+  }
+  // What is on the right stays as it is when the list changes: the video does not start again and the scroll does not move.
+  await fecharASala(p); await p.setViewportSize({ width: 1280, height: 720 }); await abrirNaSala(p, 'postagem', V.agendado);
+  await p.evaluate(async () => { const v = document.querySelector('#sec-postagem video'); v.muted = true; v.loop = true; v.dataset.eu = '1'; await v.play(); const d = document.querySelector('#sec-postagem .lado-detalhe'); d.scrollTop = 40; window.__rolagem = d.scrollTop; });
+  por('Chegou com o vídeo tocando', 'pronto-pra-postar', { postagem }); await p.waitForSelector('#sec-postagem .lado-lista :text("Chegou com o vídeo tocando")');
+  store.salvar({ ...store.carregar(V.agendado), etapa: 'pronto-pra-postar', publicacao: null }); await p.waitForSelector('#sec-postagem [data-acao="postado"]');
+  ok(await p.evaluate(() => { const v = document.querySelector('#sec-postagem video'); return v.dataset.eu === '1' && !v.paused && document.querySelector('#sec-postagem .lado-detalhe').scrollTop === window.__rolagem; }), 'a lista e a etapa mudaram: o vídeo continua tocando e a rolagem fica no lugar');
+  store.salvar({ ...store.carregar(V.agendado), etapa: 'agendado', publicacao: publicacao({ spc_yt: conta('esperando') }) }); await p.click('#sala-fechar'); ok(await p.evaluate(() => [...document.querySelectorAll('#sec-postagem video')].every(v => v.paused)), 'fechar a janela para o vídeo');
+  // A room with a single item opens on it, also when it does not wait for the person.
+  for (const w of [1440, 800]) { await p.setViewportSize({ width: w, height: 800 }); await soCom(V.pronto); await p.waitForFunction(() => window.ESC.ultimoEstado.videos.length === 1); await abrirNaSala(p, 'postagem'); ok(await visivel(p, `#sec-postagem [data-id="${V.pronto}"]`), `sala com um item só abre nele (${w} px)`); if (w === 800) { await p.click('#sec-postagem .voltar'); ok(await visivel(p, '#sec-postagem .lado-lista') && !(await visivel(p, '#sec-postagem .lado-detalhe')), 'e o Voltar mostra a lista'); } await fecharASala(p); await p.unrouteAll({ behavior: 'wait' }); }
 }
 // The last thing that waited in a room. Alone at the end: the other pages have to be done with the state.
 async function porUltimo(p) {
@@ -252,7 +290,7 @@ async function porUltimo(p) {
   ok(await visivel(p, acao('roteiro', 'pular-postagem')), 'e com o Pular postagem'); await p.click(acao('roteiro', 'pular-postagem')); await p.waitForTimeout(1700); ok(await p.locator('#sala-agora').isHidden(), 'enquanto algo espera, a janela não diz que acabou');
   await p.focus(acao('roteiro', 'aprovar')); store.salvar({ ...store.carregar(id), roteiro: { ...roteiro, titulo: 'Título que mudou' } }); await p.waitForSelector('#sec-roteiro :text("Título que mudou")'); await ate(foco(p, acao('roteiro', 'aprovar')), 'a tela se redesenha e o foco continua no mesmo botão');
   await p.focus('#sec-roteiro [data-campo="revisao"]'); store.salvar({ ...store.carregar(id), etapa: 'concluido' });
-  await ate(p.waitForSelector('#sala-agora:has-text("Nada mais espera você aqui")', { state: 'visible' }), 'resolvido o último item da sala, a janela diz que acabou'); await ate(foco(p, '#sec-roteiro .voltar'), 'o vídeo saiu com o foco num campo dele: o foco fica no Voltar');
+  await ate(p.waitForSelector('#sala-agora:has-text("Nada mais espera você aqui")', { state: 'visible' }), 'resolvido o último item da sala, a janela diz que acabou'); await ate(foco(p, '#sec-roteiro *'), 'o vídeo saiu com o foco num campo dele: o foco continua na sala');
   await captar(p, 'acabou'); ok(await aberta(p) === 'roteiro' && await p.evaluate(() => document.querySelector('#sala-agora').textContent.includes(window.ESC.ultimoEstado.salas.find(s => s.chave === 'roteiro').texto)), 'continua aberta e conta o que a sala faz agora');
   // Seen is not solved: a new idea (or script) still waits for the decision.
   await fecharASala(p); for (const f of store.listar()) if (salaDoVideo(f) === 'pesquisa') store.salvar({ ...f, etapa: 'concluido', erro: null });
@@ -260,13 +298,14 @@ async function porUltimo(p) {
   for (const [sala, chave, pasta, tipo] of [['pesquisa', 'ideias', pastaId, 'ideias'], ['roteiro', 'roteiros', null, 'estilo']]) {
     banco.entregar(banco.criarPedido({ tipo, pastaId: pasta, texto: 'x' }).id, [{ pastaId: pasta, titulo: 'Chegou agora', abertura: 'a', porQueDeuCerto: 'b', porQueServe: 'c', referencia: null, ...(pasta ? {} : { origem: 'estilo', roteiro }) }]);
     await p.click(`#lista [data-chave="${chave}"]`); await p.waitForSelector(`#sec-${sala} .ideia:has-text("Chegou agora")`); await p.waitForFunction(k => window.ESC.ultimoEstado.ideias.novas[k] === 0, sala); await p.waitForTimeout(1700);
-    ok(await p.locator('#sala-agora').isHidden(), `${sala}: abrir o que chegou de novo não é resolver`); await p.click(`#sec-${sala} [data-ideia="recusar"]`); await ate(p.waitForSelector('#sala-agora:has-text("Nada mais espera você aqui")', { state: 'visible', timeout: 5000 }), `${sala}: decidido o que chegou, a janela diz que acabou`); await fecharASala(p);
+    ok(await p.locator('#sala-agora').isHidden(), `${sala}: abrir o que chegou de novo não é resolver`); await p.click(`#sec-${sala} .ideia:has-text("Chegou agora") [data-ideia="${sala === 'pesquisa' ? 'aprovar' : 'recusar'}"]`); await ate(p.waitForSelector('#sala-agora:has-text("Nada mais espera você aqui")', { state: 'visible', timeout: 5000 }), `${sala}: ${sala === 'pesquisa' ? 'aprovado' : 'recusado'} o que chegou, a janela diz que acabou`); await fecharASala(p);
+    for (const f of store.listar()) if (f.tema === 'Chegou agora') store.salvar({ ...f, etapa: 'concluido', erro: null }); // approved, it waits in the Roteiro
   }
   for (const [w, h] of [[1440, 900], [800, 700]]) { await p.setViewportSize({ width: w, height: h }); for (const s of ['pesquisa', 'roteiro', 'edicao', 'postagem', 'analise']) { await abrirNaSala(p, s); await p.waitForTimeout(150); await captar(p, `${s}-${w}`); ok(await p.evaluate(() => { const c = document.querySelector('#sala-corpo'); return c.scrollWidth <= c.clientWidth; }), `${s} em ${w}x${h}: nada passa da largura da janela`); } await fecharASala(p); await captar(p, `coluna-${w}`); }
 }
 
 const passo = async (nome, fn, p) => { try { await p.goto(url); await p.waitForSelector('#lista [data-abrir]'); await fn(p); } catch (e) { ok(false, `parou em "${nome}": ${String(e.message || e).split(/\r?\n/)[0]}`); await captar(p, `erro-${nome}`).catch(() => {}); } };
-const partes = { pesquisa, escritorio, edicao, carrossel, postagem: postagemEAnalise }, so = process.argv[2]?.split(',');
+const partes = { pesquisa, escritorio, edicao, carrossel, postagem: postagemEAnalise, largas }, so = process.argv[2]?.split(',');
 await Promise.all(Object.entries(partes).filter(([k]) => !so || so.includes(k)).map(async ([k, fn]) => passo(k, fn, await novaPagina())));
 if (!so || so.includes('pfm')) await passo('pfm', comPostForMe, primeira);
 if (!so || so.includes('fim')) await passo('fim', porUltimo, primeira);

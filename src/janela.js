@@ -37,8 +37,9 @@ export function mostrarSala(sala) {
   faltavam = Math.max(mesma ? faltavam : 0, quantosFaltam()); contar(); // what was solved a moment ago is only taken out by the next reading
   // What had the focus stayed in the other room, or was the shortcut that is hidden now.
   if (trocou && camadaDeCima()?.id === 'sala' && !(el.contains(document.activeElement) && document.activeElement.checkVisibility()))
-    ($(`#sec-${sala} .voltar`) || el.querySelector('#sala-topo [data-sala]:not([hidden])')).focus({ preventScroll: true });
-  $('#sala-corpo').scrollTop = 0;
+    [`#sec-${sala} .voltar`, `#sec-${sala} .pasta.aqui`, '#sala-topo [data-sala]:not([hidden])'].map($).find(c => c?.checkVisibility()).focus({ preventScroll: true });
+  for (const c of ['#sala-corpo', `#sec-${sala} .lado-detalhe`].map($)) if (c) c.scrollTop = 0;
+  $(`#sec-${sala} .pasta.aqui`)?.scrollIntoView({ block: 'nearest' });
 }
 export function fecharSala() {
   if (!atual) return false;

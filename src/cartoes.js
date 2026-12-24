@@ -1,5 +1,6 @@
-// The structure shared by the rooms: a folder for each video and, inside it, one card at a time with arrows and all the numbers
-// on top. Each room says what its folders and cards are. Also what a video shows the same way wherever it is.
+// The structure shared by the rooms: the list on the left (a folder for each video) and what was chosen on the right, with one card
+// at a time, arrows and all the numbers on top. Each room says what its folders and cards are. Also what a video, or a script, shows
+// the same way wherever it is.
 import { $, esc, dois, pintar, guardarRascunhos, avisar } from './util.js';
 import { ETAPAS, ehCarrossel, podeDesfazer, podeVoltarPraAprovacao, salaDaEtapa, textoDaEspera } from '../lib/ficha.mjs';
 import { salaDoVideo } from '../lib/esperando.mjs';
@@ -17,12 +18,27 @@ export const enderecoDaImagem = v => (ehCarrossel(v) ? enderecoDoSlide(v.id, v.c
 export const imagem = v => ((ehCarrossel(v) ? v.capaEm : v.exportadoEm) ? `<img src="${esc(enderecoDaImagem(v))}" alt="" loading="lazy">` : '');
 export const seloDoTipo = v => selo(ehCarrossel(v) ? 'Carrossel' : 'Vídeo');
 
-// A folder on the list. `espera` paints it as waiting for the student.
-export function pasta({ id, nome, etapa = '', sobre = '', conta = '', img = '', espera = false }) {
-  return `<button class="pasta${espera ? ' espera' : ''}${img ? ' com-imagem' : ''}" data-pasta="${esc(id)}" data-foco="pasta-${esc(id)}">${img ? `<span class="mini">${img}</span>` : ''}<span class="pasta-topo"><b>${esc(nome)}</b>${conta ? `<span class="conta">${esc(conta)}</span>` : ''}</span>${sobre ? `<small>${esc(sobre)}</small>` : ''}${etapa ? `<span class="etapa">${esc(etapa)}</span>` : ''}</button>`;
+// A folder on the list. `espera` paints it as waiting for the student; `aqui`, as the one on the right.
+export function pasta({ id, nome, etapa = '', sobre = '', conta = '', img = '', espera = false, aqui = false }) {
+  return `<button class="pasta${espera ? ' espera' : ''}${img ? ' com-imagem' : ''}${aqui ? ' aqui' : ''}" data-pasta="${esc(id)}" data-foco="pasta-${esc(id)}"${aqui ? ' aria-current="true"' : ''}>${img ? `<span class="mini">${img}</span>` : ''}<span class="pasta-topo"><b>${esc(nome)}</b>${conta ? `<span class="conta">${esc(conta)}</span>` : ''}</span>${sobre ? `<small>${esc(sobre)}</small>` : ''}${etapa ? `<span class="etapa">${esc(etapa)}</span>` : ''}</button>`;
 }
 export const pastas = lista => (lista.length ? `<div class="pastas">${lista.map(pasta).join('')}</div>` : '');
 export const voltar = (nome, sobre = '', para = '') => `<button class="link voltar" data-pasta="${esc(para)}" data-foco="voltar">‹ Voltar</button><h2 class="nome-pasta">${esc(nome)}</h2>${sobre ? `<div class="etapa">${esc(sobre)}</div>` : ''}`;
+
+// ---- the two columns ----
+// `lista` and `detalhe` are redrawn apart (pintar). `aberto` only counts under 900 px, where one of them shows at a time and Voltar
+// goes back to the list. With nothing to list, the other one has the whole window.
+export const duas = ({ lista, detalhe, aberto }) => `<div class="duas">${lista ? `<div class="lado-lista" data-parte="lista">${lista}</div>` : ''}<div class="lado-detalhe${aberto || !lista ? ' aberto' : ''}" data-parte="detalhe">${detalhe}</div></div>`;
+// What the room shows on the right: what is open, while it exists; the only one there is; or nothing, and the person chooses.
+export const itemInicial = (ids, aberta) => (ids.includes(aberta) ? aberta : ids.length === 1 ? ids[0] : null);
+// Nothing chosen yet: what this place is for and where to start.
+export const nadaAberto = (titulo, texto, botao = '') => `<div class="nada-aberto"><h2>${esc(titulo)}</h2><p>${texto}</p>${botao}</div>`;
+export const comecarPor = (lista, texto = lista.length === 1 ? 'Abrir' : 'Começar pelo primeiro') => `<button class="forte" data-pasta="${esc(lista[0].id)}">${texto}</button>`;
+
+// ---- a script, to be read whole ----
+export const folha = r => `<article class="folha"><h3>${esc(r.titulo)}</h3><h4>Gancho</h4><p>${paragrafos(r.gancho)}</p><h4>Desenvolvimento</h4><ol>${r.desenvolvimento.map(b => `<li>${paragrafos(b)}</li>`).join('')}</ol>${r.cta ? `<h4>Chamada</h4><p>${paragrafos(r.cta)}</p>` : ''}</article>`;
+// The script on one side and what to do with it on the other.
+export const leitura = (texto, decidir) => `<div class="leitura-lados"><div class="lado-do-texto">${texto}</div><aside class="decidir">${decidir}</aside></div>`;
 
 // ---- a video, in whatever room it is ----
 export function trilha(v) {
@@ -64,31 +80,40 @@ export function leitor(cartoes, atual) {
 export const selo = (texto, ok = false) => `<span class="selo-ideia${ok ? ' ok' : ''}">${esc(texto)}</span>`;
 export const decisao = botoes => `<div class="decisao">${botoes.join('')}</div>`;
 
-// What one room shows inside the window. `html(s, estado)` draws it; `s.aberta` is the open folder, `s.naTela` (folder → card) what
-// is on screen and `s.modificando` the cards with the "what to change" field open. `clique(d, botao)` gets the other buttons.
-// `tem(v)`: the video still belongs here (otherwise the room says where it went).
-export function criarSecao(secao, { html, clique, tem, depois = null, aoTrocar = null, enviar = null }) {
+const largo = () => matchMedia('(min-width: 900px)').matches; // the same width as in src/shell.html
+const visivel = c => !!c?.checkVisibility();
+
+// What one room shows inside the window. `html(s, estado, foi)` draws it; `s.aberta` is the open folder, `s.naTela` (folder → card)
+// what is on screen and `s.modificando` the cards with the "what to change" field open. `clique(d, botao)` gets the other buttons.
+// `tem(v)`: the video still belongs here. Otherwise `foi` says where it went, to be shown in the place of what was open.
+// `colunas`: the room uses duas(). There Voltar goes to the list (`s.naLista`) and what was open stays open next to it.
+export function criarSecao(secao, { html, clique, tem, colunas = false, depois = null, aoTrocar = null, enviar = null }) {
   const el = $(`#sec-${secao}`); let compondo = false; // between the accent and its letter a repaint would lose the accent
-  const s = { aberta: null, naTela: new Map(), modificando: new Set(), el };
+  const s = { aberta: null, naLista: true, naTela: new Map(), modificando: new Set(), el };
+  s.vendo = id => salaAberta() === secao && s.aberta === id && (!colunas || !s.naLista || largo());
   s.desenhar = () => {
     const estado = window.ESC.ultimoEstado;
     if (!estado || salaAberta() !== secao || compondo) return;
     if (el.contains(document.activeElement) && document.activeElement.matches('input[type="datetime-local"], input[type="color"]')) return; // choosing the time or the colour: wait
     const v = estado.videos.find(x => x.id === s.aberta), era = el.contains(document.activeElement) ? document.activeElement : clicado;
-    pintar(el, v && !tem(v) ? foiPraOutraSala(v) : html(s, estado)); depois?.(el, estado); acolherFoco(era);
+    pintar(el, html(s, estado, v && !tem(v) ? foiPraOutraSala(v) : null)); depois?.(el, estado); acolherFoco(era);
   };
   // The keyboard goes on from somewhere: a repaint takes away the button that was clicked, or the field of a video that left.
   // `era`: who had the focus. The same button drawn again, or Voltar, or the folder the student came from.
   let clicado = null, daPasta = null; // the last button clicked, until the focus goes elsewhere; the selector of the folder that was opened
-  const mesmoBotao = b => { const d = JSON.stringify(b.dataset); return d === '{}' ? null : [...el.querySelectorAll(b.tagName)].find(x => !x.disabled && JSON.stringify(x.dataset) === d); };
+  const mesmoBotao = b => { const d = JSON.stringify(b.dataset); return d === '{}' ? null : [...el.querySelectorAll(b.tagName)].find(x => !x.disabled && visivel(x) && JSON.stringify(x.dataset) === d); };
   function acolherFoco(era) {
     if (document.activeElement !== document.body || !era || camadaDeCima()?.id !== 'sala') return;
     if (era.isConnected && era.disabled) return; // whoever disabled it is still working: at the next drawing
-    const alvo = (era.isConnected ? era : mesmoBotao(era)) || el.querySelector('.voltar') || (daPasta && el.querySelector(daPasta)) || el.querySelector('.pasta') || el.querySelector('button:not(:disabled)');
+    const alvo = [era.isConnected ? era : mesmoBotao(era), el.querySelector('.voltar'), el.querySelector('.pasta.aqui'), daPasta && el.querySelector(daPasta), el.querySelector('.pasta'), ...el.querySelectorAll('button:not(:disabled)')].find(visivel);
     clicado = null; alvo?.focus({ preventScroll: true });
   }
   for (const ev of ['focusin', 'pointerdown']) document.addEventListener(ev, () => { clicado = null; }, true);
-  s.abrir = (id, cartao = null) => { s.aberta = id || null; if (id && cartao !== null) s.naTela.set(id, String(cartao)); mostrarSala(secao); };
+  // Opening the room (aoAbrirItem): on `id`, on its list, or, when who opened did not ask for anything, on the only thing it has.
+  let chegando = false;
+  s.chegar = (id, chave = null) => { s.aberta = id || null; s.naLista = !id; chegando = !id && !chave; };
+  s.escolher = ids => { s.aberta = itemInicial(ids, s.aberta); if (chegando && s.aberta) s.naLista = false; chegando = false; };
+  s.abrir = (id, cartao = null) => { s.naLista = !id; if (id || !colunas) s.aberta = id || null; if (id && cartao !== null) s.naTela.set(id, String(cartao)); mostrarSala(secao); };
   // Runs what a click asked for and shows the result right away, without waiting for the next reading of the state.
   s.fazer = async (fn, btn = null) => {
     if (btn) btn.disabled = true;
@@ -101,7 +126,7 @@ export function criarSecao(secao, { html, clique, tem, depois = null, aoTrocar =
   el.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b || b.disabled) return;
     const d = b.dataset; clicado = b;
-    if (b.matches('.pasta')) daPasta = ['pasta', 'pasta-abrir'].filter(k => b.hasAttribute(`data-${k}`)).map(k => `[data-${k}="${CSS.escape(b.getAttribute(`data-${k}`))}"]`)[0];
+    if (b.matches('.pasta')) daPasta = `[data-pasta="${CSS.escape(d.pasta)}"]`;
     // The fields that were open close with Voltar, and not with the window: what was being written is still there.
     if (d.pasta !== undefined) { if (b.matches('.voltar')) s.modificando.clear(); s.abrir(d.pasta); }
     else if (d.cartao !== undefined) { s.naTela.set(s.aberta, d.cartao); aoTrocar?.(s, d.cartao); s.desenhar(); }
@@ -110,6 +135,6 @@ export function criarSecao(secao, { html, clique, tem, depois = null, aoTrocar =
     else clique(d, b);
   });
   if (enviar) el.addEventListener('submit', e => { e.preventDefault(); enviar(e.target); });
-  aoMudarSala(() => { compondo = false; s.desenhar(); }); // closed in the middle of an accent, the field never says it ended
+  aoMudarSala(sala => { compondo = false; if (sala !== secao) for (const v of el.querySelectorAll('video')) v.pause(); s.desenhar(); }); // closed in the middle of an accent, the field never says it ended
   return s;
 }
