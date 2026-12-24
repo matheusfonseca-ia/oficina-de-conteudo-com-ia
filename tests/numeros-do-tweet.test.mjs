@@ -24,3 +24,24 @@ test('quem revisa continua com a lista larga', () => {
 test('o aviso diz o número com a palavra do lado', () => {
   assert.equal(avisoDosNumeros(['347%']), 'Não achei de onde saiu 347%. Confira antes de aprovar.'); assert.equal(avisoDosNumeros(['347%', '480 bolos']), 'Não achei de onde saíram 347% e 480 bolos. Confira antes de aprovar.'); assert.equal(avisoDosNumeros(['a', 'b', 'c']), 'Não achei de onde saíram a, b e c. Confira antes de aprovar.');
 });
+test('porcentagem só se prova com porcentagem, e dinheiro com dinheiro ou com número grande', () => {
+  const fonte = 'Levou 12 meses, três tentativas, abre às 9h.';
+  for (const [texto, quais] of [['Cresceu 12%', '12%'], ['Cresceu 3%', '3%'], ['Subiu 9 por cento', '9 por cento'], ['Custa R$ 12', 'R$ 12'], ['Custa R$ 9', 'R$ 9'], ['Custa 12 reais', '12 reais']]) { assert.deepEqual(afirma(texto, fonte), [quais], texto); assert.deepEqual(numerosSemFonte(texto, [fonte]), [quais], 'quem revisa também vê'); }
+  for (const [texto, outra] of [['Cresceu 12%', 'Subiu 12 por cento.'], ['Subiu 9 por cento', 'Foram 9%.'], ['Mais de 30% a mais', 'Subiu 34%.'], ['Custa R$ 90', 'Sai por 90 reais.'], ['Faturou R$ 1,5 milhão', 'A loja faturou 1,5 milhão.'], ['Faturou R$ 2.500', 'Faturou 2.500 no mês.'], ['Faturou R$ 40 mil', 'Faturou 40k.'], ['Foram 12 meses', fonte], ['Foram 300 bolos', 'Fez R$ 300.']]) assert.deepEqual(afirma(texto, outra), [], texto);
+  assert.deepEqual(afirma('Quase 100% e quase R$ 100', 'Foram 95 pedidos.'), ['R$ 100']); assert.deepEqual(afirma('Mais de 30%', 'Foram 34 pedidos.'), ['30%'], 'arredondar também é dentro do mesmo tipo');
+});
+test('"k", "mi" e "bi" são escalas', () => {
+  for (const [texto, quais] of [['Tem 10k seguidores', ['10k seguidores']], ['5 mi de visualizações', ['5 mi']], ['Vale 2 bi', ['2 bi']], ['Faturou R$ 40K', ['R$ 40K']], ['Correu 42km', ['42']], ['Grava em 4K', []], ['Tem 4K seguidores', ['4K seguidores']]]) assert.deepEqual(afirma(texto), quais, texto);
+  for (const [texto, fonte] of [['Tem 40k', 'Tem 40 mil seguidores.'], ['Tem 40 mil', 'Chegou a 40k.'], ['5 mi de visualizações', 'Foram 5 milhões.'], ['Vale 2 bilhões', 'Vale 2 bi.'], ['Mais de 3k', 'São 3.200.']]) assert.deepEqual(afirma(texto, fonte), [], texto);
+});
+test('minuto, segundo, grau, dia do mês, R$ 0 e 50/50 não são afirmação; prazo, idade e lei são', () => {
+  for (const texto of ['Leva 45 minutos', 'Em 30 min', 'Por 45min', 'Espere 90 segundos', 'Um vídeo de 15s', 'Forno a 180 graus', 'Forno a 180°C', 'No dia 15 ele abre', 'Dia 20', 'Custa R$ 0', 'Divisão 50/50']) assert.deepEqual(afirma(texto), [], texto);
+  for (const [texto, quais] of [['Pague em 30 dias', '30 dias'], ['Ela tem 34 anos', '34 anos'], ['A Lei 8.078 vale', '8.078'], ['O artigo 49 dá', '49'], ['Atende por dia 40 clientes', '40 clientes'], ['Levou 10 mil minutos', '10 mil minutos'], ['No dia 45', '45']]) assert.deepEqual(afirma(texto), [quais], texto);
+});
+test('só leva junto a palavra que é contada', () => {
+  for (const [texto, quais] of [['O artigo 49 dá 7 dias', ['49']], ['A conta do dia: 20 vence', ['20']], ['Fez 480 bolos', ['480 bolos']], ['Fez 480 vezes', ['480 vezes']], ['São 480 mais ou menos', ['480']], ['Dos 480 depois', ['480']], ['Aos 40 vamos', ['40']]]) assert.deepEqual(afirma(texto), quais, texto);
+});
+test('texto enorme cheio de números não trava', () => {
+  const texto = Array.from({ length: 1500 }, (_, i) => `quase ${i + 20000}`).join(' '), fonte = Array.from({ length: 9000 }, (_, i) => `${i + 500000}`).join(' '); assert.ok(texto.length >= 10_000 && fonte.length >= 60_000);
+  const inicio = performance.now(); assert.equal(afirma(texto, fonte).length, 1500); assert.ok(performance.now() - inicio < 5000, `${Math.round(performance.now() - inicio)} ms`);
+});
