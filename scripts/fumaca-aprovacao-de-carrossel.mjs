@@ -45,7 +45,8 @@ try {
   await irPro(1); ok(!(await page.locator(`${P} [data-slide-acao="tirar"]:not(:disabled)`).count()), 'a capa não sai nem muda de lugar');
   await irPro(3); await page.click(`${P} [data-slide-acao="antes"]`); await assentar(); ok((await ids()).join() === [ordem0[0], ordem0[2], ordem0[1], ...ordem0.slice(3)].join(), 'dá pra mudar a ordem');
   ok(/2 de 6/.test(await page.innerText(`${P} .slide-atual`)), 'o slide que você moveu continua na tela');
-  await irPro(5); await page.click(`${P} [data-slide-acao="tirar"]`); await assentar(); ok((await ids()).length === 5 && !(await ids()).includes(ordem0[4]), 'dá pra tirar um slide');
+  await irPro(5); await page.click(`${P} [data-slide-acao="tirar"]`); await assentar(); ok((await ids()).length === 6, 'tirar um slide com texto pergunta antes');
+  page.once('dialog', d => d.accept()); await page.click(`${P} [data-slide-acao="tirar"]`); await assentar(); ok((await ids()).length === 5 && !(await ids()).includes(ordem0[4]), 'dá pra tirar um slide');
   await irPro(4); await page.selectOption(`${P} [data-novo-slide]`, 'frase'); await page.waitForSelector(campo('frase')); ok(/5 de 6/.test(await page.innerText(`${P} .slide-atual`)), 'o slide novo entra depois do que está na tela, e já abre');
   await page.waitForSelector(`${P} .aviso-do-slide:has-text("Falta o texto")`); await page.fill(campo('frase'), 'Semana boa começa no domingo.'); await assentar();
 
@@ -66,7 +67,9 @@ try {
   await page.click(`${P} button:text-is("Pedir a mudança")`); await page.waitForFunction(i => window.ESC.ultimoEstado.videos.find(v => v.id === i).etapa !== 'aprovacao-pacote', id); ok(await visivel(`${P} .slide-atual img`) && await visivel(`${P} .trabalho`), 'enquanto muda, os slides continuam na tela');
   await etapaDe(id, 'aprovacao-pacote'); await assentar(); const t1 = await textos();
   ok(t1.every((t, i) => (i === 1 ? /Texto mudado/.test(t) : t === t0[i])) && legendas() === l0, 'só o slide citado muda, e as legendas ficam');
-  await page.click(`${P} button:text-is("Desfazer")`); await page.waitForFunction(() => !/Texto mudado/.test(document.querySelector('#sec-postagem [data-campo-slide]')?.value || '')); await assentar(); ok((await textos()).join() === t0.join() && legendas() === l0, 'Desfazer devolve os slides');
+  await irPro(1); await page.fill(campo('titulo'), 'Mudei à mão depois'); await assentar(); let pergunta = ''; page.once('dialog', d => { pergunta = d.message(); d.dismiss(); }); await page.click(`${P} button:text-is("Desfazer")`); await page.waitForTimeout(400); await assentar();
+  ok(/à mão/.test(pergunta) && /Mudei à mão depois/.test((await textos())[0]) && /Texto mudado/.test((await textos())[1]), 'Desfazer avisa que o que você mudou à mão também volta, e dá pra desistir');
+  await irPro(2); page.once('dialog', d => d.accept()); await page.click(`${P} button:text-is("Desfazer")`); await page.waitForFunction(() => !/Texto mudado/.test(document.querySelector('#sec-postagem [data-campo-slide]')?.value || '')); await assentar(); ok((await textos()).join() === t0.join() && legendas() === l0, 'Desfazer devolve os slides');
   passo = 'limite do Claude no meio';
   process.env.OFC_TEST_MODO = 'limite'; await page.click(`${P} button:text-is("Modificar os slides")`); await page.fill(`${P} [data-rascunho^="pedido-"]`, 'mais curto'); await page.click(`${P} button:text-is("Pedir a mudança")`);
   await page.waitForSelector(`${P} .erro:has-text("limite de uso")`); ok(await visivel(`${P} button:text-is("Tentar de novo")`) && await visivel(`${P} button:text-is("Desfazer")`), 'se o Claude falhar, dá pra tentar de novo ou desfazer');
@@ -87,6 +90,11 @@ try {
   passo = 'legendas';
   await page.click(`${P} [data-modificar="${id}/0"]`); await page.fill(`${P} .mudanca textarea`, 'mais curta'); await page.click(`${P} [data-post="modificar"]`); await etapaDe(id, 'postagem').catch(() => {}); await etapaDe(id, 'aprovacao-pacote'); await assentar(); ok((await textos()).join() === t0.join(), 'mudar uma legenda não mexe nos slides');
   await page.click(`${P} button:text-is("Refazer as legendas")`); await page.waitForFunction(i => { const v = window.ESC.ultimoEstado.videos.find(x => x.id === i); return v.etapa === 'aprovacao-pacote' && !v.carrossel.legendasVelhas; }, id); await assentar(); ok(!(await visivel(`${P} button:text-is("Refazer as legendas")`)), 'legendas novas, o botão some');
+
+  passo = 'digitou e clicou na legenda em seguida';
+  { await irPro(1); const titulo = await page.inputValue(campo('titulo')); process.env.OFC_TEST_MODO = 'limite'; await page.click(`${P} [data-modificar^="${id}/"]:visible`); await page.fill(`${P} .mudanca textarea`, 'mais curta'); await page.fill(campo('titulo'), 'Digitado na última hora');
+    await page.click(`${P} [data-post="modificar"]`); await page.waitForSelector(`${P} .erro:has-text("limite de uso")`); await page.waitForTimeout(900); delete process.env.OFC_TEST_MODO; await page.click(`${P} button:text-is("Tentar de novo")`); await etapaDe(id, 'aprovacao-pacote'); await assentar(); ok(/Digitado na última hora/.test((await textos())[0]), 'o texto digitado antes de clicar na legenda não se perde');
+    await page.fill(campo('titulo'), titulo); await assentar(); }
 
   passo = 'recusar e voltar';
   await page.click(`${P} button:text-is("Recusar o carrossel")`); await etapaDe(id, 'cancelado'); await page.click('#secoes [data-secao="videos"]'); await page.click('#lista summary:has-text("Cancelados (1)")'); await page.click('#lista button:text-is("Voltar pro carrossel")'); await etapaDe(id, 'aprovacao-pacote');

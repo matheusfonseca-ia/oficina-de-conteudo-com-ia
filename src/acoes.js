@@ -2,7 +2,7 @@
 // with the engine's panel of choices.
 import { api } from './api.js';
 import { abrirLeitura, nomearEstilo, pedirOutraVersao } from './formularios.js';
-import { desfazerCarrossel, travado } from './carrossel.js';
+import { desfazerCarrossel, guardarDigitado, travado } from './carrossel.js';
 import { mostrarSecao } from './secoes.js';
 import { ehCarrossel } from '../lib/ficha.mjs';
 import { pedidoDePublicacao } from './publicar.js';
@@ -39,8 +39,11 @@ export async function agir(btn) {
   if (acao === 'relatorio') return ir.analise(id);
   if (acao === 'ler') return abrirLeitura(v.roteiro);
   if (btn.dataset.trava !== undefined && travado(v)) return avisar('Espere a imagem nova dos slides ficar pronta.');
+  // On the final screen there may be changes made by hand after that; anywhere else (an error halfway) there is nothing more to lose.
+  if (acao === 'desfazer-carrossel' && v.etapa === 'aprovacao-pacote' && !confirm('Voltar os slides e as legendas pra como estavam antes da última mudança pedida?\n\nO que você mudou à mão depois dela também se perde.')) return;
   btn.disabled = true;
   try {
+    if (acao !== 'desfazer-carrossel') await guardarDigitado(id);
     if (EVENTOS[acao]) await evento({ tipo: EVENTOS[acao] });
     else if (acao === 'painel') { const { url } = await api.post(base + '/painel'); abrirModal(url, id); }
     else if (acao === 'refazer-imagens') await api.post(`/api/carrosseis/${encodeURIComponent(id)}/imagens`);

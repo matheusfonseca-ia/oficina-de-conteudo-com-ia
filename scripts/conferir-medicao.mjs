@@ -30,7 +30,10 @@ try {
 .frase.alinhar-direita .texto { margin-top: -110px; }
 .frase.alinhar-centro .texto { font-size: 20px; }
 .foto.alinhar-direita .visual { transform: scaleX(1.3); }
-.frase.alinhar-esquerda .fio { position: absolute; top: 80px; left: 60px; width: 900px; height: 700px; z-index: 2; background: var(--cor-fundo); }`);
+.frase.alinhar-esquerda .fio { position: absolute; top: 80px; left: 60px; width: 900px; height: 700px; z-index: 2; background: var(--cor-fundo); }
+.capa.alinhar-direita .texto { display: none; }
+.passos.alinhar-direita .itens li + li { font-size: 0; }
+.chamada.alinhar-direita .titulo { transform: scale(.25); transform-origin: 0 0; }`);
   const dados = JSON.parse(fs.readFileSync(path.join(pastaEstilo, 'estilo.json'), 'utf8'));
   dados.combinacoes.push({ nome: 'Apagada', fundo: '#f4efe4', texto: '#b9b2a4', destaque: '#1c1a17', apoio: '#f4efe4' });
   fs.writeFileSync(path.join(pastaEstilo, 'estilo.json'), JSON.stringify(dados));
@@ -47,6 +50,9 @@ try {
     { nome: 'imagem esticada', espera: 'imagem-esticada', slide: { tipo: 'foto', campos: exemplos.foto, imagem: foto('larga.png', 1400, 1000), ajustes: { alinhamento: 'direita' } } },
     { nome: 'imagem pequena', espera: 'imagem-pequena', slide: { tipo: 'foto', campos: exemplos.foto, imagem: foto('pequena.png', 200, 200) } },
     { nome: 'bloco na frente da frase', espera: 'sobreposto', slide: { tipo: 'frase', campos: exemplos.frase, ajustes: { alinhamento: 'esquerda' } } },
+    { nome: 'apoio que o estilo não mostra', espera: 'sumiu', slide: { tipo: 'capa', campos: exemplos.capa, ajustes: { alinhamento: 'direita' } } },
+    { nome: 'passos com letra de tamanho zero', espera: 'sumiu', slide: { tipo: 'passos', campos: exemplos.passos, ajustes: { alinhamento: 'direita' } } },
+    { nome: 'letra grande encolhida depois', espera: 'letra-pequena', slide: { tipo: 'chamada', campos: exemplos.chamada, ajustes: { alinhamento: 'direita' } } },
     { nome: 'link de 90 letras sem espaço', espera: 'cortado', slide: { tipo: 'capa', campos: { titulo: `https://exemplo.com/${'a'.repeat(70)}` } } },
     { nome: 'texto com cara de código e emoji', slide: { tipo: 'frase', campos: { frase: '<script>x</script> 🚀 & "aspas"' } } },
     { nome: 'foto de celular deitada', slide: { tipo: 'foto', campos: exemplos.foto, imagem: foto('celular.jpg', 1200, 1600) } },

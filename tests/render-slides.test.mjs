@@ -101,6 +101,12 @@ test('cada defeito com a frase que o aluno lê', () => {
   assert.deepEqual(defeitosDe(v({}), liso(0)), []);
   um(v({ esticado: true }), /imagem ficou esticada/, 'imagem-esticada'); um(v({ escala: 2 }), /imagem é pequena/, 'imagem-pequena'); um(v({ caixa: [500, 40] }), /quase não aparece/, 'imagem-pequena');
 });
+test('texto do slide que o estilo não mostra é avisado, campo por campo', () => {
+  const de = (campos, textos) => defeitosDe(medida({ textos }), liso(0), null, campos), t = (campo, indice = null, y = 10) => ({ campo, indice, px: 40, cor: [255, 255, 255, 1], linhas: [[10, y, 150, 20]], cortado: false });
+  assert.deepEqual(de({ titulo: 'A', apoio: 'B' }, [t('titulo')]), [{ codigo: 'sumiu', campo: 'apoio', motivo: 'O apoio não aparece no slide.' }]);
+  assert.deepEqual(de({ titulo: 'A', itens: ['a', 'b'] }, [t('titulo'), t('itens', 0, 50)]).map(d => d.motivo), ['Um item da lista não aparece no slide.']);
+  assert.deepEqual(de({ titulo: 'A', apoio: '', itens: [] }, [t('titulo')]), []);
+});
 test('texto que existe mas não aparece na foto é avisado', () => {
   const sem = liso(0), com = liso(0); assert.match(defeitosDe(medida(), sem, com)[0].motivo, /escondido/);
   const escrito = lerPNG(fazerPNG(200, 100, (x, y) => (y > 20 && y < 30 && x < 100 ? [255, 255, 255] : [0, 0, 0]))); assert.deepEqual(defeitosDe(medida(), sem, escrito), []);
@@ -135,6 +141,10 @@ test('slide que não saiu é tentado mais uma vez, sozinho; depois é erro', asy
   const q = tmp(t), semMedida = hyperframesFalso({ semMedida: (n, vez) => n === 2 || vez === 2 });
   await assert.rejects(renderizar({ ...args(q), chamar: semMedida.chamar }), /slide 3/); assert.deepEqual(semMedida.pedidos.map(x => x.slides), [3, 1]);
   assert.ok(!fs.existsSync(path.join(q, '.montar')));
+});
+test('campo preenchido que a página não mediu chega marcado no slide', async t => {
+  const r = await renderizar({ ...args(tmp(t)), slides: [limparSlide({ tipo: 'capa', campos: { titulo: 'a', apoio: 'some' } }, 's0'), tres[1], tres[2]], chamar: hyperframesFalso().chamar });
+  assert.deepEqual(r.map(x => x.defeitos.map(d => d.codigo)), [['sumiu'], [], []]);
 });
 test('HyperFrames sem resposta legível', async t => {
   await assert.rejects(renderizar({ ...args(tmp(t)), chamar: async () => ({ status: 1, stdout: 'Unknown command' }) }), /Rode de novo o instalador da Oficina/);

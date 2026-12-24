@@ -70,3 +70,6 @@ test('um campo pode ter um lugar com imagem e outro sem, desde que nunca falte',
   assert.deepEqual(limparMolde(dois, 'frase').recusados, []);
   assert.match(limparMolde(dois.replace('data-so-sem-visual><p data-campo="frase"></p>', 'data-so-sem-visual>'), 'frase').recusados.join(), /"frase".*sem imagem/);
 });
+test('encolher a letra por zoom ou scale não pode: a medida do tamanho não enxerga', () => {
+  for (const d of ['zoom: .3', 'scale: .3']) { const { css, recusados } = limparCSS(`.a { ${d}; top: 0 }`); assert.equal(css, '.slide .a{top:0}'); assert.match(recusados[0], /font-size/); }
+});

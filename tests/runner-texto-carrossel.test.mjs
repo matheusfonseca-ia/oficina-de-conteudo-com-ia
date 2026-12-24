@@ -101,3 +101,14 @@ test('pedido por escrito guarda as notas de arte, quem mudou e o recado do estil
 test('com o Claude falso de verdade', async t => {
   const { ctx } = montar(t), r = await escreverSlides({ ...ctx, run: undefined, config: { claude: { command: process.execPath, prefixArgs: [FAKE] } } }); assert.equal(r.slides[0].campos.titulo, 'Título revisado'); assert.equal(r.slides.length, 6);
 });
+test('texto colado no tamanho máximo: o pedido cabe na linha de comando do Windows, e o que sai é o que menos importa', async t => {
+  const texto = 'Quem disse "não dá"? '.repeat(580).slice(0, 12_000), modelo = { roteiro: { titulo: 'M', gancho: 'Gancho do modelo', desenvolvimento: Array(7).fill('d'.repeat(400)), cta: 'c' } };
+  const { ctx, pedidos, dir } = montar(t, { ESCREVER: [{ slides: SEIS }], MUDAR: [{ slides: [{ id: 's2', campos: { titulo: 'Novo' } }] }] }, { de: 'texto', texto, modelos: [modelo, modelo, modelo] });
+  for (let i = 0; i < 15; i++) registrarAprendizado(path.join(dir, 'cerebro'), 'carrossel', 'a'.repeat(490)); fs.writeFileSync(path.join(dir, 'cerebro', 'o-que-funcionou.md'), 'o'.repeat(5000));
+  await escreverSlides(ctx); await mudarSlides(ctx, { pedido: 'mais direto' }); assert.equal(pedidos.length, 4);
+  for (const { marca, prompt } of pedidos) { const naLinha = prompt.length + prompt.match(/"/g).length; assert.ok(naLinha < 28_000, `${marca}: ${naLinha}`); assert.ok(prompt.includes(texto)); assert.match(prompt, /## Quem fala/); }
+});
+test('pedido comum leva tudo: modelos, o que funcionou e os ajustes', async t => {
+  const { ctx, pedidos, dir } = montar(t, { ESCREVER: [{ slides: SEIS }] }, { modelos: [{ roteiro: { titulo: 'M', gancho: 'Gancho do modelo', desenvolvimento: ['d'], cta: '' } }] }); registrarAprendizado(path.join(dir, 'cerebro'), 'carrossel', 'menos texto'); fs.writeFileSync(path.join(dir, 'cerebro', 'o-que-funcionou.md'), 'Bastidor funciona');
+  await escreverSlides(ctx); assert.match(pedidos[0].prompt, /Bastidor funciona/); for (const p of pedidos) assert.match(p.prompt, /menos texto/); assert.match(pedidos[1].prompt, /Gancho do modelo/);
+});

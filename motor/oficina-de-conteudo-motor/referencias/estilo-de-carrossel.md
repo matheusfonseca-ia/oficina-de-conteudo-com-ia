@@ -131,10 +131,12 @@ acao. (`?` = opcional. `itens`, `itensA`, `itensB` e `passos` são listas.)
 ### O CSS
 
 - Cor só por `var(--cor-fundo)`, `var(--cor-texto)`, `var(--cor-destaque)` e `var(--cor-apoio)`. Pra um tom no meio, use
-  `color-mix(in srgb, var(--cor-texto) 70%, var(--cor-fundo))`. Cor escrita é recusada.
+  `color-mix(in srgb, var(--cor-texto) 70%, var(--cor-fundo))`. Cor escrita é recusada, também em sombra e
+  degradê (`rgba()`, `black`, `white`).
 - Fonte só por `font-family: var(--fonte-titulo)` ou `var(--fonte-texto)`.
-- Não passam: `url()`, `@import`, `@media`, `@font-face`, animação, `position: fixed`, barra invertida, letra preenchida
-  por fundo, texto em `content`.
+- Não passam: `url()`, `@import`, `@media`, `@font-face`, animação, `position: fixed`, `zoom`, `scale`, barra invertida,
+  letra preenchida por fundo, texto em `content`.
+- Nunca esconda um campo (`display: none`, letra de tamanho zero): todo texto que a pessoa escreveu precisa aparecer.
 - Seletor sem `body`, `html` ou `:root`. O nome do tipo serve de escopo: `.capa .titulo { ... }`.
 
 ## 4. O que a Oficina mede

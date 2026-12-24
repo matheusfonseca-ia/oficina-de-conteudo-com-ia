@@ -127,11 +127,13 @@ function esquecerTextos() { digitados.clear(); for (const x of dados?.slides || 
 
 // ---- clicks ----
 // What was typed goes first; then the change, and the screen shows it right away.
-const fazer = (fn, b = null) => s.fazer(async () => { await salvarTextos(); if (digitados.size) throw new Error('O último texto ainda não foi guardado. Tente de novo.'); await fn(); }, b);
+// What was typed in this carousel is kept before anything takes it out of the approval.
+export async function guardarDigitado(id) { if (dados?.id !== id) return; await salvarTextos(); if (digitados.size) throw new Error('O último texto ainda não foi guardado. Tente de novo.'); }
+const fazer = (fn, b = null) => s.fazer(async () => { await guardarDigitado(dados?.id); await fn(); }, b);
 const mudar = (corpo, b) => fazer(async () => { receber(await api.post(`${cada(dados.id)}/mudar`, corpo)); }, b);
 const CLIQUES = {
   antes: (b, x, i) => mudar({ tipo: 'mover', slide: x.id, para: i - 1 }, b), depois: (b, x, i) => mudar({ tipo: 'mover', slide: x.id, para: i + 1 }, b),
-  tirar: (b, x, i) => { const vizinho = (dados.slides[i + 1] || dados.slides[i - 1]).id; mudar({ tipo: 'tirar', slide: x.id }, b).then(ok => { if (ok) { naTela.set(dados.id, vizinho); s.desenhar(); } }); },
+  tirar: (b, x, i) => { if (Object.values(x.campos).flat().some(Boolean) && !confirm('Tirar este slide?\n\nO texto dele se perde.')) return; const vizinho = (dados.slides[i + 1] || dados.slides[i - 1]).id; mudar({ tipo: 'tirar', slide: x.id }, b).then(ok => { if (ok) { naTela.set(dados.id, vizinho); s.desenhar(); } }); },
   desenho: (b, x) => mudar({ tipo: 'imagem', slide: x.id, foto: 'desenho' }, b), 'sem-imagem': (b, x) => mudar({ tipo: 'imagem', slide: x.id, foto: null }, b),
   'ver-fotos': () => { escolhendoFoto = !escolhendoFoto; s.desenhar(); },
   'abrir-de-novo': b => { falhou = null; s.fazer(() => ler(s.aberta), b); },

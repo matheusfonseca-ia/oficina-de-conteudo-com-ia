@@ -84,3 +84,12 @@ test('com o Claude falso de verdade', async t => { const m = montar(t); await m.
 test('desenho com defeito que ninguém resolveu sai do slide', async t => {
   const m = montar(t, { motor: 'codex', defeitos: x => (x.desenho ? [{ codigo: 'cortado', campo: 'desenho', motivo: 'O texto do desenho não coube no slide.' }] : []), por: { ARTE: [{ slides: [{ id: 's3', desenho: QUADRADO }] }] } }); await m.rodar(); assert.equal(m.slide('s3').desenho, null); assert.deepEqual(m.cs.avisos(id), {}); assert.deepEqual(m.marcas(), ['ARTE']);
 });
+test('foto pequena e @ que não coube não encurtam o texto de ninguém', async t => {
+  const achado = { s1: { codigo: 'imagem-pequena', campo: 'visual', motivo: 'A imagem é pequena pra esse espaço e vai sair sem nitidez.' }, s2: { codigo: 'cortado', campo: 'arroba', motivo: 'O seu @ não coube no slide.' } };
+  const m = montar(t, { defeitos: x => (achado[x.id] ? [achado[x.id]] : []) }); await m.rodar();
+  assert.deepEqual(m.marcas(), ['ARTE', 'OLHAR']); assert.match(m.pedidos[1].prompt, /sem nitidez/); assert.deepEqual(Object.keys(m.cs.avisos(id)), ['s1', 's2']);
+});
+test('coleção enorme de fotos: vão as mais novas que cabem no pedido', async t => {
+  const m = montar(t); m.args.fotos.lista = () => Array.from({ length: 200 }, (_, i) => ({ id: `f${i + 1}`, largura: 10, altura: 10, descricao: `Foto ${i + 1} `.padEnd(200, 'x') })); await m.rodar();
+  assert.ok(m.pedidos[0].prompt.length < 24_000, String(m.pedidos[0].prompt.length)); assert.match(m.pedidos[0].prompt, /- f200 /); assert.doesNotMatch(m.pedidos[0].prompt, /- f1 /);
+});

@@ -1,7 +1,7 @@
 // The Postagem section: a folder for each post and, inside it, one caption at a time (the Postagem writes three) to
 // approve, change or refuse. What is on screen is the chosen one. Where and when to post comes right below.
 import { api } from './api.js';
-import { avisosDosSlides, cliqueNoCarrossel, doCarrossel, iniciarCarrossel, mudandoSlides, pintarCarrossel } from './carrossel.js';
+import { avisosDosSlides, cliqueNoCarrossel, doCarrossel, guardarDigitado, iniciarCarrossel, mudandoSlides, pintarCarrossel } from './carrossel.js';
 import { comoEditarDeNovo, ehCarrossel, podeDesfazer, podeVoltarPraAprovacao, textoDaEspera } from '../lib/ficha.mjs';
 import { escolhidaDaPostagem, opcoesDaPostagem } from '../lib/postagem.mjs';
 import { agir } from './acoes.js';
@@ -84,7 +84,7 @@ function html(s, e) {
 }
 
 export function iniciarPosts() {
-  const evento = (id, ev) => api.post(`/api/videos/${encodeURIComponent(id)}/evento`, ev);
+  const evento = async (id, ev) => { await guardarDigitado(id); return api.post(`/api/videos/${encodeURIComponent(id)}/evento`, ev); };
   const doVideo = () => window.ESC.ultimoEstado?.videos.find(x => x.id === s.aberta);
   const s = criarSecao('postagem', { html,
     depois: el => { const v = doVideo(); pintarPublicar(el, v); pintarCarrossel(el, v); larguraDoPainel(); tirarAvisoDe(v?.id); },

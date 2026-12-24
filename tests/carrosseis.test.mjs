@@ -126,3 +126,14 @@ test('a imagem não saiu: o motivo fica guardado e dá pra tentar de novo', asyn
 test('fechar no meio para as imagens sem virar erro', async t => { const { cs } = await montar(t, { espera: 30 }), p = cs.mudar(id, troca()); p.catch(() => {}); await cs.pararTudo(); await assert.rejects(p); assert.equal(cs.erroDasImagens(id), null); });
 test('carrossel que não existe: null ao ler, frase clara ao mexer', async t => { const { cs } = await montar(t); assert.equal(cs.ler('nada'), null); await assert.rejects(cs.mudar('nada', troca()), /não existe mais/); assert.equal(cs.resumo('nada'), null); });
 test('zip vazio e com nome acentuado abrem', () => { assert.deepEqual(abrirZip(fazerZip([])), []); assert.equal(abrirZip(fazerZip([{ nome: 'ação.txt', dados: Buffer.from('x') }]))[0].nome, 'ação.txt'); });
+test('ler o estado não abre o arquivo do logo, por mais carrosséis que existam', async t => {
+  const { cs, dir } = await montar(t), logo = path.join(dir, 'logo.png'); fs.writeFileSync(logo, fazerPNG(30, 20, () => [1, 2, 3])); cs.marca.fixos = () => ({ arroba: '@ana', logo });
+  await cs.mudar(id, { tipo: 'estilo', estilo: 'e1' }); assert.match(cs.ler(id).fixos.logo, /^logo-/); assert.equal(cs.pendente(id), false);
+  const ler = fs.readFileSync, abertos = []; t.mock.method(fs, 'readFileSync', (a, ...r) => { abertos.push(String(a)); return ler(a, ...r); });
+  assert.ok(cs.imagem(id, 's1')); cs.resumo(id); assert.deepEqual(abertos.filter(a => /logo-/.test(a)), []);
+});
+test('no Windows, a pasta do estilo presa por um instante não impede de usar ele', async t => {
+  const { cs } = await montar(t), renomear = fs.renameSync; let presas = 2;
+  t.mock.method(fs, 'renameSync', (de, para) => { if (/parcial-apertado/.test(de) && presas-- > 0) throw Object.assign(new Error('EPERM: operation not permitted'), { code: 'EPERM' }); return renomear(de, para); });
+  cs.aplicar(id, { tipo: 'estilo', estilo: 'apertado' }); assert.equal(cs.ler(id).estilo.nome, 'Apertado'); assert.equal(presas, -1);
+});

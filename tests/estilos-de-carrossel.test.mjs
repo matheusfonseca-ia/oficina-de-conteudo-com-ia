@@ -141,3 +141,8 @@ test('os exemplos dizem de que versão são e quando foram feitos: refazer a mes
   d.modificar(id, 'mais escuro'); assert.deepEqual(exemplos(), primeira, 'enquanto desenha, mostra o aprovado'); await d.esperarOcioso(); const segunda = exemplos(); assert.equal(segunda.versao, 2);
   await d.recusar(id); assert.deepEqual(exemplos(), primeira); d.modificar(id, 'mais claro'); await d.esperarOcioso(); assert.equal(exemplos().versao, 2); assert.notEqual(exemplos().em, segunda.em);
 });
+test('versão antiga presa por outro programa não impede de aprovar a nova', async t => {
+  const { d, avisos } = montar(t), { id } = d.criar({}); await d.esperarOcioso(); d.aprovar(id); d.modificar(id, 'mais claro'); await d.esperarOcioso();
+  const apagar = fs.rmSync; t.mock.method(console, 'error', () => {}); t.mock.method(fs, 'rmSync', (p, o) => { if (/v1$/.test(p)) throw Object.assign(new Error('EBUSY: resource busy'), { code: 'EBUSY' }); return apagar(p, o); });
+  assert.equal(d.aprovar(id).versao, 2); assert.equal(avisos.length, 2); assert.equal(d.padrao().versao, 2);
+});
