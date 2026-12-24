@@ -184,6 +184,10 @@ test('sobraram menos de quatro fatos: não há história, sem pagar outra pesqui
   const falsos = [daqui('Ela pegou um empréstimo no banco.', 'Ela pegou um empréstimo no banco da cidade')], a = await lendo(achada([...VERDADES.slice(0, 3), ...falsos], { candidatas: ['A.'], orientacao: [VERDADES[3], ...falsos] })); assert.deepEqual([a.achou, a.motivo, a.fatos, a.candidatas, a.chamadas, a.orientacao.length], [false, 'nao-achou', [], ['A.'], 1, 1]);
   const resposta = { achou: false, fatosDeApoio: [VERDADES[0], ...falsos] }, b = await pedir(falso(usou(resposta, abriu(LA))).run, { baixarPagina: paginasFalsas({ [LA]: MATERIA }) }); assert.deepEqual(b.fatos.map(f => f.fato), [VERDADES[0].fato]); assert.equal('orientacao' in b, false);
 });
+test('página em que nenhum de dois ou mais fatos é achado não foi lida (muro de cookies, JavaScript): os fatos ficam, marcados', async () => {
+  const MURO = 'Aceite os cookies para continuar lendo. Assine agora e tenha acesso a todo o conteúdo do jornal. '.repeat(8), r = await lendo(achada(VERDADES), { [LA]: MURO }); assert.equal(r.achou, true); assert.equal(r.fatos.length, 4); assert.ok(r.fatos.every(f => f.semTexto)); assert.equal(r.paginas['jornal.example.com/materia-1'].texto, null);
+  const outra = 'https://jornal.example.com/materia-9', um = await lendo(achada([...VERDADES, { ...daqui('Ela pegou um empréstimo no banco.', 'Ela pegou um empréstimo no banco da cidade'), link: outra }]), { [LA]: MATERIA, [outra]: MURO }); assert.equal(um.fatos.length, 4, 'um fato só não diz se a página abriu mesmo');
+});
 test('página que não abriu não prova nem tira nada: o fato fica, marcado', async t => {
   t.mock.method(console, 'error', () => {}); const r = await lendo(achada([...VERDADES.slice(0, 3), fato(2, { trecho: 'palavras de lá' })])); assert.deepEqual(r.fatos.map(f => !!f.semTexto), [false, false, false, true]); assert.equal(r.fatos[3].trecho, 'palavras de lá'); assert.equal(r.paginas['jornal.example.com/materia-2'].texto, null);
 });

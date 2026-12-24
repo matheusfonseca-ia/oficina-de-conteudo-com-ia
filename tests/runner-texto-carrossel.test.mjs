@@ -462,6 +462,13 @@ test('quem escreve e quem revisa recebem a página da história e o que as outra
 test('página comprida entra só até 12 mil letras, em volta dos trechos', async t => {
   const m = comPagina(t); m.ctx.baixarPagina = paginasFalsas({ [LINK]: `${'Começo sem nada. '.repeat(900)}\n${JORNAL}\n${'Fim sem nada. '.repeat(900)}`, [OUTRO]: 'a feira do bairro tem 40 barracas. '.repeat(20) }); await m.rodar(); const [p] = m.de('ESCREVER'), dela = /## A página de onde saiu[^]*?<<<\n([^]*?)\n>>>/.exec(p)[1]; assert.ok(dela.length <= 12_000 && dela.length > 6000, `${dela.length}`); assert.match(dela, /A irmã já tinha avisado/);
 });
+test('trecho com corte, de pedaços distantes: a página principal e as outras vão em volta de cada um, sem encher o pedido', async t => {
+  const enche = 'Nada disso importa aqui. '.repeat(1500), pag = (a, b) => `${a}\n${enche}\n${b}`, dois = 'a feira do bairro tem 40 barracas [...] fecha ao meio-dia em ponto', um = 'Em 2019 ela vendia no balcão [...] Em um ano vendeu 300 bolos';
+  const m = comPagina(t, { APURAR: [{ ...LIDOS, fatos: LIDOS.fatos.map((f, i) => (i === 0 ? { ...f, trecho: um } : i === 4 ? { ...f, trecho: dois } : f)) }], CONFERIR: [{ problemas: [{ slide: 's2', frase: 'ninguém entrava', oQueAPaginaDiz: um, gravidade: 'falso' }] }, { problemas: [] }], CORRIGIR: [arrumado('s2', 'Certo')] });
+  m.ctx.baixarPagina = paginasFalsas({ [LINK]: pag('Em 2019 ela vendia no balcão. Perdeu metade dos pedidos em maio. E passou a anotar cada encomenda.', 'Em um ano vendeu 300 bolos.'), [OUTRO]: pag('Aos sábados, a feira do bairro tem 40 barracas.', 'E fecha ao meio-dia em ponto.') }); await m.rodar();
+  for (const p of [...m.de('ESCREVER'), ...m.de('CORRIGIR')]) { for (const x of ['vendia no balcão. Perdeu', 'Em um ano vendeu 300 bolos.', 'tem 40 barracas.', 'E fecha ao meio-dia em ponto.']) assert.ok(p.includes(x), x); assert.ok(p.length < 32_000, `${p.length}`); assert.ok(/## O que as outras páginas dizem[^]*?>>>/.exec(p)[0].length < 2200); }
+  assert.ok(m.de('CORRIGIR')[0].split('\n').find(l => /^- s2: /.test(l)).length < 1800);
+});
 test('número que está na página tem fonte, também quando ela é em inglês', async t => {
   const m = comPagina(t, { ESCREVER: [{ slides: TWEETS.with(3, tw('Faturou **R$ 41 mil**. E 77 tortas.')[0]) }] }); await m.rodar(); assert.match(m.de('REVISAR')[0], /Números que não achei no material\n77 tortas\n/);
   const { numerosDasPaginas } = await import('../lib/paginas-da-historia.mjs'), { numerosSemFonte } = await import('../lib/numeros-do-tweet.mjs'), fontes = texto => numerosDasPaginas({ fatos: [{ fato: 'x', link: LINK }] }, { 'jornal.example.com/materia': { link: LINK, titulo: '', texto } });

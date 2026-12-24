@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
+import zlib from 'node:zlib';
 import { chaveDaPagina, lerPagina, lerPaginas, MAX_TEXTO, textoDoHtml } from '../lib/ler-pagina.mjs';
 import { enderecoPublico, Recusado, redePublica } from '../lib/internet.mjs';
 
@@ -40,6 +41,12 @@ test('a mesma proteção das imagens: só internet pública, conferida de novo a
 test('o que não é página pra ler não vira texto: PDF, porta de entrada vazia', async t => {
   const s = await servir(t, { '/pdf': (_q, r) => r.writeHead(200, { 'content-type': 'application/pdf' }).end('%PDF'), '/porta': pagina('<p>Ligue o JavaScript pra continuar.</p>') });
   await assert.rejects(lerPagina({ endereco: s.url + '/pdf', rede: REDE }), /não é uma página/); await assert.rejects(lerPagina({ endereco: s.url + '/porta', rede: REDE }), /não tem texto/);
+});
+test('site que manda compactado mesmo sem pedir: é aberto, com o mesmo limite depois de aberto; o que não dá pra abrir não vira texto', async t => {
+  const html = pagina(`<p>São João. ${HISTORIA}</p>`), vai = (codigo, corpo) => (_q, r) => r.writeHead(200, { 'content-type': 'text/html; charset=utf-8', ...(codigo && { 'content-encoding': codigo }) }).end(corpo), bomba = zlib.gzipSync(Buffer.concat([Buffer.from('<p>Começo. '), Buffer.alloc(300 * 1024 * 1024, 'a ')]));
+  const s = await servir(t, { '/gzip': vai('gzip', zlib.gzipSync(html)), '/br': vai('BR', zlib.brotliCompressSync(html)), '/deflate': vai('deflate', zlib.deflateSync(html)), '/nada': vai('identity', html), '/calado': vai(null, zlib.gzipSync(html)), '/lixo': vai(null, zlib.brotliCompressSync(Buffer.from(Array.from({ length: 30_000 }, (_, i) => (i * 7919) % 251)))), '/zz': vai('zz', html), '/quebrado': vai('gzip', zlib.gzipSync(html).subarray(0, 60)), '/mentira': vai('gzip', html), '/bomba': vai('gzip', bomba) }), ler = c => lerPagina({ endereco: s.url + c, rede: REDE });
+  for (const c of ['/gzip', '/br', '/deflate', '/nada']) assert.match((await ler(c)).texto, /^São João\. A confeiteira/, c); for (const c of ['/calado', '/lixo', '/zz', '/quebrado', '/mentira']) await assert.rejects(ler(c), c);
+  const antes = process.memoryUsage().arrayBuffers; assert.ok((await ler('/bomba')).texto.length <= MAX_TEXTO); assert.ok(process.memoryUsage().arrayBuffers - antes < 60 * 1024 * 1024, 'não abriu a bomba inteira');
 });
 test('15 segundos por página, e o que chegou pela metade não vale', { timeout: 10_000 }, async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] }); let chegou; const esperou = new Promise(ok => { chegou = ok; }), s = await servir(t, { '/lenta': (_q, r) => { r.writeHead(200, { 'content-type': 'text/html' }); r.write(pagina(`<p>${HISTORIA}</p>`)); chegou(); } });

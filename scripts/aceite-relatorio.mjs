@@ -85,6 +85,8 @@ export function guardarTexto({ app, id, destino }) {
   const listar = l => l.map((x, i) => `${i + 1}. ${x.fato}\n   ${x.link}${x.semTexto ? '\n   A Oficina não conseguiu baixar esta página: o trecho é o que o agente anotou.' : ''}${x.trecho ? `\n   Na página: ${x.trecho}` : ''}`).join('\n');
   if (f?.fatos.length) por(f.achou ? 'Fatos' : 'Fatos de apoio', listar(f.fatos)); if (orientacaoEmTexto(f)) por('Orientação pra tarefa', listar(f.orientacao));
   if (conferencia) por('Conferência nas páginas', conferencia.falhou ? 'Não deu pra conferir.' : conferencia.achados.map(a => `- Slide ${a.slide || 'que saiu'}${a.sobre ? ` (${a.sobre})` : ''}, ${a.gravidade}: “${a.frase}” ${a.oQueAPaginaDiz ? `A página diz: ${a.oQueAPaginaDiz}` : 'Nenhuma página fala disso.'}`).join('\n') || 'Nada a corrigir.');
+  // The end of the assembling, which this run does not get to, is who would check them.
+  const mudados = c.slides.flatMap((s, i) => (c.conferencia?.passo === 'feita' && c.conferencia.slides.includes(s.id) ? [i + 1] : [])); if (mudados.length) por('Sem conferir de novo', `O último conserto mudou ${mudados.length > 1 ? 'os slides' : 'o slide'} ${mudados.join(', ')}, e nesta rodada ninguém conferiu depois.`);
   fs.mkdirSync(destino, { recursive: true }); fs.writeFileSync(path.join(destino, 'texto.md'), `${partes.join('\n\n')}\n`); gravarJSON(path.join(destino, 'fatos.json'), fatos);
   return { slides: c.slides.length, fatos: fatos.length, achados: conferencia?.achados.length ?? null };
 }

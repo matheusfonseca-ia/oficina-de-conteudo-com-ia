@@ -187,6 +187,9 @@ test('frase de legenda sem apoio, ou com apoio inventado, não passa calada: sai
   const pulou = conferindo(t, { frases: FRASES, legendas: [] }, { frases: [...FRASES, { n: 'l1.2', fora: 'do dono' }], legendas: [] }); assert.equal((await pulou.rodar()).recado, null); assert.match(pulou.pedidos[2].entrada, /faltou responder por l1\.2/);
   const inventou = conferindo(t, { frases: [...FRASES, { n: 'l1.2', apoio: null }], legendas: [nova('A irmã era contra. O pai pagou a conta.')], novas: [{ numero: 1, frase: 'O pai pagou a conta.', apoio: 'O pai dela pagou toda a conta' }] }, { legendas: [nova('A irmã era contra. O pai sumiu.')] }), r = await inventou.rodar(); assert.match(inventou.pedidos[2].entrada, /a frase nova não tem apoio: “O pai pagou a conta\.”, na 1/); assert.equal(r.recado, SEM_LEGENDAS, 'a nova da segunda resposta também precisa');
 });
+test('apoio de legenda com uma palavra trocada também não vale', async t => {
+  t.mock.method(console, 'error', () => {}); const r = await conferindo(t, { frases: [...FRASES, { n: 'l1.2', apoio: 'Ela rasgou cada pedido num caderno azul. A irmã era contra a ideia' }], legendas: [] }).rodar(); assert.equal(r.recado, SEM_LEGENDAS);
+});
 test('correção que não veio na segunda vez também é dita', async t => {
   t.mock.method(console, 'error', () => {}); const m = legendas(t, { escrever: [{ opcoes: TRES }], conferir: [{ legendas: [{ numero: 1, legenda: '...' }] }, { legendas: [] }] }), r = await m.rodar(); assert.equal(r.opcoes[0].legenda, TRES[0].legenda); assert.match(r.recado, /não consegui conferir/);
 });
