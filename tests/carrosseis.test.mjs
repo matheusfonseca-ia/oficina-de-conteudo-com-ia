@@ -306,3 +306,13 @@ test('escrever de novo do zero só leva adiante a foto que já saiu da coleção
   const novos = ['Um', 'Dois', 'Três'].map(texto => ({ tipo: 'tweet', campos: { texto } })), c = structuredClone(cs.ler(T)), velhos = c.slides.map(s => s.id); cs.reescrever(T, c, novos); assert.deepEqual(c.candidatas, { [c.slides[1].id]: ['f2'] }); assert.deepEqual(c.soOpcoes, ['f2']);
   const v = cs.converter(T, { visual: 'estilo', estilo: desenhista.aprovado('e1'), slides: [{ tipo: 'capa', campos: { titulo: 'C' } }, { tipo: 'frase', campos: { frase: 'x' } }, { tipo: 'chamada', campos: { titulo: 'F', acao: 'Siga' } }], origens: velhos.map(x => [x]), convertido: 'x', medicao: { chamadas: 0, ms: 0 } }); assert.deepEqual(Object.values(v.candidatas), [['f1'], ['f2']]);
 });
+
+test('dispensar o lembrete da foto: some só daquele slide, e a imagem não se refaz', async t => {
+  const { cs } = await comTweet(t); cs.guardar(T, c => { for (const s of c.slides) s.fotoSua = 'o kit'; }); const antes = cs.imagens(T).map(i => i.digital);
+  await cs.mudar(T, { tipo: 'dispensar-foto', slide: 's2' }); const { slides } = cs.ler(T); assert.equal('fotoSua' in slides[1], false); assert.equal(slides[0].fotoSua, 'o kit'); assert.deepEqual(cs.imagens(T).map(i => i.digital), antes);
+  assert.throws(() => cs.aplicar(T, { tipo: 'dispensar-foto', slide: 's99' }), /não existe mais/);
+});
+test('o resumo diz o que o Desfazer desfaz', async t => {
+  const { cs } = await comTweet(t); assert.equal(cs.resumo(T).desfaz, null); for (const motivo of ['pedido', 'visual', 'historia']) { cs.guardarAntes(T, motivo, null); assert.equal(cs.resumo(T).desfaz, motivo); }
+  cs.tirarAntes(T); assert.equal(cs.resumo(T).desfaz, 'visual', 'a outra história não deu em nada: volta a valer o passo de antes');
+});
