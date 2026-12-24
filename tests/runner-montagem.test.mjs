@@ -555,5 +555,5 @@ test('capa com texto comprido: na primeira volta quem encurta é a correção de
   assert.equal(imagens(m).s1, 'c'); assert.equal(m.slide('s1').campos.texto, 'Agora cabe'); assert.deepEqual(m.marcas(), ['BUSCAR', 'ARTE', 'OLHAR', 'OLHAR', 'CORRIGIR', 'REVISAR']);
 });
 test('o olhar sabe do jeito do carrossel e do campo novo', async t => {
-  const m = comTweet(t, { por: { ARTE: [entra(['s1', ['f1']])] } }); m.cs.guardar(id, c => { c.jeito = { entrada: 'cena', licao: 'meio' }; }); await m.rodar(); const { prompt } = m.pedido('OLHAR'); assert.match(prompt, /## O jeito deste carrossel[^#]*o caso volta pra terminar[^#]*Não aponte/); assert.match(prompt, /"naoServe": \[/);
+  const m = comTweet(t, { por: { ARTE: [entra(['s1', ['f1']])] } }); m.cs.guardar(id, c => { c.jeito = { entrada: 'cena', licao: 'meio' }; }); await m.rodar(); const { prompt } = m.pedido('OLHAR'); assert.match(prompt, /## O jeito deste carrossel[^#]*pela cena[^#]*Não aponte/); assert.match(prompt, /"naoServe": \[/);
 });

@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { converterSlides, corrigirTextos, encurtarSlides, escreverSlides, mudarSlides, rodarTextoDoCarrossel } from '../lib/runner-texto-carrossel.mjs';
-import { DO_TWEET, ENTRADAS, LICOES, sortearJeito } from '../lib/regras-do-tweet.mjs';
+import { DO_TWEET, ENTRADAS, sortearJeito } from '../lib/regras-do-tweet.mjs';
 import { lerAprendizados, registrarAprendizado } from '../lib/aprendizados.mjs';
 import { salvarPerfil } from '../lib/cerebro.mjs';
 import { Carrosseis } from '../lib/carrosseis.mjs';
@@ -133,7 +133,8 @@ test('"Meu estilo" não aceita slide de Tweet, nem na escrita nem num pedido', a
 
 // ---- the Tweet
 const tw = (...textos) => textos.map(texto => ({ campos: { texto } })), umFato = (n, fato) => ({ fato, link: `https://jornal.example.com/${n}`, pagina: 'Jornal' });
-const FATOS = { achou: true, historia: 'Uma confeiteira trocou o balcão pela encomenda.', fatos: ['Em 2019 ela vendia no balcão.', 'Perdeu metade dos pedidos em maio.', 'Passou a anotar cada encomenda.', 'Em um ano vendeu 300 bolos.'].map((f, i) => umFato(i, f)) };
+const GENTE = { quem: 'uma confeiteira de bairro', queria: 'viver do bolo', obstaculo: 'o balcão vazio', virada: 'anotou cada encomenda', como: 'o caderno mostrou o que vendia' };
+const FATOS = { achou: true, historia: 'Uma confeiteira trocou o balcão pela encomenda.', ...GENTE, fatos: ['Em 2019 ela vendia no balcão.', 'Perdeu metade dos pedidos em maio.', 'Passou a anotar cada encomenda.', 'Em um ano vendeu 300 bolos.'].map((f, i) => umFato(i, f)) };
 const TEXTOS = ['Uma confeiteira perdeu **metade dos pedidos**.\n\nO que salvou foi um caderno.', 'Ela vendia **no balcão**. E ninguém entrava.', 'Aí anotou **cada encomenda**:', '**300 bolos** em um ano.', 'A lição é **anotar antes**.', '**Siga** pra ver outras histórias de confeitaria.'], TWEETS = tw(...TEXTOS), comUltimo = x => tw(...TEXTOS.with(5, x));
 const tweets = TWEETS.map((x, i) => limparSlide({ tipo: 'tweet', ...x }, `s${i + 1}`)), semVida = { ...FATOS, chamadas: 1, motivo: null };
 const noTweet = (t, por, resto) => montar(t, por, { visual: 'tweet', fatos: semVida, slides: tweets, ...resto }), noDisco = (t, por, resto) => comDisco(t, por, null, { visual: 'tweet', ...resto });
@@ -148,11 +149,41 @@ test('texto colado e vídeo não apuram: a história é a do dono', async t => {
   for (const de of ['texto', 'video']) { const m = noDisco(t, { ESCREVER: [{ slides: TWEETS }] }, { de, texto: 'Vendi 300 bolos' }), r = await m.rodar(); assert.deepEqual(m.marcas(), ['ESCREVER', 'REVISAR']); assert.equal(r.semEstilo, false); assert.equal(m.cs.ler('c').recado, null); assert.match(m.pedidos[0].prompt, /Do que o dono trouxe/); assert.doesNotMatch(m.pedidos[0].prompt, /## Os fatos/); assert.deepEqual(m.andou, []); }
   const i = noDisco(t, { APURAR: [FATOS], ESCREVER: [{ slides: TWEETS }] }, { de: 'ideia' }); await i.rodar(); assert.equal(i.marcas()[0], 'APURAR');
 });
-test('sem caso real, o texto sai só com o material, e o recado diz por quê', async t => {
-  t.mock.method(console, 'error', () => {});
-  for (const [resposta, recado] of [[{ achou: false }, 'Não achei um caso real pra esse tema. O texto usa só o que você contou.'], [{ achou: false, semBusca: true }, 'Desta vez não consegui pesquisar um caso real. O texto usa só o que você contou.'], [new Error('O Claude demorou mais de 600 s.'), 'Desta vez não consegui pesquisar um caso real. O texto usa só o que você contou.']]) {
-    const m = noDisco(t, { APURAR: [resposta], ESCREVER: [{ slides: TWEETS }] }); await m.rodar(); assert.equal(m.cs.ler('c').recado, recado); const { prompt } = m.pedidos.find(p => p.marca === 'ESCREVER'); assert.doesNotMatch(prompt, /## Os fatos/); assert.match(prompt, /## Sem caso real/); assert.match(m.pedidos.at(-1).prompt, /Números que não achei[^#]*300/);
+test('sem história de gente, quem lê é o personagem: o recado diz por quê, e ninguém sorteia a capa', async t => {
+  t.mock.method(console, 'error', () => {}); const semBusca = 'Desta vez não consegui pesquisar uma história real, então o texto parte de uma situação que o seu público conhece. Pra tentar de novo, use Contar outra história.';
+  for (const [resposta, recado] of [[{ achou: false }, 'Não achei uma história real que combinasse com esse tema, então o texto parte de uma situação que o seu público conhece. Se você lembra de um caso bom, escreva em Contar outra história.'], [{ achou: false, semBusca: true }, semBusca], [new Error('O Claude demorou mais de 600 s.'), semBusca]]) {
+    const m = noDisco(t, { APURAR: [resposta], ESCREVER: [{ slides: TWEETS }] }); await m.rodar(null, { sortear: () => { throw new Error('não sorteia'); } }); assert.equal(m.cs.ler('c').recado, recado); assert.equal(m.cs.ler('c').jeito, null); const { prompt } = m.pedidos.find(p => p.marca === 'ESCREVER'); assert.doesNotMatch(prompt, /## Os fatos|## Fatos que ajudam/); assert.match(prompt, /## Sem caso real/); assert.match(m.pedidos.at(-1).prompt, /Números que não achei[^#]*300/);
   }
+});
+test('sem história, os fatos de apoio entram na escrita, na revisão, na conferência e na lista de links', async t => {
+  const fatosDeApoio = [umFato('a1', 'Metade das encomendas se perde sem anotação.'), umFato('a2', 'Um caderno guarda 300 pedidos.')], m = noDisco(t, { APURAR: [{ achou: false, fatosDeApoio }], ESCREVER: [{ slides: TWEETS }], CONFERIR: [{ problemas: [{ slide: 's2', frase: 'x', oQueAPaginaDiz: 'São 200 pedidos.', gravidade: 'falso' }] }], CORRIGIR: [{ slides: [{ id: 's2', campos: { texto: 'Certo' } }] }] });
+  // The pages of the facts were opened: the fake says so only for "fatos".
+  const run = async a => { const r = await m.ctx.run(a); return /APURAR/.test(a.entrada.slice(0, 30)) ? { ...r, toolResults: fatosDeApoio.map((f, i) => ({ id: `t${i}`, tool: 'WebFetch', input: { url: f.link }, completed: true, isError: false })) } : r; };
+  await m.rodar(null, { run }); assert.deepEqual(m.marcas(), ['APURAR', 'ESCREVER', 'REVISAR', 'CONFERIR', 'CORRIGIR', 'REVISAR']); for (const { prompt } of m.pedidos.slice(1, 3)) { assert.match(prompt, /## Sem caso real/); assert.match(prompt, /## Fatos que ajudam[^#]*Metade das encomendas/); }
+  assert.doesNotMatch(m.pedidos[2].prompt, /Números que não achei/); assert.match(m.pedidos[3].prompt, /- https:\/\/jornal\.example\.com\/a1\n/); assert.deepEqual(m.cs.fatos('c').fatos.map(f => f.link), fatosDeApoio.map(f => f.link)); assert.equal(m.cs.fatos('c').achou, false); assert.match(m.cs.ler('c').recado, /link em De onde veio/);
+});
+test('quem escreve e quem revisa recebem as peças da história; a de antes, sem elas, continua servindo', async t => {
+  const pedidos = async fatos => { const m = noTweet(t, { ESCREVER: [{ slides: TWEETS }] }, { fatos }); await escreverSlides(m.ctx); return m.pedidos.map(p => p.prompt); };
+  for (const p of await pedidos(semVida)) for (const x of Object.values(GENTE)) assert.ok(p.includes(x), x);
+  const { quem, queria, obstaculo, virada, como, ...velha } = semVida; for (const p of await pedidos(velha)) { assert.ok(p.includes(velha.historia)); assert.doesNotMatch(p, /undefined|O que atrapalhou/); }
+});
+test('o plano vem na mesma resposta, a revisão recebe o que ele prometeu, e nada dele fica no carrossel; sem plano a resposta vale igual', async t => {
+  const plano = { pergunta: 'O que tinha\n no caderno?', cenas: ['o balcão'], licao: 'anotar o pedido', fatosQueFicamDeFora: ['a cena que saiu'] }, m = noDisco(t, { APURAR: [FATOS], ESCREVER: [{ plano, slides: TWEETS }] }); await m.rodar(); assert.equal(m.cs.ler('c').medicao.chamadas, 4);
+  assert.match(m.pedidos[1].prompt, /"plano": \{"pergunta"/); assert.match(m.pedidos[2].prompt, /O que tinha no caderno\?\n- A lição: anotar o pedido/); assert.doesNotMatch(m.pedidos[2].prompt, /a cena que saiu/); assert.doesNotMatch(JSON.stringify(m.cs.ler('c')), /O que tinha/);
+  for (const ruim of [undefined, null, 'x', { pergunta: 7 }]) { const n = noTweet(t, { ESCREVER: [{ plano: ruim, slides: TWEETS }] }); await escreverSlides(n.ctx); assert.equal(n.pedidos.length, 2); assert.doesNotMatch(n.pedidos[1].prompt, /quis fazer/); }
+});
+test('o caminho, o plano e o exemplo são pra história que a Oficina achou: no texto e no vídeo do dono, a ordem é a dele; e quem corrige não recebe o exemplo', async t => {
+  const pedidos = async de => { const m = noTweet(t, { ESCREVER: [{ slides: TWEETS }], CORRIGIR: [{ slides: [] }] }, { de }); await escreverSlides(m.ctx); await corrigirTextos(m.ctx, { problemas: [{ slide: 's2', motivo: 'x' }] }); return m.pedidos.map(p => ['## O caminho', '"plano"', 'Neide'].map(x => p.prompt.includes(x))); };
+  for (const de of ['tema', 'ideia']) assert.deepEqual(await pedidos(de), [[true, true, true], [false, false, false], [true, false, false]], de); for (const de of ['texto', 'video']) assert.deepEqual(await pedidos(de), Array(3).fill([false, false, false]), de);
+});
+test('o exemplo passa nas nossas próprias regras, e as regras ficam curtas', () => {
+  const l = DO_TWEET.exemplo('tema').split('\n').flatMap(x => /^\d+\. (.*)$/.exec(x)?.slice(1) || []).map((x, i) => ({ id: `s${i + 1}`, campos: { texto: x.replaceAll('\\n', '\n') } })); assert.equal(l.length, 9);
+  for (const x of l) assert.deepEqual(DO_TWEET.foraDasRegras(x), [], x.id); assert.deepEqual(DO_TWEET.foraDoCarrossel(l), []); assert.deepEqual(DO_TWEET.temDemais(l, 'tema'), []); assert.ok(l[0].campos.texto.length <= 240); assert.ok(DO_TWEET.regras('tema').length < 3595, `${DO_TWEET.regras('tema').length}`);
+});
+test('datas e números demais: só a segunda leitura fica sabendo, com quais, sem pagar outra escrita; no texto do dono são dele', async t => {
+  const cheio = TWEETS.with(1, tw('Em 9 de dezembro de 2013 e em abril de 2014, 46% de 26 milhões.')[0]).with(2, tw('Em 2025, R$ 100 e 15 mil. Em 2025, 46%. E 1.557 escolas.')[0]).with(5, tw('Me siga: 77 aulas em 1999')[0]), pedidos = async (slides, de) => { const m = noTweet(t, { ESCREVER: [{ slides }] }, { de }); await escreverSlides(m.ctx); assert.deepEqual(m.pedidos.map(p => p.marca), ['ESCREVER', 'REVISAR']); return m.pedidos[1].prompt; }, p = await pedidos(cheio, 'tema');
+  assert.match(p, /- o carrossel tem 3 datas \(9 de dezembro de 2013, abril de 2014, 2025\), e o máximo é 2/); assert.match(p, /- o carrossel tem 6 números \(46%, 26 milhões, r\$ 100, 15 mil, 1\.557, 300\), e o máximo é 4/); assert.doesNotMatch(p, /77, |1999, /);
+  assert.doesNotMatch(await pedidos(cheio, 'texto'), /o carrossel tem/); assert.doesNotMatch(await pedidos(TWEETS, 'tema'), /o carrossel tem/);
 });
 test('a apuração paga não se paga de novo: nem fechando na hora, nem escrevendo outra vez', async t => {
   const ctrl = new AbortController(), m = noDisco(t, { APURAR: [FATOS], ESCREVER: [{ slides: TWEETS }] }), run = async a => { const r = await m.ctx.run(a); ctrl.abort(new Error('fechou')); return r; };
@@ -160,7 +191,7 @@ test('a apuração paga não se paga de novo: nem fechando na hora, nem escreven
   m.cs.guardar('c', c => { c.objetivo = 'vender'; }); await m.rodar(); assert.deepEqual(m.marcas().slice(4), ['ESCREVER', 'REVISAR', 'CONFERIR']); assert.match(m.pedidos[4].prompt, /300 bolos/); assert.equal(m.cs.ler('c').medicao.chamadas, 3);
   const s = noDisco(t, { APURAR: [{ achou: false, semBusca: true }, FATOS], ESCREVER: ['nada', 'nada', { slides: TWEETS }] }); await assert.rejects(s.rodar(), /fora do formato/); await s.rodar(); assert.deepEqual(s.marcas(), ['APURAR', 'ESCREVER', 'ESCREVER', 'APURAR', 'ESCREVER', 'REVISAR', 'CONFERIR'], 'a busca que falhou é tentada de novo'); assert.equal(s.cs.ler('c').recado, null); assert.equal(s.cs.ler('c').medicao.chamadas, 5);
   const u = noDisco(t, { APURAR: [{ achou: false, semBusca: true }], ESCREVER: [{ slides: TWEETS }] }); await u.rodar(); u.cs.guardar('c', c => { c.objetivo = 'vender'; }); await u.rodar(); assert.equal(u.marcas().filter(x => x === 'APURAR').length, 1, 'com slides prontos, não');
-  const n = noDisco(t, { APURAR: [{ achou: false }], ESCREVER: ['nada', 'nada', { slides: TWEETS }] }); await assert.rejects(n.rodar(), /fora do formato/); await n.rodar(); assert.equal(n.marcas().filter(x => x === 'APURAR').length, 1); assert.match(n.cs.ler('c').recado, /caso real/);
+  const n = noDisco(t, { APURAR: [{ achou: false }], ESCREVER: ['nada', 'nada', { slides: TWEETS }] }); await assert.rejects(n.rodar(), /fora do formato/); await n.rodar(); assert.equal(n.marcas().filter(x => x === 'APURAR').length, 1); assert.match(n.cs.ler('c').recado, /história real/);
 });
 test('número só vale se está num fato, no material ou no perfil; a história em uma linha não prova', async t => {
   const revisao = async (texto, resto) => { const m = noTweet(t, { ESCREVER: [{ slides: TWEETS.with(3, tw(texto)[0]) }] }, resto); await escreverSlides(m.ctx); return /Números que não achei no material\n(.*)/.exec(m.pedidos[1].prompt)?.[1] ?? null; };
@@ -184,9 +215,9 @@ test('texto fora das regras volta uma vez, com o motivo; se continuar, a revisã
   const jogo = noTweet(t, { ESCREVER: [{ slides: comUltimo('**Comenta** #QUERO') }] }, { chamada: { para: 'comentar', palavra: '#QUERO' } }); await escreverSlides(jogo.ctx); assert.equal(jogo.pedidos.length, 2, 'a palavra do dono pode começar com #');
   const pior = noTweet(t, { ESCREVER: [{ slides: TWEETS.with(1, tw('Veja #bolo')[0]) }, 'nada'] }), r = await escreverSlides(pior.ctx); assert.equal(r.slides[1].campos.texto, 'Veja #bolo', 'a segunda resposta quebrada não derruba a primeira');
 });
-test('o jeito de terminar os slides: mais de 2 em dois-pontos ou de 1 em pergunta volta uma vez, com quais; se continuar, a revisão recebe', async t => {
-  const fins = (...l) => TWEETS.map((x, i) => (l[i] ? tw(l[i])[0] : x)), pontos = fins(null, 'Um **dia**:', 'Aí ela **viu**: 🎂', null, '"Assim:"'), perguntas = fins(null, 'E **agora**?', 'Será?', null, null);
-  for (const [ruim, motivo, lista] of [[pontos, /os slides 2, 3 e 5 terminam em dois-pontos, e o máximo no carrossel é 2/, /- s2, s3 e s5: terminam em dois-pontos/], [perguntas, /os slides 2 e 3 terminam em pergunta, e o máximo no carrossel é 1/, /- s2 e s3: terminam em pergunta/]]) {
+test('o jeito de terminar os slides: mais de 2 em dois-pontos ou em pergunta volta uma vez, com quais; se continuar, a revisão recebe', async t => {
+  const fins = (...l) => TWEETS.map((x, i) => (l[i] ? tw(l[i])[0] : x)), pontos = fins(null, 'Um **dia**:', 'Aí ela **viu**: 🎂', null, '"Assim:"'), perguntas = fins(null, 'E **agora**?', 'Será?', null, 'E o bolo?');
+  for (const [ruim, motivo, lista] of [[pontos, /os slides 2, 3 e 5 terminam em dois-pontos, e o máximo no carrossel é 2/, /- s2, s3 e s5: terminam em dois-pontos/], [perguntas, /os slides 2, 3 e 5 terminam em pergunta, e o máximo no carrossel é 2/, /- s2, s3 e s5: terminam em pergunta/]]) {
     const m = noTweet(t, { ESCREVER: [{ slides: ruim }, { slides: TWEETS }] }); await escreverSlides(m.ctx); assert.deepEqual(m.pedidos.map(p => p.marca), ['ESCREVER', 'ESCREVER', 'REVISAR']); assert.match(m.pedidos[1].prompt, motivo); assert.doesNotMatch(m.pedidos[2].prompt, /## Fora das regras/);
     const n = noTweet(t, { ESCREVER: [{ slides: ruim }] }), r = await escreverSlides(n.ctx); assert.equal(n.pedidos.length, 3); assert.match(n.pedidos[2].prompt, lista); assert.equal(r.slides.length, 6);
   }
@@ -245,21 +276,19 @@ test('as instruções servem pra qualquer aluno: nada do Matheus, do Rony nem da
   const m = noTweet(t, { ESCREVER: [{ slides: TWEETS }], MUDAR: [{ slides: [] }], ENCURTAR: [{ slides: [] }], CORRIGIR: [{ slides: [] }] }, { agora: new Date('2026-12-24T12:00:00Z') });
   await escreverSlides(m.ctx); await mudarSlides(m.ctx, { pedido: 'x' }); await encurtarSlides(m.ctx, { slides: ['s2'], limites: m.ctx.limites }); await corrigirTextos(m.ctx, { problemas: [{ slide: 's2', motivo: 'x' }] }); assert.equal(m.pedidos.length, 5);
   for (const { prompt, marca } of m.pedidos) { assert.doesNotMatch(prompt, /matheus|rony|reserva|automators|rapaziada|aula de negócio|se liga|dono de empresa|comenta ia|adivinha\b|ana souza|ana@example/i, marca); assert.match(prompt, /Hoje é 2026-12-24/); assert.doesNotMatch(prompt, /"capa"|"acao"|"titulo"/); }
-  const [e, r] = m.pedidos.map(p => p.prompt); for (const x of [/uma fala, uma cena, um objeto, um resultado estranho, um número/, /o que ele guarda é o como e o porquê/, /de 0 a 2 trechos curtos[^\n]*alguns slides sem nenhum/, /notícia desta semana/, /De 6 a 10 slides/, /A dor do público não é a da pessoa/, /Idade e cargo são os daquele dia/, /só anuncia a próxima sai, no fim e no meio do slide/, /no máximo um traço/, /não descreva quem lê[^\n]*nem no convite/, /no máximo 3 datas[^\n]*um número forte por slide/, /se explica uma vez só/, /o que a pessoa ganha/, /uma oferta só/, /a ponte numa frase honesta/, /nunca posta na boca dela/, /o passo até o fim/, /"pode ter"/]) assert.match(e, x);
-  for (const x of [/só anuncia a próxima, no fim ou no meio/, /a lição diz outra/, /foi parar na pessoa da história/, /descreve o público/, /mais de 3 datas/, /cliente, conversa ou resultado/, /que nenhum slide responde/, /o que a pessoa ganha/, /parcial contado como total/, /[Ss]lide sem negrito está certo/]) assert.match(r, x);
-  // The skeleton every carousel of the first real run had.
-  for (const p of [e, r]) assert.doesNotMatch(p, /metade dos slides|vira a chave|até três blocos|termina puxando|Antes da chamada, o dono|junta tudo numa frase|sem dar o nome|o nome vem depois|de 1 a 3 trechos|diga pra quem é o convite|verbo em negrito/); assert.ok(DO_TWEET.regras().length <= 3597, `as regras não crescem: ${DO_TWEET.regras().length}`);
+  assert.match(m.pedidos[0].prompt, /De 6 a 10 slides/); assert.match(m.pedidos[0].prompt, /até 2 datas e 4 números/); assert.match(m.pedidos[0].prompt, /Esta história é inventada/);
 });
-test('o jeito do carrossel é sorteado, vai como preferência, fica guardado e quem revisa e corrige não briga com ele', async t => {
-  const primeiro = l => l[0], m = comHistoria(t, { CONFERIR: [achou(falsa('s2', 'E ninguém entrava'))], CORRIGIR: [arrumado('s2', 'Certo')] }); await m.rodar(null, { sortear: primeiro }); const { jeito } = m.cs.ler('c'), de = marca => m.pedidos.filter(p => p.marca === marca).map(p => p.prompt); assert.deepEqual(jeito, { entrada: Object.keys(ENTRADAS)[0], licao: Object.keys(LICOES)[0] });
-  const diz = p => p.includes(ENTRADAS[jeito.entrada]) && p.includes(LICOES[jeito.licao]); assert.match(de('ESCREVER')[0], /## O jeito deste carrossel\n[^#]*Se a história der[^#]*Nunca invente/); assert.ok(diz(de('ESCREVER')[0])); for (const p of [...de('REVISAR'), ...de('CORRIGIR')]) { assert.ok(diz(p)); assert.match(p, /não desfaça/); }
-  m.cs.guardar('c', c => { c.objetivo = 'vender'; }); await m.rodar(null, { sortear: primeiro }); const outro = m.cs.ler('c').jeito; assert.notEqual(outro.entrada, jeito.entrada); assert.notEqual(outro.licao, jeito.licao); await m.rodar({ ...m.ficha, pedidoNosSlides: { texto: 'x', slides: null } }, { sortear: () => { throw new Error('não sorteia de novo'); } }); assert.deepEqual(m.cs.ler('c').jeito, outro);
+test('o tipo de capa é sorteado, vai como preferência, fica guardado e quem revisa e corrige não briga com ele', async t => {
+  const primeiro = l => l[0], m = comHistoria(t, { CONFERIR: [achou(falsa('s2', 'E ninguém entrava'))], CORRIGIR: [arrumado('s2', 'Certo')] }); await m.rodar(null, { sortear: primeiro }); const { jeito } = m.cs.ler('c'), de = marca => m.pedidos.filter(p => p.marca === marca).map(p => p.prompt); assert.deepEqual(jeito, { entrada: Object.keys(ENTRADAS)[0] });
+  for (const p of [...de('ESCREVER'), ...de('REVISAR'), ...de('CORRIGIR')]) assert.ok(p.includes(ENTRADAS[jeito.entrada])); for (const p of [...de('REVISAR'), ...de('CORRIGIR')]) assert.match(p, /não desfaça/);
+  m.cs.guardar('c', c => { c.objetivo = 'vender'; }); await m.rodar(null, { sortear: primeiro }); const outro = m.cs.ler('c').jeito; assert.notEqual(outro.entrada, jeito.entrada); await m.rodar({ ...m.ficha, pedidoNosSlides: { texto: 'x', slides: null } }, { sortear: () => { throw new Error('não sorteia de novo'); } }); assert.deepEqual(m.cs.ler('c').jeito, outro);
   const cai = noDisco(t, { APURAR: [FATOS], ESCREVER: ['nada', 'nada', { slides: TWEETS }] }); await assert.rejects(cai.rodar(null, { sortear: primeiro })); await cai.rodar(null, { sortear: l => l.at(-1) }); assert.equal(cai.cs.ler('c').jeito.entrada, Object.keys(ENTRADAS)[0], 'tentar de novo mantém');
+  assert.match(DO_TWEET.jeito({ entrada: 'cena', licao: 'meio' }), /pela cena/, 'o sorteio de antes, com a lição, continua abrindo'); assert.equal(DO_TWEET.jeito({ entrada: 'pergunta', licao: 'fim' }), '');
 });
-test('três carrosséis seguidos nunca repetem a entrada nem o ponto da lição', async t => {
-  for (let n = 0; n < 30; n++) { const l = []; for (let i = 0; i < 6; i++) l.unshift(sortearJeito(l.slice(0, 2))); for (let i = 0; i + 2 < l.length; i++) for (const k of ['entrada', 'licao']) assert.equal(new Set(l.slice(i, i + 3).map(j => j[k])).size, 3, JSON.stringify(l)); }
+test('três carrosséis seguidos nunca repetem o tipo de capa', async t => {
+  for (let n = 0; n < 30; n++) { const l = []; for (let i = 0; i < 6; i++) l.unshift(sortearJeito(l.slice(0, 2))); for (let i = 0; i + 2 < l.length; i++) assert.equal(new Set(l.slice(i, i + 3).map(j => j.entrada)).size, 3, JSON.stringify(l)); }
   const m = noDisco(t, { APURAR: [FATOS], ESCREVER: [{ slides: TWEETS }] }), store = m.cs.store, fazer = async id => { const ficha = criarCarrossel({ id, tema: 'x' }); fs.mkdirSync(store.pasta(id), { recursive: true }); store.salvar(ficha); m.cs.criar(id, { de: 'tema', texto: 'x', objetivo: 'ensinar', chamada: { para: 'seguir', palavra: '' }, visual: 'tweet' }); await m.rodar(ficha); return m.cs.ler(id).jeito; };
-  const l = [await fazer('t1'), await fazer('t2'), await fazer('t3')]; for (const k of ['entrada', 'licao']) assert.equal(new Set(l.map(j => j[k])).size, 3);
+  const l = [await fazer('t1'), await fazer('t2'), await fazer('t3')]; assert.equal(new Set(l.map(j => j.entrada)).size, 3);
 });
 test('texto colado não sorteia: a ordem e as frases boas são do dono, e quem escreve e revisa sabe disso; "Meu estilo" não ouve falar de nada disso', async t => {
   const m = noDisco(t, { ESCREVER: [{ slides: TWEETS }] }, { de: 'texto' }); await m.rodar(); assert.equal(m.cs.ler('c').jeito, null); for (const { prompt } of m.pedidos) { assert.doesNotMatch(prompt, /O jeito deste carrossel/); assert.match(prompt, /frases boas dele ficam como ele escreveu/); assert.match(prompt, /[Nn]ão acrescente pergunta a quem lê nem frase de efeito/); }
@@ -267,11 +296,8 @@ test('texto colado não sorteia: a ordem e as frases boas são do dono, e quem e
 });
 test('vídeo também não sorteia; as frases do dono só ficam palavra por palavra quando são dele de verdade: nem no resumo, nem na gravação bruta', async t => {
   for (const [material, ficam] of [['transcricao', true], ['roteiro', true], ['bruto', false], ['resumo', false]]) { const m = noDisco(t, { ESCREVER: [{ slides: TWEETS }] }, { de: 'video' }); m.cs.guardar('c', c => { c.material = material; }); await m.rodar(null, { sortear: () => { throw new Error('não sorteia'); } }); assert.equal(m.cs.ler('c').jeito, null); for (const { prompt } of m.pedidos) assert.equal(/frases boas dele ficam/.test(prompt), ficam, material); }
-  assert.match(DO_TWEET.procurar({ para: 'seguir' }), /[Ss]e o dono disse que entrega alguma coisa[^\n]*o que a pessoa ganha/);
 });
-test('a chamada do Tweet: com ganho, o que o dono entrega; sem ganho, a história que acabou de ser contada; nunca a descrição do público', () => {
-  const p = DO_TWEET.chamada({ para: 'comentar', palavra: 'GUIA' }); for (const x of [/pede uma coisa só: comentar a palavra GUIA\./, /ligado ao que o carrossel contou/, /ponte numa frase honesta/, /continua a história que acabou de ser contada/, /Não descreva/]) assert.match(p, x); assert.doesNotMatch(p, /pra quem é o convite|verbo em negrito/);
-});
+test('a chamada do Tweet pede uma coisa só, com a palavra do dono', () => { const p = DO_TWEET.chamada({ para: 'comentar', palavra: 'GUIA' }); assert.match(p, /pede uma coisa só: comentar a palavra GUIA\./); assert.match(p, /A palavra "GUIA" aparece escrita exatamente assim/); });
 test('cada objetivo muda a lição do Tweet; bandeira de país só é proibida no Windows', async t => {
   const pedido = async resto => { const m = noTweet(t, { ESCREVER: [{ slides: TWEETS }] }, resto); await escreverSlides(m.ctx); return m.pedidos[0].prompt; }, [a, b, c] = [await pedido({ objetivo: 'ensinar' }), await pedido({ objetivo: 'vender' }), await pedido({ objetivo: 'contato' })]; assert.match(a, /sabendo fazer/); assert.match(b, /não prometa o mesmo/); assert.match(c, /o público do dono se vê/);
   const antes = Object.getOwnPropertyDescriptor(process, 'platform'); t.after(() => Object.defineProperty(process, 'platform', antes)); const em = async platform => { Object.defineProperty(process, 'platform', { ...antes, value: platform }); return /bandeira de país/.test(await pedido()); }; assert.equal(await em('win32'), true); assert.equal(await em('darwin'), false);
@@ -302,7 +328,7 @@ test('trocar o visual na sala: grava de uma vez, guarda o texto da tela e não r
   const desenhista = { padrao: () => ({ id: 'e1', versao: 1, nome: 'x', pasta: PRONTO }) }, ficha = { ...m.ficha, trocaDeVisual: 'estilo' }; await assert.rejects(m.rodar(ficha), /Crie o seu estilo primeiro/); assert.equal(m.cs.ler('c').visual, 'tweet'); const r = await m.rodar(ficha, { desenhista }), c = m.cs.ler('c'); assert.equal(r.semEstilo, false); assert.equal(c.visual, 'estilo'); assert.match(c.convertido, /777 bolos[^]*E 888 tortas/); assert.match(m.pedidos.at(-2).prompt, /## O carrossel que o dono tinha na tela/); assert.equal(m.marcas().at(-1), 'CONFERIR'); assert.match(m.pedidos.at(-1).prompt, /"tipo":"capa"/); assert.equal(c.medicao.chamadas, 3); const n = m.pedidos.length; await m.rodar(ficha, { desenhista }); assert.equal(m.pedidos.length, n, 'já trocado');
 });
 test('outra história com a Oficina fechando: a que foi achada não se apura de novo, e a que não foi achada termina ali mesmo', async t => {
-  const OUTRA = { achou: true, historia: 'Um sapateiro foi buscar o sapato.', fatos: ['A loja fechou.', 'Ele devia aluguel.', 'Foi buscar o sapato em casa.', 'A loja voltou.'].map((f, i) => umFato(`s${i}`, f)) };
+  const OUTRA = { achou: true, historia: 'Um sapateiro foi buscar o sapato.', ...GENTE, fatos: ['A loja fechou.', 'Ele devia aluguel.', 'Foi buscar o sapato em casa.', 'A loja voltou.'].map((f, i) => umFato(`s${i}`, f)) };
   for (const [resposta, achou] of [[OUTRA, true], [{ achou: false }, false]]) {
     const m = noDisco(t, { APURAR: [FATOS, resposta], ESCREVER: [{ slides: TWEETS }] }), ctrl = new AbortController(), run = async a => { const r = await m.ctx.run(a); ctrl.abort(new Error('fechou')); return r; }; await m.rodar(); const antes = m.cs.ler('c'); m.cs.guardarAntes('c', 'historia', null);
     const ficha = { ...m.ficha, outraHistoria: { dica: 'a do sapateiro', em: 5 } }, primeira = m.rodar(ficha, { run, signal: ctrl.signal }); assert.deepEqual(m.cs.ler('c').slides, antes.slides);

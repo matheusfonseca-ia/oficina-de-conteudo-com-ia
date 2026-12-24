@@ -13,7 +13,7 @@ import { Marca } from '../lib/marca.mjs';
 test('fatos.json leva as palavras da página, que a tela não recebe; carrossel.json diz o jeito sorteado', t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ofc-aceite-')); t.after(() => fs.rmSync(dir, { recursive: true, force: true })); const store = new FichasStore(dir); store.garantirPastas(); fs.mkdirSync(store.pasta('c')); store.salvar(criarCarrossel({ id: 'c', tema: 'x' }));
   const cs = new Carrosseis({ store, desenhista: null, fotos: null, marca: new Marca(dir), cerebroDir: store.cerebroDir }); cs.criar('c', { de: 'tema', texto: 'x', objetivo: 'ensinar', chamada: { para: 'seguir' }, visual: 'tweet' });
-  const fatos = [{ fato: 'Um.', link: 'https://a.example/1', pagina: 'A' }, { fato: 'Dois.', link: 'https://a.example/2', pagina: 'A' }], jeito = { entrada: 'fala', licao: 'fim' }; cs.guardarFatos('c', { achou: true, historia: 'h', fatos: [{ ...fatos[0], trecho: 'one and the next' }, fatos[1]] }); cs.guardar('c', c => { c.jeito = jeito; });
+  const fatos = [{ fato: 'Um.', link: 'https://a.example/1', pagina: 'A' }, { fato: 'Dois.', link: 'https://a.example/2', pagina: 'A' }], jeito = { entrada: 'fala' }; cs.guardarFatos('c', { achou: true, historia: 'h', fatos: [{ ...fatos[0], trecho: 'one and the next' }, fatos[1]] }); cs.guardar('c', c => { c.jeito = jeito; });
   const destino = path.join(dir, 'prontos'); guardarCarrossel({ app: { carrosseis: cs, orquestrador: { store }, fotos: null }, id: 'c', v: { visual: 'tweet', slides: [], fatos, historia: 'h' }, destino });
   assert.deepEqual(lerJSON(path.join(destino, 'fatos.json')), [{ ...fatos[0], trecho: 'one and the next' }, fatos[1]]); assert.deepEqual(lerJSON(path.join(destino, 'carrossel.json')).jeito, jeito);
 });
