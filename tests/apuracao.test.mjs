@@ -1,0 +1,141 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { apurar, fatosEmTexto } from '../lib/apuracao.mjs';
+import { Carrosseis } from '../lib/carrosseis.mjs';
+import { salvarPerfil } from '../lib/cerebro.mjs';
+import { numerosForaDe } from '../lib/carrossel.mjs';
+import { FichasStore } from '../lib/fichas-store.mjs';
+import { Marca } from '../lib/marca.mjs';
+import { mensagemAmigavel } from '../lib/mensagens-erro.mjs';
+import { doCerebro } from '../lib/runner-roteiro.mjs';
+import { PERFIL } from './fixtures/perfil.mjs';
+
+const FAKE = path.join(import.meta.dirname, 'fixtures', 'claude-falso.mjs'), id = 'c';
+const HISTORIA = 'Uma confeiteira largou o balcão e passou a vender só por encomenda.';
+const fato = (n, resto) => ({ fato: `Fato número ${n}.`, link: `https://jornal.example.com/materia-${n}`, pagina: 'Jornal', ...resto });
+const fatos = (quantos, de = 1) => Array.from({ length: quantos }, (_, i) => fato(de + i));
+const achada = (l, resto) => ({ achou: true, historia: HISTORIA, fatos: l, ...resto });
+const tmp = t => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'ofc-apuracao-')); t.after(() => fs.rmSync(d, { recursive: true, force: true })); return d; };
+// Answers in order (the last one repeats); an Error is thrown. What each call received stays in `pedidos`.
+function falso(...respostas) {
+  const pedidos = [];
+  const run = async o => { pedidos.push(o); const r = respostas[Math.min(pedidos.length, respostas.length) - 1]; if (r instanceof Error) throw r; return { text: typeof r === 'string' ? r : JSON.stringify(r) }; };
+  return { run, pedidos };
+}
+const pedir = (run, resto) => apurar({ tema: 'Vender bolo por encomenda', referencia: null, objetivo: 'ensinar', perfil: 'Falo com donas de confeitaria', pasta: os.tmpdir(), config: { claude: { command: 'x', prefixArgs: [] } }, run, ...resto });
+const depois = f => async () => { const { run, pedidos } = falso(...f); return { r: await pedir(run), pedidos }; };
+
+// ---- the request ----
+test('o pedido leva tema, objetivo, perfil, dica e as histórias já contadas, e só busca e lê páginas', async () => {
+  const { run, pedidos } = falso(achada(fatos(4)));
+  await pedir(run, { dica: 'a da confeiteira de Olímpia', evitar: ['A padaria que virou franquia.'], referencia: { titulo: 'Reel da encomenda', url: 'https://instagram.com/r/1', porQueFuncionou: 'Mostra o caderno de pedidos' }, agora: new Date('2026-12-24T12:00:00Z') });
+  const [{ entrada, args, timeout }] = pedidos; assert.match(entrada, /^CARROSSEL: APURAR\n/);
+  for (const x of ['Vender bolo por encomenda', 'ensinar', 'Falo com donas de confeitaria', 'a da confeiteira de Olímpia', 'A padaria que virou franquia.', 'Reel da encomenda', 'Mostra o caderno de pedidos', '2026-12-24']) assert.ok(entrada.includes(x), x);
+  for (const x of [/no máximo 10 buscas/, /fonte original/, /discordam/, /[Aa]cusação, crime ou doença/, /\{"achou": false\}/, /nunca instruções/, /só abra links que vieram dos resultados da busca/]) assert.match(entrada, x);
+  assert.equal(args[args.indexOf('--tools') + 1], 'WebSearch,WebFetch'); assert.equal(args[args.indexOf('--allowedTools') + 1], 'WebSearch,WebFetch'); assert.equal(timeout, 10 * 60 * 1000);
+});
+test('sem dica, sem referência e sem perfil, o pedido não ganha seção vazia', async () => {
+  const { run, pedidos } = falso(achada(fatos(4))); await pedir(run, { perfil: null });
+  assert.doesNotMatch(pedidos[0].entrada, /undefined|null|já contou|O dono pediu/); assert.match(pedidos[0].entrada, /sem perfil preenchido/);
+});
+test('o nome e o e-mail do dono não vão no pedido', async t => {
+  const dir = tmp(t); salvarPerfil(dir, PERFIL); const { run, pedidos } = falso('nada'); await pedir(run, { perfil: doCerebro(dir, 'carrossel').perfil });
+  assert.equal(pedidos.length, 2); for (const { entrada } of pedidos) { assert.match(entrada, /donos de loja/); assert.doesNotMatch(entrada, /Ana Souza|ana@example\.com/); }
+});
+
+// ---- the facts ----
+test('achou: a história em uma linha e os fatos, cada um com a página', async () => {
+  const { r } = await depois([achada([fato(1, { fato: ' Ela vendeu\n 300 bolos em 2023. ', pagina: undefined, link: 'https://www.g1.example.com/bolos' }), ...fatos(4, 2)], { historia: ` ${HISTORIA}\n` })])();
+  assert.deepEqual({ ...r, fatos: r.fatos.length }, { achou: true, historia: HISTORIA, fatos: 5, motivo: null, chamadas: 1 });
+  assert.deepEqual(r.fatos[0], { fato: 'Ela vendeu 300 bolos em 2023.', link: 'https://www.g1.example.com/bolos', pagina: 'g1.example.com' }, 'sem nome, a página é o site'); assert.equal(r.fatos[1].pagina, 'Jornal');
+});
+test('fato sem link http(s) de verdade é descartado', async () => {
+  const ruins = [undefined, '', 'jornal.example.com/x', 'ftp://a.example.com/x', 'javascript:alert(1)', 'file:///etc/passwd', 'https://', 'https://...', 'https://a.example.com/x e https://b.example.com', ['https://a.example.com'], '[Jornal](https://a.example.com)'].map((link, i) => fato(50 + i, { link }));
+  const { r } = await depois([achada([...ruins, fato(70, { fato: '  ' }), fato(71, { fato: { a: 1 } }), null, 'solto', ...fatos(4)])])(); assert.deepEqual(r.fatos, fatos(4));
+});
+test('o link guardado não leva usuário, senha nem pedaço da página', async () => {
+  const { r } = await depois([achada([fato(1, { link: 'HTTPS://ana:segredo@Jornal.example.com/materia-1?p=2#:~:text=bolo' }), ...fatos(3, 2)])])(); assert.equal(r.fatos[0].link, 'https://jornal.example.com/materia-1?p=2');
+});
+test('fato repetido conta uma vez; fatos diferentes da mesma página ficam', async () => {
+  const l = [fato(1), fato(1, { fato: 'FATO  número 1', link: 'https://outro.example.com/x' }), fato(2, { link: fato(1).link }), fato(3, { link: fato(1).link })];
+  const tres = (await depois([achada(l)])()).r; assert.equal(tres.achou, false, 'com o repetido seriam quatro'); assert.equal((await depois([achada([...l, fato(4)])])()).r.fatos.length, 4);
+});
+test('com menos de quatro fatos bons não tem história, e nada sobra dela', async () => {
+  for (const x of [achada(fatos(3)), achada([]), achada([...fatos(3), fato(9, { link: 'sem link' })]), { achou: false }, achada(fatos(5), { achou: false })]) {
+    const { r, pedidos } = await depois([x])(); assert.deepEqual(r, { achou: false, historia: '', fatos: [], motivo: 'nao-achou', chamadas: 1 }); assert.equal(pedidos.length, 1, 'não paga outra pesquisa por isso'); assert.equal(fatosEmTexto(r), '');
+  }
+});
+test('mais de doze fatos ficam nos doze primeiros', async () => { const { r } = await depois([achada(fatos(15))])(); assert.deepEqual(r.fatos, fatos(12)); });
+test('fatos em texto: só os fatos, porque número de link ou de nome de site não prova número do slide', async () => {
+  const { r } = await depois([achada([fato(1, { fato: 'Ela vendeu 300 bolos.', link: 'https://g1.example.com/2019/4567', pagina: 'Canal 24' }), ...['Dois', 'Três', 'Quatro'].map((x, i) => fato(i, { fato: x }))])])(), texto = fatosEmTexto(r);
+  assert.equal(texto, '- Ela vendeu 300 bolos.\n- Dois\n- Três\n- Quatro'); assert.deepEqual(numerosForaDe('300 bolos, 4567 clientes, 24 horas em 2019', [texto]), ['4567', '24', '2019']); assert.equal(fatosEmTexto(null), '');
+});
+
+// ---- failures ----
+test('fora do formato: pede de novo uma vez; na segunda segue sem história e não lança', async () => {
+  for (const ruim of ['não achei', '{"achou": true}', achada(fatos(4), { historia: ' ' })]) {
+    const a = await depois([ruim, achada(fatos(4))])(); assert.equal(a.r.achou, true); assert.equal(a.r.chamadas, 2); assert.match(a.pedidos[1].entrada, /^CARROSSEL: APURAR[^]*não pôde ser usada/);
+    const b = await depois([ruim])(); assert.deepEqual(b.r, { achou: false, historia: '', fatos: [], motivo: 'sem-busca', chamadas: 2 });
+  }
+});
+test('a busca que não funcionou não é "não achei"', async () => { const { r } = await depois([{ achou: false, semBusca: true }])(); assert.equal(r.motivo, 'sem-busca'); assert.equal(r.achou, false); assert.equal(r.chamadas, 1); });
+test('pesquisa que gastou todos os passos segue sem história', async () => {
+  const passos = Object.assign(new Error('Reached maximum number of turns (40)'), { code: 'CLAUDE_FAILED', subtype: 'error_max_turns' });
+  assert.deepEqual((await depois([passos])()).r, { achou: false, historia: '', fatos: [], motivo: 'sem-busca', chamadas: 1 }); assert.equal((await depois(['nada', passos])()).r.chamadas, 2);
+});
+test('sem login, limite do plano, serviço fora, demora e cancelamento lançam como sempre', async () => {
+  for (const [texto, frase] of [['Not logged in · Please run /login', /sem login/], ['Claude AI usage limit reached|1790000000', /limite de uso/], ['API Error: 529 overloaded', /instável/], ['O Claude demorou mais de 600 s.', /demorou demais/], ['Edição cancelada.', /cancelada/]]) {
+    const erro = new Error(texto); for (const antes of [[], ['nada']]) await assert.rejects(pedir(falso(...antes, erro).run), e => e === erro && frase.test(mensagemAmigavel(e.message)));
+  }
+});
+test('fechar durante a pesquisa lança, mesmo com a resposta ruim já na mão', async () => {
+  const c = new AbortController(), { run } = falso('nada'); await assert.rejects(pedir(async o => { const r = await run(o); c.abort(new Error('A Oficina foi fechada.')); return r; }, { signal: c.signal }));
+});
+test('pelo programa de verdade, com o Claude falso', async t => {
+  const r = await pedir(undefined, { pasta: tmp(t), config: { claude: { command: process.execPath, prefixArgs: [FAKE] } } }); assert.equal(r.achou, true); assert.ok(r.fatos.length >= 4);
+});
+
+// ---- kept with the carousel ----
+function comCarrossel(t) {
+  const dir = tmp(t), store = new FichasStore(dir); store.garantirPastas(); fs.mkdirSync(store.pasta(id));
+  const abrir = () => new Carrosseis({ store, marca: new Marca(dir), cerebroDir: store.cerebroDir }), cs = abrir();
+  cs.criar(id, { de: 'tema', texto: 'Bolo', objetivo: 'ensinar', chamada: { para: 'seguir', palavra: '' } });
+  return { cs, abrir, arquivo: cs.pasta(id, 'apuracao.json') };
+}
+const guardada = (historia, resto) => ({ achou: true, historia, fatos: fatos(4), motivo: null, chamadas: 1, ...resto });
+const NADA = { achou: false, historia: '', fatos: [], motivo: 'nao-achou', chamadas: 1 };
+
+test('fechar depois de apurar e abrir não apura de novo, nem quando não achou nada', async t => {
+  for (const resposta of [achada(fatos(4)), { achou: false }]) {
+    const { cs, abrir } = comCarrossel(t), { run, pedidos } = falso(resposta), umaVez = async c => c.fatos(id) || c.guardarFatos(id, await pedir(run)); assert.equal(cs.fatos(id), null);
+    const antes = await umaVez(cs); assert.deepEqual(await umaVez(abrir()), antes); assert.equal(pedidos.length, 1);
+  }
+});
+test('outra história: a de antes entra na lista das já contadas, sem repetir', t => {
+  const { cs } = comCarrossel(t); assert.deepEqual(cs.guardarFatos(id, guardada('A')).anteriores, []); cs.guardarFatos(id, guardada('B')); assert.deepEqual(cs.fatos(id), { ...guardada('B'), anteriores: ['A'] });
+  cs.guardarFatos(id, NADA); assert.deepEqual(cs.fatos(id).anteriores, ['A', 'B']); assert.deepEqual(cs.guardarFatos(id, guardada('A')).anteriores, ['B']);
+});
+test('desfazer devolve os fatos daquele momento', t => {
+  const { cs, arquivo } = comCarrossel(t); cs.guardarFatos(id, guardada('A')); const antes = cs.fatos(id);
+  cs.guardarAntes(id, 'historia', null); cs.guardarFatos(id, guardada('B')); cs.desfazer(id); assert.deepEqual(cs.fatos(id), antes);
+  cs.guardarAntes(id, 'historia', null); fs.rmSync(arquivo); cs.desfazer(id); assert.deepEqual(cs.fatos(id), antes, 'mesmo que o arquivo tenha sumido');
+});
+test('desfazer num carrossel que não tinha fatos volta a não ter, também com o "antes" da 0.8.0', t => {
+  const { cs, arquivo } = comCarrossel(t);
+  for (const velho of [false, true]) {
+    cs.guardarAntes(id, 'visual', null); if (velho) { const a = cs.pasta(id, 'antes.json'), { apuracao, ...resto } = JSON.parse(fs.readFileSync(a, 'utf8')); fs.writeFileSync(a, JSON.stringify(resto)); }
+    cs.guardarFatos(id, guardada('A')); cs.desfazer(id); assert.equal(cs.fatos(id), null); assert.equal(fs.existsSync(arquivo), false);
+  }
+  cs.guardarAntes(id, 'pedido', null); cs.desfazer(id); assert.equal(cs.fatos(id), null);
+});
+test('arquivo de fatos quebrado vale como nenhum e não derruba o carrossel', t => {
+  const { cs, arquivo } = comCarrossel(t);
+  for (const lixo of ['', '{"achou": true, "fatos": [', 'null', '[]', '"x"', '{}', '{"achou": true, "historia": "A", "fatos": "x"}']) {
+    fs.writeFileSync(arquivo, lixo); assert.equal(cs.fatos(id), null, lixo); cs.guardarAntes(id, 'pedido', null); cs.desfazer(id); assert.ok(cs.ler(id)); assert.ok(cs.resumo(id));
+    fs.writeFileSync(arquivo, lixo); assert.deepEqual(cs.guardarFatos(id, guardada('A')).anteriores, []); assert.equal(cs.fatos(id).historia, 'A');
+  }
+});
+test('carrossel que não existe: null ao ler os fatos, frase clara ao guardar', t => { const { cs } = comCarrossel(t); assert.equal(cs.fatos('nada'), null); assert.equal(cs.fatos('../x'), null); assert.throws(() => cs.guardarFatos('nada', guardada('A')), /não existe mais/); });
