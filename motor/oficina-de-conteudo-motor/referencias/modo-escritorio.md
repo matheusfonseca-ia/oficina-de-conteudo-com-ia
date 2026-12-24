@@ -18,7 +18,7 @@ escritório quando a pasta do vídeo tem `edit/escritorio.json`. Fora disso, nad
   ```
   `mensagem` é curta, em português simples, e aparece no monitor da sala. `progresso` vai de 0 a 1.
   Escreva o arquivo inteiro de uma vez (grave num `.tmp` e renomeie).
-  `passo` e `passos`: Só no ESCOLHAS_PRONTAS. `passos`: os que este formato e nível usam, decididos ao escrever o `edit/plano.md`, com estes nomes exatos. `passo`: o que você está fazendo agora. São só um aviso pra tela: não mudam a ordem nem o jeito do trabalho.
+  `passo` e `passos`: só no ESCOLHAS_PRONTAS, e os dois vão em toda escrita do arquivo (ele é reescrito inteiro a cada vez). `passos`: os que este formato e nível usam, decididos ao escrever o `edit/plano.md`, com estes nomes exatos. `passo`: o que você está fazendo agora. São só um aviso pra tela: não mudam a ordem nem o jeito do trabalho.
 - **Termine a execução** depois de gravar o estado final de cada comando. Não fique esperando resposta.
 - Erro em qualquer comando: grave `{"etapa":"erro","erro":"<o que aconteceu, em linguagem simples>", ...}`
   e termine. Exemplo: "Falta instalar o FFmpeg. No Windows: winget install ffmpeg". Não tente instalar

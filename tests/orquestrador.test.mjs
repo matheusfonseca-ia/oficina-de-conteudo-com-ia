@@ -447,6 +447,21 @@ test('andamento de uma edição completa diz os passos, e o que já foi marcado 
   sala.soltar(); await o.esperarOcioso();
 });
 
+test('uma escrita sem passos vale a última lista dita pelo motor, sem marcar passo que o formato não usa', async () => {
+  const sala = motorNaMao(), { o, nova } = montar({ edicao: sala.edicao, previa: async ({ pastaVideo }) => fs.writeFileSync(arqPrevia(pastaVideo), 'v') });
+  nova('a', 'editando'); o.acordar(); await respiro();
+  const passos = ['transcricao', 'cortes', 'legendas'], tres = ['Transcrição:feito', 'Cortes:feito', 'Legendas:agora'];
+  // The list may come before the first step.
+  sala.diz({ passos }); assert.equal(o.andamento('a').passos, undefined);
+  sala.diz({ passo: 'cortes' });
+  assert.deepEqual(marcas(o.andamento('a')), ['Transcrição:feito', 'Cortes:agora', 'Legendas:falta']);
+  sala.diz({ passo: 'legendas', passos }); assert.deepEqual(marcas(o.andamento('a')), tres);
+  sala.diz({}); assert.deepEqual(marcas(o.andamento('a')), tres, 'sem passo nem passos');
+  sala.diz({ passo: 'legendas' }); assert.deepEqual(marcas(o.andamento('a')), tres, 'sem passos');
+  sala.diz({ passo: 'legendas', passos }); assert.deepEqual(marcas(o.andamento('a')), tres);
+  sala.soltar(); await o.esperarOcioso();
+});
+
 test('preparar, ajuste, prévia e exportação mostram só a mensagem e a barra', async () => {
   const sala = motorNaMao(), { store, o, nova } = montar({ edicao: sala.edicao, previa: async () => {}, postagem: async () => ({ legenda: 'L' }) });
   for (const [id, etapa, comando, extra] of [['a', 'bruto-recebido', 'PREPARAR'], ['b', 'editando', 'REVISAR: legenda maior', { revisao: 'legenda maior' }], ['c', 'exportando', 'EXPORTAR']]) {
