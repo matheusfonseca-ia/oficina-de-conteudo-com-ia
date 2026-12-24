@@ -66,13 +66,15 @@ export function makeDomo(R) {
   return {
     grupo: g,
     nivel: 1,
+    // On the light page the same colours go darker (the material multiplies the ones of the points), and the lines and the glass stronger.
+    tema(claro) { for (const o of [linhas, nos]) o.material.color.set(claro ? 0xa8a8a8 : 0xffffff); this.linha = claro ? 0.95 : 0.65; this.vidro = claro ? 0.09 : 0.045; },
     tick(agora, dt, apagado) {
       if (!reduzir.matches) rede.rotation.y = agora * 0.00004;
       this.nivel += ((apagado ? 0.25 : 1) - this.nivel) * (1 - Math.exp(-dt * 5));
       const pulso = reduzir.matches ? 1 : 0.85 + 0.15 * Math.sin(agora / 900);
-      linhas.material.opacity = 0.65 * this.nivel * pulso;
+      linhas.material.opacity = this.linha * this.nivel * pulso;
       nos.material.opacity = 0.95 * this.nivel;
-      vidro.material.opacity = 0.045 * this.nivel;
+      vidro.material.opacity = this.vidro * this.nivel;
     },
   };
 }

@@ -47,24 +47,29 @@ export function blocoPublicar(v) {
   if (info.erro) return `<div class="publicar">${titulo}<div class="erro">${esc(info.erro)}</div></div>`;
   if (!info.contas.length) return `<div class="publicar">${titulo}<div class="etapa">O Post for Me ainda não tem nenhuma rede conectada. Conecte as suas em <a href="https://app.postforme.dev" target="_blank" rel="noopener">app.postforme.dev</a> ou poste na mão.</div></div>`;
   // A network that does not take this carousel is off, with the reason.
-  const redes = info.contas.map(c => { const nao = carrossel && motivoDaRede(c.plataforma, v.carrossel?.slides || 0), aviso = nao || (carrossel ? AVISOS_CARROSSEL : AVISOS_REDE)[c.plataforma]; return `<label class="rede${nao ? ' desligada' : ''}"><input type="checkbox" data-conta="${esc(c.id)}" data-foco="conta-${esc(c.id)}"${nao ? ' disabled' : ''}><span>${esc(rotuloConta(c))}</span></label>`
+  const redes = info.contas.map(c => { const nao = recusaDe(v, c), aviso = nao || (carrossel ? AVISOS_CARROSSEL : AVISOS_REDE)[c.plataforma]; return `<label class="rede${nao ? ' desligada' : ''}"><input type="checkbox" data-conta="${esc(c.id)}" data-foco="conta-${esc(c.id)}"${nao ? ' disabled' : ''}><span>${esc(rotuloConta(c))}</span></label>`
     + (aviso ? `<div class="aviso-rede">${esc(aviso)}</div>` : ''); }).join('');
+  if (!temRede(v, info)) return `<div class="publicar">${titulo}${redes}</div>`;
   return `<div class="publicar">${titulo}${redes}<div class="titulo-bloco">Quando</div>
     <div class="quando"><label><input type="radio" name="quando" data-quando="agora" data-foco="agora">Publicar agora</label><label><input type="radio" name="quando" data-quando="agendar" data-foco="agendar">Agendar</label></div>
     <input type="datetime-local" data-campo="quando" aria-label="Dia e hora da publicação" hidden>
     <div class="acoes">${cancelar}</div></div>`;
 }
+// The networks that take this post; the others are off in the list, with the reason.
+const recusaDe = (v, c) => (ehCarrossel(v) ? motivoDaRede(c.plataforma, v.carrossel?.slides || 0) : null);
+const temRede = (v, info) => info.contas.some(c => !recusaDe(v, c));
 // The main button of a post that can be published: it publishes or, while a choice is missing, goes to it (levarAoQueFalta).
 export function barraPublicar(v) {
   const info = contasPFM.get(v.id), trava = ehCarrossel(v) ? ' data-trava' : '';
   if (!info || info.carregando) return '<button class="forte" disabled>Carregando suas redes…</button>';
-  return info.erro || !info.contas.length ? `<button class="forte" data-acao="aprovar"${trava}>Postar na mão</button>` : `<button class="forte" data-acao="publicar"${trava}>Publicar</button>`;
+  return info.erro || !temRede(v, info) ? `<button class="forte" data-acao="aprovar"${trava}>Postar na mão</button>` : `<button class="forte" data-acao="publicar"${trava}>Publicar</button>`;
 }
-// The field with the choice that is missing, or null.
+const noFuturo = hora => new Date(hora).getTime() > Date.now() + 60_000;
+// The field with the choice that is missing (a time that has passed is one), or null.
 function oQueFalta(el, v) {
   const bloco = el.querySelector('.publicar'), hora = bloco?.querySelector('input[data-campo="quando"]'); if (!hora) return null;
   if (!bloco.querySelector('input[data-conta]:checked')) return bloco.querySelector('input[data-conta]:not(:disabled)');
-  return escolhaDe(v.id).quando === 'agendar' && !hora.value ? hora : null;
+  return escolhaDe(v.id).quando === 'agendar' && !noFuturo(hora.value) ? hora : null;
 }
 export function levarAoQueFalta(el, v) {
   const campo = oQueFalta(el, v); if (!campo) return false;
@@ -99,7 +104,7 @@ export function pedidoDePublicacao(el, id) {
   if (escolhaDe(id).quando !== 'agendar') return { contas, quando: null };
   const ms = new Date(el.querySelector('.publicar input[data-campo="quando"]').value).getTime();
   if (!Number.isFinite(ms)) throw new Error('Escolha o dia e a hora.');
-  if (ms <= Date.now() + 60_000) throw new Error('Escolha um horário daqui pra frente.');
+  if (!noFuturo(ms)) throw new Error('Escolha um horário daqui pra frente.');
   return { contas, quando: new Date(ms).toISOString() };
 }
 

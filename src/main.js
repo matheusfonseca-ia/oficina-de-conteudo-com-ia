@@ -1,14 +1,15 @@
 import * as THREE from 'three';
 import { makePlinth, makeDesk, makeChair, makeRobot, poseWork, makeWalkway, makeWarnSprite, makePlant, makeServerRack, PLINTH_H } from './builders.js';
-import { LAYOUT, ORDEM, CORES, ROBOS, LADO_PLACA, LARGURA_COLUNA } from './layout.js';
+import { LAYOUT, ORDEM, CORES, coresDaSala, NOMES, ROBOS, LADO_PLACA, LARGURA_COLUNA } from './layout.js';
 import { camadaDeCima } from './camadas.js';
+import { criarContorno } from './contorno.js';
 import { criarTela } from './tela.js';
 import { decorar, mobiliar } from './decor.js';
 import { initLeds } from './leds.js';
 import { makeIlhaRedonda, makeDomo } from './chefe.js';
 
 // The scene, camera, zoom and focus are the Oficina's (projetos/agents-office/src/main.js), trimmed to
-// five rooms with one desk each. The Oficina de Conteúdo only runs in the Oficina's dark mode.
+// five rooms with one desk each.
 const DEPTS = Object.fromEntries(Object.entries(CORES).map(([k, c]) => [k, { chip: c.chip, ink: c.ink, floor: c.piso, led: c.led }]));
 // "palco": the first visit (onboarding and guide). No panel, no cards; one box on the right takes its place.
 const noPalco = () => document.body.classList.contains('palco');
@@ -34,10 +35,13 @@ const SR_ = new THREE.Vector3(1, 0, -1).normalize();
 const overviewXs = Object.values(LAYOUT).flatMap(L => [-1, 1].flatMap(x => [-1, 1].map(z =>
   ((L.pos[0] + x * L.w / 2) - (L.pos[1] + z * L.d / 2)) / Math.SQRT2)));
 const overviewWidth = Math.max(...overviewXs) - Math.min(...overviewXs);
+// A small window: shorter cards, that leave more room for the scene (.badge.resumida in src/shell.html).
+const cartoesMinimos = () => innerWidth < 900; // only the name, the mark and the way in (.badge.minima)
+const cartoesResumidos = () => innerHeight < 780 || innerWidth - PAINEL() < 1000;
 function overviewZoom() {
   const panel = PAINEL();
   // Side margins leave room for the front room cards and island shadows.
-  const fit = (innerWidth - panel - (noPalco() ? 90 : 440)) * (2 * FR) / (overviewWidth * innerHeight);
+  const fit = (innerWidth - panel - (noPalco() ? 90 : cartoesResumidos() ? 250 : 440)) * (2 * FR) / (overviewWidth * innerHeight);
   return Math.max(0.3, Math.min(OVERVIEW.zoom, fit));
 }
 function overviewPos() {
@@ -77,7 +81,9 @@ function bezier(t) {
   return ((ay * u + by) * u + cy) * u;
 }
 
+const semVoo = matchMedia('(prefers-reduced-motion: reduce)'); // who asked for less motion gets there at once
 function flyTo(targetPos, zoom, dur = 800, opts = {}) {
+  if (semVoo.matches) { dur = 1; opts = { ...opts, arc: 0 }; }
   tween = {
     t0: performance.now(), dur,
     fromT: view.target.clone(), toT: new THREE.Vector3(...targetPos),
@@ -85,9 +91,10 @@ function flyTo(targetPos, zoom, dur = 800, opts = {}) {
     arc: opts.arc || 0, onDone: opts.onDone,
   };
 }
+function voltarPraCasa(dur) { flyTo(overviewPos(), overviewZoom(), dur); tween.praCasa = true; } // to see the whole office
 function tickTween(now) {
   if (!tween) return;
-  const k = Math.min(1, (now - tween.t0) / tween.dur);
+  const k = Math.max(0, Math.min(1, (now - tween.t0) / tween.dur)); // a frame may carry an earlier time than the click that came just before it
   const e = bezier(k);
   view.target.lerpVectors(tween.fromT, tween.toT, e);
   view.zoom = tween.fromZ + (tween.toZ - tween.fromZ) * e;
@@ -96,13 +103,14 @@ function tickTween(now) {
     const cb = tween.onDone;
     view.arc = 0; tween = null;
     if (cb) cb();
+    reolhar = true;
   }
 }
 
-/* ---------- lights (Oficina main.js 108–129, then setDark(true) below) ---------- */
-const hemi = new THREE.HemisphereLight(0xfdfff8, 0xd8d4c8, 0.85);
+/* ---------- lights (Oficina main.js 108–129; setTema below gives them the mode) ---------- */
+const hemi = new THREE.HemisphereLight();
 scene.add(hemi);
-const key = new THREE.DirectionalLight(0xfff1dd, 2.2);
+const key = new THREE.DirectionalLight();
 key.position.set(-60, 90, 20);
 key.castShadow = true;
 key.shadow.mapSize.set(2048, 2048);
@@ -116,7 +124,7 @@ scene.add(key);
 // shadow catcher — makes the pods float over the page
 const ground = new THREE.Mesh(
   new THREE.PlaneGeometry(500, 500),
-  new THREE.ShadowMaterial({ opacity: 0.13 })
+  new THREE.ShadowMaterial()
 );
 ground.rotation.x = -Math.PI / 2;
 ground.position.y = -7;
@@ -125,14 +133,13 @@ scene.add(ground);
 
 /* ---------- islands (Oficina main.js 140–152) ---------- */
 const hud = document.getElementById('hud');
-const clickTargets = []; // plinth meshes -> room key
 const ilhas = {};
 for (const [k, L] of Object.entries(LAYOUT)) {
   const g = new THREE.Group();
   g.position.set(L.pos[0], 0, L.pos[1]);
   const plinth = L.raio ? makeIlhaRedonda(L.raio, DEPTS[k].floor) : makePlinth(L.w, L.d, DEPTS[k].floor);
   g.add(plinth);
-  plinth.traverse(o => { if (o.isMesh) { o.userData.dept = k; o.userData.sala = k; clickTargets.push(o); } });
+  plinth.traverse(o => { if (o.isMesh) o.userData.dept = k; });
   plinth.children[0].userData.part = 'plinth'; plinth.children[1].userData.part = 'floor'; // dark mode re-tints these
   scene.add(g);
   ilhas[k] = { grupo: g, L };
@@ -214,7 +221,7 @@ for (const k of ORDEM) {
   const assento = base.clone().add(rot(new THREE.Vector3(0, 0, 1.7 * ESCALA)));
   robo.position.copy(assento);
   robo.rotation.y = ANG + Math.PI; // face the monitor
-  robo.traverse(o => { if (o.isMesh) { o.userData.dept = k; o.userData.sala = k; clickTargets.push(o); } });
+  robo.traverse(o => { if (o.isMesh) o.userData.dept = k; });
   scene.add(robo);
 
   const aviso = makeWarnSprite();
@@ -223,7 +230,7 @@ for (const k of ORDEM) {
 
   // name pill (HTML) — clickable, same as clicking the room
   const pill = document.createElement('div');
-  pill.className = 'pill';
+  pill.className = 'pill'; pill.dataset.sala = k;
   pill.innerHTML = '<span class="star">★</span>' + ROBOS[k].nome;
   pill.addEventListener('click', () => clicarSala(k));
   hud.appendChild(pill);
@@ -242,7 +249,7 @@ for (const k of ORDEM) {
     centro: new THREE.Vector3(L.pos[0], 0, L.pos[1]), estado: 'ocioso', bob: Math.random() * 10 };
 }
 
-// The boss runs the Cérebro (what the Oficina knows about you): clicking him opens that form (src/formularios.js).
+// The boss runs the Cérebro (what the Oficina knows about you): clicking him, or his island, opens that form (src/formularios.js).
 const abrirChefe = () => dispatchEvent(new CustomEvent('abrir-chefe'));
 
 /* ---------- the boss: one desk in the middle of the dome, facing the camera ---------- */
@@ -263,49 +270,74 @@ const chefe = (() => {
   const assento = base.clone().add(new THREE.Vector3(0, 0, 1.7 * ESCALA_CHEFE).applyAxisAngle(new THREE.Vector3(0, 1, 0), ANG + Math.PI));
   robo.position.copy(assento);
   robo.rotation.y = ANG; // faces the camera
-  robo.traverse(o => { if (o.isMesh) { o.userData.dept = 'cerebro'; o.userData.sala = 'cerebro'; o.userData.chefe = true; clickTargets.push(o); } });
+  robo.traverse(o => { if (o.isMesh) o.userData.dept = 'cerebro'; });
   scene.add(robo);
-  const pill = document.createElement('div');
-  pill.className = 'pill';
-  pill.innerHTML = '<span class="star">★</span>CHEFE';
+  // He has no card: his name is the button that opens his window.
+  const pill = document.createElement('button');
+  pill.type = 'button'; pill.className = 'pill do-chefe'; pill.dataset.sala = 'cerebro';
+  pill.innerHTML = '<span class="star">★</span>Falar com o chefe ›';
   pill.title = 'O que a Oficina sabe sobre você';
-  pill.addEventListener('click', () => { enterFocus('cerebro'); abrirChefe(); });
+  pill.addEventListener('click', () => clicarSala('cerebro'));
   hud.appendChild(pill);
   return { robo, pill, estado: 'ocioso', bob: Math.random() * 10 };
 })();
 
-/* ---------- room cards: the Oficina's compact department badges (main.js 343–378) ---------- */
+/* ---------- room cards: the Oficina's compact department badges (main.js 343–378) ----------
+   src/painel.js writes what is in them. The button at the end is the way in for the keyboard and stays the same element: a new reading
+   of the state never takes the focus from it. */
 const placas = {};
 for (const k of ORDEM) {
   const b = document.createElement('div');
-  b.className = 'badge badge--compact';
+  b.className = 'badge badge--compact da-sala'; b.style.cssText = coresDaSala(k);
   b.dataset.dept = k; b.dataset.sala = k;
-  b.style.setProperty('--sw', CORES[k].chip);
-  b.setAttribute('role', 'button');
-  b.tabIndex = 0;
-  b.addEventListener('keydown', e => { if (e.target !== b) return; if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); clicarSala(k); } });
-  b.addEventListener('click', e => { if (!e.target.closest('button')) clicarSala(k); });
+  b.setAttribute('role', 'group'); b.setAttribute('aria-label', NOMES[k]); b.tabIndex = -1;
+  b.innerHTML = '<div class="b-corpo"></div><button type="button" class="b-abrir">Abrir ›</button>';
+  b.addEventListener('keydown', e => { if (e.target !== b) return; if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); clicarNaPlaca(k); } });
+  b.addEventListener('click', e => { if (!e.target.closest('button:not(.b-abrir)')) clicarNaPlaca(k); });
   hud.appendChild(b);
   const L = LAYOUT[k];
   placas[k] = {
-    el: b, lado: LADO_PLACA[k],
+    el: b, lado: LADO_PLACA[k], caso: null,
     cantos: [-1, 1].flatMap(x => [-1, 1].map(z => new THREE.Vector3(L.pos[0] + x * L.w / 2, PLINTH_H, L.pos[1] + z * L.d / 2))),
   };
 }
 
-/* ---------- focus dim: unfocused rooms genuinely darken in-scene (Oficina main.js 280–314) ---------- */
-let focusDimTarget = 0, focusDim = 0;
-const dimSwapped = [];
-const dimCache = new Map();
+/* ---------- what a click can hit: one invisible volume per room, from the bottom of the island to the top of its walls ----------
+   They are never drawn and are not in the scene. The nearest one wins, so whoever is in front on the screen gets the click. The boss has
+   his island and the dome over it. */
+const ALTURA_SALA = 7.6; // the walls and the TVs end at 7.5
+const volumes = Object.entries(LAYOUT).flatMap(([k, L]) => {
+  const alto = L.raio ? PLINTH_H : PLINTH_H + ALTURA_SALA, base = new THREE.Mesh(L.raio ? new THREE.CylinderGeometry(L.raio, L.raio, alto, 32) : new THREE.BoxGeometry(L.w, alto, L.d));
+  base.position.set(L.pos[0], alto / 2 - PLINTH_H, L.pos[1]);
+  const partes = [base];
+  if (L.raio) { const cupula = new THREE.Mesh(new THREE.SphereGeometry(L.raio, 24, 8, 0, Math.PI * 2, 0, Math.PI / 2)); cupula.position.set(L.pos[0], 0, L.pos[1]); partes.push(cupula); }
+  for (const m of partes) { m.userData.sala = k; m.updateMatrixWorld(); }
+  return partes;
+});
+
+/* ---------- focus dim: the other rooms go back towards the page (Oficina main.js 280–314) ----------
+   On the dark page that is darker, as in the Oficina. On the light one it is a mist of the colour of the page over them: a paler material is
+   not enough, because what gets no sun (the walls) stays dark whatever its colour is. The mist is the glow of the twin; a picture (a screen,
+   a board) has none and goes transparent instead, over its own frame. */
+let focusDimTarget = 0, focusDim = 0, temaClaro = false;
+const NEVOA = 0.74, PAGINA = new THREE.Color(0xfdfff8); // how much of the page is over them; --cream of the light page
+const dimSwapped = [], nevoa = new THREE.Color();
+const dimCache = new Map(); // material → its twin
 function dimTwin(m) {
-  if (!dimCache.has(m.uuid)) {
-    const d = m.clone();
-    d.userData.baseColor = m.color.clone();
-    const l = (m.color.r + m.color.g + m.color.b) / 3;
-    d.userData.dimColor = new THREE.Color(l * 0.40 + 0.10, l * 0.40 + 0.10, l * 0.38 + 0.09);
-    dimCache.set(m.uuid, d);
+  if (!dimCache.has(m)) {
+    const d = m.clone(); d.userData = { baseColor: new THREE.Color(), dimColor: new THREE.Color(), dimGlow: new THREE.Color(), dimOpacity: 1 };
+    if (m.map) d.transparent = true; // from the start: turning it on later would be another shader
+    dimCache.set(m, d); coresDoGemeo(m, d);
   }
-  return dimCache.get(m.uuid);
+  return dimCache.get(m);
+}
+function coresDoGemeo(m, d) {
+  const u = d.userData, l = (m.color.r + m.color.g + m.color.b) / 3;
+  u.baseColor.copy(m.color); if (m.emissive) u.dimGlow.copy(m.emissive); u.dimOpacity = m.opacity; u.nevoa = 0;
+  if (!temaClaro) return void u.dimColor.setRGB(l * 0.40 + 0.10, l * 0.40 + 0.10, l * 0.38 + 0.09);
+  if (m.map) { u.dimColor.copy(m.color); u.dimOpacity = m.opacity * (1 - NEVOA); return; }
+  u.dimColor.setScalar(l * (1 - NEVOA));
+  if (m.emissive) { u.dimGlow.multiplyScalar(1 - NEVOA); u.nevoa = NEVOA; } else u.dimColor.add(nevoa.copy(PAGINA).multiplyScalar(NEVOA));
 }
 function applySceneDim(deptKey) {
   restoreSceneDim();
@@ -324,29 +356,36 @@ function restoreSceneDim() {
 function tickDim(dt) {
   focusDim += (focusDimTarget - focusDim) * (1 - Math.exp(-dt * 5));
   if (focusDimTarget === 0 && focusDim < 0.02 && dimSwapped.length) restoreSceneDim();
-  for (const m of dimCache.values())
-    m.color.copy(m.userData.baseColor).lerp(m.userData.dimColor, focusDim);
+  for (const [m, d] of dimCache) {
+    const u = d.userData; d.color.copy(u.baseColor).lerp(u.dimColor, focusDim);
+    d.emissive?.copy(m.emissive).lerp(u.dimGlow, focusDim);
+    if (u.nevoa) d.emissive.add(nevoa.copy(PAGINA).multiplyScalar(u.nevoa * focusDim / d.emissiveIntensity)); // its own intensity, now: the antenna changes it (src/painel.js)
+    d.opacity = m.opacity + (u.dimOpacity - m.opacity) * focusDim;
+  }
 }
 
-/* ---------- dark mode, always on (Oficina main.js 551–575) ---------- */
-const DARK = { plinth: 0x2c2d2b, walkway: 0x303230, ground: 0x1b1c1a, floor: 0x09090a }; // floor: black — the island's colour lives in its LED strip
-function setDark() {
-  document.body.classList.add('dark');
-  scene.traverse(o => {
-    if (!o.isMesh || !o.userData.part) return;
-    // own material first: builders' mat() cache shares it by colour, and the rooms' decor uses the same colours
-    o.material = o.material.clone();
-    const m = o.material; if (!m.userData.base) m.userData.base = m.color.clone();
-    if (o.userData.part === 'plinth') m.color.set(DARK.plinth);
-    else if (o.userData.part === 'walkway') m.color.set(DARK.walkway);
-    else if (o.userData.part === 'floor') m.color.set(DARK.floor);
-  });
-  leds.setDark(true);
-  hemi.color.set(0x8e95a3); hemi.groundColor.set(0x14151a); hemi.intensity = 0.75;
-  key.color.set(0xe4e9f2); key.intensity = 1.5;
-  ground.material.opacity = 0.35;
+/* ---------- dark and light (Oficina main.js 545–571) ----------
+   The materials of the islands and walkways are cloned once, here: builders' mat() shares them by colour with the decor of the rooms.
+   Changing the mode only writes colours, also in the twins of a room in focus: nothing is created, and going back gives the same ones.
+   The TVs and the monitors stay dark in both, like real screens. */
+const ESCURO = { plinth: 0x2c2d2b, walkway: 0x303230, floor: 0x09090a }; // floor: black — the island's colour lives in its LED strip
+const LUZ = {
+  escuro: { ceu: 0x8e95a3, chao: 0x14151a, hemi: 0.75, sol: 0xe4e9f2, key: 1.5, sombra: 0.35 },
+  claro: { ceu: 0xfdfff8, chao: 0xd8d4c8, hemi: 0.85, sol: 0xfff1dd, key: 2.2, sombra: 0.13 },
+};
+const doChao = [];
+scene.traverse(o => { if (!o.isMesh || !o.userData.part) return; const m = o.material = o.material.clone(); doChao.push({ m, claro: m.color.clone(), escuro: new THREE.Color(ESCURO[o.userData.part]) }); });
+let contorno = null; // made below, with ESC
+function setTema(claro) {
+  const luz = LUZ[claro ? 'claro' : 'escuro']; temaClaro = claro;
+  document.body.classList.toggle('claro', claro);
+  for (const c of doChao) c.m.color.copy(claro ? c.claro : c.escuro);
+  for (const [m, d] of dimCache) coresDoGemeo(m, d);
+  leds.setDark(!claro); domo.tema(claro); contorno?.tema(claro);
+  hemi.color.set(luz.ceu); hemi.groundColor.set(luz.chao); hemi.intensity = luz.hemi;
+  key.color.set(luz.sol); key.intensity = luz.key; ground.material.opacity = luz.sombra;
 }
-setDark();
+setTema(document.body.classList.contains('claro')); // the page comes from the server with the one that was chosen
 
 /* ---------- wheel zoom, drag pan, click (Oficina main.js 419–546) ---------- */
 const ray = new THREE.Raycaster();
@@ -356,6 +395,11 @@ function worldAt(nx, ny) {
   const p = new THREE.Vector3();
   ray.ray.intersectPlane(groundPlane, p);
   return p;
+}
+// The room under a point of the screen (null: the floor).
+function salaEm(x, y) {
+  ray.setFromCamera(new THREE.Vector2((x / innerWidth) * 2 - 1, -(y / innerHeight) * 2 + 1), camera);
+  return ray.intersectObjects(volumes, false)[0]?.object.userData.sala || null;
 }
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 let focused = null; // room key when zoomed into a room
@@ -393,28 +437,49 @@ addEventListener('pointermove', (e) => {
     drag.x = e.clientX; drag.y = e.clientY;
   }
 });
+// The same on a card, a name, the boss's button or the balloon: the browser would still call it a click. Their other buttons do not open a room.
+let puxando = null;
+hud.addEventListener('pointerdown', (e) => { puxando = { x: e.clientX, y: e.clientY, moveu: false }; }, true);
+addEventListener('pointermove', (e) => { if (puxando && Math.abs(e.clientX - puxando.x) + Math.abs(e.clientY - puxando.y) > 4) puxando.moveu = true; });
+hud.addEventListener('click', (e) => { // detail 0: the keyboard
+  if (e.detail && puxando?.moveu && !e.target.closest('[data-acao]')) { e.stopPropagation(); e.preventDefault(); }
+  puxando = null;
+}, true);
 const ouvintesClique = [];
 addEventListener('pointerup', (e) => {
   if (!drag) return;
   const wasDrag = drag.moved;
   drag = null;
   if (wasDrag || e.target !== canvas) return;
-  const nx = (e.clientX / innerWidth) * 2 - 1, ny = -(e.clientY / innerHeight) * 2 + 1;
-  ray.setFromCamera(new THREE.Vector2(nx, ny), camera);
-  const hits = ray.intersectObjects(clickTargets, false);
-  if (hits.length) {
-    const k = hits[0].object.userData.sala;
-    if (hits[0].object.userData.chefe) abrirChefe();
-    if (k) clicarSala(k);
-  }
+  const k = salaEm(e.clientX, e.clientY);
+  if (k) clicarSala(k);
 });
 // double-click empty space → straight back to overview
 canvas.addEventListener('dblclick', (e) => {
   if (travada) return;
-  const nx = (e.clientX / innerWidth) * 2 - 1, ny = -(e.clientY / innerHeight) * 2 + 1;
-  ray.setFromCamera(new THREE.Vector2(nx, ny), camera);
-  if (!ray.intersectObjects(clickTargets, false).length) zoomOut();
+  if (!salaEm(e.clientX, e.clientY)) zoomOut();
 });
+
+/* ---------- the room under the mouse: its outline, its card and "Abrir Edição" ----------
+   Looked up at most once per frame, and only after the mouse, the zoom or the end of a flight changed what may be under it. */
+const dica = document.createElement('div');
+dica.id = 'dica'; dica.hidden = true; dica.setAttribute('aria-hidden', 'true'); hud.appendChild(dica); // the cards already say it to who does not see
+let mouse = null, reolhar = false, sobre = null;
+addEventListener('pointermove', (e) => { mouse = e.pointerType === 'touch' ? null : { x: e.clientX, y: e.clientY, alvo: e.target }; reolhar = true; });
+for (const ev of ['pointerup', 'wheel', 'blur']) addEventListener(ev, () => { reolhar = true; }, { passive: true });
+document.documentElement.addEventListener('pointerleave', () => { mouse = null; reolhar = true; });
+function olhar() {
+  reolhar = false;
+  const livre = mouse && !drag?.moved && !travada && !noPalco() && !camadaDeCima(), naCena = livre && mouse.alvo === canvas;
+  const k = naCena ? salaEm(mouse.x, mouse.y) : (livre && mouse.alvo.closest?.('#hud [data-sala]')?.dataset.sala) || null;
+  if (k !== sobre) {
+    for (const [sala, liga] of [[sobre, false], [k, true]]) for (const el of sala ? [placas[sala]?.el, salas[sala]?.pill || chefe.pill] : []) el?.classList.toggle('sobre', liga);
+    sobre = k; dica.textContent = k === 'cerebro' ? 'Falar com o chefe' : k ? `Abrir ${NOMES[k]}` : '';
+  }
+  canvas.style.cursor = naCena && k ? 'pointer' : '';
+  dica.hidden = !(naCena && k); // on a card or a name, the button is right there
+  if (!dica.hidden) dica.style.transform = `translate(${Math.min(mouse.x + 16, innerWidth - 170)}px,${Math.min(mouse.y + 20, innerHeight - 44)}px)`;
+}
 addEventListener('keydown', (e) => {
   if (travada) return;
   const cima = camadaDeCima()?.id; if (cima && !(cima === 'sala' && e.key >= '1' && e.key <= '5')) return; // under a window nothing moves; from a room the numbers go to another
@@ -438,7 +503,7 @@ document.getElementById('zHome').addEventListener('click', zoomOut);
 
 function zoomOut() {
   if (focused) { exitFocus(true); return; }
-  flyTo(overviewPos(), overviewZoom(), 550);
+  voltarPraCasa(550);
   syncOverviewBtn();
 }
 document.getElementById('overviewBtn').addEventListener('click', zoomOut);
@@ -472,21 +537,23 @@ function enterFocus(k) {
   placas[k]?.el.classList.add('foco');
   syncOverviewBtn();
 }
-// What a click on a room asks for, always: the camera and, for who listens (src/janela.js), the window.
-function clicarSala(k) { enterFocus(k); ouvintesClique.forEach(f => f(k)); }
+// What a click on a room asks for, always: the camera and, for who listens (src/janela.js), the window. The centre is the boss's.
+// `daPlaca`: the card names what waits first, so that is what it opens.
+function clicarSala(k, daPlaca = false) { enterFocus(k); if (k === 'cerebro') abrirChefe(); else ouvintesClique.forEach(f => f(k, daPlaca)); reolhar = true; }
+const clicarNaPlaca = k => clicarSala(k, true);
 function exitFocus(flyOut = true) {
   if (!focused) return;
   placas[focused]?.el.classList.remove('foco');
   focused = null;
   focusDimTarget = 0;
   vignette.classList.remove('on');
-  if (flyOut) flyTo(overviewPos(), overviewZoom(), 700);
+  if (flyOut) voltarPraCasa(700);
   syncOverviewBtn();
 }
 // the panel opening/closing (L) re-frames without leaving focus
 function enquadrar() {
   if (focused) { const t = focusTarget(focused); flyTo(t.pos, t.zoom, 600); }
-  else flyTo(overviewPos(), overviewZoom(), 550);
+  else voltarPraCasa(550);
 }
 
 /* ---------- pose by state (Oficina poses: type · wave · slump · sip) ---------- */
@@ -513,75 +580,125 @@ function toScreen(p) {
   return [(v3.x * 0.5 + 0.5) * innerWidth, (-v3.y * 0.5 + 0.5) * innerHeight];
 }
 function smooth(a, b, x) { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
+function vestir(d, resumida, minima) {
+  if (d.resumida !== resumida) d.el.classList.toggle('resumida', d.resumida = resumida);
+  if (d.minima !== minima) d.el.classList.toggle('minima', d.minima = minima);
+}
+// The size a card has next to its room, also while it is the small one on the floor. Measured again only when what it says or the
+// window changes.
+function tamanhoAoLado(d, resumida, minima) {
+  const caso = `${resumida} ${minima}`;
+  if (d.caso !== caso) { const antes = [d.resumida, d.minima]; vestir(d, resumida, minima); d.tamanho = { w: d.el.offsetWidth, h: d.el.offsetHeight }; d.caso = caso; if (antes[0] !== undefined) vestir(d, ...antes); }
+  return d.tamanho;
+}
 function tickLOD() {
   const z = view.zoom;
   const limpo = document.body.classList.contains('limpo') || noPalco();
   const rightEdge = innerWidth - (limpo ? 0 : LARGURA_COLUNA + 26);
-  const badgeScale = (1.02 - 0.3 * smooth(1.2, 2.6, z)) * clamp(innerHeight / 850, 0.85, 1) *
-    Math.max(0.68, Math.min(1, (rightEdge - 16) / 1050));
-  const gap = 24 * badgeScale;
-  for (const k of ORDEM) {
-    const d = placas[k];
-    if (limpo || focused === k) { d.el.style.opacity = limpo ? 0 : 1; if (limpo) continue; }
-    const corners = d.cantos.map(toScreen);
+  // Cards are drawn at their real size at any zoom, so what they say can always be read. Next to their rooms while the whole office is in
+  // view, shorter in a small window (.resumida). Close, or when the edge of the screen would push one away from its room, it becomes the
+  // smallest one (.minima: name, mark and the way in) and goes on the floor of its own room, where it covers no other.
+  const resumida = cartoesResumidos(), minima = cartoesMinimos(), perto = z > 1.25, topo = 12 + 46 * smooth(1.2, 1.45, z), gap = minima ? 8 : resumida ? 12 : 22;
+  // The corners belong to the buttons of the page: the way back, the help and the zoom.
+  const segura = (l, t, w, h, embaixo) => [clamp(l, 8, Math.max(8, rightEdge - w)), clamp(t, topo, Math.max(topo, innerHeight - h - embaixo))];
+  const doChefe = (([x, y], w, h) => ({ x: x - w / 2, y: y - h * 0.6, w, h }))(toScreen(new THREE.Vector3(1, 0, 1).setLength(LAYOUT.cerebro.raio)), chefe.pill.offsetWidth, chefe.pill.offsetHeight);
+  { // the boss's button, on the front edge of his island: over the dome it would cover him, and the room behind
+    chefe.pill.style.display = limpo ? 'none' : 'block';
+    chefe.pill.style.transform = `translate(${doChefe.x}px,${doChefe.y}px)`; // a button: always at its real size
+    chefe.pill.style.opacity = focused && focused !== 'cerebro' ? 1 - 0.85 * focusDim : 1;
+  }
+  const bate = (a, b, folga = 4) => a.x < b.x + b.w + folga && a.x + a.w + folga > b.x && a.y < b.y + b.h + folga && a.y + a.h + folga > b.y;
+  // His button is always whole: in a small window a card over it goes a little up or down.
+  const semCobrir = (x, y, w, h) => (!bate({ x, y, w, h }, doChefe) ? y : y + h / 2 < doChefe.y + doChefe.h / 2 ? doChefe.y - h - 4 : doChefe.y + doChefe.h + 4);
+  const lugares = limpo ? [] : ORDEM.map(k => {
+    const d = placas[k], corners = d.cantos.map(toScreen);
     const xs = corners.map(p => p[0]), ys = corners.map(p => p[1]);
     const minX = Math.min(...xs), maxX = Math.max(...xs);
     const minY = Math.min(...ys), maxY = Math.max(...ys);
     // Each card stays on its room's assigned side, including during pan and zoom.
-    const bh = d.el.offsetHeight * badgeScale, bw = d.el.offsetWidth * badgeScale;
+    const { w, h } = tamanhoAoLado(d, resumida, minima), fora = resumida ? 0.64 : 0.38; // how much of a corner card is past its room
     let left, top;
     if (d.lado.startsWith('top')) {
-      left = (minX + maxX - bw) / 2;
-      if (d.lado === 'top-left') left = minX - bw * 0.38;
-      if (d.lado === 'top-right') left = maxX - bw * 0.62;
-      top = minY - bh - gap;
-    } else if (d.lado === 'bottom') {
-      left = (minX + maxX - bw) / 2;
-      top = maxY + gap;
+      left = (minX + maxX - w) / 2;
+      if (d.lado === 'top-left') left = minX - w * fora;
+      if (d.lado === 'top-right') left = maxX - w * (1 - fora);
+      top = minY - h - gap;
     } else {
-      left = d.lado === 'left' ? minX - bw - gap : maxX + gap;
-      top = minY + (maxY - minY) * 0.3 - 50 * badgeScale; // from the title down: a taller card never climbs over the room behind
+      left = d.lado === 'left' ? minX - w - gap : maxX + gap;
+      top = minY + (maxY - minY) * 0.3 - (minima ? 14 : 50); // from the title down: a taller card never climbs over the room behind
     }
     // Stop at the viewport edge continuously; never jump to another free slot.
-    const x = clamp(left, 8, Math.max(8, rightEdge - bw));
-    const y = clamp(top, 12, Math.max(12, innerHeight - bh - 12));
-    d.el.style.transform = `translate(${x}px,${y}px) scale(${badgeScale})`;
-    d.el.style.opacity = focused === k ? 1 : 1 - 0.75 * focusDim; // unfocused cards recede with the scene
+    const [x, seguro] = segura(left, top, w, h, d.lado.endsWith('right') ? 170 : 62), y = semCobrir(x, seguro, w, h);
+    return { k, d, minX, maxX, minY, maxY, x, y, w, h, noChao: perto || Math.abs(x - left) > w * 0.35 || Math.abs(y - top) > h * 0.25 };
+  });
+  for (const [i, l] of lugares.entries()) if (!l.noChao) l.noChao = lugares.slice(0, i).some(o => !o.noChao && bate(o, l)); // pushed against another at the edge
+  const postas = [doChefe]; // the ones next to their rooms choose first
+  for (const l of lugares.sort((a, b) => a.noChao - b.noChao)) {
+    const { k, d, noChao } = l, [cx, cy] = toScreen(salas[k].centro);
+    vestir(d, resumida || noChao, minima || noChao);
+    const w = d.el.offsetWidth, h = d.el.offsetHeight;
+    // A room out of the view has no card: it would only cover another one. Who is there leaves a little later than it arrives: on the
+    // line between the two, a slow drag would make it blink.
+    const some = d.mostra ? 12 : 0;
+    let { x, y } = l, aVista = cx >= -some && cx <= rightEdge + some && cy >= -some && cy <= innerHeight + some;
+    if (noChao) { // the front half of the floor: the robot and its name are at the back
+      [x, y] = segura(cx - w / 2, cy + (l.maxY - l.minY) * 0.12 - h / 2, w, h, 62);
+      if (y + h > innerHeight - 165) x = Math.min(x, rightEdge - 72 - w);
+      const largo = l.maxX - l.minX, folgada = largo > w * 1.2, livre = semCobrir(x, y, w, h);
+      // Over a smaller room it could end on the next one: not on the middle of it.
+      const meioDe = o => ({ x: o.minX + (o.maxX - o.minX) * 0.35, y: o.minY + (o.maxY - o.minY) * 0.35, w: (o.maxX - o.minX) * 0.3, h: (o.maxY - o.minY) * 0.3 });
+      if (folgada || !lugares.some(o => o !== l && bate(meioDe(o), { x, y: livre, w, h }, 0))) y = livre;
+      // From afar a card is bigger than a room: one that left its own, or that would cover another card, helps nobody. Over a room with
+      // place to spare, the column and the buttons of the page may push it a little past the edge.
+      const mx = x + w / 2, my = y + h / 2, longe = folgada ? largo * (d.mostra ? 0.28 : 0.22) : 0;
+      aVista &&= mx >= l.minX - longe && mx <= l.maxX + longe && my >= l.minY - (l.maxY - l.minY) && my <= l.maxY + h && !postas.some(p => bate(p, { x, y, w, h }, d.mostra ? 0 : 8));
+    }
+    d.mostra = aVista;
+    if (aVista) postas.push({ x, y, w, h });
+    // During the way back from a room, the card is there without being seen: the focus returns to the one that opened the room.
+    const volta = !!focused || !!tween?.praCasa;
+    d.el.style.transform = `translate(${x}px,${y}px)`;
+    d.el.style.visibility = aVista || volta ? '' : 'hidden';
+    d.el.style.pointerEvents = aVista ? '' : 'none';
+    d.el.style.opacity = !aVista ? 0 : focused === k ? 1 : 1 - 0.75 * focusDim; // unfocused cards recede with the scene
+    d.caixa = { x, y, w, h, noAlto: noChao || d.lado.startsWith('top'), direita: rightEdge, aVista };
   }
-  // name pills stay on at EVERY zoom — smaller when far, full-size when near
-  const pillScale = 0.62 + 0.38 * smooth(1.2, 2.4, z);
-  { // the boss's pill, a little higher: he sits behind his desk
-    const p = chefe.robo.position;
-    const [sx, sy] = toScreen(v3.set(p.x, p.y + 4.6 * ESCALA_CHEFE, p.z).clone());
-    chefe.pill.style.display = limpo ? 'none' : 'block';
-    chefe.pill.style.transform = `translate(${sx}px,${sy}px) translate(-50%,-100%) scale(${pillScale})`;
-    chefe.pill.style.opacity = focused && focused !== 'cerebro' ? 1 - 0.85 * focusDim : 1;
-  }
+  // The names of the robots are always at their real size too, so they only show up where they fit: when a room is more than twice as wide as
+  // the longest of them, and over nothing else. In the whole office the cards already say whose each room is. Who is there leaves a little
+  // later, as the cards do.
+  const nomes = [...postas], maior = Math.max(...Object.values(salas).map(s => s.pill.offsetWidth));
   for (const [k, s] of Object.entries(salas)) {
-    const p = s.robo.position;
-    const [sx, sy] = toScreen(v3.set(p.x, p.y + 5.9 * 1.12 * ESCALA, p.z).clone());
+    const p = s.robo.position, [sx, sy] = toScreen(v3.set(p.x, p.y + 5.9 * 1.12 * ESCALA, p.z).clone()), sala = lugares.find(l => l.k === k);
     s.pill.style.display = limpo ? 'none' : 'block';
-    s.pill.style.transform = `translate(${sx}px,${sy}px) translate(-50%,-100%) scale(${pillScale})`;
+    const w = s.pill.offsetWidth, h = s.pill.offsetHeight, eu = { x: sx - w / 2, y: sy - h, w, h };
+    s.comNome = !!sala && sala.maxX - sala.minX > maior * (s.comNome ? 2 : 2.15) && !nomes.some(o => bate(o, eu, s.comNome ? 0 : 8));
+    if (s.comNome) nomes.push(eu);
+    s.pill.style.transform = `translate(${sx}px,${sy}px) translate(-50%,-100%)`;
+    s.pill.style.visibility = s.comNome ? '' : 'hidden';
     s.pill.style.opacity = focused && focused !== k ? 1 - 0.85 * focusDim : 1;
   }
 }
 
 const ticks = [];
 window.ESC = { salas, cena: scene, camera, toScreen, portas, ilhas, placas: Object.fromEntries(ORDEM.map(k => [k, placas[k].el])),
-  aoClicarSala: f => ouvintesClique.push(f), aoTick: f => ticks.push(f), enquadrar, entrar: enterFocus, visaoGeral: zoomOut,
-  focada: () => focused, view,
+  aoClicarSala: f => ouvintesClique.push(f), clicarNaPlaca, placaMudou: k => { placas[k].caso = null; }, caixaDaPlaca: k => placas[k].caixa, convidar: k => { convidada = k; }, aoTick: f => ticks.push(f), tema: setTema, enquadrar, entrar: enterFocus, visaoGeral: zoomOut,
+  focada: () => focused, parada: () => !tween, view,
   // For the onboarding and the guide: lock the camera, show a room (null = the whole Oficina) and make its robot wave.
   travar: sim => { travada = sim; drag = null; },
   apresentar: k => { acenando = k; if (k) enterFocus(k); else if (focused) exitFocus(true); else enquadrar(); } };
+let convidada = null; // the room the invitation points to (src/convite.js)
+contorno = window.ESC.contorno = criarContorno(window.ESC, { claro: document.body.classList.contains('claro') });
 
 /* ---------- boot ---------- */
 function resize() {
   renderer.setSize(innerWidth, innerHeight);
-  if (!focused && !tween) { view.target.set(...overviewPos()); view.zoom = overviewZoom(); }
+  // On the way back, the place it was flying to was for the size before.
+  if (!focused && (!tween || tween.praCasa)) { tween = null; view.arc = 0; reolhar = true; view.target.set(...overviewPos()); view.zoom = overviewZoom(); }
   applyCamera();
 }
 addEventListener('resize', resize);
 resize();
+document.fonts?.ready.then(() => { for (const k of ORDEM) placas[k].caso = null; }); // the cards were measured with another letter
 { // deterministic view hooks for headless screenshots: #view=edicao | #zoom=2.2
   const h = new URLSearchParams(location.hash.slice(1));
   if (h.get('zoom')) view.zoom = parseFloat(h.get('zoom')) || 1;
@@ -602,6 +719,8 @@ function loop(agora) {
   for (const [k, s] of Object.entries(salas)) posar(k, s, agora, dt);
   tickLOD();
   for (const f of ticks) f(agora, dt);
+  if (reolhar) olhar();
+  contorno.acender(sobre || convidada, { pulsar: !sobre }); contorno.tick(agora);
   syncOverviewBtn();
   renderer.render(scene, camera);
   requestAnimationFrame(loop);

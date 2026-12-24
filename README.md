@@ -36,18 +36,36 @@ O instalador confere tudo, prepara a Oficina e instala no seu Claude Code o coma
 
 1. No Claude Code, digite `/oficina-de-conteudo`. A Oficina abre no navegador (endereço `http://localhost:4540`).
 2. Na primeira vez, o **chefe** faz algumas perguntas sobre você e o seu negócio e sugere as suas pastas de conteúdo. Dá pra parar no meio e continuar depois.
-3. Logo em seguida começa o **guia**, que mostra cada sala de perto e o que ela faz. Pra ver de novo, clique em **Ver o guia**, no canto de baixo da tela. Ao lado dele, **Dúvidas** abre as perguntas mais comuns.
+3. Logo em seguida começa o **guia**, que mostra cada sala de perto e o que ela faz. Pra ver de novo, clique em **Ver o guia**, no canto de baixo da tela. Ao lado dele, **Dúvidas** abre as perguntas mais comuns e **Modo claro** troca as cores.
 4. Escolha como começar: **Tenho uma ideia** (a Pesquisa traz ideias e o Roteiro escreve o texto pra você gravar), **Novo carrossel** (veja "Carrosséis", mais abaixo) ou **Já gravei** / solte o vídeo bruto na tela (ele vai direto pra Edição).
-5. Quando a Oficina pedir, escolha o **formato** e o **estilo** do vídeo.
-6. Clique em **Assistir a prévia**: o vídeo toca ali mesmo, dentro da Oficina. Se gostou, aprove, e a Oficina gera o vídeo final na qualidade que você escolheu. Se não, escreva o que mudar e peça o ajuste. Desistiu no meio? Clique em **Cancelar a edição**: a sala para na hora e o vídeo fica em **Cancelados**, no fim da lista. Pra continuar, clique em **Voltar pra edição**.
+5. Quando a Oficina pedir, abra o vídeo na sala **Edição** e escolha o estilo: o de um vídeo que você já fez, ou **Escolher do zero**, pra decidir o formato, o visual, a música e os efeitos.
+6. Quando a edição terminar, assista ali mesmo, na sala **Edição** (**Ver maior** abre em tamanho grande). Se gostou, clique em **Aprovar e exportar**, e a Oficina gera o vídeo final na qualidade que você escolheu. Se não, clique em **Modificar** e escreva o que mudar. Desistiu no meio? Clique em **Cancelar a edição**: a sala para na hora e o vídeo fica em **Cancelados**, no fim da coluna da direita. Pra continuar, clique em **Voltar pra edição**.
 7. Escolha uma das três legendas e aprove. Com o Post for Me conectado, marque as redes e clique em **Publicar** (agora) ou em **Agendar**. Sem ele, copie o texto, baixe o vídeo e poste na mão.
-8. O vídeo fica guardado em **Prontos**, com a legenda, pra você assistir, copiar ou editar de novo quando quiser.
+8. O vídeo fica guardado em **Prontos**, na coluna da direita, com a legenda, pra você assistir, copiar ou editar de novo quando quiser.
 
 Se preferir, também dá pra abrir sem o Claude Code: `npm start` dentro da pasta.
 
-## As abas
+## As salas e a coluna
 
-No topo da lista tem seis abas. **Conteúdos** mostra em que pé está cada vídeo e cada carrossel e o que ele precisa de você. **Ideias**, **Roteiros**, **Edição**, **Postagem** e **Análise** guardam o trabalho de cada sala, sempre do mesmo jeito: pastas e, dentro delas, um cartão por vez, com setas pra passar e botões pra aprovar, modificar ou recusar. Clicar numa sala na cena abre a aba dela.
+**Pra abrir uma sala, clique nela no escritório**: no chão, nos móveis, no robô ou no botão da placa. O botão diz **Abrir** ou, quando a sala espera por você, o que falta (**Aprovar roteiro**, **Escolher estilo**...). As teclas de 1 a 5 fazem o mesmo.
+
+Cada sala abre numa janela grande: a lista fica na esquerda e o que você escolheu, na direita. No topo ficam as outras salas, com o número do que espera você em cada uma. Pra fechar, clique no × ou aperte Esc. O que você estava escrevendo continua lá quando você voltar.
+
+- **Pesquisa:** as suas pastas e as ideias
+- **Roteiro:** os roteiros pra ler e aprovar, os que esperam a gravação e os seus roteiros-modelo
+- **Edição:** o que está sendo editado agora, o estilo de cada vídeo, a prévia pra aprovar, os seus estilos e os cancelados
+- **Postagem:** as legendas, os slides dos carrosséis e a publicação
+- **Análise:** os relatórios e os resumos da semana
+
+**A coluna da direita** é um resumo. Em cima ficam os três botões de começar. Depois vêm **Esperando você** (o que falta você decidir), **Trabalhando** (o que as salas estão fazendo), **Prontos** e **Cancelados**. Clicar numa linha abre a sala certa, já naquele item.
+
+**Modo claro e escuro:** a Oficina abre no escuro. O botão **Modo claro**, embaixo, troca na hora, e a sua escolha fica guardada.
+
+## Acompanhar uma edição
+
+No topo da sala **Edição** aparece o vídeo que está sendo editado, em que passo ele está (Transcrição, Cortes, Gráficos, Legendas, Som e Conferência) e quanto falta. Embaixo, três números: quantos vídeos você editou no mês, quantos estão na fila e quanto tempo leva cada um, em média.
+
+O tempo é um palpite. A Oficina mede quanto demoram as suas edições e aprende com elas, por isso a primeira não mostra quanto falta. Se passar do previsto, aparece "Está demorando mais que o costume", e a edição continua normalmente. Com o Codex ou o OpenCode, os passos podem não aparecer.
 
 ## Carrosséis
 
@@ -61,7 +79,7 @@ O Roteiro escreve de 6 a 10 slides, a Edição monta e confere cada um e a Posta
 - trocar o estilo, o objetivo ou a chamada
 - aprovar tudo de uma vez, baixar os slides ou recusar
 
-**O seu estilo.** No primeiro carrossel, a Oficina pede pra criar o seu estilo, na aba **Edição**, em **Estilos de carrossel**. Mande as cores, a fonte, o logo e as fotos que tiver; o que faltar, ela propõe a partir do seu perfil. Você vê oito tipos de slide e aprova, pede mudança ou recusa. Dá pra ter mais de um estilo.
+**O seu estilo.** No primeiro carrossel, a Oficina pede pra criar o seu estilo, na sala **Edição**, em **Estilos de carrossel**. Mande as cores, a fonte, o logo e as fotos que tiver; o que faltar, ela propõe a partir do seu perfil. Você vê oito tipos de slide e aprova, pede mudança ou recusa. Dá pra ter mais de um estilo.
 
 **As suas fotos.** O Claude olha cada foto e escreve o que aparece nela, pra saber onde usar, e você pode corrigir. Vale JPG, PNG e WEBP. Foto do iPhone em HEIC precisa ser convertida antes.
 
@@ -69,7 +87,7 @@ Pra postar: o Instagram, o Facebook, o Threads, o LinkedIn e o TikTok recebem at
 
 ## Prontos
 
-Todo vídeo exportado e todo carrossel aprovado ficam em **Prontos**, na aba Conteúdos. Clique nele (ou em **Ver todos**) pra abrir o histórico. Ali você:
+Todo vídeo exportado e todo carrossel aprovado ficam em **Prontos**, no fim da coluna da direita. Clique ali pra abrir o histórico. Nele você:
 
 - assiste o vídeo ou passa os slides, e baixa o arquivo
 - copia a legenda, mesmo depois de postar
@@ -77,32 +95,34 @@ Todo vídeo exportado e todo carrossel aprovado ficam em **Prontos**, na aba Con
 - guarda o estilo de edição de um vídeo
 - clica em **Editar de novo**, nos vídeos
 
-**Editar de novo** faz outra versão sem apagar a que existe. Dá pra pedir **uma mudança só** (a Edição continua do mesmo vídeo e mexe no que você pediu) ou fazer **de outro jeito** (volta pra sua gravação e você escolhe outro formato, outro visual ou um estilo guardado). A legenda que você já tinha vai junto, então ninguém escreve tudo de novo.
+**Editar de novo** faz outra versão sem apagar a que existe. Dá pra pedir **uma mudança só** (a Edição continua do mesmo vídeo e mexe no que você pediu) ou fazer **de outro jeito** (volta pra sua gravação e você escolhe outro formato, outro visual ou o estilo de outro vídeo). A legenda que você já tinha vai junto, então ninguém escreve tudo de novo.
 
 ## Estilos de edição
 
-Na aba **Edição** ficam os seus estilos, pra você usar nos próximos vídeos. Um estilo pode vir de dois lugares:
+Quando uma gravação pede o formato e o estilo, a sala **Edição** mostra uma galeria: cada cartão é um estilo, com a imagem do vídeo de onde ele veio. Clique num cartão pra assistir e, se gostar, clique em **Usar este estilo**. O primeiro, com o selo **Último**, é a última escolha que você fez. Com mais de uma gravação esperando, dá pra **Usar em todos** de uma vez. Quem não servir continua esperando, com o motivo. Pra escolher cada detalhe, clique em **Escolher do zero**.
 
-- **De um vídeo seu:** no histórico, clique em **Guardar este estilo de edição**. Ficam guardados o formato, o visual, a música, as cores e os ajustes que você pediu.
-- **De um vídeo que você gosta:** cole o link do Reels, TikTok, Short ou vídeo do YouTube em **Estilo novo** e clique em **Aprender este estilo** (ou mande o arquivo). A Edição assiste, mede os cortes, a legenda e as cores e monta o estilo. O link tem que ser de um vídeo, não de um perfil, com até 15 minutos.
+Um estilo pode vir de dois lugares:
 
-Quando um vídeo novo pedir o formato, escolha o estilo guardado e clique em **Usar neste vídeo**. Você pode mudar o nome e as regras de cada estilo, ou excluir.
+- **De um vídeo seu:** todo vídeo exportado entra sozinho na galeria, com o formato, o visual, a música, as cores e os ajustes que você pediu. Vídeos com as mesmas escolhas viram um cartão só. Se quiser dar um nome e mudar as regras, clique em **Guardar este estilo de edição**, em Prontos. Se não quiser ver um deles, abra o cartão e clique em **Não mostrar este**.
+- **De um vídeo que você gosta:** em **Estilos de vídeo**, cole o link do Reels, TikTok, Short ou vídeo do YouTube e clique em **Aprender este estilo** (ou mande o arquivo). A Edição assiste, mede os cortes, a legenda e as cores e monta o estilo. O link tem que ser de um vídeo, não de um perfil, com até 15 minutos.
+
+Em **Estilos de vídeo** fica a mesma galeria. Lá você muda o nome e as regras dos estilos guardados, ou exclui.
 
 Alguns vídeos a rede não deixa baixar sem login (acontece no Instagram). Nesse caso, baixe você mesmo e mande o arquivo. O estilo copia o jeito de editar, não o conteúdo: as falas, as imagens e a marca da outra pessoa não vêm junto.
 
 ## Ideias e roteiros
 
-Em **Ideias**, clique em **Pesquisa nova** e escreva sobre o que você quer falar. Dentro de uma pasta dá pra deixar em branco, que a Pesquisa decide pelo seu perfil. Cada ideia cai numa das suas pastas e traz:
+Na sala **Pesquisa**, escreva em **Pesquisa nova** sobre o que você quer falar e clique em **Pesquisar**. Dentro de uma pasta, em **Buscar ideias**, dá pra deixar o assunto em branco, que a Pesquisa decide pelo seu perfil. Cada ideia cai numa das suas pastas e traz:
 
 - a **ideia** e a **abertura**, a primeira frase pra você falar
 - a **referência**: um vídeo que já deu certo, com o link do post e do perfil
 - **por que deu certo** e **por que serve pra você**
 
-Use as setas pra passar de uma ideia pra outra. Em cada uma você pode **fazer vídeo**, **fazer carrossel** (ou os dois), **modificar** (escreva o que quer mudar) ou **recusar** (vai pras Recusadas, e dá pra recuperar). Escolher uma ideia não apaga as outras.
+As ideias de uma pasta aparecem lado a lado. Em cada uma você pode **fazer vídeo**, **fazer carrossel** (ou os dois), **modificar** (escreva o que quer mudar) ou **recusar** (vai pras Recusadas, e dá pra recuperar). Escolher uma ideia não apaga as outras.
 
-Pra comparar antes de escolher, clique em **Ver roteiro** na ideia, ou peça o roteiro de todas da pasta de uma vez. Cada roteiro usa o seu plano do Claude, por isso ele só é escrito quando você pede.
+Pra comparar antes de escolher, clique em **Ver roteiro** na ideia, ou em **Escrever o roteiro de todas**, dentro da pasta. Cada roteiro usa o seu plano do Claude, por isso ele só é escrito quando você pede.
 
-Quando um roteiro ficar com a sua cara, clique em **Aprovar e usar como estilo**. Ele vai pra aba **Roteiros**, os próximos passam a sair parecidos, e ali você pode pedir mais três no mesmo estilo.
+Quando um roteiro ficar com a sua cara, clique em **Aprovar e usar como estilo**. Ele fica na sala **Roteiro**, em **Seus roteiros-modelo**, e os próximos passam a sair parecidos. Ali, **Gerar mais nesse estilo** pede mais três de uma vez.
 
 ## Usar outro agente (Codex ou OpenCode)
 
@@ -128,7 +148,7 @@ Tudo fica na pasta `~/.oficina-de-conteudo` (na pasta do seu usuário), fora des
 
 ## Conte pra Oficina quem você é
 
-Na primeira vez que você abre a Oficina, o chefe pergunta quem você é, o que a sua empresa faz, pra quem você fala, por que faz isso, os seus 3 pontos fortes e 3 fracos, a sua personalidade, até 3 referências de cada tipo e os seus produtos. No fim ele sugere as pastas de conteúdo, e você muda o que quiser. Pesquisa, Roteiro e Postagem usam isso. As referências de edição que forem link de um vídeo aparecem na aba Edição, prontas pra virar estilo. As de design ficam guardadas no seu perfil, mas nenhuma sala usa ainda.
+Na primeira vez que você abre a Oficina, o chefe pergunta quem você é, o que a sua empresa faz, pra quem você fala, por que faz isso, os seus 3 pontos fortes e 3 fracos, a sua personalidade, até 3 referências de cada tipo e os seus produtos. No fim ele sugere as pastas de conteúdo, e você muda o que quiser. Pesquisa, Roteiro e Postagem usam isso. As referências de edição que forem link de um vídeo aparecem na sala **Edição**, em **Estilos de vídeo**, prontas pra virar estilo. As de design ficam guardadas no seu perfil, mas nenhuma sala usa ainda.
 
 O seu nome e o seu e-mail ficam só no seu computador: não vão pra IA nem pra mais ninguém.
 
@@ -150,9 +170,9 @@ As chaves ficam só no seu computador, em `~/.oficina-de-conteudo/config.json`, 
 
 ## A Análise
 
-Cada post que sai pela Oficina ganha dois relatórios na aba **Análise**: com 48 horas e com 7 dias. No fim de cada um tem **o que levar pros próximos vídeos**. Aprove, mude o texto ou recuse: as outras salas só passam a usar o que você aprovar. Os resumos da semana ficam guardados na mesma aba.
+Cada post que sai pela Oficina ganha dois relatórios na sala **Análise**: com 48 horas e com 7 dias. No fim de cada um tem **o que levar pros próximos vídeos**. Aprove, mude o texto ou recuse: as outras salas só passam a usar o que você aprovar. Os resumos da semana ficam guardados na mesma sala.
 
-**Ela precisa da Oficina aberta.** Os números são lidos 48 horas e 7 dias depois do post, e quem faz essa conferência é a própria Oficina (a janela do Claude Code que a abriu). Se ela estiver fechada na hora, a leitura acontece quando você abrir de novo. Se você ficar muitos dias sem abrir, a Oficina faz só a leitura de 7 dias. Quando um post nem aparece no feed da rede, a Análise anota "post não encontrado" e conclui. Uma vez por semana ela também escreve um resumo da semana anterior, que aparece no topo da lista.
+**Ela precisa da Oficina aberta.** Os números são lidos 48 horas e 7 dias depois do post, e quem faz essa conferência é a própria Oficina (a janela do Claude Code que a abriu). Se ela estiver fechada na hora, a leitura acontece quando você abrir de novo. Se você ficar muitos dias sem abrir, a Oficina faz só a leitura de 7 dias. Quando um post nem aparece no feed da rede, a Análise anota "post não encontrado" e conclui. Uma vez por semana ela também escreve um resumo da semana anterior, que aparece em **Esperando você** até você abrir.
 
 ## Atualizar
 

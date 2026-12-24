@@ -4,7 +4,7 @@ import { api } from './api.js';
 import { abrirLeitura, nomearEstilo, pedirOutraVersao } from './formularios.js';
 import { desfazerCarrossel, guardarDigitado, travado } from './carrossel.js';
 import { abrirSala } from './janela.js';
-import { registrarCamada, camadaDeCima, aoAbrir, aoFechar } from './camadas.js';
+import { registrarCamada, aoAbrir, aoFechar, cuidarDoFoco, lembrar } from './camadas.js';
 import { ehCarrossel } from '../lib/ficha.mjs';
 import { pedidoDePublicacao } from './publicar.js';
 import { escolhidaDaPostagem, legendaInteira, opcoesDaPostagem } from '../lib/postagem.mjs';
@@ -26,10 +26,28 @@ export async function copiarLegenda(btn, opcao) {
 }
 
 const EVENTOS = { postado: 'postado', tentar: 'tentar-de-novo', 'voltar-pra-aprovacao': 'voltar-pra-aprovacao', 'voltar-pra-edicao': 'voltar-pra-edicao' };
+// A double click whose second half lands on another button, one that showed up under the mouse, is not a decision. Neither is the
+// same button of something else (the next network, another video). Only what goes on without asking and has no way back is held, and
+// the panel, which stands where a style was used a moment ago.
+const SEM_VOLTA = ['painel', 'aprovar', 'aprovar-estilo', 'publicar', 'postado', 'postar-na-mao', 'tentar-rede', 'pular-postagem', 'pular-pesquisa'], PRESSA = 600;
+const oQueDecide = b => (b ? [b.dataset.acao, b.dataset.conta, b.dataset.verEstilo, b.dataset.ve, b.dataset.video, b.closest('[data-id]')?.dataset.id].join('|') : null);
+let ultimoClique = 0; // when
+let rajada = null; // clicks in a row on the same point: what the first one decided. The time is the one of the click, not of when a busy page got to it
+if (typeof document !== 'undefined') document.addEventListener('click', e => {
+  const quando = ultimoClique = e.timeStamp, segue = rajada && quando - rajada.quando < PRESSA && Math.hypot(e.clientX - rajada.x, e.clientY - rajada.y) < 12;
+  if (e.detail) rajada = { quando, x: e.clientX, y: e.clientY, em: segue ? rajada.em : oQueDecide(e.target.closest?.('button')), segue }; else rajada = null; // the keyboard
+}, true);
+// `b`: the button under the second click, or null. The gallery and the window of a style hold all of theirs (src/ver-estilo.js).
+export const cliqueSemQuerer = b => !!rajada?.segue && rajada.em !== oQueDecide(b);
+// A reading of the state may change what is under the mouse right before the click gets there: for a moment after that, what was
+// clicked is not what the person saw. `mudou()`: something was redrawn by itself. `cedo()`: the click being handled came too soon.
+export function telaQueMuda() { let em = -Infinity; return { mudou() { em = performance.now(); }, cedo: () => ultimoClique - em < PRESSA }; }
+const semQuerer = b => SEM_VOLTA.includes(b.dataset.acao) && cliqueSemQuerer(b);
 const LIMPAM = ['revisar', 'aprovar', 'aprovar-estilo', 'publicar', 'referencia', 'sem-referencia']; // what was being typed there is done
 export async function agir(btn) {
+  if (semQuerer(btn)) return;
   const el = btn.parentElement.closest('[data-id]'), id = el.dataset.id, base = `/api/videos/${encodeURIComponent(id)}`;
-  const v = window.ESC.ultimoEstado.videos.find(x => x.id === id), acao = btn.dataset.acao;
+  const v = window.ESC.ultimoEstado.videos.find(x => x.id === id), acao = btn.dataset.acao, quem = lembrar(btn);
   const evento = ev => api.post(base + '/evento', ev), daTela = btn.closest('[data-opcao]')?.dataset.opcao, opcao = daTela === undefined ? {} : { opcao: Number(daTela) }; // the caption on screen
   // What only opens something never waits for the server.
   if (acao === 'assistir') return ir.historico(id);
@@ -44,14 +62,13 @@ export async function agir(btn) {
   try {
     if (acao !== 'desfazer-carrossel') await guardarDigitado(id);
     if (EVENTOS[acao]) await evento({ tipo: EVENTOS[acao] });
-    else if (acao === 'painel') { const { url } = await api.post(base + '/painel'); abrirModal(url, id, btn); }
+    else if (acao === 'painel') { const { url } = await api.post(base + '/painel'); abrirModal(url, id, quem); }
     else if (acao === 'refazer-imagens') await api.post(`/api/carrosseis/${encodeURIComponent(id)}/imagens`);
     else if (acao === 'desfazer-carrossel') await desfazerCarrossel(id);
     else if (acao === 'refazer-legendas') await api.post(`/api/carrosseis/${encodeURIComponent(id)}/legendas`);
     else if (acao === 'baixar-slides') { const a = document.createElement('a'); a.href = `/api/carrosseis/${encodeURIComponent(id)}/baixar.zip`; a.download = ''; a.click(); return; }
     else if (acao === 'recusar-carrossel') { await evento({ tipo: 'recusou-carrossel' }); avisar('Carrossel recusado. Ele está em Cancelados.', 'Desfazer', () => evento({ tipo: 'voltar-pra-edicao' }).then(() => window.ESC.lerEstado()).then(() => abrirSala('postagem', { item: id })).catch(e => avisar(e.message))); }
     else if (acao === 'montar-previa') await api.post(base + '/previa');
-    else if (acao === 'mesmas') await api.post(base + '/mesmas-escolhas');
     else if (acao === 'revisar') { const texto = el.querySelector('[data-campo="revisao"]').value.trim(); if (!texto) { el.querySelector('[data-campo="revisao"]').focus(); throw new Error('Escreva o que mudar.'); } await evento({ tipo: 'revisar', texto }); }
     else if (acao === 'aprovar') await evento({ tipo: 'aprovou', ...opcao });
     else if (acao === 'aprovar-estilo') { await evento({ tipo: 'aprovou', comoEstilo: true }); avisar('Roteiro aprovado. Ele virou modelo, na sala Roteiro.', 'Ver', () => abrirSala('roteiro', { chave: 'modelos' })); }
@@ -72,21 +89,21 @@ export async function agir(btn) {
     else if (acao === 'pular-pesquisa') await evento({ tipo: 'pular', sala: 'pesquisa' });
     else if (acao === 'copiar') await copiarLegenda(btn, opcoesDaPostagem(v.postagem)[opcao.opcao ?? escolhidaDaPostagem(v.postagem)]);
     else if (acao === 'salvar-estilo') {
-      const nome = await nomearEstilo(v, btn); if (nome === undefined) return;
+      const nome = await nomearEstilo(v, quem); if (nome === undefined) return;
       const e = await api.post(base + '/salvar-estilo', { nome });
       avisar(`Estilo “${e.nome}” guardado. Dá pra usar nos próximos vídeos.`, 'Ver', () => ir.estilo(e.id));
     }
     else if (acao === 'editar-de-novo') {
-      const pedido = await pedirOutraVersao(v, btn); if (!pedido) return;
+      const pedido = await pedirOutraVersao(v, quem); if (!pedido) return;
       const nova = await api.post(base + '/editar-de-novo', pedido);
       await window.ESC.lerEstado(); abrirSala('edicao', { item: nova.id });
       avisar(pedido.modo === 'ajuste' ? 'A Edição já está mudando. A versão atual continua em Prontos.' : 'Preparando a gravação de novo. Já já dá pra escolher outro formato e estilo.');
     }
     if (LIMPAM.includes(acao)) esquecer('revisao-' + id);
     if (acao === 'aprovar' && window.Notification?.permission === 'default') Notification.requestPermission();
-    if (acao !== 'copiar') { if (!camadaDeCima()) document.activeElement?.blur(); await window.ESC.lerEstado(); }
+    if (acao !== 'copiar') await window.ESC.lerEstado();
   } catch (e) { avisar(e.message); }
-  finally { btn.disabled = false; }
+  finally { btn.disabled = false; cuidarDoFoco(); }
 }
 
 let modalId = null;

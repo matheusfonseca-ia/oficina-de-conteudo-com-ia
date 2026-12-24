@@ -4,7 +4,7 @@ import { escolhidaDaPostagem, legendaInteira, opcoesDaPostagem } from '../lib/po
 import { SEQUENCIA, SEQUENCIA_CARROSSEL, ehCarrossel } from '../lib/ficha.mjs';
 import { api } from './api.js';
 import { agir } from './acoes.js';
-import { registrarCamada, aoAbrir, aoFechar } from './camadas.js';
+import { registrarCamada, aoAbrir, aoFechar, cuidarDoFoco } from './camadas.js';
 import { enderecoDaImagem, enderecoDoSlide, imagem, seloDoTipo } from './cartoes.js';
 import { linksDosPosts, quandoSai } from './publicar.js';
 import { numerosHtml } from './analise.js';
@@ -55,7 +55,7 @@ function tocar(v) {
   tocando = chave; const el = $('#hist-video'); el.querySelector('video')?.pause();
   if (!v.exportadoEm) { el.innerHTML = '<div class="sem-video">O arquivo deste vídeo não está mais na pasta da Oficina.</div>'; return; }
   el.innerHTML = `<video controls playsinline preload="metadata" poster="${enderecoDaImagem(v)}" src="/api/videos/${encodeURIComponent(v.id)}/assistir.mp4?v=${v.exportadoEm}"></video>`;
-  el.querySelector('video').addEventListener('error', () => { el.innerHTML = '<div class="sem-video">O navegador não conseguiu tocar este vídeo. Baixe pra assistir.</div>'; });
+  const video = el.querySelector('video'); video.addEventListener('error', () => { if (video.isConnected) el.innerHTML = '<div class="sem-video">O navegador não conseguiu tocar este vídeo. Baixe pra assistir.</div>'; });
 }
 export function atualizarHistorico(estado) {
   if (!$('#historico').classList.contains('aberta')) return;
@@ -63,7 +63,7 @@ export function atualizarHistorico(estado) {
   if (!v) return fecharHistorico();
   aberto = v.id;
   $('#hist-conta').textContent = plural(videos.length, 'conteúdo', 'conteúdos');
-  pintar($('#hist-lista'), lista(videos)); $('#hist-dados').dataset.id = v.id; $('#hist-video').dataset.id = v.id; pintar($('#hist-dados'), dados(v)); tocar(v);
+  pintar($('#hist-lista'), lista(videos)); pintar($('#hist-dados'), `<div data-id="${esc(v.id)}">${dados(v)}</div>`); $('#hist-video').dataset.id = v.id; tocar(v); cuidarDoFoco();
 }
 export function abrirHistorico(id = null) {
   aberto = id; $('#historico').classList.add('aberta'); aoAbrir('historico'); atualizarHistorico(window.ESC.ultimoEstado);
@@ -84,5 +84,5 @@ export function iniciarHistorico() {
     else if (b.dataset.passar) { naTela += Number(b.dataset.passar); mostrarSlide(window.ESC.ultimoEstado.videos.find(x => x.id === aberto)); $(`#hist-video [data-passar="${b.dataset.passar}"]:not(:disabled)`)?.focus({ preventScroll: true }); }
     else if (b.dataset.acao) agir(b);
   });
-  registrarCamada({ id: 'historico', ordem: 60, el: () => $('#historico'), aberta: () => $('#historico').classList.contains('aberta'), fechar: fecharHistorico });
+  registrarCamada({ id: 'historico', ordem: 60, neutro: '#hist-fechar', el: () => $('#historico'), aberta: () => $('#historico').classList.contains('aberta'), fechar: fecharHistorico });
 }

@@ -24,20 +24,38 @@ function trocar(vivo, antes, agora, mudaram = []) {
   else { vivo.replaceChildren(...document.importNode(agora, true).childNodes); mudaram.push(vivo); }
   return mudaram;
 }
+// Which button (or field) is this one? Where it is, whose it is and its own key or, without one, what it does: the same answer after it is
+// drawn again. The owner (data-id, data-servico) has to be in what is drawn: on a box that stays, it would already be the next one's.
+// Two that give the same answer cannot be told apart, and an Enter on the wrong one does it to something else: then there is no answer.
+function chaveDe(c) {
+  const { foco, rascunho: campo, ...faz } = c.dataset, onde = c.parentElement?.closest('[id]')?.id, dono = c.parentElement?.closest('[data-id], [data-servico]')?.dataset;
+  return [onde, JSON.stringify([dono?.id ?? dono?.servico, c.id || foco || campo || [faz, c.name, c.getAttribute('href'), /^(radio|checkbox)$/.test(c.type) ? c.value : '', Object.keys(faz).length || !c.matches('button, a, summary') ? '' : c.textContent.replace(/\d+/g, '')]])];
+}
+export function quemE(c) {
+  if (!c?.dataset || c === document.body) return null;
+  const [onde, chave] = chaveDe(c), quem = { tag: c.tagName, onde, chave, marcado: !!(c.id || c.dataset.foco || c.dataset.rascunho || c.parentElement?.closest('[data-id], [data-servico]')) };
+  return iguais(document, quem).length === 1 ? quem : null;
+}
+const iguais = (raiz, quem, emQualquerLugar = false) => [...raiz.querySelectorAll(quem.tag)].filter(c => { const [onde, chave] = chaveDe(c); return chave === quem.chave && (emQualquerLugar || onde === quem.onde); });
+const oUnico = lista => (lista.length === 1 ? lista[0] : null);
+export const oMesmo = (raiz, quem) => (quem ? oUnico(iguais(raiz, quem)) : null);
+// The same thing, of the same owner, now in another part of the page (a card that went to another room). With neither an owner nor a key it
+// would only be one that says the same. `serve`: which ones count.
+export const emOutraParte = (quem, serve) => (quem?.marcado ? oUnico(iguais(document, quem, true).filter(serve)) : null);
 const rascunhos = new Map(), ultimos = new WeakMap();
 export const rascunho = chave => rascunhos.get(chave) || '';
 export const esquecer = chave => rascunhos.delete(chave);
 export const preencherRascunho = (chave, valor) => rascunhos.set(chave, valor); // a field that opens already filled
 export function pintar(el, html) {
   if (ultimos.get(el) === html) return false;
-  const foco = document.activeElement, dentro = el.contains(foco), chave = dentro ? foco.dataset.rascunho : null, marca = dentro && !chave ? foco.dataset.foco : null;
+  const foco = document.activeElement, dentro = el.contains(foco), chave = dentro ? foco.dataset.rascunho : null, quem = dentro && !chave ? quemE(foco) : null;
   const cursor = chave ? [foco.selectionStart, foco.selectionEnd, foco.scrollTop] : null;
   const mudaram = trocar(el, molde(ultimos.get(el) || ''), molde(html)); ultimos.set(el, html);
   for (const p of mudaram) for (const c of p.querySelectorAll('[data-rascunho]')) if (rascunhos.has(c.dataset.rascunho)) c.value = rascunhos.get(c.dataset.rascunho);
   if (!dentro || foco.isConnected) return true; // what had the focus was not touched
   const novo = chave && el.querySelector(`[data-rascunho="${CSS.escape(chave)}"]`);
   if (novo) { novo.focus({ preventScroll: true }); if (cursor[0] != null) novo.setSelectionRange(cursor[0], cursor[1]); novo.scrollTop = cursor[2]; }
-  if (marca) el.querySelector(`[data-foco="${CSS.escape(marca)}"]`)?.focus({ preventScroll: true }); // buttons that stay in place (the arrows)
+  oMesmo(el, quem)?.focus({ preventScroll: true });
   return true;
 }
 export const guardarRascunhos = el => el.addEventListener('input', e => { const c = e.target.dataset?.rascunho; if (c) rascunhos.set(c, e.target.value); });

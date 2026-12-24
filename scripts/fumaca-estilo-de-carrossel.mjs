@@ -5,7 +5,7 @@ import path from 'node:path';
 import { FONTES } from '../lib/pagina-de-slides.mjs';
 import { escreverPNG } from '../lib/png.mjs';
 import { renderFalso } from '../tests/fixtures/carrossel.mjs';
-import { abrir, abrirNaSala, captura, pastaTemporaria } from './comum.mjs';
+import { abrir, abrirNaSala, captura, escolherArquivo, pastaTemporaria } from './comum.mjs';
 
 const dados = pastaTemporaria('estilo');
 const { app, page, ok, esperar, ate, url, terminar } = await abrir({ dados });
@@ -25,7 +25,7 @@ try {
   passo = 'do carrossel que espera pro estilo';
   await abrirNaSala(page, 'edicao'); await page.click(`${E} [data-acao="estilo-de-carrossel"]`); await page.waitForSelector(`${E} .nome-pasta:text-is("Estilos de carrossel")`);
   ok(true, 'o carrossel que espera leva pros estilos de carrossel');
-  await page.click(`${E} .voltar`); ok(await visivel(`${E} .pasta.espera:has-text("Organizar a semana")`), 'a Edição mostra o carrossel esperando');
+  ok(await visivel(`${E} .pasta.espera:has-text("Organizar a semana")`), 'a Edição mostra o carrossel esperando');
   await page.click(`${E} .pasta:has-text("Organizar a semana")`); ok(await visivel(`${E} button:text-is("Cancelar este carrossel")`), 'dá pra abrir ele e cancelar por ali');
   await page.click(`${E} button:text-is("Criar o meu estilo")`); await page.waitForSelector(`${E} .nome-pasta:text-is("Estilos de carrossel")`);
 
@@ -39,20 +39,20 @@ try {
   await page.click(`${E} [data-tirar-cor="2"]`); await marcaSalva('m.cores.join() === "#b3361b,#112233,#445566"'); ok(true, 'dá pra tirar uma cor');
   await page.click(`${E} label:has([data-fonte="playfair"])`); await marcaSalva('m.fonte === "playfair"');
   ok(await page.evaluate(async () => { await document.fonts.ready; return [...document.fonts].some(f => /ofc-playfair/.test(f.family) && f.status === 'loaded'); }), 'cada fonte aparece desenhada com ela mesma');
-  await page.setInputFiles(`${E} [data-arquivo-fonte]`, FONTES[0].arquivo); await marcaSalva('m.fonte === "minha"'); await ate(page.waitForSelector(`${E} [data-fonte="minha"]:checked`), 'mandou a própria fonte, ela fica escolhida');
-  await page.setInputFiles(`${E} [data-arquivo-logo]`, logo); await ate(page.waitForSelector(`${E} .logo-da-marca`), 'o logo aparece');
-  await page.setInputFiles(`${E} [data-arquivo-logo]`, heic); await ate(page.waitForSelector('#aviso:has-text("JPG, PNG ou WEBP")'), 'logo em formato errado diz qual serve');
+  await escolherArquivo(page, `${E} [data-arquivo="fonte"]`, FONTES[0].arquivo); await marcaSalva('m.fonte === "minha"'); await ate(page.waitForSelector(`${E} [data-fonte="minha"]:checked`), 'mandou a própria fonte, ela fica escolhida');
+  await escolherArquivo(page, `${E} [data-arquivo="logo"]`, logo); await ate(page.waitForSelector(`${E} .logo-da-marca`), 'o logo aparece');
+  await escolherArquivo(page, `${E} [data-arquivo="logo"]`, heic); await ate(page.waitForSelector('#aviso:has-text("JPG, PNG ou WEBP")'), 'logo em formato errado diz qual serve');
   await captar('marca');
 
   passo = 'fotos';
-  await page.setInputFiles(`${E} [data-arquivos-fotos]`, [heic, foto]); await page.waitForSelector(`${E} .fotos [data-foto]`);
+  await escolherArquivo(page, `${E} [data-arquivo="fotos"]`, [heic, foto]); await page.waitForSelector(`${E} .fotos [data-foto]`);
   ok(/praia\.jpg.*iPhone.*JPG/s.test(await page.innerText(`${E} .fotos-recusadas`)), 'foto do iPhone (HEIC) é recusada com o motivo, e as outras entram');
   await page.click(`${E} .fotos [data-foto]`); await page.waitForFunction(() => /Mesa/.test(document.querySelector('#sec-edicao .foto-aberta textarea')?.value || ''));
   ok(true, 'a descrição que o Claude fez aparece pra corrigir');
   await page.fill(`${E} .foto-aberta textarea`, 'Minha mesa com o caderno aberto'); await page.waitForTimeout(1800); ok(await page.inputValue(`${E} .foto-aberta textarea`) === 'Minha mesa com o caderno aberto', 'a leitura do estado não apaga o que você digita');
   await page.click(`${E} [data-carrossel="descrever"]`); await esperar(async () => (await (await fetch('/api/fotos')).json())[0].descricao === 'Minha mesa com o caderno aberto'); ok(true, 'a descrição corrigida fica guardada');
   await captar('fotos');
-  app.fotos.config.motor = 'codex'; await page.click(`${E} .voltar`);
+  app.fotos.config.motor = 'codex';
   app.fotos.giro++; await page.waitForTimeout(1800); await page.click(`${E} [data-pasta="carrossel"]`);
   ok(await visivel(`${E} :text("não enxerga")`), 'com um agente que não enxerga, a Oficina pede a descrição pra você'); app.fotos.config.motor = 'claude'; app.fotos.giro++;
 

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { CHAMADAS, contarPorSala, esperandoVoce, itensEsperando, salaDoVideo } from '../lib/esperando.mjs';
+import { CHAMADAS, contarPorSala, esperandoVoce, fazendoNaEdicao, itensEsperando, salaDoVideo } from '../lib/esperando.mjs';
 import { ETAPAS, criarCarrossel, criarFicha } from '../lib/ficha.mjs';
 
 const video = (etapa, extra = {}) => ({ ...criarFicha({ id: etapa, porta: 'ideia', tema: `Tema ${etapa}`, agora: 1 }), etapa, ...extra });
@@ -101,6 +101,13 @@ test('a soma por sala bate com as contas que as abas mostravam', () => {
   // Ideias 3; Roteiros 2 (+ the script to approve, which only Conteúdos counted); Edição 4 + 2 + 2; Postagem 6; Análise 1 + the summary.
   assert.deepEqual(contarPorSala(itensEsperando(e)), { pesquisa: 3, roteiro: 2 + 1, edicao: 4 + 2 + 2, postagem: 6, analise: 2 });
   assert.deepEqual(contarPorSala([]), { pesquisa: 0, roteiro: 0, edicao: 0, postagem: 0, analise: 0 });
+});
+
+test('o que a Edição faz agora: só o que está mesmo andando nela, a edição do vídeo primeiro', () => {
+  const andando = { trabalhando: true }, ids = videos => fazendoNaEdicao(videos).map(v => v.id);
+  assert.deepEqual(ids([carrossel('montando-carrossel', andando), video('aprovacao-video', andando), video('editando', andando), video('bruto-recebido', { ...andando, naFila: true }), video('escolhas-edicao'), video('postagem', andando), video('exportando', { erro })]),
+    ['editando', 'aprovacao-video', 'c-montando-carrossel']);
+  assert.deepEqual(ids([]), []);
 });
 
 test('texto curto novo em CHAMADAS não faz uma etapa esperar', t => {

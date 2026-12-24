@@ -1,0 +1,58 @@
+// Smoke test of the room of Edição in low and narrow windows: what is open always keeps its player, "Ver maior" and the main button in
+// sight, the top shrinks only when it does not fit and always the same way for the same case. The other jobs are put into the state by
+// the page's route; a whole edit is in scripts/fumaca-edicao.mjs. Temp data folder, real Chrome/Edge.
+import path from 'node:path';
+import { abrir, abrirNaSala, ferramentas, fichasDeTeste, pastaTemporaria, videoDeTeste } from './comum.mjs';
+
+const dados = pastaTemporaria('baixa'), MP4 = videoDeTeste(path.join(dados, 'teste.mp4')); process.env.OFC_TEST_MP4 = MP4;
+const { app, page: p, ok, ate, url, terminar } = await abrir({ dados });
+const { store, por } = fichasDeTeste(app, dados, MP4, '{}'), { captar, visivel, cabe } = ferramentas({ nome: 'baixa', store, ok, ate, url }), E = '#sec-edicao';
+// The button of the player that Chrome itself draws (it drops it when there is no room): found inside the video and clicked for real.
+const cdp = await p.context().newCDPSession(p);
+async function tocaAli() {
+  await p.evaluate(() => { const v = document.querySelector('#sec-edicao .post-midia video'); v.pause(); v.muted = true; v.loop = true; document.querySelector('#sec-edicao .rolagem').scrollTop = 0; });
+  const { result } = await cdp.send('Runtime.evaluate', { expression: 'document.querySelector("#sec-edicao .post-midia video")' }), { node } = await cdp.send('DOM.describeNode', { objectId: result.objectId, depth: -1, pierce: true });
+  const acha = n => ((n.attributes || []).includes('-webkit-media-controls-play-button') ? n : [...(n.children || []), ...(n.shadowRoots || [])].map(acha).find(Boolean)), botao = acha(node), c = botao && await cdp.send('DOM.getBoxModel', { backendNodeId: botao.backendNodeId }).then(r => r.model.border, () => null);
+  if (!c) return false; await p.mouse.click((c[0] + c[4]) / 2, (c[1] + c[5]) / 2);
+  return p.waitForFunction(() => !document.querySelector('#sec-edicao .post-midia video').paused, null, { timeout: 1500 }).then(() => true, () => false);
+}
+const maiorAVista = () => p.evaluate(() => { const b = document.querySelector('#sec-edicao [data-acao="previa"]').getBoundingClientRect(), r = document.querySelector('#sec-edicao .rolagem').getBoundingClientRect(); return b.top >= r.top && b.bottom <= r.bottom; });
+let passo = 'abrir';
+try {
+  const id = por('3 automações pra loja', 'aprovacao-video', {}, { previa: true }); await p.goto(url); await p.waitForSelector('#lista [data-abrir]'); await abrirNaSala(p, 'edicao', id); await p.waitForSelector(`${E} .post-midia video`);
+  // To watch and approve with other things going on: the player always has its button, and "Ver maior" and the main one are in sight.
+  const JUNTO = [{ id: 'j1', tema: 'Outro vídeo que está sendo editado agora, com nome comprido', etapa: 'editando', andamento: { progresso: 0.4, mensagem: 'Colocando as legendas', passos: ['Transcrição', 'Cortes', 'Gráficos', 'Legendas', 'Som', 'Conferência'].map((nome, i) => ({ nome, situacao: i < 3 ? 'feito' : i === 3 ? 'agora' : 'falta' })) }, tempo: { texto: 'Está demorando mais que o costume' } },
+    { id: 'j2', tema: 'Vídeo montando a prévia', etapa: 'aprovacao-video', andamento: { progresso: 0.2, mensagem: 'Montando a prévia pra você assistir' }, tempo: { texto: 'Faltam uns 2 min' } }, { id: 'j3', tipo: 'carrossel', tema: 'Como organizar a semana', etapa: 'montando-carrossel', andamento: { progresso: null, mensagem: 'Conferindo os slides' }, tempo: null }];
+  const JANELAS = [[1920, 950], [1536, 730], [1512, 860], [1440, 900], [1440, 789], [1366, 650], [1366, 600], [1280, 600], [1024, 700], [901, 650], [800, 600], [390, 780]];
+  for (const [quantos, nome] of [[0, 'sozinho'], [1, 'com outro em edição'], [3, 'com edição, prévia e carrossel']]) {
+    await p.route('**/api/estado', async x => { const j = await (await x.fetch()).json(); j.videos.push(...JUNTO.slice(0, quantos).map(v => ({ pular: [], historico: [], criadaEm: 1, erro: null, trabalhando: true, ...v }))); await x.fulfill({ json: j }); }); await p.waitForFunction(n => document.querySelectorAll('#sec-edicao .fazendo').length === n, quantos);
+    for (const [w, h] of JANELAS) { await p.setViewportSize({ width: w, height: h }); await p.waitForTimeout(250); const onde = `assistir ${nome} em ${w}x${h}`; await cabe(p, onde);
+      const r = await p.evaluate(() => { const c = s => document.querySelector(`#sec-edicao ${s}`).getBoundingClientRect(), j = document.querySelector('.sala-caixa').getBoundingClientRect(), b = c('.barra-do-post button.forte'), numeros = [...document.querySelectorAll('#sec-edicao .tres-numeros p')], a = c('.agora-na-sala');
+        const inteiro = x => { const q = x.getBoundingClientRect(); return x.checkVisibility() && q.top >= a.top && q.bottom <= a.bottom + 1 && q.right <= a.right + 1; };
+        return { botao: b.bottom <= j.bottom && b.right <= j.right && b.top >= c('.rolagem').bottom - 1, numeros: numeros.length === 3 && numeros.every(inteiro) && new Set(numeros.map(x => Math.round(x.getBoundingClientRect().top))).size === 1,
+          passos: [...document.querySelectorAll('#sec-edicao .fazendo .passos li')].filter(inteiro).length, curto: [...document.querySelectorAll('#sec-edicao .fazendo .curto')].filter(inteiro).map(x => x.textContent).join(' | '), partes: [...document.querySelectorAll('#sec-edicao .fazendo')].every(f => ['.nome', '.barra'].every(q => inteiro(f.querySelector(q))) && f.querySelector('.nome').getBoundingClientRect().width >= 80 && (!f.querySelector('.quanto-falta').textContent || inteiro(f.querySelector('.quanto-falta')))),
+          linhas: new Set([...document.querySelectorAll('#sec-edicao .fazendo')].map(x => Math.round(x.getBoundingClientRect().top))).size }; });
+      ok(r.botao, `${onde}: o botão principal à vista`); ok(await maiorAVista(), `${onde}: Ver maior à vista`); ok(await tocaAli(), `${onde}: dá pra tocar o vídeo ali`); ok(r.numeros, `${onde}: os três números, numa linha`);
+      if (quantos) { ok(r.partes, `${onde}: nome, tempo e barra de cada um`); ok(r.passos === 6 || r.curto.startsWith('Legendas, 4 de 6'), `${onde}: em que passo está (${r.passos} | ${r.curto})`); }
+      if (quantos === 1 && h >= 789 && w >= 1440) ok(r.passos === 6 && !r.curto, `${onde}: cabe tudo, então nada encolhe`); if (quantos === 3 && w >= 900) ok(r.linhas === 1, `${onde}: os três lado a lado`); }
+    await p.unrouteAll({ behavior: 'wait' });
+  }
+  // The version of the room (whole or short) only depends on the window, on what is open and on the jobs: not on the scroll, on a reading of the state nor on how long a text is.
+  passo = 'a versão da sala é estável'; let junto = [], recado = '', falta = ''; const CURTA = 'Colocando legendas', LONGA = 'Conferindo se a legenda não cobre o rosto em nenhum momento do vídeo e se as palavras fortes aparecem na hora certa da fala.', DEMORA = 'Está demorando mais que o costume';
+  await p.route('**/api/estado', async x => { const j = await (await x.fetch()).json(); j.videos.push(...junto.map(v => ({ pular: [], historico: [], criadaEm: 1, erro: null, trabalhando: true, ...v, andamento: { ...v.andamento, mensagem: recado || v.andamento.mensagem }, tempo: v.tempo && { texto: falta || v.tempo.texto } }))); await x.fulfill({ json: j }); });
+  const com = async n => { junto = JUNTO.slice(0, n); await p.waitForFunction(k => document.querySelectorAll('#sec-edicao .fazendo').length === k, n); }, como = () => p.evaluate(() => { const c = s => document.querySelector(`#sec-edicao ${s}`); return JSON.stringify([c('.rolagem').scrollTop, document.querySelector('#sec-edicao').className, Math.round(c('.post-midia video').getBoundingClientRect().height)]); });
+  await com(1); await p.click(`${E} [data-modificar]`);
+  for (const [w, h] of [[1366, 650], [1440, 789], [1280, 720], [1366, 600], [1536, 730]]) { await p.setViewportSize({ width: w, height: h }); await p.waitForTimeout(250); await p.evaluate(() => { document.querySelector('#sec-edicao .rolagem').scrollTop = 1e6; }); await p.waitForTimeout(100); const antes = await como(); await p.waitForTimeout(3300); const depois = await como(); ok(antes === depois, `rolado até o fim em ${w}x${h}, com Modificar aberto, nada se mexe (${antes} e ${depois})`); }
+  await p.click(`${E} [data-desistir]`); await com(3);
+  for (const n of [3, 0]) { await com(n); await p.setViewportSize({ width: 390, height: 780 }); await p.waitForTimeout(250); await p.evaluate(() => { document.querySelector('#sec-edicao .rolagem').scrollTop = 120; }); await p.waitForTimeout(100); const antes = await como(); await p.waitForTimeout(3300); ok(await como() === antes && !antes.startsWith('[0,'), `em 390x780 (${n} trabalhos), a rolagem fica parada (${antes})`); }
+  for (const [n, w, alturas] of [[2, 1440, [790, 810, 820, 830, 850, 870]], [1, 1440, [690, 700, 710, 720, 740]], [1, 390, [800, 805, 810, 850, 885]], [3, 1024, [760, 800, 850, 900]]]) { await com(n);
+    for (const h of alturas) { await p.setViewportSize({ width: w, height: h }); await p.waitForTimeout(150); const vistos = new Set(); for (const [r, f] of [[CURTA, 'Faltam uns 9 min'], [LONGA, 'Faltam uns 9 min'], [CURTA, DEMORA], [LONGA, DEMORA]]) { recado = r; falta = f; await p.evaluate(() => window.ESC.lerEstado()); vistos.add(await como()); await p.setViewportSize({ width: w, height: h + 1 }); await p.setViewportSize({ width: w, height: h }); await p.waitForTimeout(60); vistos.add(await como()); }
+      ok(vistos.size === 1, `${n} trabalho(s) em ${w}x${h}: o tamanho do texto não muda a sala (${[...vistos].join(' ')})`);
+      if (n === 1) { const versao = () => p.evaluate(() => document.querySelector('#sec-edicao').className), antes = await versao(); await p.click(`${E} [data-modificar]`); await p.setViewportSize({ width: w, height: h + 1 }); await p.setViewportSize({ width: w, height: h }); await p.waitForTimeout(60); ok(await versao() === antes, `${w}x${h}: com Modificar aberto, a mesma versão (${antes || 'inteira'})`); await p.click(`${E} [data-desistir]`); } } }
+  await com(2); await p.setViewportSize({ width: 1440, height: 820 }); recado = CURTA; await p.waitForTimeout(300); await p.evaluate(() => { const v = document.querySelector('#sec-edicao .post-midia video'), s = document.querySelector('#sec-edicao'); v.dataset.eu = '2'; v.muted = true; v.loop = true; window.__v = new Set(); window.__pausas = 0; v.addEventListener('pause', () => window.__pausas++); const olhar = () => { window.__v.add(`${s.className}/${Math.round(v.getBoundingClientRect().height)}`); window.__quadro = requestAnimationFrame(olhar); }; olhar(); return v.play(); });
+  for (let i = 0; i < 6; i++) { recado = i % 2 ? CURTA : LONGA; await p.evaluate(() => window.ESC.lerEstado()); await p.waitForTimeout(200); }
+  { const r = await p.evaluate(() => { cancelAnimationFrame(window.__quadro); const v = document.querySelector('#sec-edicao .post-midia video'); return { vistos: [...window.__v], mesmo: v.dataset.eu === '2' && !v.paused && !window.__pausas }; }); ok(r.vistos.length === 1 && r.mesmo, `a mensagem cresce e encolhe em 1440x820 com dois trabalhos: a prévia não muda de tamanho nem para (${JSON.stringify(r)})`); }
+  ok(await p.evaluate(t => document.querySelector('#sec-edicao .mensagem').title.startsWith(t), CURTA), 'e a mensagem inteira fica no title'); recado = falta = ''; junto = []; await p.unrouteAll({ behavior: 'wait' }); await p.waitForFunction(() => !document.querySelector('#sec-edicao .fazendo'));
+  await p.setViewportSize({ width: 1440, height: 900 });
+} catch (e) { ok(false, `parou em "${passo}": ${String(e.message).split(/\r?\n/)[0]}`); await captar(p, 'erro').catch(() => {}); }
+await terminar();

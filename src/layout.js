@@ -20,15 +20,18 @@ export const LAYOUT = {
 };
 export const NOMES = { pesquisa: 'Pesquisa', roteiro: 'Roteiro', edicao: 'Edição', postagem: 'Postagem', analise: 'Análise' };
 export const LARGURA_COLUNA = 320; // the column on the right; the same as --coluna in src/shell.html
-// chip/ink/piso as before; led = the Oficina's neon for the same chip (DEPTS[k].led there).
+// chip: the room on a dark background. ink: the same on a light one, dark enough to be read as text (tests/tema.test.mjs).
+// led = the Oficina's neon for the same chip (DEPTS[k].led there).
 export const CORES = {
-  pesquisa: { chip: '#8FD3F4', ink: '#2E86AB', piso: '#E6F4FB', led: '#1ACDFF' },
-  roteiro:  { chip: '#5ADEB7', ink: '#1E9070', piso: '#E9F6EF', led: '#1AFF9F' },
-  edicao:   { chip: '#E69393', ink: '#C46060', piso: '#FAE9E7', led: '#FF3366' },
+  pesquisa: { chip: '#8FD3F4', ink: '#236581', piso: '#E6F4FB', led: '#1ACDFF' },
+  roteiro:  { chip: '#5ADEB7', ink: '#166A52', piso: '#E9F6EF', led: '#1AFF9F' },
+  edicao:   { chip: '#E69393', ink: '#A33C3C', piso: '#FAE9E7', led: '#FF3366' },
   postagem: { chip: '#BFA2E3', ink: '#7449A9', piso: '#F2ECFA', led: '#B84DFF' },
-  analise:  { chip: '#98A5EF', ink: '#5B66CE', piso: '#EAEDFA', led: '#476CFF' },
-  cerebro:  { chip: '#D1DECD', ink: '#4C7A57', piso: '#E9EFE4', led: 'rainbow' },
+  analise:  { chip: '#98A5EF', ink: '#4552C8', piso: '#EAEDFA', led: '#476CFF' },
+  cerebro:  { chip: '#D1DECD', ink: '#40674A', piso: '#E9EFE4', led: 'rainbow' },
 };
+// The two, for an element with the class `da-sala`: src/shell.html picks the one of the mode into --sala.
+export const coresDaSala = k => `--chip: ${CORES[k].chip}; --tom: ${CORES[k].ink}`;
 export const ROBOS = {
   pesquisa: { head: 'dome', shell: '#8C96A3', nome: 'PESQUISADOR' }, roteiro: { head: 'screen', shell: '#ECE8DE', nome: 'ROTEIRISTA' },
   edicao: { head: 'box', shell: '#3E434B', nome: 'EDITOR' },

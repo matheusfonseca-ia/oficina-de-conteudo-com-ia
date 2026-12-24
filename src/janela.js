@@ -1,8 +1,8 @@
 // The window of the rooms: a single one, over the scene, that changes what it shows. Each room is a section inside it
 // (`criarSecao` in src/cartoes.js) and draws itself when its turn comes. Opening a room brings the camera to it; closing goes back.
 import { registrarCamada, aoAbrir, aoFechar, camadaDeCima } from './camadas.js';
-import { CORES, NOMES, ORDEM } from './layout.js';
-import { $, esc } from './util.js';
+import { coresDaSala, NOMES, ORDEM } from './layout.js';
+import { $, esc, pintar } from './util.js';
 
 let ESC = null, atual = null, contas = {}, faltavam = 0, acabou = false, abertaEm = 0, noFundo = false;
 let queEsperam = () => [], soVistas = () => 0;
@@ -28,10 +28,11 @@ export function abrirSala(sala, { item = null, chave = null } = {}) {
 export function mostrarSala(sala) {
   const el = $('#sala'), abriu = !atual, trocou = !abriu && atual !== sala, mesma = atual === sala;
   if (!mesma) acabou = false;
-  atual = sala; el.dataset.sala = sala; el.style.setProperty('--sala', CORES[sala].chip);
+  atual = sala; el.dataset.sala = sala; el.style.cssText = coresDaSala(sala);
   $('#sala-nome').textContent = NOMES[sala];
   for (const b of el.querySelectorAll('#sala-topo [data-sala]')) b.hidden = b.dataset.sala === sala;
   for (const s of ORDEM) $(`#sec-${s}`).hidden = s !== sala;
+  mostrarReparo();
   if (abriu) { abertaEm = performance.now(); el.classList.add('aberta'); aoAbrir('sala'); }
   ESC.entrar(sala); ouvintes.forEach(f => f(sala));
   faltavam = Math.max(mesma ? faltavam : 0, quantosFaltam()); contar(); // what was solved a moment ago is only taken out by the next reading
@@ -46,6 +47,23 @@ export function fecharSala() {
   atual = null; $('#sala').classList.remove('aberta'); ESC.visaoGeral();
   ouvintes.forEach(f => f(null)); aoFechar('sala');
   return true;
+}
+
+// What keeps a room from working and only the student can put right: said whole on top of it, whatever is open there, with the button for it
+// (src/painel.js answers both).
+const REPARO = { postagem: 'publicar nem agendar por aqui', analise: 'ler os números dos seus posts' };
+function reparoDa(sala, e) {
+  if (sala === 'edicao' && e?.checagem?.ok === false) return { titulo: 'Falta uma coisa pra Edição funcionar', texto: e.checagem.mensagem, botao: '<button type="button" class="forte" data-acao="checar" data-foco="reparo">Conferir de novo</button>' };
+  if (REPARO[sala] && precisaReconectar(e)) return { titulo: 'Reconecte o Post for Me', texto: `O Post for Me não aceitou mais a sua chave. Até você colar a chave de novo, não dá pra ${REPARO[sala]}.`, botao: '<button type="button" class="forte" data-acao="conectar" data-servico="postForMe" data-foco="reparo">Reconectar</button>' };
+  return null;
+}
+export const precisaReconectar = e => !!e?.conexoes?.postForMe && e.avisos?.postForMe === 'reconectar';
+export function mostrarReparo() {
+  const el = $('#sala-reparo'), dela = reparoDa(atual, ESC.ultimoEstado), tinhaFoco = el.contains(document.activeElement); el.hidden = !dela;
+  const mudou = pintar($('#sala-reparo-texto'), dela ? `<h3>${esc(dela.titulo)}</h3><p>${esc(dela.texto).replace(/https:\/\/[^\s)]*[^\s).,]/g, u => `<a href="${u}" target="_blank" rel="noopener">${u}</a>`)}</p>` : '');
+  if (dela) pintar($('#sala-reparo-botao'), dela.botao);
+  if (mudou || !dela) $('#sala-reparo-ainda').textContent = '';
+  if (!dela && tinhaFoco && atual) $('#sala-topo [data-sala]:not([hidden])').focus({ preventScroll: true });
 }
 
 // How much waits in each room, at every reading of the state. The last one solved with the window open: it stays there and says
@@ -67,7 +85,7 @@ function contar() {
 export function iniciarJanela(cena, { esperando = () => [], vistas = () => 0 } = {}) {
   ESC = cena; queEsperam = esperando; soVistas = vistas;
   const el = $('#sala');
-  $('#sala-atalhos').innerHTML = ORDEM.map(s => `<button type="button" data-sala="${s}" style="--sala: ${CORES[s].chip}"><i></i>${esc(NOMES[s])}<span class="conta" hidden></span></button>`).join('');
+  $('#sala-atalhos').innerHTML = ORDEM.map(s => `<button type="button" class="da-sala" data-sala="${s}" style="${coresDaSala(s)}"><i></i>${esc(NOMES[s])}<span class="conta" hidden></span></button>`).join('');
   $('#sala-fechar').addEventListener('click', fecharSala);
   el.addEventListener('pointerdown', e => { noFundo = e.target === el; });
   el.addEventListener('click', e => {

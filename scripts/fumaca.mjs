@@ -131,7 +131,7 @@ await page.screenshot({ path: saida }); await fecharASala(page);
 // The frequent questions.
 await page.click('#ver-duvidas'); await page.waitForSelector('#duvidas.aberta');
 ok(await page.locator('#duvidas details').count() >= 12 && await page.locator('#duvidas details[open]').count() === 0, 'Dúvidas abre a lista de perguntas');
-await page.locator('#duvidas summary').nth(0).click(); await page.locator('#duvidas summary').nth(1).click();
+await page.locator('#duvidas summary').nth(0).click(); await page.click('#duvidas summary:has-text("sem login")');
 ok(await page.locator('#duvidas details[open]').count() === 1 && (await page.locator('#duvidas details[open]').innerText()).includes('claude auth login'), 'uma resposta aberta por vez');
 await page.screenshot({ path: saida.replace('.png', '-duvidas.png') });
 await page.keyboard.press('Escape'); ok(await page.locator('#duvidas.aberta').count() === 0, 'Esc fecha as dúvidas');
@@ -218,6 +218,7 @@ const levarAteAprovacaoDoPost = async (arquivo, nome) => {
   await page.click(`${daEdicao(novo)} [data-acao="painel"]`);
   await page.waitForFunction(i => window.ESC.ultimoEstado.videos.find(v => v.id === i)?.etapa === 'aprovacao-video', novo, { timeout: 30000 });
   await page.waitForFunction(() => !document.querySelector('#modal.aberto'), null, { timeout: 10000 });
+  await page.waitForTimeout(700); // the fake edit takes less than a double click (src/acoes.js), and both buttons are in the same place
   await page.click(`${daEdicao(novo)} [data-acao="aprovar"]`);
   passo = `${nome}: exportar e Postagem até a aprovação do post`;
   await page.waitForFunction(i => { const v = window.ESC.ultimoEstado.videos.find(x => x.id === i); return v?.etapa === 'aprovacao-pacote' && !v.trabalhando; }, novo, { timeout: 90000 });

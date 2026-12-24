@@ -6,15 +6,18 @@ import { $, esc } from './util.js';
 export const DUVIDAS = [
   ['Começando', [
     ['Por onde eu começo?', 'Se você já tem o vídeo gravado, clique em <b>Já gravei</b> e escolha o arquivo. Se ainda não gravou, clique em <b>Tenho uma ideia</b>: a Pesquisa traz ideias com referência e o Roteiro escreve o texto pra você gravar. Pra não gravar nada, clique em <b>Novo carrossel</b> e escreva um tema.'],
+    ['Como eu abro uma sala?', 'Clique nela no escritório: vale o chão, os móveis, o robô ou o botão <b>Abrir</b> da placa. Quando a sala espera por você, esse botão diz o que falta. As teclas de 1 a 5 também abrem. Dentro da janela, os nomes no topo levam pras outras salas. Pra voltar pro escritório, clique no × ou aperte Esc. Na coluna da direita, clicar num vídeo ou carrossel abre a sala certa, já nele.'],
+    ['Como troco pro modo claro?', 'Clique em <b>Modo claro</b>, embaixo do escritório, ao lado de <b>Dúvidas</b>. Se uma janela estiver aberta, feche ela primeiro. Pra voltar, o mesmo botão vira <b>Modo escuro</b>. A Oficina lembra da sua escolha quando você abrir de novo.'],
     ['Apareceu que a IA está sem login. E agora?', 'Entrar no aplicativo do Claude não basta: a Oficina usa o Claude do Terminal. Abra o Terminal, digite <code>claude auth login</code>, entre na sua conta pelo navegador e volte aqui pra clicar em <b>Tentar de novo</b>.'],
     ['Preciso pagar alguma coisa a mais?', 'A Oficina usa o plano do Claude que você já tem. O Post for Me (US$ 10 por mês, pra publicar daqui e ler os números) e o Apify (pra ver quantas views cada referência teve) são opcionais.'],
   ]],
   ['Edição', [
     ['Quanto tempo demora pra editar um vídeo?', 'Depende do tamanho do vídeo e do formato. Um vídeo de 15 segundos levou cerca de 20 minutos no nosso teste. Você pode fazer outra coisa enquanto isso, mas deixe o computador ligado e a Oficina aberta.'],
-    ['Como eu vejo o vídeo antes de aprovar?', 'Quando a edição termina, a Oficina monta uma prévia. Abra o vídeo na sala <b>Edição</b> e clique em <b>Assistir a prévia</b>. Ela é mais leve que o vídeo final, que só é gerado quando você aprova.'],
-    ['Não gostei de alguma coisa. Como eu peço pra mudar?', 'Escreva embaixo de <b>Quer mudar algo?</b>, ao lado da prévia, e clique em <b>Pedir ajuste</b>. Quanto mais direto, melhor: “legenda maior”, “tira a música”, “corta a primeira frase”.'],
+    ['O tempo que falta é exato?', 'Não, é um palpite. A Oficina mede quanto demoram as suas edições e faz a conta pelo tamanho da gravação, então ela aprende com os seus próprios vídeos. Na primeira edição ela ainda não tem como estimar. Se passar do previsto, aparece <b>Está demorando mais que o costume</b>, e a edição continua normalmente.'],
+    ['Como eu vejo o vídeo antes de aprovar?', 'Quando a edição termina, a Oficina monta uma prévia. Abra o vídeo na sala <b>Edição</b>: ela toca ali mesmo, e <b>Ver maior</b> abre em tamanho grande. Ela é mais leve que o vídeo final, que só é gerado quando você aprova.'],
+    ['Não gostei de alguma coisa. Como eu peço pra mudar?', 'Ao lado da prévia, clique em <b>Modificar</b>, escreva o que mudar e clique em <b>Pedir a mudança</b>. Quanto mais direto, melhor: “legenda maior”, “tira a música”, “corta a primeira frase”.'],
     ['Já exportei. Ainda dá pra mudar?', 'Dá. Abra o vídeo em <b>Prontos</b>, na coluna da direita, e clique em <b>Editar de novo</b>. A versão que existe continua guardada.'],
-    ['Como eu uso o mesmo estilo nos próximos vídeos?', 'Abra o vídeo em <b>Prontos</b> e clique em <b>Guardar este estilo de edição</b>. Pra copiar o estilo de um vídeo de outra pessoa, cole o link dele na sala <b>Edição</b>, em <b>Estilo de vídeo novo</b>.'],
+    ['Como uso o estilo de um vídeo que já fiz?', 'Todo vídeo que você exporta vira um estilo sozinho. Quando a próxima gravação pedir o formato e o estilo, abra ela na sala <b>Edição</b>, clique num dos cartões, assista e clique em <b>Usar este estilo</b>. Se quiser decidir tudo de novo, clique em <b>Escolher do zero</b>. Pra copiar o estilo de um vídeo de outra pessoa, cole o link dele na sala <b>Edição</b>, em <b>Estilos de vídeo</b>.'],
     ['O link do vídeo de referência não funcionou.', 'Algumas redes não deixam baixar sem login (acontece no Instagram). Baixe o vídeo você mesmo e use <b>Mandar o arquivo</b>, na sala <b>Edição</b>.'],
     ['Posso cancelar uma edição no meio?', 'Pode. Abra o vídeo na sala <b>Edição</b> e clique em <b>Cancelar a edição</b>. Ele fica em <b>Cancelados</b>, na coluna da direita, e volta quando você clicar em <b>Voltar pra edição</b>.'],
   ]],
@@ -46,5 +49,5 @@ export function iniciarDuvidas() {
   $('#ver-duvidas').addEventListener('click', abrir);
   $('#duvidas-fechar').addEventListener('click', fechar);
   $('#duvidas').addEventListener('click', e => { if (e.target === e.currentTarget) fechar(); });
-  registrarCamada({ id: 'duvidas', ordem: 60, el: () => $('#duvidas'), aberta: () => $('#duvidas').classList.contains('aberta'), fechar });
+  registrarCamada({ id: 'duvidas', ordem: 60, neutro: '#duvidas-fechar', el: () => $('#duvidas'), aberta: () => $('#duvidas').classList.contains('aberta'), fechar });
 }

@@ -10,7 +10,6 @@ import { Estilista } from '../lib/estilista.mjs';
 import { FichasStore } from '../lib/fichas-store.mjs';
 import { ExecutionLimiter } from '../lib/execution.mjs';
 import { criarFicha } from '../lib/ficha.mjs';
-import { guardarUltimas, aplicarMesmas } from '../lib/mesmas-escolhas.mjs';
 
 const tmp = n => fs.mkdtempSync(path.join(os.tmpdir(), `ofc-${n}-`));
 const EXP = { resolucao: '1080p', nome: 'Full HD', largura: 1080, altura: 1920, fps: 60 };
@@ -77,7 +76,14 @@ test('atualizarVisuais: entra o que foi salvo depois e sai o que foi excluído',
   assert.equal(atualizarVisuais(dir, [v], () => false), true);
   assert.deepEqual(ler(dir, 'painel-contexto.json').estilosVisuais.map(e => [e.id, e.origem]), [['pixelado', 'maquina'], ['estilo-a', 'pessoa']]);
   assert.equal(atualizarVisuais(dir, [v], () => false), false, 'igual: não regrava');
-  assert.equal(atualizarVisuais(pastaDe(tmp('ctx'), { contexto: {} }), [v], () => true), false);
+});
+
+test('atualizarVisuais: o painel aberto pela Oficina não oferece "Repetir", mesmo com o contexto sem visuais', () => {
+  const dir = pastaDe(tmp('ctx')), antes = ler(dir, 'painel-contexto.json'); assert.equal(antes.semRepetir, undefined);
+  assert.equal(atualizarVisuais(dir, [], () => true), true); assert.deepEqual(ler(dir, 'painel-contexto.json'), { ...antes, semRepetir: true }, 'o resto do contexto fica igual');
+  assert.equal(atualizarVisuais(dir, [], () => true), false, 'já está dito: não regrava');
+  const vazio = pastaDe(tmp('ctx'), { contexto: {} }); assert.equal(atualizarVisuais(vazio, [], () => true), true); assert.deepEqual(ler(vazio, 'painel-contexto.json'), { semRepetir: true });
+  for (const contexto of [null, [], 'x']) { const d = pastaDe(tmp('ctx'), { contexto }); assert.equal(atualizarVisuais(d, [], () => true), false); }
 });
 
 test('escolhasDaReferencia: a exportação segue a orientação do formato', () => {
@@ -142,10 +148,9 @@ test('excluir o estilo de um link não estraga o estilo guardado de um vídeo qu
   video(m, 'v3', 'escolhas-edicao', { escolhas: null, plano: null }); m.e.usar(a.id, m.store.carregar('v3')); assert.equal(ler(m.store.pasta('v3'), 'escolhas.json').estiloVisual.id, ref.id);
   m.e.excluir(a.id); assert.equal(fs.existsSync(arq), true); // the other one still uses it
   m.e.excluir(b.id); assert.equal(fs.existsSync(arq), false); assert.equal(m.banco.estilos().length, 0);
-  // Everything deleted: "as mesmas escolhas" says so, and saving the style of a video made with it brings the look back.
-  guardarUltimas(m.dados, m.store.pasta('v1')); const mesmas = () => aplicarMesmas(m.dados, m.store.pasta('v3'), 'bruto.mp4', { excluido: v => m.e.visualExcluido(v) });
-  assert.match(mesmas().motivo, /foi excluído/);
-  const c = await m.e.salvarDoVideo('v1', 'de volta'); assert.equal(fs.existsSync(arq), true); assert.equal(mesmas().ok, true); m.e.usar(c.id, m.store.carregar('v3'));
+  // Everything deleted: the look counts as deleted (the gallery says so: tests/galeria.test.mjs), and saving the style of a video made with it brings it back.
+  assert.equal(m.e.visualExcluido(ref.id), true);
+  const c = await m.e.salvarDoVideo('v1', 'de volta'); assert.equal(fs.existsSync(arq), true); assert.equal(m.e.visualExcluido(ref.id), false); m.e.usar(c.id, m.store.carregar('v3'));
   m.e.excluir(c.id); assert.equal(fs.existsSync(arq), false);
   m.e.aprenderDoLink({ link: 'https://youtu.be/outro' }); await m.e.esperarOcioso(); assert.notEqual(m.banco.estilos()[0].id, ref.id); // a new look never takes the place of a deleted one
 });

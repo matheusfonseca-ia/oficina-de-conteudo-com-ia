@@ -2,7 +2,7 @@
 // keep the others → a script as a model. Fake Claude, temp data folder, real Chrome/Edge.
 import fs from 'node:fs';
 import path from 'node:path';
-import { abrir, abrirNaSala, captura, pastaTemporaria } from './comum.mjs';
+import { abrir, abrirNaSala, captura, escolherArquivo, fecharASala, pastaTemporaria } from './comum.mjs';
 
 const dados = pastaTemporaria('inicio');
 const { app, page, ok, ate, url, terminar } = await abrir({ dados, jaEntrou: false });
@@ -47,17 +47,21 @@ try {
   await page.waitForSelector('#guia:not([hidden])');
   ok((await ideias()).pastas[0].nome === 'Marmitas', 'a pasta editada foi salva');
   ok(!(await visivel('#guia-fechar')), 'guia da primeira vez não tem Fechar');
-  const focos = [];
+  const focos = [], ensina = [];
   for (let i = 0; i < 7; i++) {
-    focos.push(await page.evaluate(() => window.ESC.focada()));
+    focos.push(await page.evaluate(() => window.ESC.focada())); ensina.push(/Clique na sala pra abrir/.test(await page.innerText('#guia-corpo')));
     await page.keyboard.press('Escape'); await page.mouse.click(60, 60);
     if (!(await visivel('#guia'))) break;
     if (i < 6) await page.click('#guia-seguir');
   }
   ok(focos.join(',') === 'cerebro,pesquisa,roteiro,edicao,postagem,analise,', 'guia passa pelo chefe e pelas cinco salas, e Esc não fecha: ' + focos.join(','));
+  ok(ensina.join() === [false, true, true, true, true, true, false].join(), `cada sala do guia diz que ela abre com um clique (${ensina})`);
   ok(!(await visivel('#guia-seguir')), 'último passo só tem "por onde começar"');
   await page.click('#guia-inicio [data-destino="ideias"]');
   ok(await visivel('#sec-pesquisa') && await visivel('#painel'), 'guia termina na sala Pesquisa');
+  // It was the guide that opened it: the invitation to click is still to be seen.
+  ok(!(await visivel('#convite')), 'com a sala aberta, o convite espera'); await page.click('#sala-fechar'); await ate(page.waitForSelector('#convite', { state: 'visible' }), 'quem chega vê o convite pra clicar depois do guia');
+  await page.click('#convite'); await ate(page.waitForSelector('#sec-pesquisa', { state: 'visible' }), 'e clicar nele abre a sala pra onde ele aponta');
 
   // ---- Search: three ideas, all of them kept
   passo = 'pesquisa';
@@ -117,7 +121,7 @@ try {
     .then(() => ok(true, 'roteiro novo aprovado já espera a gravação'), () => ok(false, 'roteiro novo aprovado já espera a gravação'));
   // The question of which video a recording belongs to waits for an answer: Esc does nothing.
   passo = 'de qual vídeo é';
-  await page.setInputFiles('#arquivo', { name: 'gravei.mp4', mimeType: 'video/mp4', buffer: Buffer.from('x') });
+  await fecharASala(page); await escolherArquivo(page, '#ja-gravei', { name: 'gravei.mp4', mimeType: 'video/mp4', buffer: Buffer.from('x') });
   await page.waitForSelector('#destino.aberta'); await page.keyboard.press('Escape');
   ok(await visivel('#destino'), 'Esc não fecha a pergunta de qual vídeo é a gravação');
   await page.click('#destino button:text-is("Cancelar")'); ok(!(await visivel('#destino')), 'Cancelar fecha');
@@ -130,14 +134,45 @@ try {
   ok(await visivel('#guia-fechar'), 'Ver o guia mostra de novo, com Fechar');
   await page.keyboard.press('Escape');
   await page.waitForSelector('#painel', { state: 'visible' }).then(() => ok(true, 'na repetição, Esc fecha o guia'), () => ok(false, 'na repetição, Esc fecha o guia'));
-  // ---- Someone who saw the guide before the carousels
+  // ---- Someone who already used the Oficina before the rooms had windows
   passo = 'novidade';
   ok(!(await visivel('#novidade')), 'quem acabou de ver o guia não recebe a novidade');
-  fs.writeFileSync(path.join(dados, 'inicio.json'), JSON.stringify({ guiaVistoEm: '2026-11-20T10:00:00.000Z' })); await page.reload();
-  await ate(page.waitForSelector('#novidade:has-text("carross")'), 'quem já usava recebe o aviso dos carrosséis'); ok(!(await visivel('#guia')), 'sem ter que ver o guia de novo');
-  await page.screenshot({ path: captura('fumaca-novidade') });
-  await page.click('#novidade button:text-is("Entendi")'); ok(!(await visivel('#novidade')), 'Entendi fecha na hora');
-  await page.reload(); await page.waitForSelector('#lista .linha, #lista .grupo'); await page.waitForTimeout(400); ok(!(await visivel('#novidade')), 'e não volta');
+  const VIU = { guiaVistoEm: '2026-11-20T10:00:00.000Z' }, chegar = async (inicio) => {
+    fs.writeFileSync(path.join(dados, 'inicio.json'), JSON.stringify(inicio)); await page.reload(); await page.waitForSelector('#lista .linha, #lista .grupo');
+  };
+  const MUDOU = 'A Oficina mudou: agora cada sala abre a própria janela', oAviso = '#novidade:has(h3:text-is("' + MUDOU + '"))';
+  for (const [de, inicio] of [['da 0.8.0', { ...VIU, novidade: '0.8.0', salaAbertaEm: VIU.guiaVistoEm }], ['de uma versão mais antiga', VIU]]) {
+    await chegar(inicio); await ate(page.waitForSelector(oAviso, { state: 'visible' }), `quem vem ${de} recebe o aviso da tela nova`);
+    ok(!(await visivel('#guia')) && !(await visivel('#onboarding')), `quem vem ${de} não refaz onboarding nem guia`);
+    ok(!/carross/i.test(await page.innerText('#novidade')) && await page.locator('#painel [role="status"]:visible').count() === 1, `quem vem ${de} vê um aviso só`);
+  }
+  // In a small window, with the invitation to click there too.
+  for (const [width, height] of [[1440, 900], [800, 700]]) {
+    await page.setViewportSize({ width, height }); await ate(page.waitForSelector('#convite', { state: 'visible' }), `${width}x${height}: o convite aparece junto com o aviso`); await page.waitForFunction(() => window.ESC.parada());
+    await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))); // the balloon follows the scene: only the next frame puts it where it goes in this size
+    const r = await page.evaluate(() => {
+      const cx = s => document.querySelector(s).getBoundingClientRect(), col = cx('#painel'), av = cx('#novidade'), convite = cx('#convite'), portas = cx('.portas');
+      return { dentro: av.left >= col.left && av.right <= col.right && av.bottom <= col.bottom, depois: av.top >= portas.bottom, lista: cx('#lista').top >= av.bottom, separado: convite.right <= col.left, comeco: cx('#lista').top < col.bottom - 40,
+        inteiro: [...document.querySelectorAll('#novidade *')].every(e => e.scrollWidth <= e.clientWidth + 1 || getComputedStyle(e).display === 'inline') };
+    });
+    ok(Object.values(r).every(Boolean), `${width}x${height}: o aviso cabe na coluna, embaixo dos botões de começar, e não cobre nada (${JSON.stringify(r)})`);
+  }
+  passo = 'ver o guia pelo aviso';
+  await page.click('#novidade button:text-is("Ver o guia")'); await page.waitForSelector('#guia:not([hidden])'); ok(await visivel('#guia-fechar'), 'Ver o guia, no aviso, abre o guia com Fechar');
+  // Every step fits in that small window: nothing out of it, nothing cut.
+  for (let i = 0; i < 7; i++) {
+    const cabe = await page.evaluate(() => { const g = document.querySelector('#guia'), r = g.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth && g.scrollHeight <= g.clientHeight && [...g.querySelectorAll('button')].filter(b => b.checkVisibility()).every(b => b.getBoundingClientRect().bottom <= r.bottom); });
+    ok(cabe, `passo ${i + 1} do guia cabe em 800x700`); if (i < 6) await page.click('#guia-seguir');
+  }
+  await page.keyboard.press('Escape'); await page.waitForSelector('#painel', { state: 'visible' });
+  ok(!(await visivel('#novidade')) && await page.evaluate(() => document.activeElement?.id) === 'ver-guia', 'fechado o guia, o aviso já foi, e o teclado continua no botão do guia');
+  await page.reload(); await page.waitForSelector('#lista .linha, #lista .grupo'); await page.waitForTimeout(400); ok(!(await visivel('#novidade')) && !(await visivel('#guia')), 'e não volta');
+  passo = 'entendi';
+  await page.setViewportSize({ width: 1440, height: 900 }); await chegar({ ...VIU, novidade: '0.8.0' }); await page.waitForSelector(oAviso, { state: 'visible' }); await page.screenshot({ path: captura('fumaca-novidade') });
+  await page.focus('#novidade button:text-is("Entendi")'); await page.keyboard.press('Enter'); ok(!(await visivel('#novidade')), 'Entendi fecha na hora');
+  ok(await page.evaluate(() => document.activeElement?.closest('#painel') !== null), 'e o teclado continua na coluna');
+  for (let i = 0; i < 100 && JSON.parse(fs.readFileSync(path.join(dados, 'inicio.json'), 'utf8')).novidade === '0.8.0'; i++) await page.waitForTimeout(50);
+  await page.reload(); await page.waitForSelector('#lista .linha, #lista .grupo'); await page.waitForTimeout(400); ok(!(await visivel('#novidade')), 'Entendi também vale pra sempre');
   await page.click('#ver-guia'); for (let i = 0; i < 6; i++) { await page.click('#guia-seguir'); if (i === 2) { await page.waitForTimeout(500); await page.screenshot({ path: captura('fumaca-guia-edicao') }); } } await page.waitForTimeout(500); await page.screenshot({ path: captura('fumaca-guia-fim') });
   await page.click('#guia-inicio [data-destino="carrossel"]'); await ate(page.waitForSelector('#pedir-carrossel.aberta'), 'o guia também leva pro carrossel novo'); await page.keyboard.press('Escape');
   passo = 'janela do chefe';

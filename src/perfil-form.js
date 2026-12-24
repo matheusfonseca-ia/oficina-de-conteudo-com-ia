@@ -55,10 +55,13 @@ export function editorDePastas(el, pastas) {
   const contar = () => { nova.hidden = lista.children.length >= MAX_PASTAS; };
   el.onclick = e => {
     const b = e.target.closest('[data-pasta]'); if (!b) return;
-    if (b.dataset.pasta === 'tirar') b.closest('.pasta-linha').remove();
-    else { lista.insertAdjacentHTML('beforeend', linhaPasta({})); lista.lastElementChild.querySelector('input').focus(); }
-    contar();
+    let campo;
+    if (b.dataset.pasta === 'tirar') { const linha = b.closest('.pasta-linha'); campo = linha.nextElementSibling?.querySelector('input'); linha.remove(); } // never on the × of another: the same key again would take that one too
+    else { lista.insertAdjacentHTML('beforeend', linhaPasta({})); campo = lista.lastElementChild.querySelector('input'); }
+    contar(); (campo || nova).focus();
   };
+  // Enter in a field does nothing, here and in the onboarding: only the button saves.
+  el.onkeydown = e => { if (e.key === 'Enter' && e.target.matches('input')) e.preventDefault(); };
   contar();
 }
 export const lerPastas = el => [...el.querySelectorAll('.pasta-linha')].map(l => ({ id: l.dataset.id, nome: l.querySelector('.pasta-nome').value, sobre: l.querySelector('.pasta-sobre').value }));

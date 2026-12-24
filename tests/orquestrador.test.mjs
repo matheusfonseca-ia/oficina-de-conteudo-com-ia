@@ -552,6 +552,15 @@ test('tempo: erro, cancelamento e prévia que falha não viram amostra, nem depo
   o.evento('previa', { tipo: 'revisar', texto: 'x' }); await o.esperarOcioso(); assert.deepEqual(m.tempos(o, 'ajuste'), [[6, 60]]); // the next change is measured as always
 });
 
+test('primeira edição medida: vale da edição até a prévia pronta, e não pra ajuste, pra quem já tem amostra nem pra medição estragada', async () => {
+  const { abrir, nova } = comTempo(), vistos = [], olhar = (o, onde) => vistos.push([onde, o.primeiraMedida('v')]);
+  const o = abrir({ edicao: a => { olhar(o, 'edição'); return boa(a); }, previa: a => { olhar(o, 'prévia'); return boaPrevia(a); } }), boa = abrir().runners.edicao, boaPrevia = abrir().runners.previa;
+  nova('v'); o.evento('v', { tipo: 'escolhas-prontas' }); await o.esperarOcioso(); assert.deepEqual(vistos.splice(0), [['edição', true], ['prévia', true]]); assert.equal(o.primeiraMedida('v'), false);
+  o.cronometro.feitas.edicao = []; o.evento('v', { tipo: 'revisar', texto: 'x' }); await o.esperarOcioso(); assert.deepEqual(vistos.splice(0), [['edição', false], ['prévia', false]]);
+  const com = comTempo(), p = com.abrir({ previa: a => { vistos.push(p.primeiraMedida('w')); return boaPrevia(a); } }); com.nova('w');
+  p.runners.edicao = async () => { throw new Error('quebrou'); }; p.evento('w', { tipo: 'escolhas-prontas' }); await p.esperarOcioso(); p.runners.edicao = boa; p.evento('w', { tipo: 'tentar-de-novo' }); await p.esperarOcioso(); assert.deepEqual(vistos, [false]);
+});
+
 test('tempo: o texto anda durante a edição e a prévia, sem ler o disco a cada consulta', async () => {
   let soltar; const espera = () => new Promise(r => { soltar = r; }); const m = comTempo(), o = m.abrir();
   m.nova('v', 'escolhas-edicao', 30); assert.equal(o.tempo('v'), null);

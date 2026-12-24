@@ -1,19 +1,18 @@
 // The room of Postagem: a folder for each post and, inside it, one caption at a time (the Postagem writes three) to
 // approve, change or refuse. What is on screen is the chosen one. Where and when to post comes right below.
 import { api } from './api.js';
-import { avisosDosSlides, cliqueNoCarrossel, doCarrossel, guardarDigitado, iniciarCarrossel, pintarCarrossel } from './carrossel.js';
-import { esperaNaPostagem, mudandoSlides, temFalha } from '../lib/esperando.mjs';
+import { avisosDosSlides, cliqueNoCarrossel, doCarrossel, guardarDigitado, imagensFalharam, iniciarCarrossel, pintarCarrossel } from './carrossel.js';
+import { CHAMADAS, esperaNaPostagem, mudandoSlides, naHora, temFalha } from '../lib/esperando.mjs';
 import { comoEditarDeNovo, ehCarrossel, salaDaEtapa, textoDaEspera } from '../lib/ficha.mjs';
 import { escolhidaDaPostagem, opcoesDaPostagem } from '../lib/postagem.mjs';
 import { agir } from './acoes.js';
-import { blocoDeErro, comecarPor, criarSecao, duas, enderecoDaImagem, nadaAberto, pastas, voltar, leitor, grupo, decisao, campo, imagem, paragrafos } from './cartoes.js';
+import { blocoDeErro, comBarra, comecarPor, criarSecao, cuidarDosPlayers, duas, enderecoDaImagem, nadaAberto, pastas, voltar, leitor, grupo, decisao, campo, imagem, paragrafos } from './cartoes.js';
 import { agendado, barraPublicar, blocoPublicar, levarAoQueFalta, linksDosPosts, mudouPublicar, pintarPublicar, quandoCarregarContas, quandoSai, redesDaPublicacao } from './publicar.js';
-import { aoAbrirItem, aoMudarSala } from './janela.js';
+import { aoAbrirItem } from './janela.js';
 import { esc, avisar, tirarAvisoDe, dois, plural, rascunho, esquecer, horaTexto, diaTexto } from './util.js';
 
 const DA_SALA = ['postagem', 'aprovacao-pacote', 'pronto-pra-postar', 'publicando', 'agendado'];
 const parado = v => !v.erro && !v.trabalhando;
-export const naHora = v => v.etapa === 'pronto-pra-postar' && !!v.postagem?.horario && new Date(v.postagem.horario) <= new Date();
 const abertos = new Set(); // <details> the student opened
 
 function resumoDoPost(v) {
@@ -22,7 +21,7 @@ function resumoDoPost(v) {
   if (v.etapa === 'aprovacao-pacote' && ehCarrossel(v)) return 'Veja os slides e escolha a legenda';
   if (v.etapa === 'postagem') return v.refazerOpcao === undefined ? 'Escrevendo as legendas…' : 'Refazendo a legenda…';
   if (v.etapa === 'aprovacao-pacote') { const n = opcoesDaPostagem(v.postagem).filter(o => !o.recusada).length; return n ? `${plural(n, 'legenda', 'legendas')} pra escolher` : 'Todas as legendas recusadas'; }
-  if (v.etapa === 'pronto-pra-postar') return naHora(v) ? 'Hora de postar!' : `Falta postar · sugestão: ${horaTexto(v.postagem.horario)}`;
+  if (v.etapa === 'pronto-pra-postar') return naHora(v) ? CHAMADAS['hora-de-postar'] : `Falta postar · sugestão: ${horaTexto(v.postagem.horario)}`;
   if (v.etapa === 'publicando') return 'Enviando pro Post for Me…';
   if (temFalha(v)) return 'Uma rede não deu certo';
   if (v.etapa === 'agendado') return quandoSai(v.publicacao);
@@ -42,12 +41,25 @@ function cartoesDe(s, v, mexer) {
 }
 
 // The finished video, ready to play. The address only changes with a new export, so a reading of the state never touches the player.
-const SEM_ARQUIVO = '<div class="sem-video">O arquivo deste vídeo não está mais na pasta da Oficina.</div>', NAO_TOCOU = '<div class="sem-video nao-tocou">O navegador não conseguiu tocar este vídeo. Baixe pra assistir.</div>';
+const SEM_ARQUIVO = '<div class="sem-video">O arquivo deste vídeo não está mais na pasta da Oficina.</div>';
 function doVideo(v) {
   if (!v.exportadoEm) return SEM_ARQUIVO;
   const base = `/api/videos/${encodeURIComponent(v.id)}`;
   return `<video controls playsinline preload="metadata" poster="${esc(enderecoDaImagem(v))}" src="${base}/assistir.mp4?v=${v.exportadoEm}"></video>
     <div class="acoes"><a class="botao" download href="${base}/final.mp4">Baixar vídeo</a><button data-acao="assistir">Ver maior</button>${comoEditarDeNovo(v).refazer ? '' : '<button data-acao="editar-de-novo">Editar de novo</button>'}</div>`;
+}
+
+// The buttons of the bar take turns in the same place ("Aprovar", then "Já postei"): the one that just arrived waits a moment before
+// it answers, so the second click of who approved does not go on by itself. It looks the same meanwhile. Only when there was another
+// one to click there a moment ago: after "Carregando suas redes…", or on opening a post, it answers at once.
+const DESCANSO = 600;
+let naBarra = { id: null, acao: '', ate: 0 }, ate = 0; // the last button that could be clicked, and until when it was there
+function descansar(el, v) {
+  const b = el.querySelector('.barra-do-post button'), acao = b?.dataset.acao || b?.dataset.post || '', agora = performance.now(), falta = () => ate - performance.now();
+  if (naBarra.id !== v?.id) { ate = 0; naBarra = { id: v?.id, acao: '', ate: 0 }; }
+  if (acao && naBarra.acao && acao !== naBarra.acao && (naBarra.ate === null || agora - naBarra.ate < DESCANSO)) ate = agora + DESCANSO;
+  if (acao) naBarra = { id: v?.id, acao, ate: null }; else if (naBarra.ate === null) naBarra.ate = agora;
+  if (b && falta() > 0) { b.ariaDisabled = 'true'; setTimeout(() => { b.ariaDisabled = null; }, falta()); }
 }
 
 function doPost(s, v, pfm) {
@@ -80,12 +92,12 @@ function doPost(s, v, pfm) {
     + (pfm ? '' : '<button class="link" data-acao="conectar-pfm">Conectar o Post for Me pra publicar daqui</button>');
   // The bar at the bottom: the one thing to do now, always in view. While a change is being written, that is the thing to do.
   const mudandoAqui = s.modificando.has(`${v.id}/${vista}`) || s.modificando.has(`slides-${v.id}`), legenda = `<b>Legenda ${todas[Number(vista)]?.numero}</b>`, daBarra = (recado, botao) => `<span>${recado}</span>${botao}`;
-  const barra = v.etapa === 'pronto-pra-postar' && parado(v) ? daBarra(naHora(v) ? '<b class="hora">Hora de postar!</b>' : 'Postou? Avise aqui.', '<button class="forte" data-acao="postado">Já postei</button>')
-    : !mexer || mudandoAqui ? '' : !cartoes.length ? daBarra('Falta uma legenda pra aprovar.', '<button class="forte" data-post="ir-pras-outras">Pedir outras legendas</button>')
+  const barra = v.etapa === 'pronto-pra-postar' && parado(v) ? daBarra(naHora(v) ? `<b class="hora">${CHAMADAS['hora-de-postar']}</b>` : 'Postou? Avise aqui.', '<button class="forte" data-acao="postado">Já postei</button>')
+    : !mexer || mudandoAqui || (carrossel && imagensFalharam(v)) ? '' : !cartoes.length ? daBarra('Falta uma legenda pra aprovar.', '<button class="forte" data-post="ir-pras-outras">Pedir outras legendas</button>')
     : daBarra(carrossel ? `Os slides e a ${legenda}` : `Vai com a ${legenda}`, pfm ? barraPublicar(v) : `<button class="forte" data-acao="aprovar"${carrossel ? ' data-trava' : ''}>Aprovar</button>`);
   // Pieces, each redrawn on its own: a new caption does not touch the video. data-opcao: which caption the approval is about.
-  return `<div class="post" data-id="${esc(v.id)}"><div class="rolagem"><div data-parte="topo">${voltar(v.tema || v.id, resumoDoPost(v))}</div><div class="post-lados${carrossel ? ' de-slides' : ''}"><div class="post-midia" data-parte="midia">${slides}</div>
-    <div data-parte="texto"><div${cartoes.length ? ` data-opcao="${esc(vista)}"` : ''}>${extra}${textos}${velhas}${carrossel && cartoes.length ? grupo('Legendas', leitor(cartoes, vista)) : leitor(cartoes, vista)}${sugestao}${aprovar}</div></div></div></div><div class="barra-do-post" data-parte="barra">${barra && `<div${cartoes.length ? ` data-opcao="${esc(vista)}"` : ''}>${barra}</div>`}</div></div>`;
+  return comBarra(v.id, `<div data-parte="topo">${voltar(v.tema || v.id, resumoDoPost(v))}</div><div class="post-lados${carrossel ? ' de-slides' : ''}"><div class="post-midia" data-parte="midia">${slides}</div>
+    <div data-parte="texto"><div${cartoes.length ? ` data-opcao="${esc(vista)}"` : ''}>${extra}${textos}${velhas}${carrossel && cartoes.length ? grupo('Legendas', leitor(cartoes, vista)) : leitor(cartoes, vista)}${sugestao}${aprovar}</div></div></div>`, barra && `<div${cartoes.length ? ` data-opcao="${esc(vista)}"` : ''}>${barra}</div>`);
 }
 
 // The posts that already went out stay here too.
@@ -107,7 +119,7 @@ export function iniciarPosts() {
   const evento = async (id, ev) => { await guardarDigitado(id); return api.post(`/api/videos/${encodeURIComponent(id)}/evento`, ev); };
   const oPost = () => window.ESC.ultimoEstado?.videos.find(x => x.id === s.aberta);
   const s = criarSecao('postagem', { html, tem: temPost, colunas: true,
-    depois: el => { const v = oPost(); pintarPublicar(el, v); pintarCarrossel(el, v); if (s.vendo(v?.id)) tirarAvisoDe(v.id); },
+    depois: el => { const v = oPost(); pintarPublicar(el, v); pintarCarrossel(el, v); descansar(el, v); if (s.vendo(v?.id)) tirarAvisoDe(v.id); },
     // The caption on screen is the chosen one: the copy button of the other sections and a reload agree with it.
     aoTrocar(_, opcao) { const v = oPost(); if (v?.etapa === 'aprovacao-pacote' && parado(v)) evento(v.id, { tipo: 'escolheu-legenda', opcao: Number(opcao) }).catch(err => console.warn('legenda:', err.message)); },
     clique(d, b) {
@@ -128,11 +140,7 @@ export function iniciarPosts() {
       s.fazer(async () => { await evento(v.id, { tipo: 'revisar', texto: texto || 'Quero outras opções, diferentes destas.' }); esquecer(chave); s.naTela.delete(v.id); }, form.querySelector('button'));
     } });
   aoAbrirItem('postagem', ({ item, chave }) => { s.chegar(item, chave); });
-  s.el.addEventListener('error', e => { if (e.target.matches?.('.post-midia video')) { e.target.hidden = true; e.target.insertAdjacentHTML('afterend', NAO_TOCOU); } }, true);
-  // Until it knows its own size, Chrome draws the player with none: src/shell.html keeps the place.
-  s.el.addEventListener('loadedmetadata', e => { e.target.dataset.tamanho = 'sabe'; }, true);
-  // Every way into the room is another try for a player that failed.
-  aoMudarSala(() => { for (const v of s.el.querySelectorAll('.post-midia video[hidden]')) { v.parentElement.querySelector('.nao-tocou')?.remove(); v.hidden = false; v.load(); } });
+  cuidarDosPlayers(s, ' Baixe pra assistir.');
   iniciarCarrossel(s);
   quandoCarregarContas(s.desenhar);
   const mudou = e => { const campo = e.target.closest?.('.publicar input'), v = oPost(); if (campo && v) mudouPublicar(campo, s.el, v); };
