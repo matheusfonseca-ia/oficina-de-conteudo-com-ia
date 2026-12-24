@@ -38,11 +38,12 @@ if (modo === 'lento') { /* sem resposta */ } else if (cmd) {
     fs.writeFileSync(path.join(edit, 'estilo.json'), process.env.OFC_TEST_ESTILO ?? JSON.stringify({ nome: 'Cortes secos', resumo: 'Cortes secos com letra amarela.', formato: pedido.formatos.at(-1)?.id, cores: { fundo: '#15161a', destaque: '#F7C948', texto: '#FFFFFF' }, regras: ['Corte a cada 2 segundos', '- Legenda com 2 palavras por vez'] }));
   }
   if (/_ESTILO_CARROSSEL$/.test(cmd) && modo !== 'sem-estilo') fs.cpSync(path.join(import.meta.dirname, 'estilo-de-carrossel'), path.join(edit, 'estilo'), { recursive: true });
-  // sem-mp4 / sem-resumo: a exportação diz "exportado" mas não deixa o arquivo.
+  // sem-mp4 / sem-resumo / sem-transcricao: a exportação diz "exportado" mas não deixa o arquivo.
   // OFC_TEST_MP4: a real video, for the previews (the smoke test makes one with FFmpeg).
   if (cmd === 'EXPORTAR' && modo !== 'sem-mp4') { if (process.env.OFC_TEST_MP4) fs.copyFileSync(process.env.OFC_TEST_MP4, path.join(edit, 'final.mp4')); else fs.writeFileSync(path.join(edit, 'final.mp4'), 'mp4'); }
   if (cmd === 'EXPORTAR') fs.writeFileSync(path.join(edit, 'cores.json'), JSON.stringify({ fundo: '#15161A', destaque: '#D9822B', texto: '#FFFFFF' }));
   if (cmd === 'EXPORTAR' && modo !== 'sem-resumo') fs.writeFileSync(path.join(edit, 'resumo.md'), '# Resumo do vídeo\nTema: teste');
+  if (cmd === 'EXPORTAR' && modo !== 'sem-transcricao') fs.writeFileSync(path.join(edit, 'transcricao.md'), 'Eu vendia bolo no balcão e perdia encomenda.\n\nAí passei a anotar cada pedido num caderno. Em um ano foram 300 bolos.\n');
   // sem-resultado-feito: gravou o estado certo e saiu sem a mensagem final.
   if (modo !== 'sem-resultado-feito') emit({ type: 'result', subtype: 'success', result: 'feito' });
 } else if (/^CARROSSEL: /.test(prompt)) {

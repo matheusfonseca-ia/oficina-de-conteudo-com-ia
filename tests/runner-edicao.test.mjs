@@ -162,3 +162,10 @@ test('conversa antiga que o Claude Code já apagou: continua do projeto numa con
   assert.equal(r.estado.etapa, 'revisao'); assert.match(r.sessao, /^[0-9a-f-]{36}$/);
   const [velha, nova] = fs.readFileSync(log, 'utf8').trim().split('\n').map(l => JSON.parse(l)); assert.match(nova.entrada, /REVISAR: legenda maior/); assert.equal(nova.entrada, velha.entrada);
 });
+
+test('exportar de novo não deixa a fala da versão anterior passar pela nova; sem ela, a exportação vale', async t => {
+  t.after(() => { delete process.env.OFC_TEST_MODO; }); const p = pasta(), arq = path.join(p, 'edit', 'transcricao.md'), rodar = comando => rodarEdicao({ pastaVideo: p, ficha: { id: 'v1', edicao: { sessao: 's' } }, comando, config });
+  fs.mkdirSync(path.dirname(arq), { recursive: true }); fs.writeFileSync(arq, 'a fala antiga'); await rodar('REVISAR: legenda maior'); assert.equal(fs.readFileSync(arq, 'utf8'), 'a fala antiga', 'um ajuste não mexe nela');
+  await rodar(COMANDOS.exportar); assert.match(fs.readFileSync(arq, 'utf8'), /caderno/);
+  process.env.OFC_TEST_MODO = 'sem-transcricao'; assert.equal((await rodar(COMANDOS.exportar)).estado.etapa, 'exportado'); assert.equal(fs.existsSync(arq), false);
+});

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { aplicar, comoEditarDeNovo, criarCarrossel, criarFicha, ehCarrossel, emTrabalho, jaEditado, podeDesfazer, salaDaEtapa, sequenciaDe, textoDaEspera, textoDaEtapa, ETAPAS, SEQUENCIA, SEQUENCIA_CARROSSEL } from '../lib/ficha.mjs';
+import { aplicar, comoEditarDeNovo, criarCarrossel, criarFicha, ehCarrossel, emTrabalho, jaEditado, podeDesfazer, salaDaEtapa, sequenciaDe, textoDaEspera, textoDaEtapa, videoPronto, ETAPAS, SEQUENCIA, SEQUENCIA_CARROSSEL } from '../lib/ficha.mjs';
 
 const r = { slides: 7, revisao: 3, avisos: 0, desfazer: true, legendasVelhas: false, estilo: 'Meu estilo' };
 const chegou = { opcoes: ['A', 'B', 'C'].map(legenda => ({ angulo: '', titulo: 't', legenda, hashtags: [] })), horario: '2099-01-01T21:00:00.000Z', motivoHorario: 'm' };
@@ -106,4 +106,9 @@ test('outra história: as legendas só saem quando ela é achada; sem achar, vol
   const f = aplicar(aprovando, { tipo: 'outra-historia', dica: ' a do Nubank ' }, 77); assert.equal(f.etapa, 'roteiro'); assert.deepEqual(f.outraHistoria, { dica: 'a do Nubank', em: 77 }); assert.deepEqual(f.postagem, aprovando.postagem); assert.equal(aplicar(aprovando, { tipo: 'outra-historia' }).outraHistoria.dica, '');
   const nada = concluir(f, { carrossel: r, semMudar: true }); assert.equal(nada.etapa, 'aprovacao-pacote'); assert.deepEqual(nada.postagem, aprovando.postagem); assert.equal(nada.outraHistoria, null);
   const achou = concluir(f, { carrossel: r }); assert.equal(achou.etapa, 'montando-carrossel'); assert.equal(achou.postagem, null); assert.equal(achou.outraHistoria, null); assert.throws(() => aplicar(emRoteiro, { tipo: 'outra-historia' }), /tela de aprovação/);
+});
+test('vídeo pronto: já foi exportado, ou o MP4 está lá; carrossel nunca é', () => {
+  const v = etapa => ({ ...criarFicha({ id: 'v', porta: 'bruto', tema: 't', agora: 1 }), etapa });
+  for (const etapa of ['postagem', 'aprovacao-pacote', 'concluido']) assert.equal(videoPronto(v(etapa), null), true, etapa); for (const etapa of ['editando', 'aprovacao-video', 'exportando', 'cancelado']) { assert.equal(videoPronto(v(etapa), null), false, etapa); assert.equal(videoPronto(v(etapa), 5), true, etapa); }
+  assert.equal(videoPronto({ ...emRoteiro, etapa: 'concluido' }, 5), false);
 });

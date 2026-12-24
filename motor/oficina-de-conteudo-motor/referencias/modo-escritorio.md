@@ -62,7 +62,7 @@ A mensagem chega como `/oficina-de-conteudo-motor <COMANDO>`.
 
 ### REVISAR: <pedido>
 Uma volta do loop de ajustes da fase 3 com esse pedido, com `etapa: "montando"` e o progresso subindo: altere a
-composição, atualize o `edit/plano.md` e rode `npx hyperframes check`. O `edit/resumo.md` e o `edit/relatorio.md` só mudam no EXPORTAR.
+composição, atualize o `edit/plano.md` e rode `npx hyperframes check`. O `edit/resumo.md`, o `edit/transcricao.md` e o `edit/relatorio.md` só mudam no EXPORTAR.
 Grave `etapa: "revisao"` com o mesmo `projeto` do ESCOLHAS_PRONTAS e, em `mensagem`, o que mudou em uma frase. Termine. Pedido vago: escolha a interpretação mais provável e
 diga qual foi na `mensagem`.
 
@@ -87,6 +87,17 @@ da fase 4) nem mova nada pra fora dela. O MP4 final fica em `edit/final.mp4`. Es
     <3 a 6 frases curtas com as ideias principais, na ordem>
     ## Gancho
     <a primeira frase falada>
+
+Escreva também `edit/transcricao.md`, com a fala do vídeo final. É dela que a pessoa faz um carrossel deste vídeo.
+
+- Só as palavras que ficaram no MP4, na ordem em que se ouvem. O que os cortes tiraram, as tomadas descartadas e as
+  repetições ficam de fora. Parta da transcrição que você usou na edição e dos cortes finais, não do roteiro.
+- Palavra por palavra, do jeito que a pessoa falou: não resuma, não melhore e não complete.
+- Em parágrafos, um por assunto, com uma linha em branco entre eles. Sem tempos, sem título e sem comentário seu.
+- Corrija só nome próprio (pessoa, marca, produto, lugar) que a transcrição entendeu errado, quando o `roteiro.md`, o perfil
+  nas preferências salvas ou outra fala da própria pessoa mostra como se escreve. Na dúvida, deixe como está.
+- Exportando de novo, escreva o arquivo inteiro de novo, com a fala desta versão.
+- Vídeo sem fala: não crie o arquivo. Se não der pra escrever, siga em frente: a falta dele nunca é erro e não impede o `exportado`.
 
 E escreva `edit/cores.json` com as cores que o vídeo exportado usou de verdade (aparecem no cartão quando a
 pessoa salva este vídeo como estilo), em hexadecimal de 6 dígitos:

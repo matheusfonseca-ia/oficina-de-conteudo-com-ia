@@ -65,7 +65,13 @@ test('comentar uma palavra exige a palavra; tema e texto têm tamanho máximo', 
   assert.throws(() => lerPedidoDeCarrossel({ de: 'tema', texto: ' ', objetivo: 'ensinar', chamada: { para: 'seguir' } }), /tema/);
   assert.throws(() => lerPedidoDeCarrossel({ de: 'tema', texto: 'x', objetivo: 'viralizar', chamada: { para: 'seguir' } }), /objetivo/i);
   assert.throws(() => lerPedidoDeCarrossel({ de: 'tema', texto: 'x', objetivo: 'ensinar', chamada: { para: 'constructor' } }), /chamada/i);
-  assert.throws(() => lerPedidoDeCarrossel({ de: 'video', texto: 'x', objetivo: 'ensinar', chamada: { para: 'seguir' } }), /tema|texto/);
+  assert.throws(() => lerPedidoDeCarrossel({ de: 'link', texto: 'x', objetivo: 'ensinar', chamada: { para: 'seguir' } }), /tema|texto/);
+});
+test('de um vídeo pronto: o assunto é opcional, de qualquer tamanho, e vem limpo', () => {
+  const pedido = { de: 'video', videoId: 'v1', objetivo: 'ensinar', chamada: { para: 'seguir' } }, limpo = { de: 'video', videoId: 'v1', objetivo: 'ensinar', chamada: { para: 'seguir', palavra: '' }, visual: 'estilo' }, longo = 'a '.repeat(20_000).trim();
+  assert.deepEqual(lerPedidoDeCarrossel(pedido), { ...limpo, assunto: '' }); assert.deepEqual(lerPedidoDeCarrossel({ ...pedido, assunto: ' A parte\r\ndo caderno ', texto: 'não conta' }), { ...limpo, assunto: 'A parte\ndo caderno' });
+  assert.equal(lerPedidoDeCarrossel({ ...pedido, assunto: longo }).assunto, longo); assert.equal(lerPedidoDeCarrossel({ ...pedido, assunto: { a: 1 } }).assunto, '');
+  for (const videoId of [undefined, '', 3]) assert.throws(() => lerPedidoDeCarrossel({ ...pedido, videoId }), /Escolha o vídeo/); assert.throws(() => lerPedidoDeCarrossel({ ...pedido, objetivo: 'x' }), /objetivo/);
 });
 test('pedido limpo: texto colado mantém os parágrafos e a palavra só vai com "comentar"', () => {
   assert.deepEqual(lerPedidoDeCarrossel({ de: 'texto', texto: ' a\n\nb ', objetivo: 'vender', chamada: { para: 'bio', palavra: 'X' } }), { de: 'texto', texto: 'a\n\nb', objetivo: 'vender', chamada: { para: 'bio', palavra: '' }, visual: 'estilo' });

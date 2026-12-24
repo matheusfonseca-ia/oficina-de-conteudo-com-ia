@@ -427,3 +427,8 @@ test('virou Tweet: a imagem que estava na chamada fica como opção do slide ant
 test('agente que não enxerga: onde o estilo não tem lugar pra imagem, a foto fica só como opção', async t => {
   const m = trocado(t, [[0, 'f1'], [1, 'f2']], { motor: 'codex', caixa: x => (x.tipo === 'frase' ? [0, 0] : [900, 700]), por: { ARTE: [{ slides: [] }] } }); await m.rodar(); assert.equal(m.noSlide(0).imagem.fotoId, 'f1'); assert.equal(m.noSlide(1).imagem, null); assert.deepEqual(m.noSlide(1).opcoes, ['f2']); assert.equal('espacos' in m.cs.ler(id), false);
 });
+
+test('do vídeo: o número do assunto que o dono escreveu tem fonte, e a busca de imagens lê o assunto', async t => {
+  const m = montar(t, { visual: 'tweet', slides: [{ tipo: 'tweet', campos: { texto: 'Foram 45 clientes e 77 cadernos' } }, { tipo: 'tweet', campos: { texto: 'Siga' } }] }); m.cs.guardar(id, c => Object.assign(c, { de: 'video', material: 'transcricao', assunto: 'os meus 45 clientes' })); await m.rodar();
+  assert.deepEqual(semFonte(m, 's1'), aviso('77 cadernos')); assert.match(m.pedido('BUSCAR').prompt, /Organizar 12 tarefas\n\nos meus 45 clientes\n>>>/);
+});
