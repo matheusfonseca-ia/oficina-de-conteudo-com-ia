@@ -131,7 +131,7 @@ await page.screenshot({ path: saida }); await fecharASala(page);
 // The frequent questions.
 await page.click('#ver-duvidas'); await page.waitForSelector('#duvidas.aberta');
 ok(await page.locator('#duvidas details').count() >= 12 && await page.locator('#duvidas details[open]').count() === 0, 'Dúvidas abre a lista de perguntas');
-await page.locator('#duvidas summary').nth(0).click(); await page.locator('#duvidas summary').nth(1).click();
+await page.locator('#duvidas summary').nth(0).click(); await page.click('#duvidas summary:has-text("sem login")');
 ok(await page.locator('#duvidas details[open]').count() === 1 && (await page.locator('#duvidas details[open]').innerText()).includes('claude auth login'), 'uma resposta aberta por vez');
 await page.screenshot({ path: saida.replace('.png', '-duvidas.png') });
 await page.keyboard.press('Escape'); ok(await page.locator('#duvidas.aberta').count() === 0, 'Esc fecha as dúvidas');

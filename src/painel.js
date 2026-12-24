@@ -215,8 +215,9 @@ export function iniciarPainel(ESC) {
   ligarCaminhos({ estiloDeCarrossel: abrirEstilosDeCarrossel, historico: abrirHistorico, previa: abrirPrevia, estilo: irProEstilo });
   $('#novidade').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
+    $(b.dataset.novidade === 'guia' ? '#ver-guia' : '#tenho-ideia').focus(); // the keyboard goes on from what stays there
     novidadeVista = true; $('#novidade').hidden = true; api.post('/api/novidade').catch(err => console.warn('novidade:', err.message));
-    if (b.dataset.novidade === 'carrossel') $('#novo-carrossel').click();
+    if (b.dataset.novidade === 'guia') $('#ver-guia').click();
   });
   $('#ver-guia').addEventListener('click', () => abrirGuia(ESC).then(depoisDoGuia));
   $('#novo-carrossel').addEventListener('click', async () => {

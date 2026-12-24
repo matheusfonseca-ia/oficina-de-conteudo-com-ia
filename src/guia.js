@@ -4,14 +4,15 @@ import { api } from './api.js';
 import { coresDaSala, ROBOS } from './layout.js';
 import { $ } from './util.js';
 
-const PASSOS = [
+const ABRIR = 'Clique na sala pra abrir.'; // the boss is not a room: he says it his own way
+export const PASSOS = [
   { sala: 'cerebro', nome: 'Chefe', titulo: 'Eu cuido de tudo por aqui', texto: 'Guardo o que você me contou e passo pra cada agente. É por isso que o roteiro sai com o seu jeito e a pesquisa procura o que combina com você.', voce: 'Clique em mim quando quiser mudar o seu perfil, as suas pastas ou ligar outros serviços.' },
-  { sala: 'pesquisa', titulo: 'Eu acho as ideias', texto: 'Procuro o que já deu certo no seu assunto e transformo em ideias. Cada uma vem com a abertura, a referência e o motivo de ter funcionado, e pode virar vídeo, carrossel ou os dois.', voce: 'Aprove, peça pra mudar ou recuse. As outras ideias continuam guardadas na pasta.' },
-  { sala: 'roteiro', titulo: 'Eu escrevo os textos', texto: 'No vídeo, escrevo o que você vai falar, com uma abertura que prende e uma chamada no final. No carrossel, escrevo o texto de cada slide.', voce: 'Leia o roteiro do vídeo, peça ajustes e aprove. Gostou muito? Use como estilo, que eu escrevo outros parecidos.' },
-  { sala: 'edicao', titulo: 'Eu edito vídeos e monto carrosséis', texto: 'No vídeo, corto os erros e coloco legenda, imagens e efeitos. No carrossel, desenho um estilo com a sua marca e confiro cada slide antes de mostrar.', voce: 'No vídeo, escolha o formato e assista antes de aprovar. No primeiro carrossel, mande suas cores, seu logo e suas fotos e aprove o seu estilo.' },
-  { sala: 'postagem', titulo: 'Eu preparo o post', texto: 'Escrevo três legendas pra você escolher, com hashtags, e sugiro o melhor horário.', voce: 'Escolha a legenda. No carrossel, é aqui que você vê os slides, muda o que quiser e aprova tudo junto. Depois poste na mão, ou ligue o Post for Me pra publicar daqui.' },
-  { sala: 'analise', titulo: 'Eu leio os resultados', texto: 'Olho os números do post depois de 48 horas e de 7 dias e conto o que funcionou.', voce: 'Ligue o Post for Me pra eu ler os números. O que você aprovar do que eu descobri, as outras salas passam a usar.' },
-  { sala: null, nome: 'Tudo pronto', titulo: 'Por onde você quer começar?', texto: 'Ainda não sabe sobre o que falar? A Pesquisa traz ideias. Quer um carrossel? Basta um tema. Já tem uma gravação? Mande o vídeo e a Edição começa.', voce: null },
+  { sala: 'pesquisa', titulo: 'Eu acho as ideias', texto: 'Procuro o que já deu certo no seu assunto e transformo em ideias. Cada uma vem com a abertura, a referência e o motivo de ter funcionado, e pode virar vídeo, carrossel ou os dois.', voce: `${ABRIR} Escolha se a ideia vira vídeo ou carrossel, peça pra mudar ou recuse. As outras continuam guardadas na pasta.` },
+  { sala: 'roteiro', titulo: 'Eu escrevo os textos', texto: 'No vídeo, escrevo o que você vai falar, com uma abertura que prende e uma chamada no final. No carrossel, escrevo o texto de cada slide.', voce: `${ABRIR} Leia o roteiro do vídeo, peça ajustes e aprove. Depois de gravar, mande o arquivo por aqui. Gostou muito? Use como estilo, que eu escrevo outros parecidos.` },
+  { sala: 'edicao', titulo: 'Eu edito vídeos e monto carrosséis', texto: 'No vídeo, corto os erros e coloco legenda, imagens e efeitos. No carrossel, desenho um estilo com a sua marca e confiro cada slide antes de mostrar.', voce: `${ABRIR} No vídeo, escolha o estilo, acompanhe a edição e assista antes de aprovar. No primeiro carrossel, mande suas cores, seu logo e suas fotos e aprove o seu estilo.` },
+  { sala: 'postagem', titulo: 'Eu preparo o post', texto: 'Escrevo três legendas pra você escolher, com hashtags, e sugiro o melhor horário.', voce: `${ABRIR} Escolha a legenda. No carrossel, é aqui que você vê os slides, muda o que quiser e aprova tudo junto. Depois poste na mão, ou ligue o Post for Me pra publicar daqui.` },
+  { sala: 'analise', titulo: 'Eu leio os resultados', texto: 'Olho os números do post depois de 48 horas e de 7 dias e conto o que funcionou.', voce: `${ABRIR} Ligue o Post for Me pra eu ler os números. O que você aprovar do que eu descobri, as outras salas passam a usar.` },
+  { sala: null, nome: 'Tudo pronto', titulo: 'Por onde você quer começar?', texto: 'Ainda não sabe sobre o que falar? A Pesquisa traz ideias. Quer um carrossel? Basta um tema. Já tem uma gravação? Mande o vídeo e a Edição começa. Daqui pra frente, tudo que precisar de você aparece na coluna da direita.', voce: null },
 ];
 
 let aberto = false;
