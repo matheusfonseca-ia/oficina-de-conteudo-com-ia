@@ -357,7 +357,7 @@ test('capa: a imagem achada pra outro slide pode ir pra ela, já na arte, e o ou
   const linhas = [...m.pedido('ARTE').prompt.matchAll(/^- (s\d): web-(\w)/gm)].map(x => x[1] + x[2]); assert.deepEqual(linhas, ['s1a', 's2b', 's6c', 's6d'], 'a lista diz pra onde cada uma foi buscada');
 });
 test('capa: o olhar põe nela a que está em outro slide, e ele cede', async t => {
-  const m = comTweet(t, { ...semFotos, por: { BUSCAR: GARRAFA, ARTE: [entra(['s1', [WA]], ['s2', [WB]], ['s6', [WC], [WD]])], OLHAR: [{ problemas: [tirou('s1', [WC])] }, limpo] } }); await m.rodar(); assert.deepEqual(imagens(m), { s1: 'c', s2: 'b', s6: 'd' }); assert.equal(ESCOLHAS(m).length, 0); assert.doesNotMatch(m.pedidos.findLast(p => p.marca === 'OLHAR').prompt, new RegExp(WA), 'a recusada não volta');
+  const m = comTweet(t, { ...semFotos, por: { BUSCAR: GARRAFA, ARTE: [entra(['s1', [WA]], ['s2', [WB]], ['s6', [WC], [WD]])], OLHAR: [{ problemas: [tirou('s1', [WC])], naoServe: [WA] }, limpo] } }); await m.rodar(); assert.deepEqual(imagens(m), { s1: 'c', s2: 'b', s6: 'd' }); assert.equal(ESCOLHAS(m).length, 0); assert.doesNotMatch(m.pedidos.findLast(p => p.marca === 'OLHAR').prompt, new RegExp(WA), 'a que não serve em lugar nenhum não volta');
   assert.equal(naPasta(m), 'bcd', 'o que ninguém usa sai da pasta no fim'); assert.deepEqual([m.cs.ler(id).candidatas, m.cs.ler(id).recusadas], [{}, undefined]);
 });
 test('capa: o olhar tira a dela sem pôr outra: a Oficina pergunta uma vez, só da capa, com todas as que sobraram, e o olhar confere', async t => {
@@ -377,7 +377,7 @@ test('capa: nada serve, fica sem, com o recado, e nunca mais de 2 perguntas a ma
 });
 test('sobrou menos de 2 nos outros slides, e há imagens que ninguém recusou: uma segunda escolha, uma vez só, e só onde o texto cabe', async t => {
   const longo = 'palavra '.repeat(38).trim(), m = comTweet(t, { ...semFotos, slides: TWEETS.with(2, tw(longo)), por: { BUSCAR: GARRAFA, ARTE: [entra(['s1', [WA]], ['s2', [WB]])], OLHAR: [{ problemas: [tirou('s2')] }, { problemas: [tirou('s5')] }], ESCOLHER: [entra(['s5', [WC]], ['s3', [WD]], ['s4', [WA]], ['s7', [WD]])] } }); await m.rodar();
-  assert.deepEqual(m.marcas(), ['BUSCAR', 'ARTE', 'OLHAR', 'ESCOLHER', 'OLHAR']); const { prompt } = m.pedido('ESCOLHER'); assert.match(prompt, /^Slides que podem ganhar imagem: s2, s4, s5, s6$/m); assert.doesNotMatch(prompt, new RegExp(`${WB}|${WA}`)); assert.deepEqual(imagens(m), { s1: 'a' }, 'o olhar tirou a segunda também, e não se pergunta outra vez');
+  assert.deepEqual(m.marcas(), ['BUSCAR', 'ARTE', 'OLHAR', 'ESCOLHER', 'OLHAR']); const { prompt } = m.pedido('ESCOLHER'); assert.match(prompt, /^Slides que podem ganhar imagem: s2, s4, s5, s6$/m); assert.doesNotMatch(prompt, new RegExp(WA)); assert.match(prompt, new RegExp(`${WB}.*recusada no s2`)); assert.deepEqual(imagens(m), { s1: 'a' }, 'o olhar tirou a segunda também, e não se pergunta outra vez');
   const dois = comTweet(t, { ...semFotos, por: { BUSCAR: GARRAFA, ARTE: [entra(['s1', [WA]], ['s2', [WB]], ['s6', [WC]])] } }); await dois.rodar(); assert.equal(ESCOLHAS(dois).length, 0); const nenhuma = comTweet(t, { ...semFotos, por: { BUSCAR: [busca(['s1', de('a')])], ARTE: [entra(['s1', [WA]])] } }); await nenhuma.rodar(); assert.equal(ESCOLHAS(nenhuma).length, 0, 'sem candidata, não gasta');
 });
 test('segunda escolha: fechou no meio, não paga de novo; e a que mudou alguma coisa é olhada ao voltar', async t => {
@@ -519,4 +519,41 @@ test('agente que não enxerga: onde o estilo não tem lugar pra imagem, a foto f
 test('do vídeo: o número do assunto que o dono escreveu tem fonte, e a busca de imagens lê o assunto', async t => {
   const m = montar(t, { visual: 'tweet', slides: [{ tipo: 'tweet', campos: { texto: 'Foram 45 clientes e 77 cadernos' } }, { tipo: 'tweet', campos: { texto: 'Siga' } }] }); m.cs.guardar(id, c => Object.assign(c, { de: 'video', material: 'transcricao', assunto: 'os meus 45 clientes' })); await m.rodar();
   assert.deepEqual(semFonte(m, 's1'), aviso('77 cadernos')); assert.match(m.pedido('BUSCAR').prompt, /Organizar 12 tarefas\n\nos meus 45 clientes\n>>>/);
+});
+
+// ---- what the last look refuses, and the photo that only the carousel still has
+const todasAsOpcoes = m => m.cs.ler(id).slides.flatMap(s => s.opcoes);
+const naPastaTem = (m, ref) => fs.existsSync(path.join(m.pasta, 'imagens', m.cs.ler(id).deAntes[ref]?.arquivo ?? 'nada'));
+test('segunda escolha, capa e troca do olhar: a foto do aluno que veio da troca de visual continua entre as opções, e no disco', async t => {
+  const CAND = [busca(['s7', de('c')], ['s8', de('d')])], caso = async (onde, por) => { const m = trocado(t, onde, { para: 'tweet', excluir: ['f2'], semDescricao: ['f1', 'f3'], por: { BUSCAR: CAND, ...por } }); await m.rodar(); return m; }, guardou = (m, n, opcoes) => { assert.deepEqual(m.noSlide(n).opcoes, opcoes); assert.equal(naPastaTem(m, 'f2'), true); assert.equal(m.cs.imagemPraSlide(id, 'f2').fotoId, 'f2'); };
+  const outros = await caso([[0, WA], [2, 'f2']], { ARTE: [entra(['s6', [WA]])], ESCOLHER: [entra(['s8', [WD]])] }); assert.equal(outros.noSlide(2).imagem.fotoId, WD); guardou(outros, 2, [WD, 'f2']);
+  const capa = await caso([[0, 'f2']], { ARTE: [{ slides: [] }], ESCOLHER: [entra(['s6', [WC]])] }); assert.equal(capa.noSlide(0).imagem.fotoId, WC); guardou(capa, 0, [WC, 'f2']);
+  const olhar = await caso([[0, WA], [2, 'f2']], { ARTE: [entra(['s6', [WA]], ['s8', ['f2'], [WD]])], OLHAR: [{ problemas: [tirou('s8', [WC])] }, limpo] }); assert.equal(olhar.noSlide(2).imagem.fotoId, WC); guardou(olhar, 2, [WC, 'f2', WD]);
+  const vazio = await caso([[0, WA], [2, 'f2']], { ARTE: [entra(['s6', [WA]], ['s8', ['f2']])], OLHAR: [{ problemas: [tirou('s8')] }, limpo] }); assert.equal(vazio.noSlide(2).imagem, null); guardou(vazio, 2, ['f2']);
+});
+test('defeito de imagem apontado sem solução: ela não vai pra capa', async t => {
+  const semSolucao = { slide: 's2', de: 'arte', motivo: "Tem marca d'água." }, caso = async p => { const m = comTweet(t, { ...semFotos, por: { BUSCAR: [busca(['s1', de('a')], ['s2', de('b')])], ARTE: [entra(['s1', [WA]], ['s2', [WB]])], OLHAR: [{ problemas: [tirou('s1'), p], naoServe: [WA] }, limpo] } }); await m.rodar(); return m; };
+  const m = await caso(semSolucao); assert.deepEqual(imagens(m), { s2: 'b' }); assert.match(m.cs.ler(id).recado, /primeiro slide ficou sem imagem/); const n = await caso({ ...semSolucao, motivo: 'Corta o rosto.', ajustes: { enquadramento: { y: 10 } } }); assert.deepEqual(imagens(n), { s1: 'b' }, 'recorte é solução');
+});
+test('a imagem que só não combina com um slide continua valendo pros outros; a que não serve em lugar nenhum sai do carrossel', async t => {
+  const ARTE = [entra(['s1', [WA]], ['s2', [WB]], ['s6', [WC]])], garrafa = comTweet(t, { ...semFotos, por: { BUSCAR: GARRAFA, ARTE, OLHAR: [{ problemas: [tirou('s1'), tirou('s6')], naoServe: [WA] }, limpo], ESCOLHER: [entra(['s1', [WC]]), entra(['s6', [WC]], ['s4', [WD]])] } }); await garrafa.rodar();
+  assert.deepEqual(imagens(garrafa), { s1: 'c', s2: 'b', s4: 'd' }); const { prompt } = ESCOLHAS(garrafa)[0]; assert.match(prompt, new RegExp(`${WC}.*recusada no s6`)); assert.doesNotMatch(prompt, new RegExp(WA)); assert.match(prompt, /- s6: A do s6 não serve/); assert.equal(garrafa.cs.ler(id).recado, null);
+  const antiga = comTweet(t, { ...semFotos, por: { BUSCAR: GARRAFA, ARTE, OLHAR: [{ problemas: [tirou('s1', [WC])] }, { problemas: [tirou('s4', [WA]), tirou('s1', [WD])] }], ESCOLHER: [{ slides: [] }] } }); await antiga.rodar(); assert.deepEqual(imagens(antiga), { s1: 'd', s2: 'b', s4: 'a' }, 'a capa antiga serve em outro slide');
+  const longo = 'palavra '.repeat(38).trim(), falhou = comTweet(t, { ...semFotos, slides: TWEETS.with(2, tw(longo)), por: { BUSCAR: GARRAFA, ARTE, OLHAR: [{ problemas: [tirou('s6'), tirou('s3', [WC])] }, limpo], ESCOLHER: [entra(['s6', [WC]], ['s5', [WC]])] } }); await falhou.rodar(); assert.deepEqual(imagens(falhou), { s1: 'a', s2: 'b', s5: 'c' }, 'a mudança não coube, e a imagem continua livre, menos no s6');
+  const sobrou = comTweet(t, { ...semFotos, por: { BUSCAR: GARRAFA, ARTE: [entra(['s1', [WA]], ['s2', [WB]], ['s6', [WC], [WD]])], OLHAR: [{ problemas: [], naoServe: [WC, 'f1', 7] }, limpo] } }); await sobrou.rodar(); assert.deepEqual(imagens(sobrou), { s1: 'a', s2: 'b', s6: 'd' }, 'dita ruim sem dizer o slide, sai do mesmo jeito'); assert.ok(!todasAsOpcoes(sobrou).includes(WC));
+  const fora = comTweet(t, { ...semFotos, por: { BUSCAR: GARRAFA, ARTE: [entra(['s1', [WA]])], OLHAR: [{ problemas: [], naoServe: [WD] }, limpo], ESCOLHER: [entra(['s4', [WD]], ['s5', [WB]])] } }); await fora.rodar(); assert.doesNotMatch(fora.pedido('ESCOLHER').prompt, new RegExp(WD), 'ruim sem estar em slide nenhum, e sem outro problema'); assert.deepEqual(imagens(fora), { s1: 'a', s5: 'b' });
+  for (const k of ['banidas', 'naoCombina', 'suspeitas']) assert.equal(k in sobrou.cs.ler(id), false, k);
+});
+test('a foto do aluno que o olhar tirou de um slide ainda pode ir pra outro', async t => {
+  const m = comTweet(t, { por: { ARTE: [entra(['s1', ['f1']], ['s2', ['f2']], ['s3', ['f3']])], OLHAR: [{ problemas: [tirou('s1'), tirou('s2')] }, limpo], ESCOLHER: [entra(['s1', ['f2']])] } }); await m.rodar(); assert.deepEqual(imagens(m), { s1: 'f2', s3: 'f3' });
+});
+test('segunda escolha sem nenhuma imagem pra listar não é perguntada', async t => {
+  const m = trocado(t, [[0, 'f1'], [2, 'f2']], { para: 'tweet', semDescricao: ['f1', 'f2', 'f3'], por: { ARTE: [entra(['s6', ['f1']])] } }); await m.rodar(); assert.equal(ESCOLHAS(m).length, 0);
+});
+test('capa com texto comprido: na primeira volta quem encurta é a correção de sempre; só na segunda, o encurtar', async t => {
+  const longo = 'palavra '.repeat(38).trim(), m = comTweet(t, { ...semFotos, slides: TWEETS.with(0, tw(longo)), fatos: null, por: { BUSCAR: GARRAFA, ARTE: [entra(['s2', [WB]], ['s6', [WD]])], OLHAR: [{ problemas: [tirou('s1', [WC])] }, limpo], CORRIGIR: [{ slides: [{ id: 's1', campos: { texto: 'Agora cabe' } }] }] } }); await m.rodar();
+  assert.equal(imagens(m).s1, 'c'); assert.equal(m.slide('s1').campos.texto, 'Agora cabe'); assert.deepEqual(m.marcas(), ['BUSCAR', 'ARTE', 'OLHAR', 'OLHAR', 'CORRIGIR', 'REVISAR']);
+});
+test('o olhar sabe do jeito do carrossel e do campo novo', async t => {
+  const m = comTweet(t, { por: { ARTE: [entra(['s1', ['f1']])] } }); m.cs.guardar(id, c => { c.jeito = { entrada: 'cena', licao: 'meio' }; }); await m.rodar(); const { prompt } = m.pedido('OLHAR'); assert.match(prompt, /## O jeito deste carrossel[^#]*o caso volta pra terminar[^#]*Não aponte/); assert.match(prompt, /"naoServe": \[/);
 });

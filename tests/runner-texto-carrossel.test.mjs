@@ -265,6 +265,10 @@ test('texto colado não sorteia: a ordem e as frases boas são do dono, e quem e
   const m = noDisco(t, { ESCREVER: [{ slides: TWEETS }] }, { de: 'texto' }); await m.rodar(); assert.equal(m.cs.ler('c').jeito, null); for (const { prompt } of m.pedidos) { assert.doesNotMatch(prompt, /O jeito deste carrossel/); assert.match(prompt, /frases boas dele ficam como ele escreveu/); assert.match(prompt, /[Nn]ão acrescente pergunta a quem lê nem frase de efeito/); }
   const e = comDisco(t, { ESCREVER: [{ slides: SEIS }] }, { id: 'e1', versao: 1, nome: 'x', pasta: PRONTO }); await e.rodar(); for (const { prompt } of e.pedidos) assert.doesNotMatch(prompt, /O jeito deste carrossel|frases boas/); assert.equal(e.cs.ler('c').jeito, null);
 });
+test('vídeo também não sorteia; as frases do dono só ficam palavra por palavra quando são dele de verdade: nem no resumo, nem na gravação bruta', async t => {
+  for (const [material, ficam] of [['transcricao', true], ['roteiro', true], ['bruto', false], ['resumo', false]]) { const m = noDisco(t, { ESCREVER: [{ slides: TWEETS }] }, { de: 'video' }); m.cs.guardar('c', c => { c.material = material; }); await m.rodar(null, { sortear: () => { throw new Error('não sorteia'); } }); assert.equal(m.cs.ler('c').jeito, null); for (const { prompt } of m.pedidos) assert.equal(/frases boas dele ficam/.test(prompt), ficam, material); }
+  assert.match(DO_TWEET.procurar({ para: 'seguir' }), /[Ss]e o dono disse que entrega alguma coisa[^\n]*o que a pessoa ganha/);
+});
 test('a chamada do Tweet: com ganho, o que o dono entrega; sem ganho, a história que acabou de ser contada; nunca a descrição do público', () => {
   const p = DO_TWEET.chamada({ para: 'comentar', palavra: 'GUIA' }); for (const x of [/pede uma coisa só: comentar a palavra GUIA\./, /ligado ao que o carrossel contou/, /ponte numa frase honesta/, /continua a história que acabou de ser contada/, /Não descreva/]) assert.match(p, x); assert.doesNotMatch(p, /pra quem é o convite|verbo em negrito/);
 });
