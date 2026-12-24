@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { carregarSalas, ORDEM_SALAS, salasInativas } from '../lib/salas.mjs';
 import { resumoDasSalas } from '../lib/resumo.mjs';
-import { criarFicha } from '../lib/ficha.mjs';
+import { criarCarrossel, criarFicha } from '../lib/ficha.mjs';
 
 test('salas.json: five rooms in clockwise order, all of them active (etapa 4 turns the Análise on)', () => {
   const s = carregarSalas();
@@ -33,7 +33,7 @@ test('resumo: problema beats esperando beats trabalhando; fila counts every fich
   assert.equal(r.edicao.texto, 'Editando o vídeo');
   assert.equal(r.postagem.estado, 'esperando'); assert.equal(r.postagem.texto, 'Aprove o post');
   assert.equal(r.edicao.contador, 2); // c (aprovacao-pacote) e d (concluido) já passaram pela edição
-  assert.equal(r.analise.estado, 'ocioso'); assert.equal(r.analise.texto, 'Sem vídeos agora'); // ninguém na Análise agora
+  assert.equal(r.analise.estado, 'ocioso'); assert.equal(r.analise.texto, 'Nada na sala agora'); // ninguém na Análise agora
   const comErro = resumoDasSalas(salas, [...fichas, f('e', 'aprovacao-video', { erro: { sala: 'edicao', mensagem: 'x', em: 1 } })]);
   assert.equal(comErro.find(x => x.chave === 'edicao').estado, 'problema');
 });
@@ -95,7 +95,7 @@ test('resumo: um vídeo enviando, agendado ou esperando os números continua nos
 test('resumoDasSalas: the idea bank keeps Pesquisa and Roteiro busy even without a video', () => {
   const salas = carregarSalas(), nada = { pesquisa: 0, roteiro: 0 }, sem = { pesquisa: null, roteiro: null };
   const ver = (ideias, fichas = []) => resumoDasSalas(salas, fichas, undefined, { ideias: { trabalhos: {}, erros: sem, novas: nada, feitas: 0, ...ideias } }).slice(0, 2).map(s => [s.estado, s.texto, s.contador]);
-  assert.deepEqual(ver({ trabalhos: { pesquisa: true }, feitas: 4 }), [['trabalhando', 'Pesquisando ideias', 4], ['ocioso', 'Sem vídeos agora', 0]]);
+  assert.deepEqual(ver({ trabalhos: { pesquisa: true }, feitas: 4 }), [['trabalhando', 'Pesquisando ideias', 4], ['ocioso', 'Nada na sala agora', 0]]);
   assert.deepEqual(ver({ novas: { pesquisa: 1, roteiro: 3 } }).map(x => x.slice(0, 2)), [['esperando', '1 ideia nova pra você ver'], ['esperando', '3 roteiros novos pra você ver']]);
   assert.deepEqual(ver({ erros: { pesquisa: 'não achou', roteiro: null } })[0].slice(0, 2), ['problema', 'não achou']);
 });
@@ -107,4 +107,19 @@ test('resumoDasSalas: a video waiting for its turn does not hide the style the E
   assert.equal(ver([v({ naFila: true })]), 'Estudando um estilo de edição');
   assert.equal(ver([v()]), 'Preparando a edição');
   assert.equal(ver([v({ naFila: true })], { ...ideias, trabalhos: {} }), 'Preparando a edição');
+});
+
+test('resumo com carrossel: conta nas salas por onde passou e fala dos slides', () => {
+  const c = (id, etapa, passou = []) => ({ ...criarCarrossel({ id, tema: 't', agora: 1 }), etapa, historico: ['roteiro', ...passou].map(e => ({ em: 1, etapa: e })) });
+  const r = Object.fromEntries(resumoDasSalas(carregarSalas(), [c('a', 'esperando-estilo'), c('b', 'montando-carrossel'), c('d', 'aprovacao-pacote', ['montando-carrossel'])]).map(x => [x.chave, x]));
+  assert.equal(r.roteiro.contador, 3); assert.equal(r.edicao.contador, 1); assert.equal(r.edicao.rotuloContador, 'Conteúdos prontos');
+  assert.equal(r.edicao.texto, 'Crie o seu estilo de carrossel'); assert.equal(r.edicao.fila, 2);
+  assert.equal(resumoDasSalas(carregarSalas(), [c('a', 'roteiro')]).find(x => x.chave === 'roteiro').texto, 'Escrevendo o texto dos slides');
+});
+test('estilo de carrossel sendo desenhado aparece antes do carrossel que espera por ele', () => {
+  const c = { ...criarCarrossel({ id: 'a', tema: 't', agora: 1 }), etapa: 'esperando-estilo' }, ed = (ideias, fichas = [c]) => resumoDasSalas(carregarSalas(), fichas, undefined, { ideias: { erros: {}, trabalhos: {}, novas: {}, feitas: 0, ...ideias } }).find(x => x.chave === 'edicao');
+  assert.deepEqual([ed({ trabalhos: { edicao: 'Desenhando o seu estilo de carrossel' } })].map(x => [x.estado, x.texto])[0], ['trabalhando', 'Desenhando o seu estilo de carrossel']);
+  assert.equal(ed({ novas: { edicao: 1 } }).texto, 'Veja o seu estilo de carrossel'); assert.equal(ed({ novas: { edicao: 1 } }).estado, 'esperando');
+  // a video that waits for the owner still comes first
+  assert.equal(ed({ trabalhos: { edicao: 'x' } }, [c, f('v', 'aprovacao-video')]).texto, 'Assista e aprove');
 });

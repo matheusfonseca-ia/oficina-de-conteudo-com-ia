@@ -1,0 +1,89 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { aplicar, comoEditarDeNovo, criarCarrossel, criarFicha, ehCarrossel, emTrabalho, jaEditado, podeDesfazer, salaDaEtapa, sequenciaDe, textoDaEspera, textoDaEtapa, ETAPAS, SEQUENCIA, SEQUENCIA_CARROSSEL } from '../lib/ficha.mjs';
+
+const r = { slides: 7, revisao: 3, avisos: 0, desfazer: true, legendasVelhas: false, estilo: 'Meu estilo' };
+const chegou = { opcoes: ['A', 'B', 'C'].map(legenda => ({ angulo: '', titulo: 't', legenda, hashtags: [] })), horario: '2099-01-01T21:00:00.000Z', motivoHorario: 'm' };
+const emRoteiro = criarCarrossel({ id: 'c', tema: 'IA no varejo', agora: 1 });
+const concluir = (f, dados = {}) => aplicar(f, { tipo: 'concluiu', dados });
+const aprovando = concluir(concluir(concluir(emRoteiro, { carrossel: r }), { carrossel: r }), { postagem: chegou });
+const aprovandoCom7 = aprovando;
+const video = etapa => ({ ...criarFicha({ id: 'v', porta: 'bruto', bruto: 'b.mp4', agora: 1 }), etapa, postagem: aprovando.postagem });
+
+test('o carrossel nasce no Roteiro, com a sequência dele, e só a Análise pode ser pulada', () => {
+  assert.equal(emRoteiro.tipo, 'carrossel'); assert.equal(emRoteiro.etapa, 'roteiro'); assert.ok(emTrabalho(emRoteiro)); assert.ok(ehCarrossel(emRoteiro));
+  assert.deepEqual(criarCarrossel({ id: 'c', tema: 't', pular: ['pesquisa', 'roteiro', 'postagem', 'analise'] }).pular, ['analise']);
+  assert.equal(sequenciaDe(emRoteiro), SEQUENCIA_CARROSSEL); assert.equal(sequenciaDe(video('editando')), SEQUENCIA);
+  for (const e of SEQUENCIA_CARROSSEL) assert.ok(ETAPAS[e], e);
+  assert.equal(salaDaEtapa('esperando-estilo'), 'edicao'); assert.equal(salaDaEtapa('montando-carrossel'), 'edicao');
+});
+test('sem estilo aprovado, espera; com estilo, monta', () => {
+  assert.equal(aplicar(emRoteiro, { tipo: 'concluiu', dados: { carrossel: r, semEstilo: true } }).etapa, 'esperando-estilo');
+  const f = aplicar(emRoteiro, { tipo: 'concluiu', dados: { carrossel: r } });
+  assert.equal(f.etapa, 'montando-carrossel'); assert.deepEqual(f.carrossel, r);
+  assert.equal(aplicar(concluir(emRoteiro, { carrossel: r, semEstilo: true }), { tipo: 'estilo-aprovado' }).etapa, 'montando-carrossel');
+  assert.throws(() => aplicar(emRoteiro, { tipo: 'estilo-aprovado' }));
+});
+test('sem o resumo dos slides o trabalho não vale como pronto', () => assert.throws(() => concluir(emRoteiro), /slides/));
+test('o caminho inteiro até o fim, sem passar pelas etapas do vídeo', () => {
+  assert.deepEqual(aprovando.historico.map(h => h.etapa), ['roteiro', 'montando-carrossel', 'postagem', 'aprovacao-pacote']);
+  const pronto = aplicar(aprovando, { tipo: 'aprovou', opcao: 1 });
+  assert.equal(pronto.etapa, 'pronto-pra-postar'); assert.equal(pronto.postagem.legenda, 'B');
+  assert.equal(aplicar(pronto, { tipo: 'postado' }).etapa, 'concluido');
+  assert.equal(aplicar(aprovando, { tipo: 'aprovou', opcao: 0, publicar: { contas: [{ id: 'c', plataforma: 'instagram' }] } }).etapa, 'publicando');
+});
+test('pedido nos slides volta pra aprovação com as mesmas legendas', () => {
+  let f = aplicar(aprovando, { tipo: 'pedir-nos-slides', texto: 'menos texto', slides: ['s2'] });
+  assert.equal(f.etapa, 'roteiro'); assert.deepEqual(f.postagem, aprovando.postagem); assert.deepEqual(f.pedidoNosSlides, { texto: 'menos texto', slides: ['s2'] });
+  f = aplicar(aplicar(f, { tipo: 'concluiu', dados: { carrossel: r } }), { tipo: 'concluiu', dados: { carrossel: r } });
+  assert.equal(f.etapa, 'aprovacao-pacote'); assert.equal(f.pedidoNosSlides, null);
+  assert.throws(() => aplicar(aprovando, { tipo: 'pedir-nos-slides', texto: '  ', slides: null }), /Escreva/);
+});
+test('pedido que falhou pode ser desfeito e volta pra tela final', () => {
+  const caiu = aplicar(aplicar(aprovando, { tipo: 'pedir-nos-slides', texto: 'x', slides: null }), { tipo: 'falhou', mensagem: 'limite' });
+  assert.equal(podeDesfazer(caiu), true);
+  const f = aplicar(caiu, { tipo: 'desfez', carrossel: r, postagem: aprovando.postagem });
+  assert.equal(f.etapa, 'aprovacao-pacote'); assert.equal(f.erro, null); assert.equal(f.pedidoNosSlides, null);
+});
+test('desfazer só com o que desfazer, e nunca com a sala trabalhando', () => {
+  assert.equal(podeDesfazer(aprovando), true); assert.equal(podeDesfazer({ ...aprovando, carrossel: { ...r, desfazer: false } }), false);
+  const trabalhando = aplicar(aprovando, { tipo: 'pedir-nos-slides', texto: 'x', slides: null });
+  assert.equal(podeDesfazer(trabalhando), false); assert.throws(() => aplicar(trabalhando, { tipo: 'desfez', carrossel: r, postagem: null }));
+  assert.equal(podeDesfazer(video('aprovacao-pacote')), false);
+});
+test('trocar o objetivo escreve tudo de novo; refazer as legendas guarda as de hoje como recusadas', () => {
+  const f = aplicar(aprovando, { tipo: 'trocou-objetivo' }); assert.equal(f.etapa, 'roteiro'); assert.equal(f.postagem, null);
+  assert.equal(concluir(concluir(f, { carrossel: r }), { carrossel: r }).etapa, 'postagem');
+  const l = aplicar(aprovando, { tipo: 'refazer-legendas' }); assert.equal(l.etapa, 'postagem'); assert.deepEqual(l.postagem.opcoes.map(o => o.recusada), [true, true, true]);
+  const p = concluir(l, { postagem: chegou, carrossel: { ...r, revisao: 9 } }); assert.equal(p.postagem.opcoes.length, 6); assert.equal(p.postagem.escolhida, 3); assert.equal(p.carrossel.revisao, 9);
+});
+test('mudança à mão só atualiza o resumo', () => {
+  const f = aplicar(aprovando, { tipo: 'mudou-slides', carrossel: { ...r, slides: 5 } });
+  assert.equal(f.etapa, 'aprovacao-pacote'); assert.equal(f.carrossel.slides, 5); assert.equal(f.historico.length, aprovando.historico.length);
+  assert.throws(() => aplicar(emRoteiro, { tipo: 'mudou-slides', carrossel: r }));
+});
+test('recusar o carrossel vai pros Cancelados e volta pra mesma tela', () => {
+  const f = aplicar(aprovando, { tipo: 'recusou-carrossel' }); assert.equal(f.etapa, 'cancelado'); assert.equal(textoDaEspera(f), 'Carrossel recusado');
+  const v = aplicar(f, { tipo: 'voltar-pra-edicao' }); assert.equal(v.etapa, 'aprovacao-pacote'); assert.deepEqual(v.postagem, aprovando.postagem);
+});
+test('aprovado pra postar na mão ainda volta, até marcar "Já postei"', () => {
+  const pronto = aplicar(aprovando, { tipo: 'aprovou', opcao: 0 });
+  assert.equal(aplicar(pronto, { tipo: 'voltar-pra-aprovacao' }).etapa, 'aprovacao-pacote');
+  assert.throws(() => aplicar(aplicar(pronto, { tipo: 'postado' }), { tipo: 'voltar-pra-aprovacao' }));
+});
+test('vídeo não ganha os eventos do carrossel, carrossel não ganha os do vídeo', () => {
+  assert.throws(() => aplicar(video('aprovacao-pacote'), { tipo: 'recusou-carrossel' }));
+  for (const tipo of ['pedir-nos-slides', 'trocou-objetivo', 'refazer-legendas', 'mudou-slides', 'desfez', 'estilo-aprovado']) assert.throws(() => aplicar(video('aprovacao-pacote'), { tipo, texto: 'x', carrossel: r }), /carrossel/);
+  assert.throws(() => aplicar(video('pronto-pra-postar'), { tipo: 'voltar-pra-aprovacao' }));
+  assert.throws(() => aplicar(emRoteiro, { tipo: 'pular', sala: 'postagem' }), /única aprovação/);
+  assert.throws(() => aplicar(emRoteiro, { tipo: 'pular', sala: 'roteiro' }));
+  assert.equal(aplicar(aprovando, { tipo: 'pular', sala: 'analise' }).pular.includes('analise'), true);
+  assert.equal(jaEditado({ tipo: 'carrossel', etapa: 'concluido' }), false); assert.ok(comoEditarDeNovo({ tipo: 'carrossel', etapa: 'concluido' }).ajuste);
+  assert.equal('tipo' in criarFicha({ id: 'v', porta: 'bruto' }), false); assert.equal('carrossel' in criarFicha({ id: 'v', porta: 'bruto' }), false);
+});
+test('rede que não recebe carrossel é recusada na aprovação', () =>
+  assert.throws(() => aplicar(aprovandoCom7, { tipo: 'aprovou', opcao: 0, publicar: { contas: [{ id: 'c', plataforma: 'x' }] } }), /até 4/));
+test('os textos falam de carrossel', () => {
+  assert.equal(textoDaEtapa(emRoteiro), 'Escrevendo o texto dos slides'); assert.equal(textoDaEtapa(video('roteiro')), 'Escrevendo o roteiro'); assert.equal(textoDaEtapa(video('cancelado')), 'Edição cancelada');
+  assert.throws(() => aplicar(emRoteiro, { tipo: 'postado' }), /Este carrossel ainda não está pronto/);
+});
