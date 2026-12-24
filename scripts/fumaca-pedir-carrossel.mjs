@@ -140,7 +140,9 @@ const PARTES = {
     await escolher('estilo'); for (const de of ['tema', 'texto']) { await p.click(`[data-de="${de}"]`); await p.evaluate(() => { document.querySelector('#nc-sem-estilo').hidden = false; }); await inteiro(`Meu estilo, ${de}`); }
     await escolher('tweet'); for (const de of ['tema', 'texto']) { await p.click(`[data-de="${de}"]`); await p.evaluate(() => { document.querySelector('#nc-sem-estilo').hidden = false; }); await inteiro(`Tweet sem foto, ${de}`); }
     await escolherArquivo(p, `${J} [data-arquivo="foto-de-perfil"]`, retrato); await p.waitForSelector(`${J} [data-enquadrar] img`); for (const de of ['tema', 'texto']) { await p.click(`[data-de="${de}"]`); await p.evaluate(() => { document.querySelector('#nc-sem-estilo').hidden = false; }); await inteiro(`recorte aberto, ${de}`); if (de === 'texto') await captar('janela-mais-cheia'); }
-    await p.click('[data-de="tema"]'); await p.keyboard.press('Escape'); await fechada(); await fetch(`${url}api/marca/foto`, { method: 'DELETE', headers: { 'x-oficina': '1' } });
+    // in a narrow window the button must not take the room of the control
+    for (const w of [390, 480]) { await p.setViewportSize({ width: w, height: 780 }); await p.waitForTimeout(150); const largura = await p.locator(`${J} [data-aproximar]`).evaluate(i => Math.round(i.getBoundingClientRect().width)); ok(largura >= 80, `${w}px de largura, recorte aberto: dá pra arrastar o Aproximar (${largura}px)`); }
+    await p.setViewportSize({ width: 1440, height: 900 }); await p.click('[data-de="tema"]'); await p.keyboard.press('Escape'); await fechada(); await fetch(`${url}api/marca/foto`, { method: 'DELETE', headers: { 'x-oficina': '1' } });
   },
   // ---- what was written for a carousel only holds the page while it waits for the approval ----
   async dono(id) {
