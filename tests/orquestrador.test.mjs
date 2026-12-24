@@ -589,7 +589,7 @@ test('tempo: segue a barra, só anda pra frente, e fechar no meio não perde nem
   assert.deepEqual(diz(0.5, 'som'), ['Cortes:feito Som:agora', 'Faltam uns 20 min']); assert.deepEqual(diz(0.1, 'graficos'), ['Cortes:feito Gráficos:agora Som:feito', 'Faltam uns 20 min']); m.anda(10); // the bar went back: what it had reached counts
   const parar = o.pararTudo(); sala.soltar('fechada'); await parar; m.anda(600);
   o = m.abrir(); o.retomar(); await respiro(); assert.equal(o.tempo('v').texto, 'Faltam uns 10 min', 'before the engine says anything'); m.anda(2); assert.deepEqual(diz(0.4, 'graficos'), ['Cortes:feito Gráficos:agora Som:feito', 'Faltam uns 8 min']);
-  assert.deepEqual(diz(0.75, 'conferencia')[1], 'Faltam uns 10 min'); sala.diz({ progresso: 40 }); o.andamento('v'); assert.equal(o.tempo('v').texto, 'Faltam uns 10 min', 'a progress that is not one'); sala.soltar(); await o.esperarOcioso();
+  assert.equal(o.andamento('v').progresso, 0.5, 'the bar shows the furthest point too'); assert.deepEqual(diz(0.75, 'conferencia')[1], 'Faltam uns 10 min'); sala.diz({ progresso: 40 }); o.andamento('v'); assert.equal(o.tempo('v').texto, 'Faltam uns 10 min', 'a progress that is not one'); sala.soltar(); await o.esperarOcioso();
 });
 
 test('tempo: carrossel não é medido', async () => {
