@@ -289,3 +289,20 @@ test('refazer uma legenda só não apaga o aviso das outras duas', async t => {
   const { cs } = await comTweet(t), SEM = 'Desta vez não consegui conferir as legendas. Leia cada uma antes de aprovar.', recado = () => cs.ler(T).recado; cs.recadoDasLegendas(T, SEM); assert.equal(recado(), SEM);
   cs.recadoDasLegendas(T, null, { uma: true }); assert.equal(recado(), SEM); cs.recadoDasLegendas(T, SEM, { uma: true }); assert.equal(recado(), SEM, 'uma vez só'); cs.recadoDasLegendas(T, null); assert.equal(recado(), null);
 });
+test('link colado no lugar de um par: a foto do aluno que era opção não perde a vaga; a quarta gera recado', async t => {
+  const { cs, pastaT, dir, fotos } = await comTweet(t); for (const r of [WA, WB]) cs.guardarDaWeb(T, baixada(pastaT, r)); const colar = (ref, lugar) => cs.porBaixada(T, 's1', lugar, baixada(pastaT, ref), cs.noLugar(cs.ler(T), 's1', lugar)).slides[0];
+  cs.guardar(T, c => { Object.assign(c.slides[0], { imagem: cs.imagemPraSlide(T, WA), segunda: cs.imagemPraSlide(T, WB), opcoes: [WA, WB, 'f1'] }); }); assert.deepEqual(colar(WC, 1).opcoes, [WC, WA, 'f1']); assert.equal(cs.ler(T).recado, null);
+  for (const n of [2, 3, 4]) { const p = path.join(dir, `z${n}.png`); fs.writeFileSync(p, fazerPNG(30, 20, () => [n * 30, 7, 7])); fotos.guardar(p, `${n}.png`); } cs.guardar(T, c => { Object.assign(c.slides[0], { imagem: cs.imagemPraSlide(T, 'f4'), segunda: null, opcoes: ['f1', 'f2', 'f3'] }); }); assert.deepEqual(colar(WC, 0).opcoes, ['f4', 'f1', 'f2']); assert.match(cs.ler(T).recado, /Uma foto sua saiu das opções do slide 1/);
+});
+test('foto trocada à mão, que era opção e saiu da coleção, ainda pode voltar', async t => {
+  const { cs, fotos } = await comTweet(t); cs.guardar(T, c => { Object.assign(c.slides[0], { imagem: cs.imagemPraSlide(T, 'f1'), opcoes: ['f1'] }); }); await cs.atualizar(T); fotos.excluir('f1'); await cs.mudar(T, { tipo: 'imagem', slide: 's1', foto: null }); assert.deepEqual(cs.ler(T).slides[0].opcoes, ['f1']); await cs.mudar(T, { tipo: 'imagem', slide: 's1', foto: 'f1' }); assert.equal(cs.ler(T).slides[0].imagem.fotoId, 'f1');
+});
+test('trocar o visual: a foto de um slide que não foi dito em "de" nenhum vai junto, como opção', async t => {
+  const { cs, desenhista } = await comTweet(t); cs.guardar(T, c => { c.slides[1].imagem = cs.imagemPraSlide(T, 'f1'); }); const [a, , z] = cs.ler(T).slides.map(s => s.id), c = cs.converter(T, { visual: 'estilo', estilo: desenhista.aprovado('e1'), slides: [{ tipo: 'capa', campos: { titulo: 'C' } }, { tipo: 'frase', campos: { frase: 'x' } }, { tipo: 'chamada', campos: { titulo: 'F', acao: 'Siga' } }], origens: [[a], [a], [z]], convertido: 'x', medicao: { chamadas: 0, ms: 0 } });
+  assert.deepEqual(c.candidatas, { [c.slides[1].id]: ['f1'] }); assert.deepEqual(c.soOpcoes, ['f1']); assert.equal(c.deAntes.f1.fotoId, 'f1');
+});
+test('escrever de novo do zero só leva adiante a foto que já saiu da coleção; trocar o visual leva todas', async t => {
+  const { cs, desenhista, fotos, dir } = await comTweet(t), p = path.join(dir, 'k.png'); fs.writeFileSync(p, fazerPNG(30, 20, () => [5, 5, 5])); fotos.guardar(p, 'k.png'); cs.guardar(T, c => { c.slides[0].imagem = cs.imagemPraSlide(T, 'f1'); c.slides[1].imagem = cs.imagemPraSlide(T, 'f2'); }); fotos.excluir('f2');
+  const novos = ['Um', 'Dois', 'Três'].map(texto => ({ tipo: 'tweet', campos: { texto } })), c = structuredClone(cs.ler(T)), velhos = c.slides.map(s => s.id); cs.reescrever(T, c, novos); assert.deepEqual(c.candidatas, { [c.slides[1].id]: ['f2'] }); assert.deepEqual(c.soOpcoes, ['f2']);
+  const v = cs.converter(T, { visual: 'estilo', estilo: desenhista.aprovado('e1'), slides: [{ tipo: 'capa', campos: { titulo: 'C' } }, { tipo: 'frase', campos: { frase: 'x' } }, { tipo: 'chamada', campos: { titulo: 'F', acao: 'Siga' } }], origens: velhos.map(x => [x]), convertido: 'x', medicao: { chamadas: 0, ms: 0 } }); assert.deepEqual(Object.values(v.candidatas), [['f1'], ['f2']]);
+});
