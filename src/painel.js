@@ -281,7 +281,8 @@ function verVideo(id) {
 export function iniciarPainel(ESC) {
   const pacotes = criarPacotes(ESC); ESC.aoTick(pacotes.tick);
   const placas = criarPlacas(ESC);
-  iniciarFormularios(); iniciarNovoCarrossel(); iniciarSecoes(); iniciarIdeias({ verVideo }); iniciarHistorico(); iniciarPrevia(); iniciarDuvidas();
+  // The windows register their layers in the order of the page (src/camadas.js): keep this order.
+  iniciarNovoCarrossel(); iniciarFormularios(); iniciarSecoes(); iniciarIdeias({ verVideo }); iniciarDuvidas(); iniciarPrevia(); iniciarHistorico();
   const edicao = iniciarEdicao(), posts = iniciarPosts(), analise = iniciarAnalise(), dasSalas = [edicao, posts, analise];
   // Going to a section takes the history out of the way.
   const semHistorico = abrir => (...a) => { fecharHistorico(); fecharPrevia(); abrir(...a); };

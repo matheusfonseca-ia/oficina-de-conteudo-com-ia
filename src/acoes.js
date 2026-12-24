@@ -4,6 +4,7 @@ import { api } from './api.js';
 import { abrirLeitura, nomearEstilo, pedirOutraVersao } from './formularios.js';
 import { desfazerCarrossel, guardarDigitado, travado } from './carrossel.js';
 import { mostrarSecao } from './secoes.js';
+import { registrarCamada, aoAbrir, aoFechar } from './camadas.js';
 import { ehCarrossel } from '../lib/ficha.mjs';
 import { pedidoDePublicacao } from './publicar.js';
 import { escolhidaDaPostagem, legendaInteira, opcoesDaPostagem } from '../lib/postagem.mjs';
@@ -91,10 +92,13 @@ export async function agir(btn) {
 }
 
 let modalId = null;
-export function abrirModal(url, id) { modalId = id; $('#modal iframe').src = url; $('#modal-aba').href = url; $('#modal').classList.add('aberto'); }
+export function abrirModal(url, id) { modalId = id; $('#modal iframe').src = url; $('#modal-aba').href = url; $('#modal').classList.add('aberto'); aoAbrir('modal'); }
 export function fecharModal() {
   if (modalId) api.post(`/api/videos/${encodeURIComponent(modalId)}/fechar-painel`).catch(() => {}); // painel que não salvou é encerrado, o vídeo fica livre
   modalId = null; $('#modal').classList.remove('aberto'); $('#modal iframe').src = 'about:blank';
+  aoFechar('modal');
 }
+// Esc does nothing here: the choices being made in the engine's panel would be lost. Only Fechar closes it.
+registrarCamada({ id: 'modal', ordem: 50, el: () => $('#modal'), aberta: () => !!modalId, fechar: null });
 // The choices arrived (or the video left that step): the window closes by itself.
 export function conferirModal(estado) { if (modalId && estado.videos.find(v => v.id === modalId)?.etapa !== 'escolhas-edicao') fecharModal(); }

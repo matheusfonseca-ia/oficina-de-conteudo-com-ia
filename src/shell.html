@@ -273,7 +273,7 @@
   .legenda.inteira { max-height: none; font-size: 14px; line-height: 1.5; padding: 12px; }
   @media (max-width: 860px) { #hist-corpo { grid-template-columns: 1fr; grid-template-rows: 150px minmax(0, 1fr); } #hist-lista { border-right: 0; border-bottom: 1px solid var(--hairline); } }
   .jeito { border: 1px solid var(--hairline); border-radius: 12px; padding: 13px 14px; margin-top: 12px; } .jeito h3 { margin: 0 0 3px; font-size: 15px; }
-  #guardar-estilo, #outra-versao, #pedir-carrossel { z-index: 65; }
+  #guardar-estilo, #outra-versao, #pedir-carrossel, #leitura, #destino { z-index: 65; } /* they open over the others */
   /* a new carousel: the window that asks for it, and the finished slides in Prontos */
   .pilulas { display: flex; flex-wrap: wrap; gap: 7px; }
   .perguntas .pilulas label { display: flex; align-items: center; gap: 7px; margin: 0; padding: 9px 13px; border: 1px solid var(--hairline); border-radius: 99px; background: #15161A; cursor: pointer; }
@@ -488,7 +488,7 @@
 </form></div>
 <div id="leitura" class="janela"><div class="caixa">
   <div class="acoes" style="justify-content:space-between;align-items:center;margin:0"><h2 id="leitura-titulo"></h2><button type="button" id="leitura-fechar">Fechar</button></div>
-  <div id="leitura-texto"></div>
+  <div id="leitura-texto" tabindex="0"></div>
 </div></div>
 <div id="destino" class="janela"><div class="caixa"><h2>De qual vídeo é esta gravação?</h2><div class="etapa" id="destino-arquivo"></div><div id="destino-lista"></div></div></div>
 <div id="envio" hidden></div>

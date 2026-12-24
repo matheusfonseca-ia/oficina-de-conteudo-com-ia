@@ -4,6 +4,7 @@ import { escolhidaDaPostagem, legendaInteira, opcoesDaPostagem } from '../lib/po
 import { SEQUENCIA, SEQUENCIA_CARROSSEL, ehCarrossel } from '../lib/ficha.mjs';
 import { api } from './api.js';
 import { agir } from './acoes.js';
+import { registrarCamada, aoAbrir, aoFechar } from './camadas.js';
 import { enderecoDaImagem, enderecoDoSlide, imagem, seloDoTipo } from './cartoes.js';
 import { linksDosPosts, quandoSai } from './publicar.js';
 import { numerosHtml } from './analise.js';
@@ -65,12 +66,13 @@ export function atualizarHistorico(estado) {
   pintar($('#hist-lista'), lista(videos)); $('#hist-dados').dataset.id = v.id; $('#hist-video').dataset.id = v.id; pintar($('#hist-dados'), dados(v)); tocar(v);
 }
 export function abrirHistorico(id = null) {
-  aberto = id; $('#historico').classList.add('aberta'); atualizarHistorico(window.ESC.ultimoEstado);
-  $('#hist-lista .aqui')?.scrollIntoView({ block: 'nearest' }); $('#hist-fechar').focus({ preventScroll: true });
+  aberto = id; $('#historico').classList.add('aberta'); aoAbrir('historico'); atualizarHistorico(window.ESC.ultimoEstado);
+  $('#hist-lista .aqui')?.scrollIntoView({ block: 'nearest' });
 }
 export function fecharHistorico() {
   if (!$('#historico').classList.contains('aberta')) return false;
   $('#historico').classList.remove('aberta'); $('#hist-video').querySelector('video')?.pause(); $('#hist-video').innerHTML = ''; tocando = null;
+  aoFechar('historico');
   return true;
 }
 export function iniciarHistorico() {
@@ -82,6 +84,5 @@ export function iniciarHistorico() {
     else if (b.dataset.passar) { naTela += Number(b.dataset.passar); mostrarSlide(window.ESC.ultimoEstado.videos.find(x => x.id === aberto)); $(`#hist-video [data-passar="${b.dataset.passar}"]:not(:disabled)`)?.focus({ preventScroll: true }); }
     else if (b.dataset.acao) agir(b);
   });
-  // Before the scene's own Esc (which would also move the camera).
-  addEventListener('keydown', e => { if (e.key === 'Escape' && !document.querySelector('.janela.aberta:not(#historico)') && fecharHistorico()) e.stopImmediatePropagation(); }, true);
+  registrarCamada({ id: 'historico', ordem: 60, el: () => $('#historico'), aberta: () => $('#historico').classList.contains('aberta'), fechar: fecharHistorico });
 }

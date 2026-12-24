@@ -1,6 +1,7 @@
 // The preview of an edited video: watch it here, ask for a change or approve. The player lives apart from the rest, so a new
 // reading of the state never stops what is playing.
 import { agir } from './acoes.js';
+import { registrarCamada, aoAbrir, aoFechar } from './camadas.js';
 import { $, esc, guardarRascunhos, pintar } from './util.js';
 
 let aberto = null, tocando = null; // the video on screen; "<id>-<when>" of the preview in the player
@@ -29,12 +30,12 @@ export function atualizarPrevia(estado) {
   $('#previa-titulo').textContent = v.tema || v.id; $('#previa-dados').dataset.id = v.id; pintar($('#previa-dados'), dados(v)); tocar(v);
 }
 export function abrirPrevia(id) {
-  aberto = id; $('#previa').classList.add('aberta'); atualizarPrevia(window.ESC.ultimoEstado);
-  $('#previa-fechar').focus({ preventScroll: true });
+  aberto = id; $('#previa').classList.add('aberta'); aoAbrir('previa'); atualizarPrevia(window.ESC.ultimoEstado);
 }
 export function fecharPrevia() {
   if (!aberto) return false;
   aberto = null; tocando = null; $('#previa').classList.remove('aberta'); $('#previa-video').querySelector('video')?.pause(); $('#previa-video').innerHTML = ''; pintar($('#previa-dados'), '');
+  aoFechar('previa');
   return true;
 }
 export function iniciarPrevia() {
@@ -44,6 +45,5 @@ export function iniciarPrevia() {
     if (e.target === e.currentTarget) return void fecharPrevia();
     const b = e.target.closest('[data-acao]'); if (b && !b.disabled) agir(b);
   });
-  // Before the scene's own Esc (which would also move the camera).
-  addEventListener('keydown', e => { if (e.key === 'Escape' && fecharPrevia()) e.stopImmediatePropagation(); }, true);
+  registrarCamada({ id: 'previa', ordem: 60, el: () => $('#previa'), aberta: () => !!aberto, fechar: fecharPrevia });
 }

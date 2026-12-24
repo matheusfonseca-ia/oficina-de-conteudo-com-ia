@@ -70,7 +70,12 @@ try {
   await page.click('[data-ideia="roteiro"]');
   await page.waitForSelector('#leitura.aberta');
   ok((await page.textContent('#leitura-texto')).includes('Gancho de teste'), 'Ver roteiro escreve e abre o roteiro sem aprovar a ideia');
-  await page.click('#leitura-fechar');
+  // With the reading window open, Esc closes it and the camera stays where it is; only the next one is the scene's.
+  await page.evaluate(() => window.ESC.apresentar('edicao'));
+  await page.keyboard.press('Escape');
+  ok(!(await visivel('#leitura')) && await page.evaluate(() => window.ESC.focada()) === 'edicao', 'Esc fecha a leitura sem mexer na câmera');
+  await page.keyboard.press('Escape'); ok(await page.evaluate(() => window.ESC.focada()) === null, 'sem janela aberta, o Esc é da cena');
+  await page.evaluate(() => window.ESC.apresentar(null));
   passo = 'roteiro de todas';
   await page.click('[data-ideia="todas"]');
   for (let i = 0; i < 100 && !(await ideias()).ideias.every(x => x.roteiro); i++) await page.waitForTimeout(150);
@@ -109,6 +114,12 @@ try {
   await page.click('#sec-roteiros [data-ideia="aprovar"]');
   await page.waitForFunction(() => window.ESC.ultimoEstado.videos.filter(v => v.etapa === 'aguardando-gravacao').length === 2)
     .then(() => ok(true, 'roteiro novo aprovado já espera a gravação'), () => ok(false, 'roteiro novo aprovado já espera a gravação'));
+  // The question of which video a recording belongs to waits for an answer: Esc does nothing.
+  passo = 'de qual vídeo é';
+  await page.setInputFiles('#arquivo', { name: 'gravei.mp4', mimeType: 'video/mp4', buffer: Buffer.from('x') });
+  await page.waitForSelector('#destino.aberta'); await page.keyboard.press('Escape');
+  ok(await visivel('#destino'), 'Esc não fecha a pergunta de qual vídeo é a gravação');
+  await page.click('#destino button:text-is("Cancelar")'); ok(!(await visivel('#destino')), 'Cancelar fecha');
 
   // ---- The next visits
   passo = 'segunda visita';

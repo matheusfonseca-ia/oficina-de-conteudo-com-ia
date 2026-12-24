@@ -1,5 +1,6 @@
 // The frequent questions: a small button next to "Ver o guia" opens them. The answers are ours (never typed by anyone), so they
 // can carry HTML. When something of the Oficina changes, the answer changes here too.
+import { registrarCamada, aoAbrir, aoFechar } from './camadas.js';
 import { $, esc } from './util.js';
 
 export const DUVIDAS = [
@@ -37,18 +38,13 @@ export const DUVIDAS = [
   ]],
 ];
 
-const abrir = () => { $('#duvidas').classList.add('aberta'); $('#duvidas-fechar').focus({ preventScroll: true }); };
-function fechar() {
-  if (!$('#duvidas').classList.contains('aberta')) return false;
-  $('#duvidas').classList.remove('aberta'); $('#ver-duvidas').focus({ preventScroll: true });
-  return true;
-}
+const abrir = () => { $('#duvidas').classList.add('aberta'); aoAbrir('duvidas'); };
+const fechar = () => { $('#duvidas').classList.remove('aberta'); aoFechar('duvidas'); };
 export function iniciarDuvidas() {
   // `name`: opening one closes the one that was open.
   $('#duvidas-lista').innerHTML = DUVIDAS.map(([grupo, itens]) => `<div class="grupo">${esc(grupo)}</div>${itens.map(([p, r]) => `<details name="duvida"><summary>${esc(p)}</summary><p>${r}</p></details>`).join('')}`).join('');
   $('#ver-duvidas').addEventListener('click', abrir);
   $('#duvidas-fechar').addEventListener('click', fechar);
   $('#duvidas').addEventListener('click', e => { if (e.target === e.currentTarget) fechar(); });
-  // Before the scene's own Esc (which would also move the camera).
-  addEventListener('keydown', e => { if (e.key === 'Escape' && fechar()) e.stopImmediatePropagation(); }, true);
+  registrarCamada({ id: 'duvidas', ordem: 60, el: () => $('#duvidas'), aberta: () => $('#duvidas').classList.contains('aberta'), fechar });
 }

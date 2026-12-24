@@ -43,6 +43,7 @@ await page.click('#conexoes-fechar');
 const id = await page.evaluate(() => window.ESC.ultimoEstado.videos[0].id);
 await page.click(`.ficha[data-id="${id}"] [data-acao="painel"]`);
 await page.waitForSelector('#modal iframe[src="http://localhost:4517/"]');
+await page.keyboard.press('Escape'); ok(await page.locator('#modal.aberto').count() === 1, 'Esc não fecha o painel de escolhas');
 await page.waitForFunction(i => window.ESC.ultimoEstado.videos.find(v => v.id === i)?.etapa === 'aprovacao-video', id, { timeout: 15000 });
 await page.waitForTimeout(2000);
 ok(await page.locator('#modal.aberto').count() === 0, 'modal do painel fecha quando as escolhas chegam');
@@ -84,6 +85,19 @@ ok(await page.locator(`.ficha[data-id="${id}"] a.botao:has-text("Baixar vídeo")
 ok(await page.locator('#fechado').isHidden(), 'aviso de Oficina fechada escondido enquanto ele responde');
 await page.waitForTimeout(1000);
 await page.screenshot({ path: saida });
+// One layer at a time: Prontos with the question of "Editar de novo" over it. The focus stays inside and comes back.
+{
+  const foco = s => page.evaluate(x => !!document.activeElement?.matches(x), s), aberta = async s => await page.locator(`${s}.aberta`).count() === 1;
+  await page.click('[data-acao-lista="historico"]'); await page.waitForSelector('#historico.aberta');
+  ok(await foco('#hist-fechar'), 'abrir Prontos põe o foco dentro dele');
+  await page.keyboard.press('Shift+Tab'); ok(await foco('#historico *'), 'Shift+Tab no primeiro botão continua dentro da janela');
+  await page.keyboard.press('Tab'); ok(await foco('#hist-fechar'), 'Tab no último volta pro primeiro');
+  await page.click('#hist-dados [data-acao="editar-de-novo"]'); await page.waitForSelector('#outra-versao.aberta');
+  await page.keyboard.press('Escape'); ok(!await aberta('#outra-versao') && await aberta('#historico'), 'o primeiro Esc fecha só a pergunta');
+  await ate(page.waitForFunction(() => document.activeElement?.matches('#hist-dados [data-acao="editar-de-novo"]'), null, { timeout: 3000 }), 'o foco volta pro botão que abriu a pergunta');
+  await page.keyboard.press('Escape'); ok(!await aberta('#historico'), 'o segundo Esc fecha Prontos');
+  ok(await foco('[data-acao-lista="historico"]'), 'e o foco volta pra quem abriu Prontos');
+}
 // The frequent questions.
 await page.click('#ver-duvidas'); await page.waitForSelector('#duvidas.aberta');
 ok(await page.locator('#duvidas details').count() >= 12 && await page.locator('#duvidas details[open]').count() === 0, 'Dúvidas abre a lista de perguntas');

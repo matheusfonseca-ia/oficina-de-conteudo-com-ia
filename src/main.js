@@ -417,7 +417,7 @@ canvas.addEventListener('dblclick', (e) => {
 addEventListener('keydown', (e) => {
   if (travada) return;
   if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable || e.ctrlKey || e.metaKey || e.altKey) return; // typing never fires a hotkey
-  if (e.key === 'Escape') { if (!document.getElementById('modal').classList.contains('aberto')) zoomOut(); }
+  if (e.key === 'Escape') zoomOut(); // with a window open, it never gets here (src/camadas.js)
   else if (e.key === '+' || e.key === '=') zoomStep(1.5);
   else if (e.key === '-' || e.key === '_') zoomStep(1 / 1.5);
   else if (e.key === '0') zoomOut();

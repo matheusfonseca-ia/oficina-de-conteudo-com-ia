@@ -5,10 +5,13 @@ import { validarPerfil } from '../lib/perfil.mjs';
 import { comoEditarDeNovo } from '../lib/ficha.mjs';
 import { ETAPAS, TELAS, preencher, lerRespostas, mostrarProdutos, editorDePastas, lerPastas } from './perfil-form.js';
 import { mostrarSecao } from './secoes.js';
+import { registrarCamada, aoAbrir, aoFechar } from './camadas.js';
 import { $, esc, avisar } from './util.js';
 
-const abrir = id => $(id).classList.add('aberta');
-const fechar = id => $(id).classList.remove('aberta');
+const abrir = id => { $(id).classList.add('aberta'); aoAbrir(id.slice(1)); };
+const fechar = id => { $(id).classList.remove('aberta'); aoFechar(id.slice(1)); };
+const camada = (id, ordem, aoEsc) => registrarCamada({ id, ordem, el: () => $('#' + id), aberta: () => $('#' + id).classList.contains('aberta'), fechar: aoEsc });
+let desistir = null; // the answer "gave up" of the question that is open
 
 export const textoDoRoteiro = r => r ? [r.gancho, ...r.desenvolvimento, r.cta].filter(Boolean).join('\n\n') : '';
 
@@ -55,8 +58,13 @@ export function iniciarFormularios() {
   });
 
   $('#leitura-fechar').addEventListener('click', () => fechar('#leitura'));
-  // Esc fecha as janelas simples. A de destino espera uma resposta: fecha só pelos botões dela.
-  addEventListener('keydown', e => { if (e.key === 'Escape') for (const id of ['#leitura', '#ideia', '#cerebro']) fechar(id); });
+  // In the order of the page. The question of the destination waits for an answer: only its buttons close it.
+  camada('ideia', 60, () => fechar('#ideia'));
+  camada('cerebro', 60, () => fechar('#cerebro'));
+  camada('guardar-estilo', 65, () => desistir?.());
+  camada('outra-versao', 65, () => desistir?.());
+  camada('leitura', 65, () => fechar('#leitura'));
+  camada('destino', 65, null);
 }
 
 // The same questions of the onboarding, all of a part on the screen at once.
@@ -117,11 +125,11 @@ async function agirConexao(btn) {
 // A small window that ends with an answer: `resposta()` reads the fields, Cancelar and Esc answer undefined.
 function perguntar(id, resposta) {
   return new Promise(resolve => {
-    const el = $(id), fim = valor => { el.onsubmit = el.onclick = null; removeEventListener('keydown', esc, true); fechar(id); resolve(valor); };
-    const esc = e => { if (e.key === 'Escape') { e.stopImmediatePropagation(); fim(undefined); } };
+    const el = $(id), fim = valor => { el.onsubmit = el.onclick = desistir = null; fechar(id); resolve(valor); };
+    desistir = () => fim(undefined);
     el.onsubmit = e => { e.preventDefault(); const r = resposta(e.submitter); if (r !== undefined) fim(r); };
     el.onclick = e => { if (e.target === el || e.target.closest('[data-cancelar]')) fim(undefined); };
-    addEventListener('keydown', esc, true); abrir(id);
+    abrir(id);
   });
 }
 // The name of the style that is being kept. '' = the Oficina gives one; undefined = gave up.
