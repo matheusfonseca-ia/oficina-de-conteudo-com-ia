@@ -1,7 +1,8 @@
 // The three made-up people of the acceptance (aceite-carrossel.mjs) and what each one asks for. Nobody here exists: what the pasted texts and the
 // video tell are cases in the person's own words, and the themes are open enough for the Oficina to find a real story on the web.
 //   estilo: the three of the 0.8.0, in "Meu estilo" · tweets: two by theme and one by pasted text · soTexto: two more by theme, of the person's everyday,
-//   only asked with --so-texto · temasNovos: four more, all by theme, that nobody tuned the requests with: --so-texto --temas-novos asks only for them · entrega, in half of the calls: what the person receives · video, referencia: only one person has each
+//   only asked with --so-texto · temasNovos: four more, all by theme, that nobody
+//   tuned the requests with: --so-texto --temas-novos asks only for them; temasNovos2, the ones of the round before, with --temas-novos 2 · entrega, in half of the calls: what the person receives · video, referencia: only one person has each
 export function pessoas() {
   const semReferencias = { formatos: [], pessoas: [], edicao: [], estatico: [], carrossel: [] };
   return {
@@ -46,11 +47,17 @@ No terceiro mês a gente já mexia no fim de semana, que era o que faltava. Ela 
         { objetivo: 'vender', de: 'tema', texto: 'Por que a dieta que começa na segunda acaba na quarta', chamada: { para: 'direct', entrega: 'uma conversa de dez minutos, de graça, pra ver em que dia da semana o plano costuma cair' } },
         { objetivo: 'ensinar', de: 'tema', texto: 'O que fazer quando a criança só quer comer a mesma coisa todo dia', chamada: { para: 'seguir' } },
       ],
-      temasNovos: [
+      temasNovos2: [
         { objetivo: 'ensinar', de: 'tema', texto: 'Comer bem quando você chega em casa às nove da noite', chamada: { para: 'salvar' } },
         { objetivo: 'vender', de: 'tema', texto: 'Por que marmita de domingo estraga a semana de tanta gente', chamada: { para: 'direct', entrega: 'uma conversa de quinze minutos, sem custo, pra montar a sua semana sem passar o domingo na cozinha' } },
         { objetivo: 'contato', de: 'tema', texto: 'Como parar de beliscar a tarde inteira', chamada: { para: 'comentar', palavra: 'LANCHE', entrega: 'cinco lanches que seguram a fome até o jantar, com o que comprar pra cada um' } },
         { objetivo: 'ensinar', de: 'tema', texto: 'O que muda quando a família inteira janta junto', chamada: { para: 'seguir' } },
+      ],
+      temasNovos: [
+        { objetivo: 'ensinar', de: 'tema', texto: 'Levar marmita pro trabalho sem virar piada', chamada: { para: 'seguir' } },
+        { objetivo: 'vender', de: 'tema', texto: 'Voltar a comer direito depois das festas', chamada: { para: 'direct', entrega: 'uma conversa de dez minutos, de graça, pra escolher a primeira coisa que muda na sua semana' } },
+        { objetivo: 'contato', de: 'tema', texto: 'Café da manhã de quem não tem fome cedo', chamada: { para: 'comentar', palavra: 'MANHA', entrega: 'cinco ideias de café pra levar e comer mais tarde, com a lista do mercado' } },
+        { objetivo: 'ensinar', de: 'tema', texto: 'Cozinhar pra um só sem jogar comida fora', chamada: { para: 'salvar' } },
       ],
     },
     contabilidade: {
@@ -94,11 +101,17 @@ Eu uso essa folha com todo mundo que atendo. Quem quiser, eu mando.` },
         { objetivo: 'contato', de: 'tema', texto: 'Por que médico que não esconde nada também cai na malha fina', chamada: { para: 'comentar', palavra: 'MALHA', entrega: 'a lista do que comparar com cada informe antes de mandar a declaração' } },
         { objetivo: 'ensinar', de: 'tema', texto: 'O que custa deixar a papelada pra resolver depois', chamada: { para: 'salvar' } },
       ],
-      temasNovos: [
+      temasNovos2: [
         { objetivo: 'vender', de: 'tema', texto: 'Quanto custa misturar a conta da pessoa física com a da empresa', chamada: { para: 'bio', entrega: 'um diagnóstico gratuito: eu olho três meses de extrato e digo por escrito o que está misturado' } },
         { objetivo: 'contato', de: 'tema', texto: 'Quando vale a pena o médico abrir uma empresa', chamada: { para: 'comentar', palavra: 'CONTA', entrega: 'a conta pronta pra preencher com o que você recebe, como pessoa e como empresa' } },
         { objetivo: 'ensinar', de: 'tema', texto: 'O recibo que ninguém guardou', chamada: { para: 'salvar' } },
         { objetivo: 'vender', de: 'tema', texto: 'O primeiro ano de quem acabou de sair da residência', chamada: { para: 'direct' } },
+      ],
+      temasNovos: [
+        { objetivo: 'ensinar', de: 'tema', texto: 'Por que guardar senha de imposto no caderno dá errado', chamada: { para: 'salvar' } },
+        { objetivo: 'vender', de: 'tema', texto: 'O contador que sumiu', chamada: { para: 'direct', entrega: 'uma olhada nas suas últimas três guias, sem custo, pra ver se está tudo entregue' } },
+        { objetivo: 'contato', de: 'tema', texto: 'Dividir consultório com um colega sem briga de dinheiro', chamada: { para: 'comentar', palavra: 'DIVISAO', entrega: 'a folha com as perguntas que os dois respondem antes de dividir a sala' } },
+        { objetivo: 'vender', de: 'tema', texto: 'Quanto do que entra no consultório é seu de verdade', chamada: { para: 'bio' } },
       ],
       // One carousel in the style made from the prints.
       referencia: { objetivo: 'ensinar', de: 'tema', texto: 'O que conferir no informe de rendimentos antes de mandar pro contador', chamada: { para: 'salvar' } },
@@ -144,11 +157,17 @@ O que eu aprendi com a Dona Célia: dia de regar não existe. Cada planta tem a 
         { objetivo: 'ensinar', de: 'tema', texto: 'Por que tanta planta morre de excesso de cuidado', chamada: { para: 'salvar' } },
         { objetivo: 'contato', de: 'tema', texto: 'A planta que você herdou de alguém e tem medo de perder', chamada: { para: 'direct', entrega: 'uma olhada na foto da sua planta, e eu digo o que fazer primeiro' } },
       ],
-      temasNovos: [
+      temasNovos2: [
         { objetivo: 'ensinar', de: 'tema', texto: 'Planta na mesa do trabalho sem janela por perto', chamada: { para: 'seguir' } },
         { objetivo: 'vender', de: 'tema', texto: 'Presente que dura mais que flor cortada', chamada: { para: 'bio', entrega: 'a planta já no vaso, com laço e o cartão dos cuidados, entregue no bairro' } },
         { objetivo: 'contato', de: 'tema', texto: 'Como uma varanda pequena virou horta', chamada: { para: 'comentar', palavra: 'VARANDA', entrega: 'a lista do que cresce em varanda pequena, com o sol que cada uma pede' } },
         { objetivo: 'ensinar', de: 'tema', texto: 'O que fazer com a planta antes de viajar', chamada: { para: 'salvar' } },
+      ],
+      temasNovos: [
+        { objetivo: 'contato', de: 'tema', texto: 'Planta que o gato não deixa em paz', chamada: { para: 'comentar', palavra: 'GATO', entrega: 'a lista das plantas da loja que não fazem mal pra gato' } },
+        { objetivo: 'ensinar', de: 'tema', texto: 'Por que a orquídea nunca mais floriu', chamada: { para: 'salvar' } },
+        { objetivo: 'vender', de: 'tema', texto: 'A primeira planta de quem mora sozinho', chamada: { para: 'bio', entrega: 'o Kit Primeira Planta em casa, com a jiboia já escolhida e o cartão dos cuidados' } },
+        { objetivo: 'ensinar', de: 'tema', texto: 'Jardim no quintal de quem não tem tempo', chamada: { para: 'seguir' } },
       ],
       // A finished video, already exported: what she says in it (edit/transcricao.md) and the summary (edit/resumo.md).
       video: {

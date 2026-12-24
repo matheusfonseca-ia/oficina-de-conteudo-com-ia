@@ -15,7 +15,7 @@
 //                                                                                    slides are written and checked in the pages. No image, assembling nor caption. To read:
 //                                                                                    prontos/<person>/<n>-<kind>/texto.md. Keep this folder for the texts: a run with images refuses it
 //   node scripts/aceite-carrossel.mjs --pasta ~/aceite-0.9.0-novos --tweets --so-texto --temas-novos   the same, only with the four new themes of each person (12 in all), which are
-//                                                                                    not the ones the requests were tuned with
+//                                                                                    not the ones the requests were tuned with. --temas-novos 2: the ones of the round before
 // Together with any of them:
 //   --so nutricionista,plantas   only these people (--referencia and --trocas go to the first one when their owner is not here; --video only has plantas)
 //   --teto-dolares 20            asks for nothing new (nor tries again) once the calls in --pasta, the ones of earlier runs included, add up to that at list price.
@@ -87,7 +87,7 @@ async function aceite() {
   if (tem('--video') && !so.includes('plantas')) desistir('O vídeo pronto é o da plantas: tire o --so ou ponha ela nele.');
   // Only the texts of the Tweets. A folder of texts would have all of them assembled by the next run, whatever its ceiling: it is refused.
   const soTexto = tem('--so-texto'); if (soTexto && (!tem('--tweets') || ['--video', '--referencia', '--trocas', '--so-estilos', '--refazer-legendas'].some(tem))) desistir('O --so-texto é só dos Tweets: use com --tweets, e sem --video, --referencia, --trocas, --so-estilos nem --refazer-legendas.');
-  const temasNovos = tem('--temas-novos'); if (temasNovos && !soTexto) desistir('O --temas-novos é da rodada só de texto: use com --tweets --so-texto.');
+  const temasNovos = tem('--temas-novos'), lista = opcao('--temas-novos') || '3'; if (temasNovos && !soTexto) desistir('O --temas-novos é da rodada só de texto: use com --tweets --so-texto.'); if (!['2', '3'].includes(lista)) desistir('As listas de temas novos são a 3, que é a de sempre, e a 2, da rodada de antes: --temas-novos 2');
   // Which group goes to whom. Without any option, the three carousels of the 0.8.0.
   const de = nome => (so.includes(nome) ? nome : so[0]), dono = { video: tem('--video') ? 'plantas' : null, referencia: tem('--referencia') ? de('contabilidade') : null, trocas: tem('--trocas') ? de('plantas') : null };
   const osDeHoje = !['--tweets', '--video', '--referencia', '--trocas', '--so-estilos', '--refazer', '--refazer-legendas'].some(tem), praTodos = osDeHoje || ['--tweets', '--so-estilos', '--refazer', '--refazer-legendas'].some(tem);
@@ -142,7 +142,7 @@ async function aceite() {
       ...pessoa.estilo.map((p, i) => ({ grupo: 'estilo', chave: `estilo-${i + 1}`, tipo: p.objetivo, corpo: () => p })),
       ...pessoa.tweets.map((p, i) => ({ grupo: 'tweets', chave: `tweets-${i + 1}`, tipo: `tweet-${p.objetivo}-${p.de}`, corpo: () => ({ ...p, visual: 'tweet' }) })),
       ...pessoa.soTexto.map((p, i) => ({ grupo: 'so-texto', chave: `tweets-${pessoa.tweets.length + i + 1}`, tipo: `tweet-${p.objetivo}-${p.de}`, corpo: () => ({ ...p, visual: 'tweet' }) })),
-      ...pessoa.temasNovos.map((p, i) => ({ grupo: 'temas-novos', chave: `novos-${i + 1}`, tipo: `tweet-${p.objetivo}-${p.de}`, corpo: () => ({ ...p, visual: 'tweet' }) })),
+      ...(lista === '2' ? pessoa.temasNovos2 : pessoa.temasNovos).map((p, i) => ({ grupo: 'temas-novos', chave: `novos${lista === '2' ? '' : lista}-${i + 1}`, tipo: `tweet-${p.objetivo}-${p.de}`, corpo: () => ({ ...p, visual: 'tweet' }) })),
       ...(pessoa.video?.carrosseis || []).map((p, i) => ({ grupo: 'video', chave: `video-${i + 1}`, tipo: `video-${p.visual}`, corpo: () => ({ ...p, videoId: video() }) })),
       { grupo: 'referencia', chave: 'referencia', tipo: 'referencia', corpo: () => pessoa.referencia || pessoa.estilo.find(p => p.de === 'tema') },
     ];
