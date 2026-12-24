@@ -8,7 +8,7 @@ import { calcularMovimentos } from './movimentos.js';
 import { iniciarFormularios, escolherDestino } from './formularios.js';
 import { abrirSala, aoMudarSala, contarSalas, iniciarJanela, salaAberta } from './janela.js';
 import { desenharColuna, iniciarColuna, itensDaColuna } from './coluna.js';
-import { iniciarIdeias, atualizarIdeias, abrirPesquisa } from './ideias.js';
+import { iniciarIdeias, atualizarIdeias, abrirPesquisa, porDecidir } from './ideias.js';
 import { iniciarRoteiro } from './roteiro.js';
 import { iniciarEdicao, atualizarEdicao, abrirEstilo } from './edicao.js';
 import { abrirEstilosDeCarrossel, atualizarEstilosDeCarrossel } from './estilos-de-carrossel.js';
@@ -182,7 +182,7 @@ export function iniciarPainel(ESC) {
   const pacotes = criarPacotes(ESC); ESC.aoTick(pacotes.tick);
   const placas = criarPlacas(ESC);
   // The windows register their layers in the order of the page (src/camadas.js): keep this order.
-  iniciarJanela(ESC, { esperando: () => (ESC.ultimoEstado ? itensDaColuna(ESC.ultimoEstado) : []) });
+  iniciarJanela(ESC, { esperando: () => (ESC.ultimoEstado ? itensDaColuna(ESC.ultimoEstado) : []), vistas: porDecidir });
   // Going to a room takes Prontos and the preview out of the way.
   aoMudarSala(sala => { if (sala) { fecharHistorico(); fecharPrevia(); } });
   iniciarNovoCarrossel(); iniciarFormularios(); const pesquisa = iniciarIdeias({ verVideo }), roteiro = iniciarRoteiro(); iniciarDuvidas(); iniciarPrevia(); iniciarHistorico();

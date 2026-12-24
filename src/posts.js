@@ -3,7 +3,7 @@
 import { api } from './api.js';
 import { avisosDosSlides, cliqueNoCarrossel, doCarrossel, guardarDigitado, iniciarCarrossel, pintarCarrossel } from './carrossel.js';
 import { esperaNaPostagem, mudandoSlides, temFalha } from '../lib/esperando.mjs';
-import { comoEditarDeNovo, ehCarrossel, textoDaEspera } from '../lib/ficha.mjs';
+import { comoEditarDeNovo, ehCarrossel, salaDaEtapa, textoDaEspera } from '../lib/ficha.mjs';
 import { escolhidaDaPostagem, opcoesDaPostagem } from '../lib/postagem.mjs';
 import { agir } from './acoes.js';
 import { blocoDeErro, criarSecao, pastas, voltar, leitor, grupo, decisao, campo, imagem, paragrafos } from './cartoes.js';
@@ -60,6 +60,8 @@ function doPost(s, v, pfm) {
   else if (v.etapa === 'aguardando-numeros') extra = redesDaPublicacao(v);
   else if (v.etapa === 'concluido') extra = linksDosPosts(v);
   if (extra) extra = `<div class="ficha">${extra}</div>`;
+  // The Edição is making the slides again, or stopped halfway: this is where the carousel is, so this is where it is cancelled.
+  if (salaDaEtapa(v.etapa) === 'edicao') extra += '<button class="link" data-acao="cancelar-edicao">Cancelar este carrossel</button>';
   // A carousel has a single approval, for the slides and for the caption on screen; it closes the page.
   const velhas = mexer && carrossel && v.carrossel?.legendasVelhas ? '<div class="aviso-sala">Os slides mudaram depois que estas legendas foram escritas.<div class="acoes"><button data-acao="refazer-legendas">Refazer as legendas</button></div></div>' : '';
   const final = !mexer || !carrossel ? '' : `<div class="ficha aprovacao-final">${avisosDosSlides()}${!cartoes.length ? '<div class="etapa">Escolha uma legenda pra poder aprovar.</div>' : pfm ? blocoPublicar(v) : '<div class="etapa">Vale pros slides e pra legenda que está na tela.</div><div class="acoes"><button class="forte" data-acao="aprovar" data-trava>Aprovar</button></div>'}<button class="link" data-acao="recusar-carrossel">Recusar o carrossel</button></div>`;

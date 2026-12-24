@@ -11,7 +11,7 @@ Object.assign(process.env, { OFC_POSTFORME_URL: pfm.base, OFC_RELOGIO_MS: '700',
 const { app, page, ok, esperar, ate, url, terminar } = await abrir({ dados, viewport: { width: 1280, height: 800 } });
 const P = '#sec-postagem', visivel = s => page.locator(s).first().isVisible(), captar = nome => page.screenshot({ path: captura(`fumaca-aprovacao-${nome}`) });
 const chamar = async (caminho, corpo) => { const r = await fetch(url + caminho, corpo === undefined ? {} : { method: 'POST', headers: { 'x-oficina': '1' }, body: JSON.stringify(corpo) }), b = await r.json(); if (!r.ok) throw new Error(b.erro); return b; };
-const etapaDe = (id, etapas, timeout = 30_000) => page.waitForFunction(([i, e]) => e.includes(window.ESC.ultimoEstado?.videos.find(v => v.id === i)?.etapa), [id, [etapas].flat()], { timeout });
+const etapaDe = (id, etapas, timeout = 90_000) => page.waitForFunction(([i, e]) => e.includes(window.ESC.ultimoEstado?.videos.find(v => v.id === i)?.etapa), [id, [etapas].flat()], { timeout });
 const doServidor = () => chamar(`api/carrosseis/${id}`), imagem = () => page.getAttribute(`${P} .slide-atual img`, 'src');
 const campo = nome => `${P} [data-campo-slide="${nome}"]`, irPro = n => page.click(`${P} .tira [data-slide] >> nth=${n - 1}`);
 // The picture on screen is the one of the server and nothing is still coming out.

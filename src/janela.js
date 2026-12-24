@@ -1,11 +1,11 @@
 // The window of the rooms: a single one, over the scene, that changes what it shows. Each room is a section inside it
 // (`criarSecao` in src/cartoes.js) and draws itself when its turn comes. Opening a room brings the camera to it; closing goes back.
-import { registrarCamada, aoAbrir, aoFechar } from './camadas.js';
+import { registrarCamada, aoAbrir, aoFechar, camadaDeCima } from './camadas.js';
 import { CORES, NOMES, ORDEM } from './layout.js';
 import { $, esc } from './util.js';
 
-let ESC = null, atual = null, contas = {}, acabou = false, abertaEm = 0, noFundo = false;
-let queEsperam = () => [];
+let ESC = null, atual = null, contas = {}, faltavam = 0, acabou = false, abertaEm = 0, noFundo = false;
+let queEsperam = () => [], soVistas = () => 0;
 const ouvintes = [], jeitos = {};
 export const salaAberta = () => atual;
 export const aoMudarSala = f => ouvintes.push(f); // f(room | null), after every opening, change and closing
@@ -23,18 +23,21 @@ export function abrirSala(sala, { item = null, chave = null } = {}) {
   mostrarSala(sala);
   if (alvo) $(`#sec-${sala}`).querySelector(alvo)?.scrollIntoView({ block: 'center' });
 }
-// Only the window: the room keeps what it had on the screen.
+// Only the window: the room keeps what it had on the screen. Every way into a room ends here, also when it is already open: the
+// listeners take away what is over it.
 export function mostrarSala(sala) {
-  const el = $('#sala'), abriu = !atual, trocou = !abriu && atual !== sala;
-  if (atual !== sala) acabou = false;
+  const el = $('#sala'), abriu = !atual, trocou = !abriu && atual !== sala, mesma = atual === sala;
+  if (!mesma) acabou = false;
   atual = sala; el.dataset.sala = sala; el.style.setProperty('--sala', CORES[sala].chip);
   $('#sala-nome').textContent = NOMES[sala];
   for (const b of el.querySelectorAll('#sala-topo [data-sala]')) b.hidden = b.dataset.sala === sala;
   for (const s of ORDEM) $(`#sec-${s}`).hidden = s !== sala;
   if (abriu) { abertaEm = performance.now(); el.classList.add('aberta'); aoAbrir('sala'); }
-  else if (trocou && el.contains(document.activeElement)) el.querySelector('#sala-topo [data-sala]:not([hidden])').focus(); // the shortcut that was clicked is gone
-  contar(); ESC.entrar(sala);
-  ouvintes.forEach(f => f(sala));
+  ESC.entrar(sala); ouvintes.forEach(f => f(sala));
+  faltavam = Math.max(mesma ? faltavam : 0, quantosFaltam()); contar(); // what was solved a moment ago is only taken out by the next reading
+  // What had the focus stayed in the other room, or was the shortcut that is hidden now.
+  if (trocou && camadaDeCima()?.id === 'sala' && !(el.contains(document.activeElement) && document.activeElement.checkVisibility()))
+    ($(`#sec-${sala} .voltar`) || el.querySelector('#sala-topo [data-sala]:not([hidden])')).focus({ preventScroll: true });
   $('#sala-corpo').scrollTop = 0;
 }
 export function fecharSala() {
@@ -45,10 +48,12 @@ export function fecharSala() {
 }
 
 // How much waits in each room, at every reading of the state. The last one solved with the window open: it stays there and says
-// what the room does now.
+// what the room does now. What was only seen (a new idea) is out of the count of the room but still waits for a decision.
+const quantosFaltam = () => (contas[atual] || 0) + soVistas(atual);
 export function contarSalas(novas) {
-  if (atual) { if (novas[atual]) acabou = false; else if (contas[atual]) acabou = true; }
-  contas = novas; contar();
+  contas = novas;
+  if (atual) { const agora = quantosFaltam(); if (agora) acabou = false; else if (faltavam) acabou = true; faltavam = agora; }
+  contar();
 }
 function contar() {
   for (const b of document.querySelectorAll('#sala-topo [data-sala]')) { const n = contas[b.dataset.sala] || 0, el = b.querySelector('.conta'); el.textContent = n; el.hidden = !n; }
@@ -56,9 +61,10 @@ function contar() {
   $('#sala-agora').hidden = !acabou || !texto; $('#sala-agora').textContent = acabou && texto ? `Nada mais espera você aqui. ${texto.replace(/[.…]+$/, '')}.` : '';
 }
 
-// `esperando()`: the items of lib/esperando.mjs, for who opens a room without saying what for.
-export function iniciarJanela(cena, { esperando = () => [] } = {}) {
-  ESC = cena; queEsperam = esperando;
+// `esperando()`: the items of lib/esperando.mjs, for who opens a room without saying what for. `vistas(sala)`: how many things were
+// seen for the first time in this visit to the room and are still undecided.
+export function iniciarJanela(cena, { esperando = () => [], vistas = () => 0 } = {}) {
+  ESC = cena; queEsperam = esperando; soVistas = vistas;
   const el = $('#sala');
   $('#sala-atalhos').innerHTML = ORDEM.map(s => `<button type="button" data-sala="${s}" style="--sala: ${CORES[s].chip}"><i></i>${esc(NOMES[s])}<span class="conta" hidden></span></button>`).join('');
   $('#sala-fechar').addEventListener('click', fecharSala);

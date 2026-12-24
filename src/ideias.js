@@ -16,6 +16,7 @@ let banco = null, revLida = null, lendo = false, apifyLigado = false;
 let pastaAberta = null;                 // null = the list of folders
 const naTela = new Map();               // folder → id of the idea on screen
 const modificando = new Set();          // ideas with the "what to change" field open
+const vistasAqui = new Set();           // ideas seen for the first time since the room opened: seen is not decided
 const novasAqui = new Set();            // unseen ideas of the folder that is open (the server already marked them as seen)
 const esperandoRoteiro = new Set();     // scripts the student asked for: a notice when they are ready
 let irPraVideo = () => {};              // set by the panel
@@ -143,8 +144,9 @@ const desenhar = () => { s.desenhar(); sRoteiro.desenhar(); }; // only the room 
 function marcarVistas(chave) {
   if (!chave || document.body.classList.contains('palco')) return;
   const novas = daPasta(chave).filter(i => !i.vista && !novasAqui.has(i.id));
-  if (novas.length) { novas.forEach(i => { novasAqui.add(i.id); i.vista = true; }); api.post(`/api/pastas/${encodeURIComponent(chave)}/vistas`).catch(e => console.warn('vistas:', e.message)); }
+  if (novas.length) { novas.forEach(i => { novasAqui.add(i.id); vistasAqui.add(i.id); i.vista = true; }); api.post(`/api/pastas/${encodeURIComponent(chave)}/vistas`).catch(e => console.warn('vistas:', e.message)); }
 }
+export const porDecidir = sala => (banco?.ideias || []).filter(i => vistasAqui.has(i.id) && i.status === 'nova' && (i.pastaId === null ? 'roteiro' : 'pesquisa') === sala).length;
 // The list of a room, with nothing open over it.
 const naLista = sala => salaAberta() === sala && !(sala === 'pesquisa' ? s : sRoteiro).aberta;
 
@@ -268,7 +270,8 @@ export function mostrarNosRoteiros(pedido) {
 
 export function iniciarIdeias({ verVideo }) {
   irPraVideo = verVideo;
-  aoMudarSala(() => novasAqui.clear()); // before the sections draw: leaving a room forgets which ideas were "new"
+  let sala = null; // before the sections draw: leaving a room forgets which ideas were "new"
+  aoMudarSala(agora => { if (agora !== sala) { novasAqui.clear(); vistasAqui.clear(); } sala = agora; });
   s = criarSalaComIdeias('pesquisa', { html: htmlDasIdeias });
   aoAbrirItem('pesquisa', ({ item, chave }) => {
     s.aberta = item; abrirPasta(null); if (item) return null;

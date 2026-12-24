@@ -4,6 +4,7 @@ import { $, esc, dois, pintar, guardarRascunhos, avisar } from './util.js';
 import { ETAPAS, ehCarrossel, podeDesfazer, podeVoltarPraAprovacao, salaDaEtapa, textoDaEspera } from '../lib/ficha.mjs';
 import { salaDoVideo } from '../lib/esperando.mjs';
 import { NOMES, ORDEM } from './layout.js';
+import { camadaDeCima } from './camadas.js';
 import { aoMudarSala, mostrarSala, salaAberta } from './janela.js';
 
 export const campo = (rotulo, html) => (html ? `<div class="campo"><dt>${rotulo}</dt><dd>${html}</dd></div>` : '');
@@ -73,10 +74,21 @@ export function criarSecao(secao, { html, clique, tem, depois = null, aoTrocar =
     const estado = window.ESC.ultimoEstado;
     if (!estado || salaAberta() !== secao || compondo) return;
     if (el.contains(document.activeElement) && document.activeElement.matches('input[type="datetime-local"], input[type="color"]')) return; // choosing the time or the colour: wait
-    const v = estado.videos.find(x => x.id === s.aberta);
-    pintar(el, v && !tem(v) ? foiPraOutraSala(v) : html(s, estado)); depois?.(el, estado);
+    const v = estado.videos.find(x => x.id === s.aberta), era = el.contains(document.activeElement) ? document.activeElement : clicado;
+    pintar(el, v && !tem(v) ? foiPraOutraSala(v) : html(s, estado)); depois?.(el, estado); acolherFoco(era);
   };
-  s.abrir = (id, cartao = null) => { s.aberta = id || null; if (id && cartao !== null) s.naTela.set(id, String(cartao)); if (salaAberta() !== secao) mostrarSala(secao); else { s.desenhar(); $('#sala-corpo').scrollTop = 0; } };
+  // The keyboard goes on from somewhere: a repaint takes away the button that was clicked, or the field of a video that left.
+  // `era`: who had the focus. The same button drawn again, or Voltar, or the folder the student came from.
+  let clicado = null, daPasta = null; // the last button clicked, until the focus goes elsewhere; the selector of the folder that was opened
+  const mesmoBotao = b => { const d = JSON.stringify(b.dataset); return d === '{}' ? null : [...el.querySelectorAll(b.tagName)].find(x => !x.disabled && JSON.stringify(x.dataset) === d); };
+  function acolherFoco(era) {
+    if (document.activeElement !== document.body || !era || camadaDeCima()?.id !== 'sala') return;
+    if (era.isConnected && era.disabled) return; // whoever disabled it is still working: at the next drawing
+    const alvo = (era.isConnected ? era : mesmoBotao(era)) || el.querySelector('.voltar') || (daPasta && el.querySelector(daPasta)) || el.querySelector('.pasta') || el.querySelector('button:not(:disabled)');
+    clicado = null; alvo?.focus({ preventScroll: true });
+  }
+  for (const ev of ['focusin', 'pointerdown']) document.addEventListener(ev, () => { clicado = null; }, true);
+  s.abrir = (id, cartao = null) => { s.aberta = id || null; if (id && cartao !== null) s.naTela.set(id, String(cartao)); mostrarSala(secao); };
   // Runs what a click asked for and shows the result right away, without waiting for the next reading of the state.
   s.fazer = async (fn, btn = null) => {
     if (btn) btn.disabled = true;
@@ -88,7 +100,8 @@ export function criarSecao(secao, { html, clique, tem, depois = null, aoTrocar =
   el.addEventListener('compositionstart', () => { compondo = true; }); el.addEventListener('compositionend', () => { compondo = false; });
   el.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b || b.disabled) return;
-    const d = b.dataset;
+    const d = b.dataset; clicado = b;
+    if (b.matches('.pasta')) daPasta = ['pasta', 'pasta-abrir'].filter(k => b.hasAttribute(`data-${k}`)).map(k => `[data-${k}="${CSS.escape(b.getAttribute(`data-${k}`))}"]`)[0];
     // The fields that were open close with Voltar, and not with the window: what was being written is still there.
     if (d.pasta !== undefined) { if (b.matches('.voltar')) s.modificando.clear(); s.abrir(d.pasta); }
     else if (d.cartao !== undefined) { s.naTela.set(s.aberta, d.cartao); aoTrocar?.(s, d.cartao); s.desenhar(); }
