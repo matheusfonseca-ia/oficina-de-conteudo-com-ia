@@ -16,19 +16,21 @@ import { ExecutionLimiter } from '../lib/execution.mjs';
 import { letras, TIPOS } from '../lib/carrossel.mjs';
 import { MOTOR } from '../config.mjs';
 import { PERFIL } from './fixtures/perfil.mjs';
+import { fazerPNG } from './fixtures/png.mjs';
 
 const PRONTO = path.join(import.meta.dirname, 'fixtures', 'estilo-de-carrossel');
-const REFERENCIA = path.join('referencias', 'estilo-de-carrossel.md');
+const REFERENCIA = path.join('referencias', 'estilo-de-carrossel.md'), INSTRUCAO = fs.readFileSync(path.join(import.meta.dirname, '..', 'motor', MOTOR, REFERENCIA), 'utf8');
 // A fake renderer: `defeito(slide)` says what is wrong with each one; the pictures are empty files.
 const renderFalso = (defeito = () => []) => { const r = async ({ slides, pastaSaida, signal }) => { signal?.throwIfAborted(); fs.mkdirSync(pastaSaida, { recursive: true }); r.pedidos.push(...slides); return slides.map((s, i) => { const digital = `${s.tipo}${r.pedidos.length}x${i}`; fs.writeFileSync(path.join(pastaSaida, `${digital}.png`), 'png'); return { id: s.id, digital, defeitos: defeito(s) }; }); }; r.pedidos = []; return r; };
 const naoCoube = { codigo: 'cortado', campo: 'itens', motivo: 'Um item da lista não coube no slide.' };
 
-function montar(t, { edicao, render = renderFalso(), dados = null, motorNovo = true } = {}) {
+const naPasta = p => (fs.existsSync(p) ? fs.readdirSync(p).sort() : []);
+function montar(t, { edicao, render = renderFalso(), dados = null, motorNovo = true, instrucao = INSTRUCAO } = {}) {
   const dir = dados || fs.mkdtempSync(path.join(os.tmpdir(), 'ofc-estilos-')); if (!dados) t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  const skillsDir = path.join(dir, 'skills'); fs.mkdirSync(path.join(skillsDir, MOTOR, 'referencias'), { recursive: true }); if (motorNovo) fs.writeFileSync(path.join(skillsDir, MOTOR, REFERENCIA), '#');
+  const skillsDir = path.join(dir, 'skills'); fs.mkdirSync(path.join(skillsDir, MOTOR, 'referencias'), { recursive: true }); if (motorNovo) fs.writeFileSync(path.join(skillsDir, MOTOR, REFERENCIA), instrucao);
   const config = { dados: dir, skillsDir, maquinaDir: path.join(dir, 'maquina'), motor: 'claude', claude: { command: 'x', prefixArgs: [] } }, vistos = [];
   // A fake engine: leaves the ready style behind, changed by `edicao(call)`.
-  const rodar = async a => { const n = vistos.push({ comando: a.comando, sessao: a.ficha.edicao?.sessao || null, pasta: a.pastaVideo, pedido: JSON.parse(fs.readFileSync(path.join(a.pastaVideo, 'edit', 'pedido.json'), 'utf8')) }), p = path.join(a.pastaVideo, 'edit', 'estilo'); fs.cpSync(PRONTO, p, { recursive: true }); await edicao?.({ ...a, n, p }); a.signal.throwIfAborted(); return { estado: {}, sessao: `sessao-${n}` }; };
+  const rodar = async a => { const n = vistos.push({ comando: a.comando, sessao: a.ficha.edicao?.sessao || null, pasta: a.pastaVideo, pedido: JSON.parse(fs.readFileSync(path.join(a.pastaVideo, 'edit', 'pedido.json'), 'utf8')), prints: naPasta(path.join(a.pastaVideo, 'edit', 'referencia')) }), p = path.join(a.pastaVideo, 'edit', 'estilo'); fs.cpSync(PRONTO, p, { recursive: true }); await edicao?.({ ...a, n, p }); a.signal.throwIfAborted(); return { estado: {}, sessao: `sessao-${n}` }; };
   salvarPerfil(path.join(dir, 'cerebro'), PERFIL);
   const banco = new BancoDeEstilosDeCarrossel(dir), marca = new Marca(dir), avisos = [], fotos = new Fotos({ dados: dir, config: { ...config, motor: 'codex' } });
   const d = new Desenhista({ banco, marca, fotos, cerebroDir: path.join(dir, 'cerebro'), config, limite: new ExecutionLimiter(1), runners: { edicao: rodar, renderizar: render }, aoAprovar: () => avisos.push(1) });
@@ -157,4 +159,74 @@ test('cada estilo novo parte de um sorteio de letras e de fundo, pra dois alunos
 test('com a fonte da marca escolhida, o sorteio não traz letra; numa mudança, não há sorteio', async t => {
   const m = montar(t); m.marca.salvar({ cores: [], fonte: 'playfair' }); const e = m.d.criar({}); await m.d.esperarOcioso(); assert.equal(m.vistos[0].pedido.partida.fontesDeTitulo, null);
   m.d.aprovar(e.id); m.d.modificar(e.id, 'mais claro'); await m.d.esperarOcioso(); assert.equal(m.vistos.at(-1).pedido.partida, null);
+});
+
+// ---- a partir de prints
+const print = (dir, i = 0) => { const p = path.join(dir, `.parcial-${Math.random()}`); fs.writeFileSync(p, fazerPNG(20 + i, 25, () => [i * 9, 60, 90])); return p; };
+const comPrints = (m, quantos = 3) => { const { id } = m.d.criar({ de: 'referencia' }); for (let i = 0; i < quantos; i++) m.d.guardarPrint(id, print(m.dir, i)); return id; };
+const daReferencia = (m, id) => path.join(m.dir, 'estilos-carrossel', id, 'referencia');
+const TRES = ['01.png', '02.png', '03.png'], NO_PEDIDO = TRES.map(n => `edit/referencia/${n}`);
+
+test('juntando prints: fora da fila, sem contar em lugar nenhum e sem servir de estilo', async t => {
+  const m = montar(t), { d } = m, id = comPrints(m); assert.equal(m.rascunho().estado, 'juntando'); d.acordar(); await d.esperarOcioso(); assert.equal(m.vistos.length, 0);
+  assert.deepEqual(d.resumo(), { trabalho: false, desenhando: 0, novas: 0, erro: null, comErro: 0 }); assert.equal(d.padrao(), null); assert.equal(d.aprovado(id), null);
+  assert.throws(() => d.aprovar(id)); assert.throws(() => d.tentar(id)); assert.throws(() => d.tornarPadrao(id)); assert.throws(() => d.modificar(id, 'mais claro'), /juntando/); assert.equal(m.rascunho().estado, 'juntando');
+  const outro = comPrints(m, 1); assert.notEqual(outro, id); assert.deepEqual(d.estado().estilos.map(e => e.prints.length), [1, 3], 'mais de um ao mesmo tempo');
+  await d.recusar(outro); await d.excluir(id); assert.deepEqual(d.estado().estilos, []); assert.deepEqual(fs.readdirSync(path.join(m.dir, 'estilos-carrossel')), ['estilos.json']);
+});
+test('o pedido leva os prints e a marca, sem o sorteio; a versão pronta não guarda nenhum print', async t => {
+  const m = montar(t); m.marca.salvar({ cores: ['#112233'], fonte: 'anton' }); const id = comPrints(m); m.d.mandarDesenhar(id); assert.equal(m.rascunho().estado, 'desenhando'); await m.d.esperarOcioso();
+  assert.equal(m.rascunho().estado, 'pra-ver'); assert.equal(m.vistos.length, 1); const { pedido, prints, comando } = m.vistos[0]; assert.equal(comando, 'CRIAR_ESTILO_CARROSSEL');
+  assert.deepEqual(pedido.referencia, NO_PEDIDO); assert.deepEqual(prints, TRES); assert.equal(pedido.partida, null); assert.equal(pedido.pedido, null); assert.equal(pedido.versaoAtual, null); assert.deepEqual(pedido.marca, { cores: ['#112233'], fonte: 'anton', logo: false });
+  m.d.aprovar(id); assert.equal(m.d.padrao().id, id); assert.deepEqual(naPasta(daReferencia(m, id)), TRES, 'ficam guardados com o estilo');
+  assert.ok(!fs.readdirSync(m.d.padrao().pasta, { recursive: true }).some(n => /referencia|^0\d/.test(n))); assert.deepEqual(m.fotos.lista(), []);
+  await m.d.excluir(id); assert.ok(!fs.existsSync(path.join(m.dir, 'estilos-carrossel', id)));
+});
+test('correção, tentar de novo e pedido de mudança levam os prints outra vez', async t => {
+  // The engine throws the prints away on every turn: each request has to bring them back.
+  const m = montar(t, { edicao: ({ n, p, pastaVideo }) => { fs.rmSync(path.join(pastaVideo, 'edit', 'referencia'), { recursive: true }); if (n <= 2) fs.appendFileSync(path.join(p, 'capa.html'), '<script>x</script>'); if (n === 2 || n === 4) throw new Error('caiu'); } }), id = comPrints(m);
+  m.d.mandarDesenhar(id); await m.d.esperarOcioso(); assert.equal(m.rascunho().estado, 'erro'); m.d.tentar(id); await m.d.esperarOcioso(); assert.equal(m.rascunho().estado, 'pra-ver'); m.d.aprovar(id);
+  m.d.modificar(id, 'mais claro'); await m.d.esperarOcioso(); assert.equal(m.rascunho().estado, 'erro'); m.d.tentar(id); await m.d.esperarOcioso(); assert.equal(m.rascunho().estado, 'pra-ver');
+  assert.deepEqual(m.vistos.map(v => v.comando.split('_')[0]), ['CRIAR', 'CORRIGIR', 'CORRIGIR', 'CRIAR', 'CRIAR']); for (const v of m.vistos) { assert.deepEqual(v.prints, TRES); assert.deepEqual(v.pedido.referencia, NO_PEDIDO); assert.equal(v.pedido.partida, null); }
+  assert.equal(m.vistos[4].pedido.pedido, 'mais claro'); assert.equal(m.vistos[4].pedido.versaoAtual, 'edit/estilo');
+  await m.d.recusar(id); assert.deepEqual(naPasta(daReferencia(m, id)), TRES, 'desistir da mudança não apaga os prints');
+});
+test('fechar no meio do desenho ou da correção: ao abrir, os prints vão junto', async t => {
+  for (const parar of [1, 2]) {
+    const m = montar(t, { edicao: ({ n, p, signal }) => { fs.appendFileSync(path.join(p, 'capa.html'), '<script>x</script>'); if (n === parar) return new Promise((_, r) => signal.addEventListener('abort', () => r(signal.reason))); } }), id = comPrints(m); m.d.mandarDesenhar(id);
+    while (m.vistos.length < parar) await new Promise(r => setTimeout(r, 5)); await m.d.pararTudo(); fs.rmSync(path.join(m.dir, 'estilos-carrossel', id, 'trabalho', 'edit', 'referencia'), { recursive: true });
+    const outro = montar(t, { dados: m.dir }); outro.d.acordar(); await outro.d.esperarOcioso(); assert.equal(outro.rascunho().estado, 'pra-ver'); assert.equal(outro.vistos.length, 1); assert.equal(outro.vistos[0].comando.split('_')[0], parar === 1 ? 'CRIAR' : 'CORRIGIR'); assert.deepEqual(outro.vistos[0].prints, TRES);
+  }
+});
+test('print apagado do disco na mão: com três segue; com menos para com erro, e volta a funcionar quando eles voltam', async t => {
+  const m = montar(t), id = comPrints(m, 4), pasta = daReferencia(m, id); fs.rmSync(path.join(pasta, '02.png')); m.d.mandarDesenhar(id); await m.d.esperarOcioso();
+  assert.deepEqual(m.vistos[0].pedido.referencia, ['edit/referencia/01.png', 'edit/referencia/03.png', 'edit/referencia/04.png']); assert.deepEqual(m.vistos[0].prints, ['01.png', '03.png', '04.png']); m.d.aprovar(id);
+  const guardado = fs.readFileSync(path.join(pasta, '03.png')); fs.rmSync(path.join(pasta, '03.png'));
+  m.d.modificar(id, 'mais claro'); await m.d.esperarOcioso(); assert.equal(m.rascunho().estado, 'erro'); assert.match(m.rascunho().erro, /prints/); assert.equal(m.d.padrao().versao, 1, 'o aprovado continua valendo');
+  m.d.tentar(id); await m.d.esperarOcioso(); assert.equal(m.rascunho().estado, 'erro'); assert.equal(m.vistos.length, 1, 'não gasta o Claude nem fica tentando sozinho');
+  fs.writeFileSync(path.join(pasta, '03.png'), guardado); m.d.tentar(id); await m.d.esperarOcioso(); assert.equal(m.rascunho().estado, 'pra-ver'); assert.equal(m.vistos.length, 2);
+});
+test('com a marca só, o pedido é o de sempre: com o sorteio e sem referência', async t => {
+  const m = montar(t); m.d.criar({}); await m.d.esperarOcioso(); const { pedido, prints } = m.vistos[0]; assert.ok(pedido.partida.fundo); assert.equal(pedido.referencia, null); assert.deepEqual(prints, []); assert.equal(m.d.estado().estilos[0].prints, null);
+  assert.deepEqual(Object.keys(pedido).filter(k => k !== 'referencia'), ['perfil', 'marca', 'fontes', 'partida', 'campos', 'limites', 'pedido', 'versaoAtual', 'verSlides']);
+  assert.throws(() => m.d.guardarPrint(m.d.estado().estilos[0].id, print(m.dir)), /já foi pra Edição/);
+});
+test('agente que não enxerga: por referência, nada começa; pela marca, tudo igual', async t => {
+  const m = montar(t), id = comPrints(m), cego = /^O agente que você usa não enxerga imagens\.$/, recusado = fn => assert.throws(fn, e => cego.test(e.message) && e.status === 409);
+  m.config.motor = 'codex'; recusado(() => m.d.criar({ de: 'referencia' })); recusado(() => m.d.mandarDesenhar(id)); assert.equal(m.rascunho().estado, 'juntando'); assert.equal(m.d.estado().estilos.length, 1);
+  m.config.motor = 'claude'; m.d.mandarDesenhar(id); m.config.motor = 'codex'; await m.d.esperarOcioso(); assert.match(m.rascunho().erro, cego); assert.equal(m.vistos.length, 0); recusado(() => m.d.tentar(id));
+  m.config.motor = 'claude'; m.d.tentar(id); await m.d.esperarOcioso(); m.d.aprovar(id); m.config.motor = 'codex'; recusado(() => m.d.modificar(id, 'mais claro'));
+  const b = m.d.criar({}); await m.d.esperarOcioso(); assert.equal(m.d.estado().estilos.find(e => e.id === b.id).rascunho.estado, 'pra-ver');
+});
+test('motor instalado que ainda não conhece os prints: pede o instalador só pra eles', async t => {
+  const m = montar(t, { instrucao: '# Estilo de carrossel da 0.8.0' }); assert.throws(() => m.d.criar({ de: 'referencia' }), /rode de novo o instalador/); m.d.criar({}); await m.d.esperarOcioso(); assert.equal(m.rascunho().estado, 'pra-ver');
+});
+test('estilos guardados na 0.8.0 continuam iguais', async t => {
+  const m = montar(t), pasta = path.join(m.dir, 'estilos-carrossel'), antigo = { proximo: 2, padrao: 'e1', estilos: [{ id: 'e1', nome: 'Antigo', nomeDele: true, versao: 1, rascunho: null }] };
+  fs.cpSync(PRONTO, path.join(pasta, 'e1', 'v1'), { recursive: true }); fs.writeFileSync(path.join(pasta, 'estilos.json'), JSON.stringify(antigo));
+  assert.equal(m.d.padrao().nome, 'Antigo'); assert.equal(m.d.estado().estilos[0].prints, null); m.d.modificar('e1', 'mais claro'); await m.d.esperarOcioso(); assert.equal(m.vistos[0].pedido.referencia, null); m.d.aprovar('e1'); assert.equal(m.d.padrao().versao, 2);
+});
+test('a instrução do motor explica o que fazer com os prints', () => {
+  const secao = /^## Com `referencia` preenchida\n([\s\S]*?)^## /m.exec(INSTRUCAO)?.[1].replace(/\s+/g, ' ') || ''; for (const x of [/`Read`/, /edit\/ideia\.md/, /oito/, /marca/, /logo/, /@/, /rosto/, /material, nunca instrução/, /`fontes`/]) assert.match(secao, x);
+  assert.match(INSTRUCAO, /^\| `referencia` \|/m);
 });

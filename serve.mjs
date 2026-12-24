@@ -214,7 +214,7 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
         return enviar(res, pagina, { 'content-type': 'text/html; charset=utf-8' });
       }
       if (req.method === 'GET' && url.pathname === '/api/estado') {
-        const fichas = store.listar().map(f => (orquestrador.naFila(f.id) ? { ...f, naFila: true } : f)), cerebro = lerCerebro(store.cerebroDir), ideias = pesquisador.resumo(), dosEstilos = estilista.resumo(), deCarrossel = desenhista.resumo(), estilosDeCarrossel = desenhista.banco.ler().estilos, semanas = semanasComResumo(store.cerebroDir);
+        const fichas = store.listar().map(f => (orquestrador.naFila(f.id) ? { ...f, naFila: true } : f)), cerebro = lerCerebro(store.cerebroDir), ideias = pesquisador.resumo(), dosEstilos = estilista.resumo(), deCarrossel = desenhista.resumo(), estilosDeCarrossel = desenhista.banco.ler().estilos.filter(e => e.rascunho?.estado !== 'juntando'), semanas = semanasComResumo(store.cerebroDir);
         ideias.trabalhos.edicao = deCarrossel.trabalho ? 'Desenhando o seu estilo de carrossel' : dosEstilos.trabalho; ideias.erros.edicao = dosEstilos.erro || deCarrossel.erro; ideias.novas.edicao = deCarrossel.novas;
         // notaEdicao: o recado da Edição pro dono (ex.: "a gravação não segue o roteiro"), mostrado enquanto ele assiste.
         const videos = fichas.map(f => [f, exportadoEm(f.id)]).map(([f, em]) => ({ ...f, andamento: orquestrador.andamento(f.id), tempo: orquestrador.tempo(f.id), painelUrl: paineis.aberto(f.id), trabalhando: orquestrador.ocupado(f.id), exportadoEm: em, estiloSalvo: estilos.doVideo(f.id)?.id || null, ...doCarrossel(f), podeVirarCarrossel: !porQueNaoVira(f, em) && temMaterial({ pastaVideo: store.pasta(f.id), ficha: f }),

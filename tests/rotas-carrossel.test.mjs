@@ -14,12 +14,13 @@ import { fazerPNG } from './fixtures/png.mjs';
 import { baixarImagem as baixarDeVerdade } from '../lib/baixar-imagem.mjs';
 import { renderFalso } from './fixtures/carrossel.mjs';
 import { criarFicha } from '../lib/ficha.mjs';
+import { itensEsperando } from '../lib/esperando.mjs';
 
 const FAKE = path.join(import.meta.dirname, 'fixtures', 'claude-falso.mjs');
 const postagem = async () => ({ opcoes: [1, 2, 3].map(n => ({ angulo: `A${n}`, titulo: `T${n}`, legenda: `Legenda ${n}`, hashtags: ['#ia'] })), horario: '2099-01-01T21:00:00.000Z', motivoHorario: '' });
 const TEMA = { de: 'tema', texto: 'Organizar a semana', objetivo: 'ensinar', chamada: { para: 'comentar', palavra: 'GUIA' } };
 async function subir(t, { runners = {}, estilo = true, render = renderFalso(), dados = fs.mkdtempSync(path.join(os.tmpdir(), 'ofc-rotas-')) } = {}) {
-  const skills = path.join(dados, 'skills'); fs.mkdirSync(path.join(skills, MOTOR, 'referencias'), { recursive: true }); fs.writeFileSync(path.join(skills, MOTOR, 'referencias', 'estilo-de-carrossel.md'), '#');
+  const skills = path.join(dados, 'skills'); fs.mkdirSync(path.join(skills, MOTOR, 'referencias'), { recursive: true }); fs.copyFileSync(path.join(import.meta.dirname, '..', 'motor', MOTOR, 'referencias', 'estilo-de-carrossel.md'), path.join(skills, MOTOR, 'referencias', 'estilo-de-carrossel.md'));
   const config = loadConfig({ OFC_DATA: dados, PORT: '0', OFC_CLAUDE_COMMAND: process.execPath, OFC_CLAUDE_PREFIX_ARGS: JSON.stringify([FAKE]), OFC_SKILLS: skills, OFC_MAQUINA: path.join(dados, 'maquina') });
   salvarPerfil(path.join(dados, 'cerebro'), PERFIL);
   const app = criarServidor({ config, checagem: () => ({ ok: true, mensagem: null, itens: [] }), intervaloCaixa: 0, relogio: false, runners: { postagem, renderizar: render, ...runners } });
@@ -435,4 +436,52 @@ test('da exportação ao carrossel: a Edição grava a fala final e ela é a fon
 test('o título do cartão é cortado sem partir um emoji', async t => {
   const m = await subir(t, { estilo: false }), familia = '👨‍👩‍👧', linha = `${'a'.repeat(119)}${familia}${familia}`; porVideo(m, 'v1'); const certo = `${'a'.repeat(119)}${familia}`;
   assert.equal((await m.post('/api/carrosseis', { ...DO_VIDEO, videoId: 'v1', assunto: linha })).corpo.tema, certo); assert.equal((await m.post('/api/carrosseis', { ...TEMA, de: 'texto', texto: `${linha}\n\nO resto` })).corpo.tema, certo);
+});
+
+// ---- estilo a partir de prints
+const PRINT = i => new Uint8Array(fazerPNG(20 + i, 25, () => [i * 9, 60, 90])), QUANTOS = 'Mande de 3 a 10 prints.', CEGO = 'O agente que você usa não enxerga imagens.';
+const sobras = dados => fs.readdirSync(path.join(dados, 'estilos-carrossel'), { recursive: true }).filter(n => /parcial/.test(n));
+test('estilo por referência: juntar os prints, ver, tirar um e mandar desenhar uma vez só', async t => {
+  const pedidos = [], s = await subir(t, { estilo: false }), { app, post, chamar, get, ler, estado, ate, dados } = s, rodar = app.desenhista.runners.edicao;
+  app.desenhista.runners.edicao = async a => { pedidos.push(JSON.parse(fs.readFileSync(path.join(a.pastaVideo, 'edit', 'pedido.json'), 'utf8'))); return rodar(a); };
+  const { corpo: c } = await post('/api/carrosseis', TEMA); await ate(e => e.videos.find(v => v.id === c.id)?.etapa === 'esperando-estilo');
+  const novo = await post('/api/estilos-de-carrossel', { de: 'referencia' }); assert.equal(novo.status, 200); assert.equal(novo.corpo.rascunho.estado, 'juntando'); const u = `/api/estilos-de-carrossel/${novo.corpo.id}`;
+  const dele = async () => (await ler('/api/estilos-de-carrossel')).estilos.find(e => e.id === novo.corpo.id); assert.deepEqual((await dele()).prints, []);
+  const antes = (await estado()).estilosDeCarrossel.rev, um = await post(`${u}/prints`, PRINT(1)); assert.equal(um.status, 200); assert.deepEqual(um.corpo.prints.map(p => p.n), [1]); await post(`${u}/prints`, PRINT(2)); assert.notEqual((await estado()).estilosDeCarrossel.rev, antes);
+  const cedo = await post(`${u}/desenhar`); assert.equal(cedo.status, 400); assert.equal(cedo.corpo.erro, QUANTOS);
+  for (const [nome, corpo, frase] of [['HEIC', Buffer.concat([Buffer.alloc(4), Buffer.from('ftypheic'), Buffer.alloc(30)]), /iPhone \(HEIC\)/], ['PDF', Buffer.from('%PDF-1.7 ....................................'), /^Mande a foto em JPG, PNG ou WEBP\.$/], ['16 MB', Buffer.concat([PRINT(9), Buffer.alloc(16 * 1024 * 1024)]), /passa de 15 MB/]]) {
+    const r = await post(`${u}/prints`, new Uint8Array(corpo)); assert.equal(r.status, 400, nome); assert.match(r.corpo.erro, frase, nome);
+  }
+  assert.equal((await dele()).prints.length, 2); assert.deepEqual(sobras(dados), []);
+  // Nothing about it counts, and the carousel still asks for a style to be created.
+  const e = await estado(), { rev, ...contas } = e.estilosDeCarrossel; assert.deepEqual(contas, { total: 0, aprovados: 0, desenhando: 0, praVer: 0, comErro: 0 }); assert.equal(e.salas.find(x => x.chave === 'edicao').estado, 'esperando'); assert.deepEqual(itensEsperando(e).map(i => i.falta), ['Criar estilo']);
+  assert.equal((await ler('/api/marca')).ultimoVisual, 'estilo');
+  await post(`${u}/prints`, PRINT(3)); await post(`${u}/prints`, PRINT(4)); const tirou = await chamar('DELETE', `${u}/prints/2`); assert.equal(tirou.status, 200); assert.deepEqual((await tirou.json()).prints.map(p => p.n), [1, 3, 4]); assert.equal((await chamar('DELETE', `${u}/prints/2`)).status, 404);
+  const { prints } = await dele(), img = await get(`${u}/prints/3?v=${prints[1].em}`); assert.equal(img.status, 200); assert.equal(img.headers.get('content-type'), 'image/png'); assert.match(img.headers.get('cache-control'), /max-age/); assert.deepEqual(new Uint8Array(await img.arrayBuffer()), PRINT(3));
+  const cliques = await Promise.all([post(`${u}/desenhar`), post(`${u}/desenhar`)]); assert.deepEqual(cliques.map(r => r.status).sort(), [200, 409]); await app.desenhista.esperarOcioso(); assert.equal(pedidos.length, 1);
+  assert.deepEqual(pedidos[0].referencia, ['edit/referencia/01.png', 'edit/referencia/03.png', 'edit/referencia/04.png']); assert.equal(pedidos[0].partida, null); assert.equal((await dele()).rascunho.estado, 'pra-ver');
+  assert.equal((await post(`${u}/prints`, PRINT(5))).status, 409); assert.equal((await chamar('DELETE', `${u}/prints/1`)).status, 409); assert.equal((await dele()).prints.length, 3); assert.deepEqual(await ler('/api/fotos'), []);
+  assert.equal((await post(`${u}/aprovar`)).status, 200); await ate(x => x.videos.find(v => v.id === c.id)?.etapa === 'aprovacao-pacote'); assert.equal((await chamar('DELETE', u)).status, 200); assert.equal((await get(`${u}/prints/1`)).status, 404); assert.ok(!fs.existsSync(path.join(dados, 'estilos-carrossel', novo.corpo.id)));
+});
+test('doze prints de uma vez: ficam dez, e os outros são recusados com o motivo', async t => {
+  const { post, ler, dados } = await subir(t, { estilo: false }), { corpo: { id } } = await post('/api/estilos-de-carrossel', { de: 'referencia' }), u = `/api/estilos-de-carrossel/${id}`;
+  const r = await Promise.all(Array.from({ length: 12 }, (_, i) => post(`${u}/prints`, PRINT(i)))), fora = r.filter(x => x.status !== 200); assert.equal(fora.length, 2); for (const x of fora) { assert.equal(x.status, 400); assert.equal(x.corpo.erro, QUANTOS); }
+  const { prints } = (await ler('/api/estilos-de-carrossel')).estilos[0]; assert.deepEqual(prints.map(p => p.n), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]); assert.deepEqual(sobras(dados), []);
+});
+test('prints: endereço estranho não entrega nada, e estilo que não existe não ganha pasta', async t => {
+  const { post, chamar, get, dados } = await subir(t, { estilo: false }), { corpo: { id } } = await post('/api/estilos-de-carrossel', { de: 'referencia' }), u = `/api/estilos-de-carrossel/${id}`; await post(`${u}/prints`, PRINT(1));
+  fs.writeFileSync(path.join(dados, 'segredo.png'), 'x'); if (process.platform !== 'win32') fs.symlinkSync(path.join(dados, 'segredo.png'), path.join(dados, 'estilos-carrossel', id, 'referencia', '02.png'));
+  for (const x of ['0', '2', '9', '01', '1.png', '-1', '1e0', '..%2F..%2Fsegredo.png', '%2e%2e', '1/1', '']) assert.equal((await get(`${u}/prints/${x}`)).status, 404, x);
+  for (const x of ['e99', '..%2F..', 'x']) { assert.equal((await get(`/api/estilos-de-carrossel/${x}/prints/1`)).status, 404, x); assert.equal((await post(`/api/estilos-de-carrossel/${x}/prints`, PRINT(1))).status, 404, x); assert.equal((await chamar('DELETE', `/api/estilos-de-carrossel/${x}/prints/1`)).status, 404, x); }
+  assert.deepEqual(fs.readdirSync(path.join(dados, 'estilos-carrossel')).sort(), [id, 'estilos.json']);
+});
+test('prints: agente que não enxerga recebe 409 ao criar e ao desenhar', async t => {
+  const { app, post } = await subir(t, { estilo: false }), { corpo: { id } } = await post('/api/estilos-de-carrossel', { de: 'referencia' }), u = `/api/estilos-de-carrossel/${id}`; for (let i = 0; i < 3; i++) await post(`${u}/prints`, PRINT(i));
+  app.desenhista.config.motor = 'codex'; for (const r of [await post('/api/estilos-de-carrossel', { de: 'referencia' }), await post(`${u}/desenhar`)]) { assert.equal(r.status, 409); assert.equal(r.corpo.erro, CEGO); }
+  app.desenhista.config.motor = 'claude'; assert.equal((await post(`${u}/recusar`)).status, 200); assert.deepEqual(app.desenhista.estado().estilos, []);
+});
+test('estilo juntando prints continua lá ao reabrir a Oficina', async t => {
+  const a = await subir(t, { estilo: false }), { corpo: { id } } = await a.post('/api/estilos-de-carrossel', { de: 'referencia' }); for (let i = 0; i < 3; i++) await a.post(`/api/estilos-de-carrossel/${id}/prints`, PRINT(i)); await a.app.fechar();
+  const b = await subir(t, { estilo: false, dados: a.dados }), [e] = (await b.ler('/api/estilos-de-carrossel')).estilos; assert.equal(e.id, id); assert.equal(e.rascunho.estado, 'juntando'); assert.deepEqual(e.prints.map(p => p.n), [1, 2, 3]);
+  assert.equal((await b.post(`/api/estilos-de-carrossel/${id}/desenhar`)).status, 200); await b.app.desenhista.esperarOcioso(); assert.equal(b.app.desenhista.estado().estilos[0].rascunho.estado, 'pra-ver');
 });

@@ -11,6 +11,7 @@
 - Desde a 0.8.0: comandos `CRIAR_ESTILO_CARROSSEL` e `CORRIGIR_ESTILO_CARROSSEL` no `referencias/modo-escritorio.md`, com a instrução em `referencias/estilo-de-carrossel.md`. A Oficina confere se esse arquivo está no motor instalado antes de desenhar um estilo.
 - Depois da 0.8.0: campos `passo` e `passos` no `edit/estado.json`, só no ESCOLHAS_PRONTAS, pra tela mostrar em qual passo da edição está. Só em `referencias/modo-escritorio.md`.
 - Desde a 0.9.0: o EXPORTAR também grava `edit/transcricao.md`, a fala do vídeo final em parágrafos, de onde sai o carrossel de um vídeo pronto. Só em `referencias/modo-escritorio.md`.
+- Desde a 0.9.0: o `referencias/estilo-de-carrossel.md` tem a seção "Com `referencia` preenchida" (estilo a partir de prints). A Oficina confere se o arquivo instalado fala de `referencia` antes de começar um estilo assim.
 - O instalador da Oficina copia esta pasta pra `~/.claude/skills/oficina-de-conteudo-motor/`. Ela fica ao lado das skills de formato do Básico e do Completo, e é assim que o painel acha os formatos instalados.
 - Os formatos, o earshot e o ambiente dos efeitos continuam vindo do Básico (e do Completo) instalados pelo aluno.
 
