@@ -744,6 +744,59 @@ test('estilo: salva de um vídeo pronto e usa em outro, que segue pra edição s
   assert.equal((await post(`/api/estilos/${estilo.id}/modificar`, { nome: 'Outro', regras: 'a' })).status, 200); assert.equal((await fetch(`${base}/api/estilos/${estilo.id}`, { method: 'DELETE' })).status, 403);
 });
 
+// ---------- a galeria de estilos ----------
+const escolhasDe = (s, id) => JSON.parse(fs.readFileSync(path.join(s.app.orquestrador.store.pasta(id), 'edit', 'escolhas.json'), 'utf8'));
+const usarCartao = async (s, corpo) => { const r = await s.post('/api/galeria/usar', corpo); return { status: r.status, corpo: await r.json() }; };
+
+test('galeria: escolhe no painel de um vídeo e usa em todos antes de o primeiro ficar pronto', { timeout: 30000 }, async t => {
+  ambiente(t, 'OFC_TEST_PAINEL_ESCOLHAS', ESCOLHA_REELS);
+  const s = await subir(t), [id1, id2, id3] = await enviarVarios(s, 3), galeria = async q => (await fetch(`${s.base}/api/galeria${q}`)).json();
+  assert.deepEqual((await galeria('')).cartoes, []); const antes = (await s.estado()).galeria.rev; assert.equal((await s.estado()).galeria.rev, antes);
+  assert.equal((await usarCartao(s, { cartao: 'ultima', videos: 'todos' })).status, 404);
+  await s.post(`/api/videos/${id1}/painel`); const e = await s.ate(e => e.videos.find(v => v.id === id1).etapa !== 'escolhas-edicao'); assert.notEqual(e.galeria.rev, antes);
+  const { cartoes, rev } = await galeria(`?video=${id2}`); assert.deepEqual(cartoes.map(c => [c.id, c.ultimo, c.nome]), [['ultima', true, 'Reels de Negócio + Original do formato']]); assert.equal(rev, (await s.estado()).galeria.rev);
+  const r = await usarCartao(s, { cartao: 'ultima', videos: 'todos' }); assert.equal(r.status, 200); assert.deepEqual([r.corpo.aplicados.sort(), r.corpo.pulados], [[id2, id3].sort(), []]);
+  for (const id of [id2, id3]) { assert.equal(escolhasDe(s, id).formato.id, 'reels-de-negocio'); assert.equal((await s.estado()).videos.find(v => v.id === id).estiloUsado, undefined); }
+  assert.deepEqual((await usarCartao(s, { cartao: 'ultima', videos: 'todos' })).corpo, { aplicados: [], pulados: [] });
+});
+
+test('galeria: "todos" pula, com motivo, o de outra orientação, o que está com o painel aberto e o ocupado', { timeout: 30000 }, async t => {
+  const s = await subir(t), { id } = pronto(s.app, s.dados), ids = await (async () => { await enviarVarios({ ...s, ate: async () => s.ate(e => e.videos.filter(v => v.etapa === 'escolhas-edicao').length === 4) }, 4); return (await s.estado()).videos.filter(v => v.etapa === 'escolhas-edicao').map(v => v.id); })();
+  const [livre, deitado, comPainel, ocupado] = ids, store = s.app.orquestrador.store;
+  const contexto = (v, o) => fs.writeFileSync(path.join(store.pasta(v), 'edit', 'painel-contexto.json'), JSON.stringify({ videos: [{ arquivo: 'bruto.mp4', orientacao: o }] })); contexto(livre, 'vertical'); contexto(deitado, 'horizontal');
+  ambiente(t, 'OFC_TEST_PAINEL_MS', '60000'); await s.post(`/api/videos/${comPainel}/painel`);
+  const { ocupado: antes } = s.app.orquestrador; s.app.orquestrador.ocupado = x => x === ocupado || antes.call(s.app.orquestrador, x);
+  const { status, corpo } = await usarCartao(s, { cartao: `video:${id}`, videos: 'todos' }); assert.equal(status, 200); assert.deepEqual(corpo.aplicados, [livre]);
+  const motivo = v => corpo.pulados.find(p => p.id === v); assert.equal(corpo.pulados.length, 3);
+  assert.equal(motivo(deitado).motivo, 'Esse vídeo é horizontal e o formato deste estilo é vertical.'); assert.match(motivo(comPainel).motivo, /do zero/); assert.match(motivo(ocupado).motivo, /ainda está trabalhando/); assert.ok(corpo.pulados.every(p => p.tema && !/painel/i.test(p.motivo)));
+  for (const v of [deitado, comPainel, ocupado]) assert.equal(fs.existsSync(path.join(store.pasta(v), 'edit', 'escolhas.json')), false);
+  const f = (await s.estado()).videos.find(v => v.id === livre); assert.deepEqual(f.estiloUsado, { id: `video:${id}`, nome: 'o de "Vídeo"' }); assert.match(escolhasDe(s, livre).observacoes, /Legenda maior/);
+});
+
+test('galeria: usar em vídeos escolhidos, um que falha não para os outros, e pedido malfeito é recusado', async t => {
+  const s = await subir(t), { id } = pronto(s.app, s.dados), a = pronto(s.app, s.dados, { id: 'a', etapa: 'escolhas-edicao' }).id, b = pronto(s.app, s.dados, { id: 'b', etapa: 'escolhas-edicao' }).id;
+  const cartao = `video:${id}`; for (const videos of [undefined, [], 'x', [7], {}]) assert.equal((await usarCartao(s, { cartao, videos })).status, 400, String(videos));
+  assert.equal((await usarCartao(s, { cartao: 'video:nada', videos: [a] })).status, 404); assert.equal((await usarCartao(s, { videos: [a] })).status, 404);
+  fs.rmSync(path.join(s.dados, 'videos', a, 'edit'), { recursive: true }); fs.writeFileSync(path.join(s.dados, 'videos', a, 'edit'), 'um arquivo no lugar da pasta');
+  const { corpo } = await usarCartao(s, { cartao, videos: [a, b, b, id, 'sumiu', '../x'] }); assert.deepEqual(corpo.aplicados, [b]);
+  assert.deepEqual(corpo.pulados.map(p => p.id), [a, id, 'sumiu', '../x']); assert.match(corpo.pulados[0].motivo, /Não consegui usar o estilo/); assert.match(corpo.pulados[1].motivo, /não está esperando/); assert.match(corpo.pulados[2].motivo, /não existe mais/);
+  assert.equal((await fetch(`${s.base}/api/galeria?video=sumiu`)).status, 404); await s.app.orquestrador.esperarOcioso();
+});
+
+test('galeria: guardado conta o uso; esconder muda o rev e some da lista', async t => {
+  const s = await subir(t), { id } = pronto(s.app, s.dados), outro = pronto(s.app, s.dados, { id: 'outro', etapa: 'escolhas-edicao' }).id, lista = async () => (await (await fetch(`${s.base}/api/galeria`)).json()).cartoes;
+  const antes = (await s.estado()).galeria.rev; assert.deepEqual((await lista()).map(c => c.id), [`video:${id}`]);
+  assert.equal((await s.post('/api/galeria/esconder', { cartao: `video:${id}` })).status, 200); assert.deepEqual(await lista(), []); assert.notEqual((await s.estado()).galeria.rev, antes); assert.equal((await s.post('/api/galeria/esconder', { cartao: 'video:nada' })).status, 404);
+  const estilo = await (await s.post(`/api/videos/${id}/salvar-estilo`, { nome: 'Meu jeito' })).json(), cartao = `guardado:${estilo.id}`; assert.deepEqual((await lista()).map(c => c.id), [cartao]);
+  assert.deepEqual((await usarCartao(s, { cartao, videos: [outro] })).corpo, { aplicados: [outro], pulados: [] }); const e = await s.estado(); assert.deepEqual(e.videos.find(v => v.id === outro).estiloUsado, { id: estilo.id, nome: 'Meu jeito' });
+  assert.equal((await (await fetch(`${s.base}/api/estilos`)).json()).estilos[0].usos, 1); await s.app.orquestrador.esperarOcioso();
+});
+
+test('galeria: a imagem do vídeo continua depois que o MP4 saiu da pasta', async t => {
+  const s = await subir(t), { id, pasta } = pronto(s.app, s.dados); fs.writeFileSync(path.join(pasta, 'edit', 'miniatura.jpg'), 'jpg'); fs.rmSync(path.join(pasta, 'edit', 'final.mp4'));
+  const [c] = (await (await fetch(`${s.base}/api/galeria`)).json()).cartoes, r = await fetch(s.base + c.imagem); assert.equal(r.status, 200); assert.equal(await r.text(), 'jpg');
+});
+
 test('estilo de referência: por link e por arquivo, com a sala de Edição mostrando o trabalho', { skip: semFFmpeg }, async t => {
   const pasta = fs.mkdtempSync(path.join(os.tmpdir(), 'ofc-ref-')), mp4 = path.join(pasta, 'v.mp4');
   spawnSync('ffmpeg', ['-y', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc=size=180x320:rate=10', '-t', '1', '-pix_fmt', 'yuv420p', mp4]);

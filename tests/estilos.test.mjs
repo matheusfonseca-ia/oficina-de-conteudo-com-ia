@@ -190,3 +190,12 @@ test('banco de estilos estragado é guardado de lado e um novo começa', () => {
   const dados = tmp('banco'); fs.mkdirSync(path.join(dados, 'estilos')); fs.writeFileSync(path.join(dados, 'estilos', 'banco.json'), '{');
   assert.deepEqual(new BancoDeEstilos(dados).estilos(), []); assert.ok(fs.readdirSync(path.join(dados, 'estilos')).some(n => n.startsWith('banco-corrompido-')));
 });
+
+test('banco de estilos de antes da galeria, ou com os escondidos em outra forma, abre com tudo o que tinha', () => {
+  for (const escondidos of [undefined, 'x', null, {}]) {
+    const dados = tmp('banco'); fs.mkdirSync(path.join(dados, 'estilos')); fs.writeFileSync(path.join(dados, 'estilos', 'banco.json'), JSON.stringify({ versao: 1, rev: 3, estilos: [{ id: 'a', nome: 'A' }], pedidos: [], escondidos }));
+    const b = new BancoDeEstilos(dados); assert.deepEqual([b.rev, b.estilos().length, b.escondidos()], [3, 1, []]);
+    b.esconder('k'); b.esconder('k'); b.esconder(''); assert.deepEqual([b.rev, new BancoDeEstilos(dados).escondidos()], [4, ['k']]);
+    b.mostrar('k'); b.mostrar('k'); b.tirar('a', 'z'); assert.deepEqual([b.rev, new BancoDeEstilos(dados).escondidos()], [6, ['z']]);
+  }
+});

@@ -29,6 +29,7 @@ import { criarRotasIdeias } from './lib/rotas-ideias.mjs';
 import { BancoDeEstilos } from './lib/banco-de-estilos.mjs';
 import { Estilista } from './lib/estilista.mjs';
 import { criarRotasEstilos } from './lib/rotas-estilos.mjs';
+import { Galeria } from './lib/galeria-de-estilos.mjs';
 import { Marca } from './lib/marca.mjs';
 import { Fotos } from './lib/fotos.mjs';
 import { BancoDeEstilosDeCarrossel } from './lib/banco-de-estilos-de-carrossel.mjs';
@@ -75,7 +76,6 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
   // Saved editing styles: a reference is studied on the queue of the Edição.
   const estilos = new BancoDeEstilos(config.dados);
   const estilista = new Estilista({ banco: estilos, store, config, limite: orquestrador.limites.edicao, runners: runners?.estilos });
-  const rotasEstilos = criarRotasEstilos({ estilista });
   // Carousels: the brand, the photos, the styles (drawn on the same queue that assembles the slides) and the slides of each one.
   const marca = new Marca(config.dados), fotos = new Fotos({ dados: config.dados, config });
   const desenhista = new Desenhista({ banco: new BancoDeEstilosDeCarrossel(config.dados), marca, fotos, cerebroDir: store.cerebroDir, config, limite: orquestrador.limites.carrossel, runners: { edicao: runners?.estiloDeCarrossel, renderizar: runners?.renderizar }, aoAprovar: () => orquestrador.acordar() });
@@ -108,6 +108,10 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
   const relogio = criarRelogio({ store, orquestrador, config, cerebroDir: store.cerebroDir, resumir, ...(relogioOpcoes || {}) });
   const caixa = new CaixaDeEntrada({ store, pular: salasInativas(salas), aoCriar: () => orquestrador.acordar() });
   const paineis = new PaineisMaquina({ skillsDir: config.skillsDir, script: painelScript });
+  // The styles of the finished videos, the saved ones and the last choice, in one gallery.
+  const galeria = new Galeria({ store, banco: estilos, estilista, config, exportadoEm });
+  const rotasEstilos = criarRotasEstilos({ estilista, galeria, store, seguir: (id, estilo) => orquestrador.evento(id, { tipo: 'escolhas-prontas', estilo }),
+    ocupado: id => (orquestrador.ocupado(id) ? 'A Edição ainda está trabalhando neste vídeo. Espere terminar.' : paineis.abertos.has(id) ? 'Você abriu a escolha do zero neste vídeo. Termine ou feche ela primeiro.' : null) });
   // Trabalho em segundo plano só começa em iniciar(), depois que a porta foi aberta (uma segunda instância não pode retomar nada)
   const iniciar = () => {
     ultimaChecagem = checar();
@@ -215,11 +219,12 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
         const videos = fichas.map(f => ({ ...f, andamento: orquestrador.andamento(f.id), tempo: orquestrador.tempo(f.id), painelUrl: paineis.aberto(f.id), trabalhando: orquestrador.ocupado(f.id), exportadoEm: exportadoEm(f.id), estiloSalvo: estilos.doVideo(f.id)?.id || null, ...doCarrossel(f),
           previaEm: f.etapa === 'aprovacao-video' ? previaEm(store.pasta(f.id)) : null,
           notaEdicao: f.etapa === 'aprovacao-video' ? (lerEstado(store.pasta(f.id))?.mensagem || null) : null }));
+        galeria.ver(videos);
         const medidas = orquestrador.cronometro.amostras('edicao');
         const edicao = { ...numerosDaEdicao({ fichas, amostras: medidas, agora: Date.now() }), naFila: fichas.filter(f => f.naFila && !ehCarrossel(f) && salaDaEtapa(f.etapa) === 'edicao').length, medidas: medidas.length };
         return json(res, 200, { versao, edicao, salas: resumoDasSalas(salas, fichas.map(f => (orquestrador.previas.has(f.id) ? { ...f, etapa: 'editando' } : f)), ultimaChecagem, { resumos: semanas.length, ideias }), videos, checagem: ultimaChecagem,
           cerebro: { preenchido: cerebro.preenchido, completo: cerebro.completo }, inicio: inicio(cerebro),
-          ideias: { rev: pesquisador.rev, novas: ideias.novas }, estilos: { rev: estilista.rev, total: dosEstilos.total },
+          ideias: { rev: pesquisador.rev, novas: ideias.novas }, estilos: { rev: estilista.rev, total: dosEstilos.total }, galeria: { rev: galeria.rev },
           estilosDeCarrossel: { rev: desenhista.rev, total: estilosDeCarrossel.length, aprovados: estilosDeCarrossel.filter(e => e.versao).length, desenhando: deCarrossel.desenhando, praVer: deCarrossel.novas }, fotos: { rev: fotos.rev }, conexoes: estadoConexoes(config.dados),
           avisos: relogio.avisos(), resumo: ultimoResumo(store.cerebroDir)?.semana || null, semanas,
           ultimasEscolhas: (u => (u ? { resumo: u.resumo } : null))(lerUltimas(config.dados)) });
@@ -310,7 +315,12 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
         // The same video, to watch on the page (final.mp4 is the download).
         if (m[2] === 'assistir.mp4' || m[2] === 'miniatura.jpg') {
           if (req.method !== 'GET') return json(res, 405, { erro: 'Método não permitido.' });
-          if (exportadoEm(id) === null) return json(res, 404, { erro: 'O MP4 ainda não foi exportado.' });
+          if (exportadoEm(id) === null) {
+            // The student may have deleted the MP4: the picture taken while it was there still shows how the video looked.
+            const antiga = path.join(pasta, 'edit', 'miniatura.jpg');
+            if (m[2] === 'miniatura.jpg' && fs.existsSync(antiga)) return enviar(res, antiga, { 'content-type': 'image/jpeg', 'cache-control': 'private, max-age=604800' });
+            return json(res, 404, { erro: 'O MP4 ainda não foi exportado.' });
+          }
           if (m[2] === 'assistir.mp4') return enviarVideo(req, res, mp4Final(id));
           const imagem = await miniaturas.de(mp4Final(id));
           return imagem ? enviar(res, imagem, { 'content-type': 'image/jpeg', 'cache-control': 'private, max-age=604800' }) : json(res, 404, { erro: 'Não consegui tirar a imagem desse vídeo.' });
@@ -433,7 +443,7 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
       }
       const deIdeias = await rotasIdeias(req.method, url.pathname, () => corpo(req));
       if (deIdeias) return json(res, deIdeias.status, deIdeias.corpo);
-      const deEstilos = await rotasEstilos(req.method, url.pathname, () => corpo(req));
+      const deEstilos = await rotasEstilos(req.method, url.pathname, () => corpo(req), url.searchParams);
       if (deEstilos) return json(res, deEstilos.status, deEstilos.corpo);
       const deCarrossel = await rotasCarrossel(req.method, url.pathname, () => corpo(req)) || await rotasDeEstilosDeCarrossel(req.method, url.pathname, () => corpo(req), receberImagem(req, res));
       if (deCarrossel) return responder(res, deCarrossel, url.searchParams.get('v'));
