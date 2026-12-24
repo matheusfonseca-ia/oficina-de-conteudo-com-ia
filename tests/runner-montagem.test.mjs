@@ -387,6 +387,40 @@ test('imagem aproveitada do visual de antes: entra nas candidatas, antes das ach
   const grande = montar(t, { caixa: () => [900, 700], comFotos: false }); deAntes(grande, { [WA]: { largura: 820, altura: 300 } }); await grande.rodar(); assert.deepEqual(listadas(grande), [], 'cresceria mais de 20%');
   const w = comTweet(t, { por: { ARTE: [{ slides: [{ id: 's1', imagens: [WA, WB] }] }] } }); deAntes(w); await w.rodar(); assert.deepEqual(listadas(w), ['s1 a', 's1 b', 's2 b']); assert.deepEqual([w.slide('s1').imagem.fotoId, w.slide('s1').segunda.fotoId], [WA, WB]);
 });
-test('número que estava na tela quando o visual foi trocado não é apontado no Tweet', async t => {
-  const m = comTweet(t); m.cs.guardar(id, c => { c.slides[1].campos.texto = 'Foram 347 bolos'; c.slides[2].campos.texto = 'Foram 512 bolos'; c.convertido = 'Foram 347 bolos'; }); await m.rodar(); assert.equal((m.cs.avisos(id).s2 || []).some(a => a.codigo === 'sem-fonte'), false); assert.equal(m.cs.avisos(id).s3.some(a => a.codigo === 'sem-fonte'), true);
+test('número que o aluno digitou não é apontado no Tweet; o que só estava na tela, sim', async t => {
+  const m = comTweet(t); m.cs.guardar(id, c => { c.slides[1].campos.texto = 'Foram 347 bolos'; c.slides[2].campos.texto = 'Foram 512 bolos'; c.convertido = 'Foram 347 bolos e 512 bolos'; c.digitados = ['347 bolos']; }); await m.rodar(); assert.equal((m.cs.avisos(id).s2 || []).some(a => a.codigo === 'sem-fonte'), false); assert.equal(m.cs.avisos(id).s3.some(a => a.codigo === 'sem-fonte'), true);
+});
+// ---- the images that were on the slides before the look changed
+// A Tweet with images on its slides becomes "Meu estilo" (or the other way around), one slide for each one, and then the art starts.
+function trocado(t, noTweet, { para = 'estilo', semDescricao = [], excluir = [], ...resto } = {}) {
+  const paraTweet = para === 'tweet', m = montar(t, { visual: paraTweet ? 'estilo' : 'tweet', slides: paraTweet ? SLIDES : TWEETS, ...resto }); for (const f of semDescricao) m.fotos.descrever(f, '');
+  for (const [ref, largura] of [[WA, 1600], [WB, 900]]) { fs.mkdirSync(path.join(m.pasta, 'imagens'), { recursive: true }); fs.writeFileSync(path.join(m.pasta, 'imagens', `${ref}.png`), ref); m.cs.guardarDaWeb(id, { arquivo: `${ref}.png`, largura, altura: largura, pagina: 'https://x.example/', titulo: '' }); }
+  m.cs.guardar(id, c => { for (const [n, ref, outra] of noTweet) { c.slides[n].imagem = m.cs.imagemPraSlide(id, ref); if (outra) c.slides[n].segunda = m.cs.imagemPraSlide(id, outra); } }); for (const f of excluir) m.fotos.excluir(f);
+  const de = m.cs.ler(id).slides.map(x => [x.id]), novos = paraTweet ? de.map((_, i) => ({ tipo: 'tweet', campos: { texto: `Texto **${i}** novo` } })) : de.map((_, i) => (i === 0 ? s('capa', { titulo: 'C' }) : i === de.length - 1 ? s('chamada', { titulo: 'F', acao: 'Siga' }) : s('frase', { frase: `Frase ${i}` })));
+  m.cs.converter(id, { visual: para, estilo: m.args.desenhista.padrao(), slides: novos, origens: de, convertido: 'x', medicao: { chamadas: 2, ms: 0 } }); m.ids = m.cs.ler(id).slides.map(x => x.id); m.noSlide = n => m.slide(m.ids[n]); return m;
+}
+const listadas = m => [...m.pedido('ARTE').prompt.matchAll(/^- (s\d+): (f\d+|web-\w+),(.*)$/gm)].map(x => ({ slide: x[1], ref: x[2], linha: x[3] }));
+test('foto que estava no slide vai pra arte no slide do mesmo assunto, mesmo sem descrição e menor que o espaço', async t => {
+  const m = trocado(t, [[1, 'f2'], [2, WA]], { semDescricao: ['f2'], caixa: () => [900, 700] }); await m.rodar({ run: async a => (/^CARROSSEL: ARTE/.test(a.entrada) ? (await m.args.run(a), { text: JSON.stringify(arte([m.ids[1], 'f2'])) }) : m.args.run(a)) });
+  const l = listadas(m); assert.deepEqual(l.map(x => [x.slide, x.ref]).sort(), [[m.ids[1], 'f2'], [m.ids[2], WA]].sort()); assert.match(l.find(x => x.ref === 'f2').linha, /\.\/imagens\/foto-[0-9a-f]{12}\.png/); for (const x of l) assert.match(x.linha, /já estava no slide deste assunto/); const p = m.pedido('ARTE'); assert.equal(ferramentas(p), 'Read'); assert.match(p.prompt, /Abra cada uma/);
+  assert.equal(m.noSlide(1).imagem.fotoId, 'f2'); assert.deepEqual(m.noSlide(2).opcoes, [WA], 'a que a arte não usou fica como opção'); assert.equal(m.noSlide(2).imagem, null); assert.equal(m.cs.pendente(id), false);
+});
+test('só com fotos do aluno, sem busca nem descrição, o Tweet também pergunta pra arte', async t => {
+  const m = trocado(t, [[1, 'f1']], { para: 'tweet', semDescricao: ['f1', 'f2', 'f3'] }); await m.rodar(); assert.deepEqual(listadas(m).map(x => x.ref), ['f1']); assert.deepEqual(m.noSlide(1).opcoes, ['f1']);
+});
+test('foto já excluída da coleção sobrevive pela cópia do slide, nos dois visuais', async t => {
+  for (const para of ['estilo', 'tweet']) { const m = trocado(t, [[1, 'f2']], { para, excluir: ['f2'] }); await m.rodar({ run: async a => (/^CARROSSEL: ARTE/.test(a.entrada) ? { text: JSON.stringify(arte([m.ids[1], 'f2'])) } : m.args.run(a)) }); assert.equal(m.noSlide(1).imagem?.fotoId, 'f2', para); assert.equal(m.cs.pendente(id), false); await m.cs.mudar(id, { tipo: 'imagem', slide: m.ids[1], foto: null }); await m.cs.mudar(id, { tipo: 'imagem', slide: m.ids[1], foto: 'f2' }); assert.equal(m.noSlide(1).imagem.fotoId, 'f2', 'ainda é opção'); }
+});
+test('agente que não enxerga: a foto fica no slide do assunto se a arte não disser nada dele; se disser, vale a arte', async t => {
+  for (const para of ['estilo', 'tweet']) {
+    const caso = async resposta => { const m = trocado(t, [[1, 'f2'], [2, WA]], { para, motor: 'codex', semDescricao: ['f2'] }); await m.rodar({ run: async a => (/^CARROSSEL: ARTE/.test(a.entrada) ? (await m.args.run(a), { text: JSON.stringify({ slides: resposta(m.ids[1]) }) }) : m.args.run(a)) }); return m; };
+    const a = await caso(() => []); assert.equal(a.noSlide(1).imagem?.fotoId, 'f2', para); assert.equal(a.noSlide(2).imagem, null, 'a da internet, não'); assert.doesNotMatch(a.pedido('ARTE').prompt, /imagens\/foto-/); assert.match(a.pedido('ARTE').prompt, /a foto dele fica lá/);
+    const b = await caso(x => [{ id: x, opcoes: ['f1'] }]); assert.deepEqual([b.noSlide(1).imagem.fotoId, b.noSlide(1).opcoes], ['f1', ['f1', 'f2']]); const c = await caso(x => [{ id: x, opcoes: [] }]); assert.deepEqual([c.noSlide(1).imagem, c.noSlide(1).opcoes], [null, ['f2']]);
+  }
+});
+test('a arte não deu conta de abrir as imagens: a foto do aluno continua no slide dela', async t => {
+  t.mock.method(console, 'error', () => {}); const m = trocado(t, [[1, 'f2'], [2, WA]], { por: { ARTE: [new Error('O Claude demorou mais de 900 s.'), { slides: [] }] } }); await m.rodar(); assert.equal(m.noSlide(1).imagem.fotoId, 'f2'); assert.equal(m.noSlide(2).imagem, null); assert.deepEqual(m.noSlide(2).opcoes, [WA]);
+});
+test('virou Tweet: a imagem que estava na chamada fica como opção do slide anterior', async t => {
+  const m = trocado(t, [[4, WA], [3, 'f1']], { para: 'tweet' }); await m.rodar(); assert.deepEqual(m.noSlide(3).opcoes, ['f1', WA]); assert.equal(m.cs.ler(id).slides.at(-1).imagem, null); assert.deepEqual(m.cs.ler(id).slides.at(-1).opcoes, []);
 });
