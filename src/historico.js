@@ -12,7 +12,7 @@ import { $, esc, pintar, diaTexto, plural } from './util.js';
 
 const EXPORTADO = SEQUENCIA.indexOf('exportando'), APROVADO = SEQUENCIA_CARROSSEL.indexOf('aprovacao-pacote');
 // A carousel is only ready after its single approval: until then the slides can still change.
-export const jaExportado = v => (ehCarrossel(v) ? SEQUENCIA_CARROSSEL.indexOf(v.etapa) > APROVADO : !!v.exportadoEm || SEQUENCIA.indexOf(v.etapa) > EXPORTADO);
+const jaExportado = v => (ehCarrossel(v) ? SEQUENCIA_CARROSSEL.indexOf(v.etapa) > APROVADO : !!v.exportadoEm || SEQUENCIA.indexOf(v.etapa) > EXPORTADO);
 const quando = v => v.exportadoEm || v.atualizadaEm;
 export const prontos = estado => estado.videos.filter(v => jaExportado(v)).sort((a, b) => quando(b) - quando(a));
 

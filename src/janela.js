@@ -1,0 +1,73 @@
+// The window of the rooms: a single one, over the scene, that changes what it shows. Each room is a section inside it
+// (`criarSecao` in src/cartoes.js) and draws itself when its turn comes. Opening a room brings the camera to it; closing goes back.
+import { registrarCamada, aoAbrir, aoFechar } from './camadas.js';
+import { CORES, NOMES, ORDEM } from './layout.js';
+import { $, esc } from './util.js';
+
+let ESC = null, atual = null, contas = {}, acabou = false, abertaEm = 0, noFundo = false;
+let queEsperam = () => [];
+const ouvintes = [], jeitos = {};
+export const salaAberta = () => atual;
+export const aoMudarSala = f => ouvintes.push(f); // f(room | null), after every opening, change and closing
+// How a room puts something on its screen: f({ item, chave }), before it is drawn. `item`: the id of a video or carousel. `chave`:
+// what waits without being one (the `chave` of lib/esperando.mjs) or a place of the room ("modelos", "cancelados"). Neither, or one
+// it does not know: its list. It may answer with a selector: what to bring into view when that is far down the list.
+export const aoAbrirItem = (sala, f) => { jeitos[sala] = f; };
+
+// Without `item` and without `chave`: the only thing that waits in that room or, with none or several, its list (`chave: 'lista'`
+// asks for the list anyway).
+export function abrirSala(sala, { item = null, chave = null } = {}) {
+  if (!ORDEM.includes(sala)) return;
+  if (!item && !chave) { const la = queEsperam().filter(i => i.sala === sala); if (la.length === 1) ({ item, chave } = la[0]); }
+  const alvo = jeitos[sala]?.({ item, chave });
+  mostrarSala(sala);
+  if (alvo) $(`#sec-${sala}`).querySelector(alvo)?.scrollIntoView({ block: 'center' });
+}
+// Only the window: the room keeps what it had on the screen.
+export function mostrarSala(sala) {
+  const el = $('#sala'), abriu = !atual, trocou = !abriu && atual !== sala;
+  if (atual !== sala) acabou = false;
+  atual = sala; el.dataset.sala = sala; el.style.setProperty('--sala', CORES[sala].chip);
+  $('#sala-nome').textContent = NOMES[sala];
+  for (const b of el.querySelectorAll('#sala-topo [data-sala]')) b.hidden = b.dataset.sala === sala;
+  for (const s of ORDEM) $(`#sec-${s}`).hidden = s !== sala;
+  if (abriu) { abertaEm = performance.now(); el.classList.add('aberta'); aoAbrir('sala'); }
+  else if (trocou && el.contains(document.activeElement)) el.querySelector('#sala-topo [data-sala]:not([hidden])').focus(); // the shortcut that was clicked is gone
+  contar(); ESC.entrar(sala);
+  ouvintes.forEach(f => f(sala));
+  $('#sala-corpo').scrollTop = 0;
+}
+export function fecharSala() {
+  if (!atual) return false;
+  atual = null; $('#sala').classList.remove('aberta'); ESC.visaoGeral();
+  ouvintes.forEach(f => f(null)); aoFechar('sala');
+  return true;
+}
+
+// How much waits in each room, at every reading of the state. The last one solved with the window open: it stays there and says
+// what the room does now.
+export function contarSalas(novas) {
+  if (atual) { if (novas[atual]) acabou = false; else if (contas[atual]) acabou = true; }
+  contas = novas; contar();
+}
+function contar() {
+  for (const b of document.querySelectorAll('#sala-topo [data-sala]')) { const n = contas[b.dataset.sala] || 0, el = b.querySelector('.conta'); el.textContent = n; el.hidden = !n; }
+  const texto = ESC.ultimoEstado?.salas.find(s => s.chave === atual)?.texto;
+  $('#sala-agora').hidden = !acabou || !texto; $('#sala-agora').textContent = acabou && texto ? `Nada mais espera você aqui. ${texto.replace(/[.…]+$/, '')}.` : '';
+}
+
+// `esperando()`: the items of lib/esperando.mjs, for who opens a room without saying what for.
+export function iniciarJanela(cena, { esperando = () => [] } = {}) {
+  ESC = cena; queEsperam = esperando;
+  const el = $('#sala');
+  $('#sala-atalhos').innerHTML = ORDEM.map(s => `<button type="button" data-sala="${s}" style="--sala: ${CORES[s].chip}"><i></i>${esc(NOMES[s])}<span class="conta" hidden></span></button>`).join('');
+  $('#sala-fechar').addEventListener('click', fecharSala);
+  el.addEventListener('pointerdown', e => { noFundo = e.target === el; });
+  el.addEventListener('click', e => {
+    // Outside the box closes it, but not the second click of who opened the room with two, nor a selection that ended out there.
+    if (e.target === el) { if (noFundo && performance.now() - abertaEm > 500) fecharSala(); return; }
+    const b = e.target.closest('#sala-topo [data-sala], [data-abrir]'); if (!b) return;
+    if (b.dataset.abrir) abrirSala(b.dataset.abrir, { item: b.dataset.item || null, chave: b.dataset.chave || null }); else abrirSala(b.dataset.sala);
+  });
+  registrarCamada({ id: 'sala', ordem: 30, el: () => el, aberta: () => !!atual, fechar: fecharSala });
+}

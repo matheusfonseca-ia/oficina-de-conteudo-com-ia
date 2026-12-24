@@ -3,7 +3,7 @@
 // The first visit (onboarding, guide), the ideas and the model scripts are in scripts/fumaca-inicio.mjs.
 import fs from 'node:fs';
 import path from 'node:path';
-import { abrir, captura, pastaTemporaria, videoDeTeste } from './comum.mjs';
+import { abrir, abrirNaSala, captura, fecharASala, pastaTemporaria, videoDeTeste } from './comum.mjs';
 import { iniciarPostForMeFalso, CHAVE_PFM } from '../tests/fixtures/postforme-falso.mjs';
 
 const dados = pastaTemporaria('fumaca');
@@ -33,6 +33,7 @@ ok((await page.locator('.badge[data-sala="analise"]').innerText()).includes('Con
 // Conexões: a room card opens the boss window on the Conexões tab; a wrong key shows the error.
 await page.click('.badge[data-sala="postagem"] [data-acao="conectar"]');
 await page.waitForSelector('#cerebro.aberta #conexoes:not([hidden])', { timeout: 5000 }).then(() => ok(true, 'aba Conexões abre pela placa da Postagem'), () => ok(false, 'aba Conexões abre pela placa da Postagem'));
+ok(await page.locator('#sala.aberta').count() === 0, 'e o botão da placa não abre a sala');
 ok(await page.locator('#conexoes .conexao').count() === 2, 'só Post for Me e Apify nas conexões');
 await page.fill('#conexoes [data-servico="postForMe"] input', 'chave-errada-1234567');
 await page.click('#conexoes [data-servico="postForMe"] [data-con="conectar"]');
@@ -41,7 +42,8 @@ await page.waitForFunction(() => /não funcionou/.test(document.querySelector('#
 pfm.chamadas.length = 0;
 await page.click('#conexoes-fechar');
 const id = await page.evaluate(() => window.ESC.ultimoEstado.videos[0].id);
-const botaoDoPainel = `.ficha[data-id="${id}"] [data-acao="painel"]`;
+const daEdicao = i => `#sec-edicao [data-id="${i}"]`, botaoDoPainel = `${daEdicao(id)} [data-acao="painel"]`;
+await abrirNaSala(page, 'edicao', id);
 // What a repaint does to the button that opened a window: the same button, another node.
 const redesenhar = s => page.evaluate(x => { const b = document.querySelector(x); b.replaceWith(b.cloneNode(true)); }, s);
 const focoVolta = (s, msg) => ate(page.waitForFunction(x => document.activeElement?.matches(x), s, { timeout: 3000 }), msg);
@@ -52,8 +54,8 @@ ok(await page.evaluate(() => !!document.activeElement?.closest('#modal')), 'o fo
 await page.keyboard.press('Escape'); ok(await page.locator('#modal.aberto').count() === 1, 'Esc não fecha o painel de escolhas');
 await redesenhar(botaoDoPainel); await page.click('#modal-fechar');
 await focoVolta(botaoDoPainel, 'fechar o painel devolve o foco pro botão, mesmo redesenhado');
-delete process.env.OFC_TEST_PAINEL_MS;
-await page.click(botaoDoPainel); await page.waitForSelector('#modal iframe[src="http://localhost:4517/"]');
+process.env.OFC_TEST_PAINEL_MS = '2500'; // long enough to be seen on a busy computer
+await page.click(botaoDoPainel); await page.waitForSelector('#modal iframe[src="http://localhost:4517/"]'); delete process.env.OFC_TEST_PAINEL_MS;
 await page.waitForFunction(i => window.ESC.ultimoEstado.videos.find(v => v.id === i)?.etapa === 'aprovacao-video', id, { timeout: 15000 });
 await page.waitForTimeout(2000);
 ok(await page.locator('#modal.aberto').count() === 0, 'modal do painel fecha quando as escolhas chegam');
@@ -62,7 +64,7 @@ ok(await page.locator('#modal.aberto').count() === 0, 'modal do painel fecha qua
   let abas = 0; page.on('popup', () => { abas++; });
   await page.waitForFunction(i => window.ESC.ultimoEstado.videos.find(v => v.id === i)?.previaEm, id, { timeout: 15000 });
   ok((await page.locator('#aviso').innerText()).includes('pronto pra você assistir'), 'aviso de que a prévia ficou pronta');
-  await page.click(`.ficha[data-id="${id}"] [data-acao="previa"]`); await page.waitForSelector('#previa.aberta video');
+  await page.click(`${daEdicao(id)} [data-acao="previa"]`); await page.waitForSelector('#previa.aberta video');
   await ate(page.waitForFunction(() => document.querySelector('#previa video')?.readyState >= 2, null, { timeout: 10000 }), 'a prévia carrega na janela');
   await page.evaluate(() => { const v = document.querySelector('#previa video'); v.muted = true; window.__v = v; return v.play(); });
   await page.waitForTimeout(2000);
@@ -73,28 +75,29 @@ ok(await page.locator('#modal.aberto').count() === 0, 'modal do painel fecha qua
   await page.click('#previa [data-acao="revisar"]');
   await ate(page.waitForSelector('#previa:not(.aberta)', { state: 'attached', timeout: 10000 }), 'pedir ajuste fecha a prévia');
   await page.waitForFunction(i => { const v = window.ESC.ultimoEstado.videos.find(x => x.id === i); return v.etapa === 'aprovacao-video' && v.previaEm && !v.trabalhando; }, id, { timeout: 20000 });
-  await page.click(`.ficha[data-id="${id}"] [data-acao="previa"]`); await page.waitForSelector('#previa.aberta video');
+  await page.click(`${daEdicao(id)} [data-acao="previa"]`); await page.waitForSelector('#previa.aberta video');
   ok(await page.locator('#previa textarea').inputValue() === '', 'depois do ajuste, prévia nova e campo limpo');
   await page.keyboard.press('Escape'); ok(await page.locator('#previa.aberta').count() === 0, 'Esc fecha a prévia'); ok(abas === 0, 'nenhuma aba do Studio abre');
 }
-// Cursor do campo de ajuste sobrevive ao repinte da lista (um vídeo novo chegando repinta tudo).
-const campo = `.ficha[data-id="${id}"] textarea[data-campo="revisao"]`;
-await page.click(campo); await page.keyboard.type('mais curta e direta');
+// Cursor do campo de ajuste sobrevive ao repinte da sala (um recado novo da Edição repinta o vídeo que está aberto).
+const campo = `${daEdicao(id)} textarea[data-campo="revisao"]`, arqEstado = path.join(app.caixa.store.pasta(id), 'edit', 'estado.json');
+await page.click(`${daEdicao(id)} [data-modificar]`); await page.click(campo); await page.keyboard.type('mais curta e direta');
 await page.evaluate(s => document.querySelector(s).setSelectionRange(5, 10), campo);
+fs.writeFileSync(arqEstado, JSON.stringify({ ...JSON.parse(fs.readFileSync(arqEstado, 'utf8')), mensagem: 'Recado novo da Edição' }));
 fs.writeFileSync(path.join(app.caixa.store.caixaDir, 'outra.mp4'), 'x'); app.caixa.varrer(); app.caixa.varrer();
-await page.waitForFunction(() => window.ESC.ultimoEstado.videos.some(v => v.id.includes('outra') && v.etapa === 'escolhas-edicao') && document.querySelectorAll('#lista .ficha').length === 2, null, { timeout: 15000 });
+await page.waitForFunction(() => window.ESC.ultimoEstado.videos.some(v => v.id.includes('outra') && v.etapa === 'escolhas-edicao') && document.querySelectorAll('#lista [data-item]').length === 2 && /Recado novo/.test(document.querySelector('#sec-edicao').innerText), null, { timeout: 15000 });
 await page.waitForTimeout(500);
 const sel = await page.evaluate(s => { const t = document.querySelector(s); return { foco: document.activeElement === t, ini: t.selectionStart, fim: t.selectionEnd, valor: t.value }; }, campo);
 ok(sel.foco && sel.ini === 5 && sel.fim === 10 && sel.valor === 'mais curta e direta', `cursor do campo de ajuste fica no lugar depois do repinte (${JSON.stringify(sel)})`);
-await page.click(`.ficha[data-id="${id}"] [data-acao="aprovar"]`);
+await page.click(`${daEdicao(id)} [data-desistir]`); await page.click(`${daEdicao(id)} [data-acao="aprovar"]`);
 await page.waitForFunction(i => window.ESC.ultimoEstado.videos.find(v => v.id === i)?.etapa === 'aprovacao-pacote', id, { timeout: 90000 });
 await page.waitForTimeout(2000);
-await page.waitForTimeout(1000);
-ok((await page.locator(`.ficha[data-id="${id}"]`).innerText()).includes('Legenda de teste'), 'legenda aparece pra aprovar');
-ok(await page.locator(`.ficha[data-id="${id}"] a.botao:has-text("Baixar vídeo")`).count() === 1, 'Baixar vídeo já aparece na aprovação do post');
+await page.waitForTimeout(1000); await abrirNaSala(page, 'postagem', id);
+ok((await page.locator(`#sec-postagem [data-id="${id}"]`).innerText()).includes('Legenda de teste'), 'legenda aparece pra aprovar');
+ok(await page.locator(`#sec-postagem [data-id="${id}"] a.botao:has-text("Baixar vídeo")`).count() === 1, 'Baixar vídeo já aparece na aprovação do post');
 ok(await page.locator('#fechado').isHidden(), 'aviso de Oficina fechada escondido enquanto ele responde');
 await page.waitForTimeout(1000);
-await page.screenshot({ path: saida });
+await page.screenshot({ path: saida }); await fecharASala(page);
 // One layer at a time: Prontos with the question of "Editar de novo" over it. The focus stays inside and comes back.
 {
   const foco = s => page.evaluate(x => !!document.activeElement?.matches(x), s), aberta = async s => await page.locator(`${s}.aberta`).count() === 1;
@@ -144,10 +147,10 @@ await page.keyboard.press('l');
   process.env.OFC_TEST_MODO = 'lento'; process.env.OFC_TEST_PID = pid;
   fs.writeFileSync(path.join(app.caixa.store.caixaDir, 'desisti.mp4'), 'x'); app.caixa.varrer(); app.caixa.varrer();
   await page.waitForFunction(() => window.ESC.ultimoEstado.videos.some(v => v.id.includes('desisti') && v.trabalhando), null, { timeout: 15000 });
-  const alvo = await page.evaluate(() => window.ESC.ultimoEstado.videos.find(v => v.id.includes('desisti')).id), cartao = `.ficha[data-id="${alvo}"]`;
+  const alvo = await page.evaluate(() => window.ESC.ultimoEstado.videos.find(v => v.id.includes('desisti')).id), cartao = daEdicao(alvo);
   for (let i = 0; i < 50 && !fs.existsSync(pid); i++) await page.waitForTimeout(100);
   const filho = Number(fs.readFileSync(pid, 'utf8'));
-  await page.locator(cartao).scrollIntoViewIfNeeded(); await page.screenshot({ path: saida.replace('.png', '-editando.png') });
+  await abrirNaSala(page, 'edicao', alvo); await page.screenshot({ path: saida.replace('.png', '-editando.png') });
   page.once('dialog', d => d.dismiss());
   await page.click(`${cartao} [data-acao="cancelar-edicao"]`); await page.waitForTimeout(300);
   ok((await estado(alvo)).etapa === 'bruto-recebido' && vivo(filho), 'desistir de cancelar não muda nada');
@@ -155,10 +158,10 @@ await page.keyboard.press('l');
   await page.click(`${cartao} [data-acao="cancelar-edicao"]`);
   await page.waitForFunction(x => { const v = window.ESC.ultimoEstado.videos.find(y => y.id === x); return v.etapa === 'cancelado' && !v.trabalhando; }, alvo, { timeout: 15000 });
   ok(!vivo(filho), 'cancelar a edição para o agente na hora');
-  await page.waitForSelector('#lista details[data-grupo="cancelado"]');
-  ok((await page.locator('#lista details[data-grupo="cancelado"] summary').innerText()).toLowerCase().includes('cancelados (1)'), 'vídeo cancelado vai pra Cancelados');
+  await fecharASala(page); await page.waitForSelector('#lista [data-chave="cancelados"]');
+  ok((await page.locator('#lista [data-chave="cancelados"]').innerText()).toLowerCase().includes('cancelados (1)'), 'vídeo cancelado vai pra Cancelados');
   delete process.env.OFC_TEST_MODO; delete process.env.OFC_TEST_PID;
-  await page.click('#lista details[data-grupo="cancelado"] summary');
+  await page.click('#lista [data-chave="cancelados"]');
   await page.waitForTimeout(400); await page.screenshot({ path: saida.replace('.png', '-cancelado.png') });
   await page.click(`${cartao} [data-acao="voltar-pra-edicao"]`);
   await page.waitForFunction(x => window.ESC.ultimoEstado.videos.find(y => y.id === x).etapa === 'escolhas-edicao', alvo, { timeout: 15000 })
@@ -169,9 +172,9 @@ await page.keyboard.press('l');
   await page.waitForFunction(x => window.ESC.ultimoEstado.videos.find(y => y.id === x).etapa === 'cancelado', alvo, { timeout: 15000 });
 }
 // ---- Sem o Post for Me: "Aprovar" leva a ficha a pronto-pra-postar e "Já postei" conclui (não existe leitura de números).
-// O cartão leva pra aba Postagem: três legendas, uma por vez. A que está na tela é a escolhida.
+// Na sala Postagem: três legendas, uma por vez. A que está na tela é a escolhida.
 const post = '#sec-postagem', etapaDe = (i, etapa) => page.waitForFunction(([x, e]) => window.ESC.ultimoEstado.videos.find(v => v.id === x)?.etapa === e, [i, etapa], { timeout: 15000 });
-await page.click(`.ficha[data-id="${id}"] [data-acao="legendas"]`);
+await abrirNaSala(page, 'postagem', id);
 await page.waitForSelector(`${post} .ideia`);
 ok(await page.locator(`${post} .numeros-ideias button`).count() === 3, 'a Postagem mostra três legendas');
 await page.click(`${post} [data-post="recusar"]`);
@@ -191,7 +194,7 @@ await ate(etapaDe(id, 'concluido'), 'Postar na mão leva pra pronto-pra-postar e
 ok(pfm.chamadas.length === 0, 'sem chave, nada chama o Post for Me');
 
 // ---- Conecta o Post for Me (falso) pela aba Conexões, pela placa da Análise.
-await page.click('.badge[data-sala="analise"] [data-acao="conectar"]');
+await fecharASala(page); await page.click('.badge[data-sala="analise"] [data-acao="conectar"]');
 await page.waitForSelector('#cerebro.aberta #conexoes:not([hidden])', { timeout: 5000 });
 await page.fill('#conexoes [data-servico="postForMe"] input', CHAVE_PFM);
 await page.click('#conexoes [data-servico="postForMe"] [data-con="conectar"]');
@@ -211,14 +214,14 @@ const levarAteAprovacaoDoPost = async (arquivo, nome) => {
   const novo = await page.evaluate(c => window.ESC.ultimoEstado.videos.find(v => !c.includes(v.id) && v.etapa === 'escolhas-edicao').id, [...conhecidos]);
   conhecidos.add(novo);
   passo = `${nome}: escolhas da edição e aprovar o vídeo`;
-  await page.click('#secoes [data-secao="videos"]');
-  await page.click(`.ficha[data-id="${novo}"] [data-acao="painel"]`);
+  await abrirNaSala(page, 'edicao', novo);
+  await page.click(`${daEdicao(novo)} [data-acao="painel"]`);
   await page.waitForFunction(i => window.ESC.ultimoEstado.videos.find(v => v.id === i)?.etapa === 'aprovacao-video', novo, { timeout: 30000 });
   await page.waitForFunction(() => !document.querySelector('#modal.aberto'), null, { timeout: 10000 });
-  await page.click(`.ficha[data-id="${novo}"] [data-acao="aprovar"]`);
+  await page.click(`${daEdicao(novo)} [data-acao="aprovar"]`);
   passo = `${nome}: exportar e Postagem até a aprovação do post`;
   await page.waitForFunction(i => { const v = window.ESC.ultimoEstado.videos.find(x => x.id === i); return v?.etapa === 'aprovacao-pacote' && !v.trabalhando; }, novo, { timeout: 90000 });
-  await page.click(`.ficha[data-id="${novo}"] [data-acao="legendas"]`);
+  await abrirNaSala(page, 'postagem', novo);
   return novo;
 };
 const marcarRedes = async i => { for (const cx of await page.locator(`${post} [data-id="${i}"] .publicar input[data-conta]`).all()) await cx.check(); };
@@ -237,11 +240,11 @@ await page.click(`${bloco2} [data-acao="publicar"]`);
 await page.waitForFunction(i => ['aguardando-numeros', 'analise', 'concluido'].includes(window.ESC.ultimoEstado.videos.find(v => v.id === i)?.etapa), id2, { timeout: 15000 })
   .then(() => ok(pfm.posts.length === 1 && pfm.posts[0].social_accounts.length === 3, 'publicar agora leva a ficha a aguardar os números'), () => ok(false, 'publicar agora leva a ficha a aguardar os números'));
 await page.waitForFunction(i => { const v = window.ESC.ultimoEstado.videos.find(x => x.id === i); return v?.etapa === 'concluido' && v.analise?.leituras.length === 2; }, id2, { timeout: 20000 }).catch(() => ok(false, 'vídeo 2 concluiu com as leituras de 48h e 7d (passou de 20 s)'));
-passo = 'vídeo 2: relatório na aba Análise';
+passo = 'vídeo 2: relatório na sala Análise';
 {
   const analise = '#sec-analise', funcionou = path.join(dados, 'cerebro', 'o-que-funcionou.md');
-  await page.click('#secoes [data-secao="analise"]'); await page.click(`${analise} [data-pasta="${id2}"]`);
-  ok((await page.locator(`${analise} .numeros-ideias`).innerText()).replace(/\s+/g, ' ') === '48 horas 7 dias' && await page.locator(`${analise} .estrelas`).count() === 1 && await page.locator(`${analise} .placar div`).count() >= 3, 'os relatórios de 48h e 7d aparecem na aba Análise');
+  await abrirNaSala(page, 'analise', id2);
+  ok((await page.locator(`${analise} .numeros-ideias`).innerText()).replace(/\s+/g, ' ') === '48 horas 7 dias' && await page.locator(`${analise} .estrelas`).count() === 1 && await page.locator(`${analise} .placar div`).count() >= 3, 'os relatórios de 48h e 7d aparecem na sala Análise');
   ok(!fs.existsSync(funcionou), 'antes de você aprovar, o aprendizado não vai pro Cérebro');
   await page.screenshot({ path: captura('fumaca-analise') });
   await page.click(`${analise} [data-aprendizado="aprovar"]`);

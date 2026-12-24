@@ -2,7 +2,7 @@
 // keep the others → a script as a model. Fake Claude, temp data folder, real Chrome/Edge.
 import fs from 'node:fs';
 import path from 'node:path';
-import { abrir, captura, pastaTemporaria } from './comum.mjs';
+import { abrir, abrirNaSala, captura, pastaTemporaria } from './comum.mjs';
 
 const dados = pastaTemporaria('inicio');
 const { app, page, ok, ate, url, terminar } = await abrir({ dados, jaEntrou: false });
@@ -57,7 +57,7 @@ try {
   ok(focos.join(',') === 'cerebro,pesquisa,roteiro,edicao,postagem,analise,', 'guia passa pelo chefe e pelas cinco salas, e Esc não fecha: ' + focos.join(','));
   ok(!(await visivel('#guia-seguir')), 'último passo só tem "por onde começar"');
   await page.click('#guia-inicio [data-destino="ideias"]');
-  ok(await visivel('#sec-ideias') && await visivel('#painel'), 'guia termina na aba Ideias');
+  ok(await visivel('#sec-pesquisa') && await visivel('#painel'), 'guia termina na sala Pesquisa');
 
   // ---- Search: three ideas, all of them kept
   passo = 'pesquisa';
@@ -74,9 +74,11 @@ try {
   await page.evaluate(() => window.ESC.apresentar('edicao'));
   await page.keyboard.press('Escape');
   ok(!(await visivel('#leitura')) && await page.evaluate(() => window.ESC.focada()) === 'edicao', 'Esc fecha a leitura sem mexer na câmera');
-  await page.keyboard.press('Escape'); ok(await page.evaluate(() => window.ESC.focada()) === null, 'sem janela aberta, o Esc é da cena');
+  await page.keyboard.press('Escape'); ok(!(await visivel('#sala')) && await page.evaluate(() => window.ESC.focada()) === null, 'o Esc seguinte fecha a sala e a câmera volta');
+  await page.evaluate(() => window.ESC.apresentar('edicao')); await page.keyboard.press('Escape'); ok(await page.evaluate(() => window.ESC.focada()) === null, 'sem janela aberta, o Esc é da cena');
   await page.evaluate(() => window.ESC.apresentar(null));
   passo = 'roteiro de todas';
+  await abrirNaSala(page, 'pesquisa'); await page.click('#sec-pesquisa .pasta:has-text("3 ideias")');
   await page.click('[data-ideia="todas"]');
   for (let i = 0; i < 100 && !(await ideias()).ideias.every(x => x.roteiro); i++) await page.waitForTimeout(150);
   ok((await ideias()).ideias.every(x => x.roteiro && x.status === 'nova'), 'Escrever o roteiro de todas: as três têm roteiro');
@@ -87,8 +89,8 @@ try {
   { const b = await ideias(); ok(b.ideias.length === 3 && b.ideias.filter(i => i.status === 'aprovada').length === 1 && await page.locator('.numeros-ideias button').count() === 3, 'aprovar uma ideia não some com as outras'); }
   passo = 'recusar e recuperar';
   await page.click('.numeros-ideias button:not(.aqui)'); await page.click('[data-ideia="recusar"]');
-  await page.waitForSelector('#sec-ideias summary:has-text("Recusadas (1)")');
-  await page.click('#sec-ideias summary:has-text("Recusadas")'); await page.click('[data-ideia="recuperar"]');
+  await page.waitForSelector('#sec-pesquisa summary:has-text("Recusadas (1)")');
+  await page.click('#sec-pesquisa summary:has-text("Recusadas")'); await page.click('[data-ideia="recuperar"]');
   await page.waitForFunction(() => document.querySelectorAll('.numeros-ideias button').length === 3)
     .then(() => ok(true, 'recusada vai pra Recusadas e volta'), () => ok(false, 'recusada vai pra Recusadas e volta'));
 
@@ -104,14 +106,14 @@ try {
 
   // ---- A script as a model
   passo = 'aprovar o roteiro como estilo';
-  await page.click('#secoes [data-secao="videos"]');
+  await abrirNaSala(page, 'roteiro', await page.evaluate(() => window.ESC.ultimoEstado.videos[0].id));
   await page.click('[data-acao="aprovar-estilo"]');
   await page.waitForFunction(() => window.ESC.ultimoEstado.videos[0]?.etapa === 'aguardando-gravacao');
-  await page.click('#secoes [data-secao="roteiros"]');
+  await page.click('#sec-roteiro .voltar');
   await page.click('.modelo button.forte');
-  await page.waitForSelector('#sec-roteiros .ideia');
-  ok(await page.locator('#sec-roteiros .numeros-ideias button').count() === 3, 'roteiro aprovado como estilo gera mais três');
-  await page.click('#sec-roteiros [data-ideia="aprovar"]');
+  await page.waitForSelector('#sec-roteiro .ideia');
+  ok(await page.locator('#sec-roteiro .numeros-ideias button').count() === 3, 'roteiro aprovado como estilo gera mais três');
+  await page.click('#sec-roteiro [data-ideia="aprovar"]');
   await page.waitForFunction(() => window.ESC.ultimoEstado.videos.filter(v => v.etapa === 'aguardando-gravacao').length === 2)
     .then(() => ok(true, 'roteiro novo aprovado já espera a gravação'), () => ok(false, 'roteiro novo aprovado já espera a gravação'));
   // The question of which video a recording belongs to waits for an answer: Esc does nothing.
@@ -136,7 +138,7 @@ try {
   await ate(page.waitForSelector('#novidade:has-text("carross")'), 'quem já usava recebe o aviso dos carrosséis'); ok(!(await visivel('#guia')), 'sem ter que ver o guia de novo');
   await page.screenshot({ path: captura('fumaca-novidade') });
   await page.click('#novidade button:text-is("Entendi")'); ok(!(await visivel('#novidade')), 'Entendi fecha na hora');
-  await page.reload(); await page.waitForSelector('#lista .ficha, #lista .vazio, #lista .grupo'); await page.waitForTimeout(400); ok(!(await visivel('#novidade')), 'e não volta');
+  await page.reload(); await page.waitForSelector('#lista .linha, #lista .grupo'); await page.waitForTimeout(400); ok(!(await visivel('#novidade')), 'e não volta');
   await page.click('#ver-guia'); for (let i = 0; i < 6; i++) { await page.click('#guia-seguir'); if (i === 2) { await page.waitForTimeout(500); await page.screenshot({ path: captura('fumaca-guia-edicao') }); } } await page.waitForTimeout(500); await page.screenshot({ path: captura('fumaca-guia-fim') });
   await page.click('#guia-inicio [data-destino="carrossel"]'); await ate(page.waitForSelector('#pedir-carrossel.aberta'), 'o guia também leva pro carrossel novo'); await page.keyboard.press('Escape');
   passo = 'janela do chefe';

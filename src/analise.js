@@ -1,11 +1,12 @@
-// The Análise section: a folder for each video with a report and, inside it, the readings of 48 hours and 7 days. What a
+// The room of Análise: a folder for each video with a report and, inside it, the readings of 48 hours and 7 days. What a
 // reading teaches only goes to the other rooms when the student approves it.
 import { api } from './api.js';
 import { decidirAprendizado, resumoNovo as haResumoNovo } from '../lib/esperando.mjs';
 import { LIMITE_APRENDIZADO } from '../lib/ficha.mjs';
 import { abrirTexto } from './formularios.js';
 import { agir } from './acoes.js';
-import { criarSecao, pastas, voltar, leitor, grupo, selo, decisao, campo, imagem } from './cartoes.js';
+import { blocoDeErro, criarSecao, pastas, voltar, leitor, grupo, selo, decisao, campo, imagem } from './cartoes.js';
+import { aoAbrirItem } from './janela.js';
 import { linksDosPosts } from './publicar.js';
 import { esc, avisar, plural, rascunho, preencherRascunho, diaTexto } from './util.js';
 
@@ -31,16 +32,17 @@ function aprendizado(s, v, l) {
   return `<div class="aprendizado">${titulo}${texto}${decisao([b('aprovar', 'Aprovar', true), `<button data-modificar="${esc(chave)}">Modificar</button>`, b('recusar', 'Recusar')])}</div>`;
 }
 const leiturasDe = v => v.analise?.leituras || [];
+const daSala = v => ['analise', 'aguardando-numeros'].includes(v.etapa);
 
 // ---- the weekly summaries ----
 // The week that was already opened is remembered here, with a fallback when the browser blocks storage.
 const CHAVE_RESUMO = 'ofc-resumo-aberto';
-let resumoVisto = (() => { try { return localStorage.getItem(CHAVE_RESUMO) || ''; } catch { return ''; } })();
-export const resumoNovo = e => haResumoNovo(e, resumoVisto);
+export let resumoVisto = (() => { try { return localStorage.getItem(CHAVE_RESUMO) || ''; } catch { return ''; } })();
+const resumoNovo = e => haResumoNovo(e, resumoVisto);
 const diaDa = semana => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(semana || ''); return m ? `${m[3]}/${m[2]}/${m[1]}` : String(semana); };
 // Written in Markdown; the reading window shows plain text, so the "#" of the headings go away.
 const semMarcacao = texto => String(texto ?? '').replace(/^#{1,6}\s*/gm, '').replace(/\*\*(.+?)\*\*/g, '$1');
-export async function abrirResumo(semana) {
+async function abrirResumo(semana) {
   try {
     const r = await api.get(`/api/resumos/${encodeURIComponent(semana)}`);
     abrirTexto('Resumo da semana', semMarcacao(r.texto), { compacto: true });
@@ -54,13 +56,13 @@ function html(s, e) {
   if (v) {
     const lista = leiturasDe(v), cartoes = lista.map((l, i) => ({ id: String(i), nome: MARCOS[l.marco] || l.marco, curto: MARCOS[l.marco] || l.marco, corpo: corpoDaLeitura(l), acoes: aprendizado(s, v, l),
       ok: l.decisao === 'aprovado', selo: l.decisao === 'aprovado' ? selo('Aprovado', true) : '' }));
-    const espera = v.etapa === 'analise' ? (v.erro ? `<div class="erro">${esc(v.erro.mensagem)}</div><div class="acoes"><button data-acao="tentar">Tentar de novo</button></div>` : '<div class="trabalho">Lendo os números…</div>')
+    const espera = v.etapa === 'analise' ? (v.erro ? blocoDeErro(v) : '<div class="trabalho">Lendo os números…</div>')
       : v.etapa === 'aguardando-numeros' ? `<div class="etapa">${lista.length ? 'O próximo relatório sai 7 dias depois do post.' : 'O primeiro relatório sai 48 horas depois do post.'} A Oficina precisa estar aberta pra ler.</div>` : '';
     return `<div data-id="${esc(v.id)}">${voltar(v.tema || v.id, v.publicacao?.publicadoEm ? `Publicado em ${diaTexto(v.publicacao.publicadoEm)}` : '')}${linksDosPosts(v)}${leitor(cartoes, s.naTela.get(v.id) ?? String(lista.length - 1))}${espera}${v.exportadoEm ? '<div class="acoes"><button data-acao="assistir">Ver o vídeo e a legenda</button></div>' : ''}</div>`;
   }
   s.aberta = null;
   const doVideo = (x, espera = false) => { const n = leiturasDe(x).length; return { id: x.id, nome: x.tema || x.id, espera, img: imagem(x), conta: espera ? 'aprovar' : '', etapa: x.erro ? 'Não deu certo ler os números' : x.etapa === 'analise' ? 'Lendo os números…' : n ? `${plural(n, 'relatório', 'relatórios')}` : 'Esperando 48 horas de post' }; };
-  const daSala = x => ['analise', 'aguardando-numeros'].includes(x.etapa), decidir = e.videos.filter(x => decidirAprendizado(x) || (x.erro && x.etapa === 'analise'));
+  const decidir = e.videos.filter(x => decidirAprendizado(x) || (x.erro && x.etapa === 'analise'));
   const comRelatorio = e.videos.filter(x => !decidir.includes(x) && leiturasDe(x).length), esperando = e.videos.filter(x => !decidir.includes(x) && daSala(x) && !leiturasDe(x).length);
   const ligar = e.conexoes && !e.conexoes.postForMe ? '<div class="ficha"><h3>Ligue o Post for Me</h3><div class="etapa explica">É por ele que a Análise lê as views e as curtidas dos seus posts. Sem ele não dá pra fazer o relatório.</div><div class="acoes"><button data-conectar="postForMe">Conectar o Post for Me</button></div></div>' : '';
   const resumos = semanas.length ? pastas([{ id: 'resumos', nome: 'Resumos da semana', etapa: plural(semanas.length, 'semana', 'semanas'), conta: resumoNovo(e) ? 'novo' : '', espera: resumoNovo(e) }]) : '';
@@ -71,7 +73,7 @@ function html(s, e) {
 }
 
 export function iniciarAnalise() {
-  const s = criarSecao('analise', { html, clique(d, b) {
+  const s = criarSecao('analise', { html, tem: v => daSala(v) || leiturasDe(v).length > 0, clique(d, b) {
     const e = window.ESC.ultimoEstado, v = e.videos.find(x => x.id === s.aberta), doMarco = m => leiturasDe(v).find(l => l.marco === m);
     if (d.abrirMudanca) { const m = d.abrirMudanca.split('/').at(-1); if (!rascunho('aprendizado-' + d.abrirMudanca)) preencherRascunho('aprendizado-' + d.abrirMudanca, doMarco(m)?.aprendizado || ''); }
     else if (d.resumo) abrirResumo(d.resumo);
@@ -85,5 +87,7 @@ export function iniciarAnalise() {
       }, b);
     }
   } });
+  // The newest reading is the one that waits for an answer.
+  aoAbrirItem('analise', ({ item, chave }) => { s.aberta = item || (chave === 'resumo' ? 'resumos' : null); if (item) s.naTela.delete(item); });
   return s;
 }

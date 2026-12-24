@@ -18,6 +18,8 @@ export const LAYOUT = {
   postagem: ilha(3),
   analise:  ilha(4),
 };
+export const NOMES = { pesquisa: 'Pesquisa', roteiro: 'Roteiro', edicao: 'Edição', postagem: 'Postagem', analise: 'Análise' };
+export const LARGURA_COLUNA = 320; // the column on the right; the same as --coluna in src/shell.html
 // chip/ink/piso as before; led = the Oficina's neon for the same chip (DEPTS[k].led there).
 export const CORES = {
   pesquisa: { chip: '#8FD3F4', ink: '#2E86AB', piso: '#E6F4FB', led: '#1ACDFF' },

@@ -1,14 +1,14 @@
-// The Postagem section: a folder for each post and, inside it, one caption at a time (the Postagem writes three) to
+// The room of Postagem: a folder for each post and, inside it, one caption at a time (the Postagem writes three) to
 // approve, change or refuse. What is on screen is the chosen one. Where and when to post comes right below.
 import { api } from './api.js';
 import { avisosDosSlides, cliqueNoCarrossel, doCarrossel, guardarDigitado, iniciarCarrossel, pintarCarrossel } from './carrossel.js';
 import { esperaNaPostagem, mudandoSlides, temFalha } from '../lib/esperando.mjs';
-import { comoEditarDeNovo, ehCarrossel, podeDesfazer, podeVoltarPraAprovacao, textoDaEspera } from '../lib/ficha.mjs';
+import { comoEditarDeNovo, ehCarrossel, textoDaEspera } from '../lib/ficha.mjs';
 import { escolhidaDaPostagem, opcoesDaPostagem } from '../lib/postagem.mjs';
 import { agir } from './acoes.js';
-import { criarSecao, pastas, voltar, leitor, grupo, decisao, campo, imagem, paragrafos } from './cartoes.js';
+import { blocoDeErro, criarSecao, pastas, voltar, leitor, grupo, decisao, campo, imagem, paragrafos } from './cartoes.js';
 import { agendado, blocoPublicar, linksDosPosts, mudouPublicar, pintarPublicar, quandoCarregarContas, quandoSai, redesDaPublicacao } from './publicar.js';
-import { aoMudarSecao, secaoAtual } from './secoes.js';
+import { aoAbrirItem } from './janela.js';
 import { esc, avisar, tirarAvisoDe, dois, plural, rascunho, esquecer, horaTexto, diaTexto } from './util.js';
 
 const DA_SALA = ['postagem', 'aprovacao-pacote', 'pronto-pra-postar', 'publicando', 'agendado'];
@@ -51,7 +51,7 @@ function doPost(s, v, pfm) {
   const sugestao = v.postagem?.horario && ['aprovacao-pacote', 'pronto-pra-postar'].includes(v.etapa) ? `<div class="etapa explica">Melhor horário: <b>${esc(horaTexto(v.postagem.horario))}</b>${v.postagem.motivoHorario ? '. ' + esc(v.postagem.motivoHorario) : ''}</div>` : '';
   const video = carrossel ? doCarrossel(s, v, mexer) : v.exportadoEm ? `<div class="video-do-post"><button class="mini tocar" data-acao="assistir" aria-label="Assistir o vídeo">${imagem(v)}</button><div class="acoes"><button data-acao="assistir">Assistir</button><a class="botao" download href="/api/videos/${encodeURIComponent(v.id)}/final.mp4">Baixar vídeo</a>${comoEditarDeNovo(v).refazer ? '' : '<button data-acao="editar-de-novo">Editar de novo</button>'}</div></div>` : '';
   let extra = '';
-  if (v.erro) extra = `<div class="erro">${esc(v.erro.mensagem)}</div><div class="acoes"><button class="forte" data-acao="tentar">Tentar de novo</button>${podeDesfazer(v) ? '<button data-acao="desfazer-carrossel">Desfazer</button>' : ''}${v.etapa === 'publicando' && podeVoltarPraAprovacao(v.publicacao) ? '<button data-acao="voltar-pra-aprovacao">Voltar pra aprovação</button>' : ''}</div>`;
+  if (v.erro) extra = blocoDeErro(v);
   else if (mudando) extra = `<div class="trabalho">${esc(resumoDoPost(v))}</div>`;
   else if (v.etapa === 'postagem' && v.refazerOpcao === undefined) extra = `<div class="trabalho">${todas.length ? 'Escrevendo outras três…' : 'Escrevendo três legendas…'}</div>`;
   else if (v.etapa === 'publicando') extra = '<div class="trabalho">Enviando pro Post for Me…</div>';
@@ -71,6 +71,7 @@ function doPost(s, v, pfm) {
   return `<div data-id="${esc(v.id)}"${cartoes.length ? ` data-opcao="${esc(vista)}"` : ''}>${voltar(v.tema || v.id, resumoDoPost(v))}${carrossel && !mexer ? extra + video : video + (v.etapa === 'aprovacao-pacote' ? '' : extra)}${velhas}${carrossel && cartoes.length ? grupo('Legendas', leitor(cartoes, vista)) : leitor(cartoes, vista)}${sugestao}${v.etapa === 'aprovacao-pacote' ? extra : ''}${aprovar}</div>`;
 }
 
+// The posts that already went out stay here too.
 const temPost = v => DA_SALA.includes(v.etapa) || mudandoSlides(v) || (['aguardando-numeros', 'analise', 'concluido'].includes(v.etapa) && !!(v.postagem || v.publicacao));
 function html(s, e) {
   const v = e.videos.find(x => x.id === s.aberta && temPost(x)), pfm = !!e.conexoes?.postForMe;
@@ -86,8 +87,8 @@ function html(s, e) {
 export function iniciarPosts() {
   const evento = async (id, ev) => { await guardarDigitado(id); return api.post(`/api/videos/${encodeURIComponent(id)}/evento`, ev); };
   const doVideo = () => window.ESC.ultimoEstado?.videos.find(x => x.id === s.aberta);
-  const s = criarSecao('postagem', { html,
-    depois: el => { const v = doVideo(); pintarPublicar(el, v); pintarCarrossel(el, v); larguraDoPainel(); tirarAvisoDe(v?.id); },
+  const s = criarSecao('postagem', { html, tem: temPost,
+    depois: el => { const v = doVideo(); pintarPublicar(el, v); pintarCarrossel(el, v); tirarAvisoDe(v?.id); },
     // The caption on screen is the chosen one: the copy button of the other sections and a reload agree with it.
     aoTrocar(_, opcao) { const v = doVideo(); if (v?.etapa === 'aprovacao-pacote' && parado(v)) evento(v.id, { tipo: 'escolheu-legenda', opcao: Number(opcao) }).catch(err => console.warn('legenda:', err.message)); },
     clique(d, b) {
@@ -105,9 +106,8 @@ export function iniciarPosts() {
       const v = doVideo(), chave = 'outras-' + v?.id, texto = rascunho(chave).trim(); if (!v || form.dataset.outras === undefined) return;
       s.fazer(async () => { await evento(v.id, { tipo: 'revisar', texto: texto || 'Quero outras opções, diferentes destas.' }); esquecer(chave); s.naTela.delete(v.id); }, form.querySelector('button'));
     } });
-  // The final screen needs room for the slide and its texts side by side.
-  const larguraDoPainel = () => { const v = doVideo(); document.body.classList.toggle('painel-largo', secaoAtual() === 'postagem' && !!v && ehCarrossel(v) && v.etapa === 'aprovacao-pacote' && parado(v)); };
-  aoMudarSecao(larguraDoPainel); iniciarCarrossel(s);
+  aoAbrirItem('postagem', ({ item }) => { s.aberta = item; });
+  iniciarCarrossel(s);
   quandoCarregarContas(s.desenhar);
   const mudou = e => { const campo = e.target.closest?.('.publicar input'), v = doVideo(); if (campo && v) mudouPublicar(campo, s.el, v); };
   s.el.addEventListener('change', mudou); s.el.addEventListener('input', mudou);

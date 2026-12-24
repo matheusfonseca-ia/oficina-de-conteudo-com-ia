@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ORDEM, LAYOUT, LADO_PLACA, CORES, ROBOS } from '../src/layout.js';
+import fs from 'node:fs';
+import { ORDEM, LAYOUT, LADO_PLACA, CORES, NOMES, ROBOS, LARGURA_COLUNA } from '../src/layout.js';
 import { ORDEM_SALAS } from '../lib/salas.mjs';
 
 // The floor as the camera of src/main.js sees it (isometric, looking from (1, 0.92, 1)).
@@ -15,7 +16,11 @@ const vao = (a, b) => { let menor = Infinity; for (const [P, Q] of [[a, b], [b, 
 
 test('cinco salas, na mesma ordem de salas.json, todas com lugar, cor, robô e placa', () => {
   assert.deepEqual(ORDEM, ORDEM_SALAS);
-  for (const k of ORDEM) assert.ok(LAYOUT[k] && CORES[k] && ROBOS[k] && LADO_PLACA[k], k);
+  for (const k of ORDEM) assert.ok(LAYOUT[k] && CORES[k] && NOMES[k] && ROBOS[k] && LADO_PLACA[k], k);
+});
+
+test('a coluna tem a mesma largura na cena e no CSS', () => {
+  assert.equal(Number(/--coluna: (\d+)px/.exec(fs.readFileSync('src/shell.html', 'utf8'))?.[1]), LARGURA_COLUNA);
 });
 
 test('todas as salas ficam à mesma distância do Cérebro e com o mesmo vão entre vizinhas na tela', () => {

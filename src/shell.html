@@ -11,6 +11,7 @@
     --surface: #1E1F24; --surface-soft: #18191E;
     --ui: 'Manrope', -apple-system, 'Segoe UI', sans-serif;
     --ease: cubic-bezier(.2,.8,.2,1);
+    --coluna: 320px; /* LARGURA_COLUNA in src/layout.js */
   }
   * { box-sizing: border-box; }
   [hidden] { display: none !important; } /* wins over the display of button, .conta, .palco-caixa… */
@@ -33,7 +34,7 @@
   #overviewBtn.show { opacity: 1; transform: none; pointer-events: auto; }
 
   /* zoom controls — big, obvious, camera-friendly */
-  #zoomCtl { position: fixed; right: 448px; bottom: 20px; z-index: 10; display: flex; flex-direction: column; gap: 6px; }
+  #zoomCtl { position: fixed; right: calc(var(--coluna) + 48px); bottom: 20px; z-index: 10; display: flex; flex-direction: column; gap: 6px; }
   #zoomCtl button {
     width: 42px; height: 42px; border-radius: 50%; cursor: pointer; padding: 0;
     background: #1E1F24; border: 1px solid var(--hairline); color: var(--ink);
@@ -104,16 +105,19 @@
   }
   #vignette.on { opacity: 1; }
 
-  /* the videos panel — the Oficina's task panel, dark */
+  /* the column: a summary, always there (src/coluna.js) */
   #painel {
-    position: fixed; top: 18px; right: 18px; bottom: 18px; width: 400px; overflow: auto; z-index: 15;
+    position: fixed; top: 18px; right: 18px; bottom: 18px; width: var(--coluna); overflow: auto; z-index: 15;
     background: #1E1F24; color: var(--ink); border: 1px solid var(--hairline); border-radius: 16px; padding: 16px 16px 13px;
   }
-  body.painel-largo #painel { width: min(860px, calc(100vw - 36px)); } body.painel-largo #zoomCtl { display: none; }
-  @media (max-width: 560px) { #painel, body.painel-largo #painel { inset: 8px; width: auto; padding: 12px; } #zoomCtl { display: none; } .portas { flex-wrap: wrap; } }
+  @media (max-width: 560px) { #painel { inset: 8px; width: auto; padding: 12px; } #zoomCtl { display: none; } }
   body.limpo #painel, body.limpo .badge, body.limpo .pill { display: none !important; }
-  .portas { display: flex; gap: 8px; margin-bottom: 14px; }
-  .portas button { flex: 1 1 auto; padding: 9px 8px; white-space: nowrap; }
+  .portas { display: grid; gap: 7px; margin-bottom: 14px; }
+  .linha { display: grid; gap: 5px; width: 100%; text-align: left; font-weight: 500; line-height: 1.4; border-radius: 11px; padding: 10px 28px 10px 12px; margin-bottom: 7px; position: relative; }
+  .linha::after { content: '›'; position: absolute; right: 12px; top: 8px; font-size: 18px; line-height: 1; color: var(--grey); }
+  .linha b { font-size: 14px; overflow-wrap: anywhere; } .linha small { font-size: 13px; color: var(--grey); } .linha .barra { margin: 2px 0 0; }
+  .o-que { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--grey); } .o-que .selo-ideia { flex-shrink: 0; } .o-que .falta { color: var(--ink); } .o-que .erro { margin: 0; }
+  .guardados { margin-top: 16px; }
   button, a.botao, label.botao {
     font: 600 13px var(--ui); border-radius: 7px; border: 1px solid var(--hairline); background: var(--surface-soft); color: var(--ink);
     padding: 9px 12px; cursor: pointer; text-decoration: none; display: inline-block;
@@ -198,10 +202,20 @@
   #ajuda { position: fixed; left: 20px; bottom: 20px; z-index: 10; display: flex; gap: 6px; }
   #ajuda button { font-size: 12px; padding: 7px 12px; border-radius: 99px; background: #1E1F24; color: var(--grey); } #ajuda button:hover { color: var(--ink); }
   body.limpo #ajuda { display: none; }
-  /* the sections of the panel */
-  #secoes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px 4px; margin: 0 0 14px; border-bottom: 1px solid var(--hairline); }
-  #secoes button { background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; padding: 8px 4px 10px; color: var(--grey); }
-  #secoes button.ativa { color: var(--ink); border-bottom-color: #D1DECD; }
+  /* the window of the rooms (src/janela.js): over the scene and the column, under every other window */
+  #sala { position: fixed; inset: 0; z-index: 30; display: none; align-items: center; justify-content: center; background: color-mix(in srgb, var(--cream) 72%, transparent); }
+  #sala.aberta { display: flex; }
+  .sala-caixa { width: min(1120px, 94vw); height: 88vh; display: flex; flex-direction: column; overflow: hidden; background: var(--surface); border: 1px solid var(--hairline); border-top: 4px solid var(--sala); border-radius: 16px; }
+  #sala-topo { display: flex; align-items: center; gap: 14px; padding: 12px 18px; border-bottom: 1px solid var(--hairline); }
+  #sala-nome { margin: 0; font-size: 20px; letter-spacing: -.01em; color: var(--sala); }
+  #sala-atalhos { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; } #sala-atalhos button { display: flex; align-items: center; gap: 7px; border-radius: 99px; padding: 8px 13px; color: var(--grey); } #sala-atalhos button:hover { color: var(--ink); }
+  #sala-atalhos i { width: 8px; height: 8px; border-radius: 50%; background: var(--sala); } #sala-atalhos .conta { margin: 0; }
+  #sala-fechar { flex-shrink: 0; width: 38px; height: 38px; padding: 0; border-radius: 50%; font-size: 20px; line-height: 1; }
+  #sala-agora { padding: 11px 18px; font-size: 14px; line-height: 1.45; background: var(--surface-soft); border-bottom: 1px solid var(--hairline); }
+  #sala-corpo { flex: 1; min-height: 0; overflow: auto; padding: 18px; }
+  #sala-corpo > section { max-width: 680px; margin: 0 auto; } #sala-corpo > section > :first-child, #sala-corpo > section > .grupo:first-child { margin-top: 0; }
+  #sala-corpo > section:has(.slides-do-post.mexendo) { max-width: 860px; } /* the slide and its texts side by side */
+  @media (max-width: 899px) { .sala-caixa { width: 100%; height: 100%; border-radius: 0; border-left: 0; border-right: 0; border-bottom: 0; } #sala-topo { flex-wrap: wrap; padding: 10px 14px; } #sala-atalhos { order: 1; width: 100%; margin: 0; } #sala-fechar { margin-left: auto; } #sala-corpo { padding: 14px; } }
   .conta { display: inline-block; font-size: 11px; font-weight: 700; line-height: 1; color: #15161A; background: #F2B84B; border-radius: 99px; padding: 3px 7px; margin-left: 4px; }
   .nova-pesquisa textarea { margin-top: 2px; resize: vertical; }
   .modelo input { width: 100%; font: 13px var(--ui); color: var(--ink); background: #1B1C21; border: 1px solid var(--hairline); border-radius: 8px; padding: 8px; margin-top: 8px; }
@@ -228,11 +242,8 @@
   .mini img { width: 100%; height: 100%; object-fit: cover; display: block; }
   .tocar::after { content: ''; position: absolute; left: 50%; top: 50%; width: 28px; height: 28px; transform: translate(-50%, -50%); border-radius: 50%; background: rgba(15,16,19,.72) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Cpath d='M11 8.5v11l9-5.5z' fill='%23F0F1F4'/%3E%3C/svg%3E"); }
   .video-do-post { display: flex; gap: 12px; align-items: center; margin: 10px 0; } .video-do-post .acoes { margin: 0; }
-  .vitrine { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
-  .vitrine button { padding: 0; border: 0; background: none; text-align: left; } .vitrine .mini { width: 100%; height: 148px; } .vitrine button:hover .mini { border-color: rgba(236,234,227,.45); }
-  .vitrine small { display: block; margin-top: 5px; font-size: 12px; font-weight: 500; color: var(--grey); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .hora { color: #F2B84B; font-weight: 700; font-size: 14px; margin-top: 8px; }
-  .pasta.espera { border-color: #F2B84B; background: rgba(242,184,75,.06); }
+  .pasta.espera, .linha.espera { border-color: #F2B84B; background: rgba(242,184,75,.06); }
   .pasta.com-imagem { grid-template-columns: 48px minmax(0, 1fr); column-gap: 12px; align-content: center; padding: 9px 12px 9px 9px; } .com-imagem .mini { width: 48px; height: 64px; grid-row: 1 / 4; } .com-imagem .pasta-topo { align-self: end; }
   .pasta-topo { gap: 8px; } .pasta-topo b { overflow-wrap: anywhere; } .pasta-topo .conta { flex-shrink: 0; }
   .largo { display: block; width: 100%; margin-top: 6px; }
@@ -379,15 +390,15 @@
     <button id="novo-carrossel">Novo carrossel</button>
     <button id="ja-gravei" class="forte">Já gravei</button>
   </div>
-  <div id="secoes" role="tablist"><button data-secao="videos" class="ativa" role="tab" aria-selected="true">Conteúdos <span class="conta" hidden></span></button><button data-secao="ideias" role="tab" aria-selected="false">Ideias <span class="conta" hidden></span></button><button data-secao="roteiros" role="tab" aria-selected="false">Roteiros <span class="conta" hidden></span></button><button data-secao="edicao" role="tab" aria-selected="false">Edição <span class="conta" hidden></span></button><button data-secao="postagem" role="tab" aria-selected="false">Postagem <span class="conta" hidden></span></button><button data-secao="analise" role="tab" aria-selected="false">Análise <span class="conta" hidden></span></button></div>
   <input id="arquivo" type="file" accept="video/*" hidden>
-  <div id="sec-videos" role="tabpanel"><div id="novidade" class="ficha" role="status" hidden><h3>Novo: a Oficina agora faz carrossel</h3><p>Escreva um tema, cole um texto ou use uma ideia guardada. As salas escrevem, montam e fazem as legendas, e você aprova tudo no fim.</p><div class="acoes"><button type="button" class="forte" data-novidade="carrossel">Fazer um carrossel</button><button type="button" data-novidade="entendi">Entendi</button></div></div><div id="lista"></div></div>
-  <div id="sec-ideias" role="tabpanel" hidden></div>
-  <div id="sec-roteiros" role="tabpanel" hidden></div>
-  <div id="sec-edicao" role="tabpanel" hidden></div>
-  <div id="sec-postagem" role="tabpanel" hidden></div>
-  <div id="sec-analise" role="tabpanel" hidden></div>
+  <div id="novidade" class="ficha" role="status" hidden><h3>Novo: a Oficina agora faz carrossel</h3><p>Escreva um tema, cole um texto ou use uma ideia guardada. As salas escrevem, montam e fazem as legendas, e você aprova tudo no fim.</p><div class="acoes"><button type="button" class="forte" data-novidade="carrossel">Fazer um carrossel</button><button type="button" data-novidade="entendi">Entendi</button></div></div>
+  <div id="lista"></div>
 </aside>
+<div id="sala" role="dialog" aria-modal="true" aria-labelledby="sala-nome"><div class="sala-caixa">
+  <div id="sala-topo"><h2 id="sala-nome"></h2><nav id="sala-atalhos" aria-label="Outras salas"></nav><button type="button" id="sala-fechar" aria-label="Fechar">×</button></div>
+  <div id="sala-agora" role="status" hidden></div>
+  <div id="sala-corpo"><section id="sec-pesquisa" hidden></section><section id="sec-roteiro" hidden></section><section id="sec-edicao" hidden></section><section id="sec-postagem" hidden></section><section id="sec-analise" hidden></section></div>
+</div></div>
 <div id="ajuda"><button id="ver-guia" type="button">Ver o guia</button><button id="ver-duvidas" type="button">Dúvidas</button></div>
 <div id="onboarding" class="palco-caixa" role="dialog" aria-modal="true" aria-label="Conversa com o chefe" hidden>
   <div id="onb-topo"><ol id="onb-etapas"></ol><div class="trilho"><b id="onb-barra"></b></div></div>

@@ -2,7 +2,7 @@
 // the student and from a link) and "Editar de novo". Fake Claude and fake yt-dlp, temp data folder, real Chrome/Edge.
 import fs from 'node:fs';
 import path from 'node:path';
-import { abrir, captura, pastaTemporaria, videoDeTeste } from './comum.mjs';
+import { abrir, captura, fecharASala, pastaTemporaria, videoDeTeste } from './comum.mjs';
 import { criarFicha } from '../lib/ficha.mjs';
 
 const dados = pastaTemporaria('historico');
@@ -26,9 +26,9 @@ let passo = 'abrir';
 try {
   await page.goto(url);
   passo = 'histórico';
-  await page.waitForSelector('.vitrine button');
-  ok(await page.locator('.vitrine button').count() === 2, 'os vídeos prontos aparecem na aba Conteúdos, com imagem');
-  await page.click('.vitrine button >> nth=1');
+  await page.click('#lista [data-acao-lista="historico"]:has-text("Prontos (2)")'); await page.waitForSelector('#hist-lista .item');
+  ok(await page.locator('#hist-lista .item img').count() === 2, 'os vídeos prontos aparecem em Prontos, com imagem');
+  await page.click('#hist-lista .item >> nth=1');
   await page.waitForSelector('#historico.aberta video');
   ok((await page.textContent('#hist-dados h2')) === 'Primeiro vídeo', 'clicar num vídeo pronto abre ele no histórico');
   await ate(page.waitForFunction(() => document.querySelector('#hist-video video')?.readyState >= 2 && Math.round(document.querySelector('#hist-video video').duration) === 3), 'a prévia do vídeo carrega');
@@ -49,7 +49,7 @@ try {
   await page.click('#hist-dados [data-acao="salvar-estilo"]'); await page.fill('#estilo-nome', 'Meu jeito'); await page.keyboard.press('Enter');
   await ate(page.waitForSelector('#hist-dados button:has-text("Atualizar o estilo guardado")'), 'guardar o estilo de um vídeo pronto');
   await page.click('#aviso button');
-  await ate(page.waitForSelector('#sec-edicao .ideia:has-text("Meu jeito")'), 'o aviso leva até o estilo, na aba Edição');
+  await ate(page.waitForSelector('#sec-edicao .ideia:has-text("Meu jeito")'), 'o aviso leva até o estilo, na sala Edição');
   ok(!(await visivel('#historico')), 'o histórico sai da frente');
   ok(/Legenda 10% maior/.test(await page.innerText('#sec-edicao .ideia')), 'o estilo traz os ajustes de gosto pedidos no vídeo');
   await page.click('#sec-edicao [data-modificar]'); await page.fill('#sec-edicao .mudanca textarea', 'Legenda bem grande\nSem música'); await page.click('#sec-edicao [data-estilo="salvar"]');
@@ -74,19 +74,19 @@ try {
   await etapaDe('novo', 'escolhas-edicao'); await page.click('#sec-edicao [data-estilo="escolher"]'); await etapaDe('novo', 'aprovacao-video');
   { const v = await page.evaluate(() => window.ESC.ultimoEstado.videos.find(x => x.tema === 'novo')), e = JSON.parse(fs.readFileSync(path.join(store.pasta(v.id), 'edit/escolhas.json'), 'utf8'));
     ok(v.estiloUsado?.nome === 'Cortes secos' && /Corte a cada 2 segundos/.test(e.observacoes), 'a edição começa com o formato, o visual e as regras do estilo'); }
-  await ate(page.waitForSelector('#sec-edicao h3:has-text("Vídeo editado")'), 'e o vídeo editado espera na aba Edição');
+  await ate(page.waitForSelector('#sec-edicao h3:has-text("Vídeo editado")'), 'e o vídeo editado espera na sala Edição');
 
   passo = 'editar de novo: mudar uma coisa';
-  await page.click('#secoes [data-secao="videos"]'); await page.click('[data-acao-lista="historico"]'); await page.click('#hist-lista .item:has-text("Primeiro vídeo")');
+  await fecharASala(page); await page.click('[data-acao-lista="historico"]'); await page.click('#hist-lista .item:has-text("Primeiro vídeo")');
   await page.click('#hist-dados [data-acao="editar-de-novo"]'); await page.click('#versao-pedir');
   ok(await page.textContent('#versao-aviso') === 'Escreva o que mudar.', 'sem dizer o que mudar, não começa');
   await page.screenshot({ path: captura('fumaca-editar-de-novo') });
   await page.fill('#versao-texto', 'legenda maior'); await page.click('#versao-pedir');
   await etapaDe('Primeiro vídeo (versão 2)', 'aprovacao-video');
-  ok(!(await visivel('#historico')) && await visivel('#sec-edicao h3:has-text("Vídeo editado")'), 'a versão nova é editada e espera na aba Edição');
+  ok(!(await visivel('#historico')) && await visivel('#sec-edicao h3:has-text("Vídeo editado")'), 'a versão nova é editada e espera na sala Edição');
   await page.click('#sec-edicao [data-acao="aprovar"]'); await etapaDe('Primeiro vídeo (versão 2)', 'aprovacao-pacote');
   ok(await page.evaluate(() => window.ESC.ultimoEstado.videos.find(v => v.tema === 'Primeiro vídeo (versão 2)').postagem.legenda) === 'Legenda do primeiro vídeo', 'a legenda que já existia vai junto');
-  await page.click('#secoes [data-secao="videos"]'); await page.click('[data-acao-lista="historico"]');
+  await fecharASala(page); await page.click('[data-acao-lista="historico"]');
   ok(await page.locator('#hist-lista .item').count() === 3, 'as duas versões ficam no histórico');
   await page.click('#hist-lista .item:has(b:text-is("Primeiro vídeo"))');
   await ate(page.waitForFunction(() => document.querySelector('#hist-video video')?.readyState >= 2), 'a versão antiga continua tocando');

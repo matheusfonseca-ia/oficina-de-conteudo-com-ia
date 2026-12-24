@@ -1,4 +1,4 @@
-// The carousel styles, inside the Edição section: the student's brand and photos, the eight example slides of each style and
+// The carousel styles, inside the room of Edição: the student's brand and photos, the eight example slides of each style and
 // what to do with them. The brand saves itself; it only goes into the next style that is drawn.
 import { api } from './api.js';
 import { TIPOS } from '../lib/carrossel.mjs';
@@ -79,11 +79,13 @@ export function htmlDosEstilosDeCarrossel() {
   return `<div class="de-carrossel">${voltar('Estilos de carrossel', 'A cara dos seus carrosséis, feita a partir da sua marca.')}${grupo('Seus estilos', pastas(lista))}${daMarca()}${dasFotos()}
     <div class="ficha"><h3>${estilos.length ? 'Outro estilo' : 'Agora é com a Edição'}</h3><div class="etapa">Ela desenha oito tipos de slide, testa todos e mostra pra você aprovar.${estilos.length ? ' O que você mudou na marca entra no próximo estilo ou na próxima mudança que você pedir.' : ''}</div><div class="acoes"><button class="${estilos.length ? '' : 'forte'}" data-carrossel="criar">${estilos.length ? 'Criar outro estilo' : 'Criar meu estilo'}</button></div></div></div>`;
 }
-// The folder on the first screen of the section.
+// The folder on the first screen of the room.
 export function pastaDosEstilosDeCarrossel() {
   const l = dados?.estilos || [], padrao = l.find(e => e.padrao && e.exemplos), espera = l.find(e => ['pra-ver', 'erro'].includes(e.rascunho?.estado)), andando = l.find(e => e.rascunho?.estado === 'desenhando');
   return pastas([{ id: PASTA, nome: 'Estilos de carrossel', etapa: espera || andando ? situacao(espera || andando) : padrao ? `Padrão: ${padrao.nome}` : 'Crie o seu a partir da sua marca', espera: !!espera, img: padrao ? `<img src="${esc(imagemDo(padrao, 'capa'))}" alt="">` : '' }]);
 }
+// Where the style that waits for the student is (`estado`: 'pra-ver' or 'erro').
+export const estiloQuePede = estado => { const e = (dados?.estilos || []).find(x => x.rascunho?.estado === estado); return e ? doEstilo(e.id) : PASTA; };
 // From a carousel that waits: straight to the style that needs the student, or to where one is created.
 export function abrirEstilosDeCarrossel(id = null) { const l = dados?.estilos || [], e = l.find(x => x.id === id) || (id ? null : l.find(x => x.rascunho)) || null; s.abrir(e ? doEstilo(e.id) : PASTA); }
 

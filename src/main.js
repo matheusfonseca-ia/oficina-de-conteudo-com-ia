@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { makePlinth, makeDesk, makeChair, makeRobot, poseWork, makeWalkway, makeWarnSprite, makePlant, makeServerRack, PLINTH_H } from './builders.js';
-import { LAYOUT, ORDEM, CORES, ROBOS, LADO_PLACA } from './layout.js';
+import { LAYOUT, ORDEM, CORES, ROBOS, LADO_PLACA, LARGURA_COLUNA } from './layout.js';
+import { camadaDeCima } from './camadas.js';
 import { criarTela } from './tela.js';
 import { decorar, mobiliar } from './decor.js';
 import { initLeds } from './leds.js';
@@ -12,7 +13,7 @@ const DEPTS = Object.fromEntries(Object.entries(CORES).map(([k, c]) => [k, { chi
 // "palco": the first visit (onboarding and guide). No panel, no cards; one box on the right takes its place.
 const noPalco = () => document.body.classList.contains('palco');
 const larguraDoPalco = () => (document.querySelector('.palco-caixa:not([hidden])')?.offsetWidth || 520) + 48;
-const PAINEL = () => (noPalco() ? larguraDoPalco() : document.body.classList.contains('limpo') ? 0 : 400 + 30); // tasks.panelWidth() + 30 there
+const PAINEL = () => (noPalco() ? larguraDoPalco() : document.body.classList.contains('limpo') ? 0 : LARGURA_COLUNA + 30); // tasks.panelWidth() + 30 there
 
 /* ---------- renderer / scene / camera (Oficina main.js 24–107) ---------- */
 const canvas = document.getElementById('scene');
@@ -224,7 +225,7 @@ for (const k of ORDEM) {
   const pill = document.createElement('div');
   pill.className = 'pill';
   pill.innerHTML = '<span class="star">★</span>' + ROBOS[k].nome;
-  pill.addEventListener('click', () => enterFocus(k));
+  pill.addEventListener('click', () => clicarSala(k));
   hud.appendChild(pill);
 
   const decor = decorar(k, cor.chip);
@@ -282,8 +283,8 @@ for (const k of ORDEM) {
   b.style.setProperty('--sw', CORES[k].chip);
   b.setAttribute('role', 'button');
   b.tabIndex = 0;
-  b.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); enterFocus(k); } });
-  b.addEventListener('click', e => { if (!e.target.closest('button')) enterFocus(k); });
+  b.addEventListener('keydown', e => { if (e.target !== b) return; if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); clicarSala(k); } });
+  b.addEventListener('click', e => { if (!e.target.closest('button')) clicarSala(k); });
   hud.appendChild(b);
   const L = LAYOUT[k];
   placas[k] = {
@@ -361,7 +362,7 @@ let focused = null; // room key when zoomed into a room
 let travada = false; // the camera belongs to the onboarding / the guide: mouse and keys do not move it
 
 addEventListener('wheel', (e) => {
-  if (e.target.closest && e.target.closest('#painel, #modal, .janela, .palco-caixa')) return; // let the panel scroll
+  if (e.target.closest && e.target.closest('#painel, #sala, #modal, .janela, .palco-caixa')) return; // let the panel and the windows scroll
   e.preventDefault();
   if (travada) return;
   tween = null;
@@ -404,7 +405,7 @@ addEventListener('pointerup', (e) => {
   if (hits.length) {
     const k = hits[0].object.userData.sala;
     if (hits[0].object.userData.chefe) abrirChefe();
-      if (k && k !== focused) enterFocus(k);
+    if (k) clicarSala(k);
   }
 });
 // double-click empty space → straight back to overview
@@ -416,12 +417,13 @@ canvas.addEventListener('dblclick', (e) => {
 });
 addEventListener('keydown', (e) => {
   if (travada) return;
+  const cima = camadaDeCima()?.id; if (cima && !(cima === 'sala' && e.key >= '1' && e.key <= '5')) return; // under a window nothing moves; from a room the numbers go to another
   if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable || e.ctrlKey || e.metaKey || e.altKey) return; // typing never fires a hotkey
   if (e.key === 'Escape') zoomOut(); // with a window open, it never gets here (src/camadas.js)
   else if (e.key === '+' || e.key === '=') zoomStep(1.5);
   else if (e.key === '-' || e.key === '_') zoomStep(1 / 1.5);
   else if (e.key === '0') zoomOut();
-  else if (e.key >= '1' && e.key <= '5') { const k = ORDEM[+e.key - 1]; if (focused !== k) enterFocus(k); }
+  else if (e.key >= '1' && e.key <= '5') { e.preventDefault(); clicarSala(ORDEM[+e.key - 1]); } // the room may put the focus in a field: the number does not go into it
 });
 
 // on-screen zoom controls
@@ -458,8 +460,7 @@ function focusTarget(k) {
   const dir = -shift;
   return { pos: [base[0] + SCREEN_RIGHT.x * dir, 0, base[2] + SCREEN_RIGHT.z * dir], zoom };
 }
-// silencioso: the guide only shows the room (the panel does not jump to it).
-function enterFocus(k, { silencioso = false } = {}) {
+function enterFocus(k) {
   if (focused === k) return;
   placas[focused]?.el.classList.remove('foco');
   focused = k;
@@ -469,9 +470,10 @@ function enterFocus(k, { silencioso = false } = {}) {
   const t = focusTarget(k);
   flyTo(t.pos, t.zoom, 950, { arc: 0.10 });
   placas[k]?.el.classList.add('foco');
-  if (!silencioso) ouvintesClique.forEach(f => f(k));
   syncOverviewBtn();
 }
+// What a click on a room asks for, always: the camera and, for who listens (src/janela.js), the window.
+function clicarSala(k) { enterFocus(k); ouvintesClique.forEach(f => f(k)); }
 function exitFocus(flyOut = true) {
   if (!focused) return;
   placas[focused]?.el.classList.remove('foco');
@@ -514,7 +516,7 @@ function smooth(a, b, x) { const t = clamp((x - a) / (b - a), 0, 1); return t * 
 function tickLOD() {
   const z = view.zoom;
   const limpo = document.body.classList.contains('limpo') || noPalco();
-  const rightEdge = innerWidth - (limpo ? 0 : 400 + 26);
+  const rightEdge = innerWidth - (limpo ? 0 : LARGURA_COLUNA + 26);
   const badgeScale = (1.02 - 0.3 * smooth(1.2, 2.6, z)) * clamp(innerHeight / 850, 0.85, 1) *
     Math.max(0.68, Math.min(1, (rightEdge - 16) / 1050));
   const gap = 24 * badgeScale;
@@ -570,7 +572,7 @@ window.ESC = { salas, cena: scene, camera, toScreen, portas, ilhas, placas: Obje
   focada: () => focused, view,
   // For the onboarding and the guide: lock the camera, show a room (null = the whole Oficina) and make its robot wave.
   travar: sim => { travada = sim; drag = null; },
-  apresentar: k => { acenando = k; if (k) enterFocus(k, { silencioso: true }); else if (focused) exitFocus(true); else enquadrar(); } };
+  apresentar: k => { acenando = k; if (k) enterFocus(k); else if (focused) exitFocus(true); else enquadrar(); } };
 
 /* ---------- boot ---------- */
 function resize() {

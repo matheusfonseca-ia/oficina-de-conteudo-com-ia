@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { escreverPNG } from '../lib/png.mjs';
 import { CHAVE_PFM, iniciarPostForMeFalso } from '../tests/fixtures/postforme-falso.mjs';
-import { abrir, captura, estiloPronto, pastaTemporaria } from './comum.mjs';
+import { abrir, abrirNaSala, captura, estiloPronto, fecharASala, pastaTemporaria } from './comum.mjs';
 
 const dados = pastaTemporaria('aprovacao'), pfm = await iniciarPostForMeFalso();
 Object.assign(process.env, { OFC_POSTFORME_URL: pfm.base, OFC_RELOGIO_MS: '700', OFC_PRAZO_48H_MS: '1500', OFC_PRAZO_7D_MS: '4000' });
@@ -23,7 +23,7 @@ let passo = 'abrir', id;
 try {
   await chamar('api/ideias').catch(() => {}); const outro = estiloPronto(app, 'Caderno'), noite = estiloPronto(app, 'Noite', { fundo: '#1c1a17', texto: '#f4efe4' }); void outro;
   id = await novo('Organizar a semana'); await page.goto(url); await page.waitForSelector('#novo-carrossel', { timeout: 5000 }); await etapaDe(id, 'aprovacao-pacote');
-  await page.click('#lista button:text-is("Ver os slides e aprovar")'); await page.waitForSelector(`${P} .slide-atual img`, { timeout: 5000 }); await assentar();
+  await page.click(`#lista [data-item="${id}"]:has-text("Aprovar carrossel")`); await page.waitForSelector(`${P} .slide-atual img`, { timeout: 5000 }); await assentar();
   ok(await page.locator(`${P} .tira [data-slide]`).count() === 6, 'a tela mostra os seis slides'); ok(/1 de 6/.test(await page.innerText(`${P} .slide-atual`)), 'e começa na capa');
   ok(await visivel(`${P} .ideia:has-text("Legenda 01")`) && await page.locator(`${P} .numeros-ideias button`).count() === 3, 'com as três legendas embaixo');
   ok(await page.locator(`${P} [data-acao="aprovar"]`).count() === 1, 'e um botão de aprovar só'); await captar('1280');
@@ -81,7 +81,7 @@ try {
   await page.waitForSelector(`${P} .aviso-sala:has-text("Fundo escuro é do estilo")`); delete process.env.OFC_TEST_CARROSSEL; await assentar(); ok((await textos()).join() === t0.join(), 'pedido que é do estilo não mexe nos slides e avisa');
   ok(await page.locator('#aviso').isHidden(), 'nenhum aviso de "está pronto" na frente de quem já está olhando');
   await page.click(`${P} button:text-is("Mudar o estilo")`); await page.waitForFunction(() => /^Caderno/.test(document.querySelector('#sec-edicao .slide-exemplo') ? document.querySelector('#sec-edicao h2, #sec-edicao h3').textContent : '')); ok(true, 'e o botão leva pro estilo dele');
-  await page.click('#secoes [data-secao="postagem"]'); await assentar();
+  await abrirNaSala(page, 'postagem', id); await assentar();
 
   passo = 'trocar o estilo';
   antes = await imagem(); await page.selectOption(`${P} [data-trocar-estilo]`, noite); await page.waitForFunction(a => document.querySelector('#sec-postagem .slide-atual img')?.getAttribute('src') !== a, antes); await assentar(); ok((await doServidor()).estilo.nome === 'Noite' && (await textos()).join() === t0.join(), 'troca o estilo inteiro sem mexer nos textos');
@@ -97,8 +97,8 @@ try {
     await page.fill(campo('titulo'), titulo); await assentar(); }
 
   passo = 'recusar e voltar';
-  await page.click(`${P} button:text-is("Recusar o carrossel")`); await etapaDe(id, 'cancelado'); await page.click('#secoes [data-secao="videos"]'); await page.click('#lista summary:has-text("Cancelados (1)")'); await page.click('#lista button:text-is("Voltar pro carrossel")'); await etapaDe(id, 'aprovacao-pacote');
-  await page.click('#lista button:text-is("Ver os slides e aprovar")'); await assentar(); ok((await textos()).join() === t0.join(), 'recusado, volta de Cancelados pra mesma tela'); ok(await page.locator('#aviso').isHidden(), 'abriu o carrossel, o aviso dele sai da frente');
+  await page.click(`${P} button:text-is("Recusar o carrossel")`); await etapaDe(id, 'cancelado'); await fecharASala(page); await page.click('#lista [data-chave="cancelados"]:has-text("Cancelados (1)")'); await page.click('#sec-edicao button:text-is("Voltar pro carrossel")'); await etapaDe(id, 'aprovacao-pacote');
+  await page.click('#sec-edicao [data-abrir="postagem"]'); await assentar(); ok((await textos()).join() === t0.join(), 'recusado, volta de Cancelados pra mesma tela'); ok(await page.locator('#aviso').isHidden(), 'abriu o carrossel, o aviso dele sai da frente');
   passo = 'aprovar pra postar na mão';
   await page.click(`${P} button:text-is("Aprovar")`); await etapaDe(id, 'pronto-pra-postar'); await page.waitForSelector(`${P} button:text-is("Já postei")`); ok(!(await page.locator(`${P} [data-campo-slide]`).count()) && await visivel(`${P} .slide-atual img`), 'aprovado, os slides ficam só pra ver');
   await page.click(`${P} button:text-is("Voltar e mudar")`); await etapaDe(id, 'aprovacao-pacote'); await page.waitForSelector(campo('titulo')); ok(true, '"Voltar e mudar" reabre a aprovação'); await assentar();
@@ -106,8 +106,8 @@ try {
   passo = 'publicar';
   await chamar('api/conexoes', { servico: 'postForMe', chave: CHAVE_PFM }); await page.waitForSelector(`${P} .publicar .rede`);
   ok(await page.isDisabled(`${P} .rede:has-text("YouTube") input`) && /não recebe carrossel/.test(await page.innerText(`${P} .publicar`)), 'rede que não recebe carrossel fica desligada, com o motivo'); ok(/sem música/.test(await page.innerText(`${P} .publicar`)), 'o Instagram avisa que sai sem música');
-  await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(300); ok(await page.evaluate(() => { const p = document.querySelector('#painel').getBoundingClientRect(); return p.left >= 0 && p.right <= innerWidth && document.querySelector('#painel').scrollWidth <= document.querySelector('#painel').clientWidth; }), 'no celular nada sai pra fora da tela'); await captar('390');
-  await page.evaluate(() => { document.querySelector('#painel').scrollTop = 1e6; }); await captar('390-fim'); await page.setViewportSize({ width: 1280, height: 800 }); await captar('publicar');
+  await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(300); ok(await page.evaluate(() => { const p = document.querySelector('.sala-caixa').getBoundingClientRect(), c = document.querySelector('#sala-corpo'); return p.left >= 0 && p.right <= innerWidth && c.scrollWidth <= c.clientWidth; }), 'no celular nada sai pra fora da tela'); await captar('390');
+  await page.evaluate(() => { document.querySelector('#sala-corpo').scrollTop = 1e6; }); await captar('390-fim'); await page.setViewportSize({ width: 1280, height: 800 }); await captar('publicar');
   for (const rede of ['TikTok', 'Instagram']) await page.check(`${P} .rede:has-text("${rede}") input`);
   await page.click(`${P} button:text-is("Publicar")`); await etapaDe(id, ['aguardando-numeros', 'analise', 'concluido']);
   ok(pfm.posts.length === 1 && pfm.posts[0].media.length === 6 && pfm.posts[0].media.map(m => Number(m.url.split('/').pop())).every((n, i, l) => !i || n > l[i - 1]), 'sai um post só, com as seis imagens na ordem');

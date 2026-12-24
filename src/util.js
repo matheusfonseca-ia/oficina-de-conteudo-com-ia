@@ -28,6 +28,12 @@ export function pintar(el, html) {
 }
 export const guardarRascunhos = el => el.addEventListener('input', e => { const c = e.target.dataset?.rascunho; if (c) rascunhos.set(c, e.target.value); });
 
+// "Enviando…" while a file goes up.
+export async function comAviso(nome, fn) {
+  const el = $('#envio'); el.textContent = `Enviando ${nome}…`; el.hidden = false;
+  try { return await fn(); } finally { el.hidden = true; }
+}
+
 // A short notice at the bottom of the screen, with an optional button.
 let sumir;
 // `de`: what it is about; opening that takes the notice out of the way.

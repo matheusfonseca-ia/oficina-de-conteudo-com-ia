@@ -4,7 +4,7 @@ import { api } from './api.js';
 import { validarPerfil } from '../lib/perfil.mjs';
 import { comoEditarDeNovo } from '../lib/ficha.mjs';
 import { ETAPAS, TELAS, preencher, lerRespostas, mostrarProdutos, editorDePastas, lerPastas } from './perfil-form.js';
-import { mostrarSecao } from './secoes.js';
+import { abrirSala } from './janela.js';
 import { registrarCamada, aoAbrir, aoFechar } from './camadas.js';
 import { $, esc, avisar } from './util.js';
 
@@ -25,7 +25,7 @@ export function iniciarFormularios() {
     const btn = $('#ideia-enviar'); btn.disabled = true;
     const pular = $('#ideia-pular').checked;
     // Skipping the research makes the video right away; otherwise the idea goes to the Pesquisa, which brings three.
-    try { await (pular ? api.post('/api/ideia', { tema, pularPesquisa: true }) : api.post('/api/pesquisas', { texto: tema })); e.target.reset(); fechar('#ideia'); mostrarSecao(pular ? 'videos' : 'ideias'); }
+    try { await (pular ? api.post('/api/ideia', { tema, pularPesquisa: true }) : api.post('/api/pesquisas', { texto: tema })); e.target.reset(); fechar('#ideia'); if (pular) await window.ESC.lerEstado(); else abrirSala('pesquisa', { chave: 'lista' }); }
     catch (err) { alert(err.message); }
     finally { btn.disabled = false; }
   });
@@ -135,7 +135,7 @@ function perguntar(id, resposta, quem) {
 // The name of the style that is being kept. '' = the Oficina gives one; undefined = gave up.
 export function nomearEstilo(v, quem) {
   $('#estilo-nome').value = ''; $('#estilo-titulo').textContent = v.estiloSalvo ? 'Atualizar o estilo guardado' : 'Guardar este estilo de edição';
-  $('#estilo-explica').textContent = v.estiloSalvo ? 'O estilo que saiu deste vídeo passa a ser como ele está agora. Deixe o nome em branco pra manter o que já tem.' : 'O formato, o visual, a música e os ajustes deste vídeo ficam guardados na aba Edição, pra usar nos próximos.';
+  $('#estilo-explica').textContent = v.estiloSalvo ? 'O estilo que saiu deste vídeo passa a ser como ele está agora. Deixe o nome em branco pra manter o que já tem.' : 'O formato, o visual, a música e os ajustes deste vídeo ficam guardados na sala Edição, pra usar nos próximos.';
   const r = perguntar('#guardar-estilo', () => $('#estilo-nome').value.trim(), quem); $('#estilo-nome').focus(); return r;
 }
 // "Editar de novo": one change on what exists, or another way from the recording. → { modo, texto } | undefined

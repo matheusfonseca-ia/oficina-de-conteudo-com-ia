@@ -2,18 +2,18 @@
 // draws and measures every slide), temp data folder, real Chrome/Edge.
 import fs from 'node:fs';
 import path from 'node:path';
-import { abrir, captura, pastaTemporaria } from './comum.mjs';
+import { abrir, abrirNaSala, captura, fecharASala, pastaTemporaria } from './comum.mjs';
 
 const dados = pastaTemporaria('carrossel');
 const { app, page, ok, ate, url, terminar } = await abrir({ dados });
-const visivel = s => page.locator(s).first().isVisible(), estado = fn => page.evaluate(fn), captar = nome => page.screenshot({ path: captura(`fumaca-carrossel-${nome}`) });
+const visivel = s => page.locator(s).first().isVisible(), captar = nome => page.screenshot({ path: captura(`fumaca-carrossel-${nome}`) });
 const chamar = async (caminho, corpo = {}) => { const r = await fetch(url + caminho, { method: 'POST', headers: { 'x-oficina': '1' }, body: JSON.stringify(corpo) }), b = await r.json(); if (!r.ok) throw new Error(b.erro); return b; };
 const etapaDe = (tema, etapa, timeout = 60_000) => page.waitForFunction(([t, e]) => window.ESC.ultimoEstado.videos.find(v => v.tema === t)?.etapa === e, [tema, etapa], { timeout });
-const cartao = tema => `#lista .ficha:has(h3:text-is("${tema}"))`;
+const cartao = tema => `#lista .linha:has(b:text-is("${tema}"))`, idDe = tema => page.evaluate(t => window.ESC.ultimoEstado.videos.find(v => v.tema === t).id, tema);
 let passo = 'abrir';
 try {
   await page.goto(url); await page.waitForSelector('#novo-carrossel', { timeout: 5000 });
-  ok(/^Conteúdos/.test(await page.innerText('#secoes [data-secao="videos"]')), 'a aba se chama Conteúdos');
+  ok(!(await page.locator('#painel [role="tab"], #painel form, #painel textarea').count()), 'a coluna não tem abas nem formulários');
 
   // ---- The window: a theme or a pasted text, the goal and where the call to action leads
   passo = 'janela do carrossel novo';
@@ -38,10 +38,10 @@ try {
   await page.unroute('**/api/carrosseis');
   passo = 'criar do tema';
   await page.click('#nc-criar'); await page.waitForSelector('#pedir-carrossel', { state: 'hidden' });
-  await etapaDe('Organizar a semana', 'esperando-estilo'); await page.waitForSelector(`${cartao('Organizar a semana')}:has-text("Crie o seu estilo de carrossel")`);
+  await etapaDe('Organizar a semana', 'esperando-estilo'); await page.waitForSelector(`${cartao('Organizar a semana')}:has-text("Criar estilo")`);
   ok(await visivel(`${cartao('Organizar a semana')} .selo-ideia:text-is("Carrossel")`), 'o cartão tem o selo Carrossel');
-  ok(await visivel('#lista .ficha.espera:has(h3:text-is("Organizar a semana"))'), 'sem estilo aprovado, ele espera você');
-  ok(!(await visivel('[data-acao="pular-postagem"]')), 'carrossel não oferece pular a postagem');
+  ok(await visivel('#lista .linha.espera:has(b:text-is("Organizar a semana"))'), 'sem estilo aprovado, ele espera você');
+  await page.click(cartao('Organizar a semana')); ok(/Crie o seu estilo de carrossel/.test(await page.innerText('#sec-edicao')), 'e abre na Edição, que pede o estilo'); ok(!(await visivel('[data-acao="pular-postagem"]')), 'carrossel não oferece pular a postagem'); await fecharASala(page);
   await page.click('#novo-carrossel'); ok(await page.inputValue('#nc-tema') === '', 'depois de criado, a janela abre limpa');
   await page.click('[data-chamada="comentar"]'); ok(await page.inputValue('#nc-palavra') === 'GUIA', 'e lembra a palavra do último');
   passo = 'criar de um texto colado';
@@ -51,38 +51,38 @@ try {
   await ate(page.waitForSelector(cartao('<b>Como cobrar</b>')), 'o texto colado vira carrossel, e o que tem nele aparece como texto');
   passo = 'cancelar e voltar';
   page.once('dialog', d => { ok(/carrossel/.test(d.message()) && !/vídeo/.test(d.message()), 'a pergunta de cancelar fala de carrossel'); d.accept(); });
-  await page.click(`${cartao('<b>Como cobrar</b>')} [data-acao="cancelar-edicao"]`); await etapaDe('<b>Como cobrar</b>', 'cancelado');
-  await page.waitForSelector('#lista summary:has-text("Cancelados (1)")');
+  await etapaDe('<b>Como cobrar</b>', 'esperando-estilo'); await page.click(cartao('<b>Como cobrar</b>')); await page.click('#sec-edicao [data-acao="cancelar-edicao"]'); await etapaDe('<b>Como cobrar</b>', 'cancelado');
+  await fecharASala(page); await page.waitForSelector('#lista [data-chave="cancelados"]:has-text("Cancelados (1)")');
 
   // ---- An idea becomes a video and a carousel
   passo = 'uma ideia vira os dois';
   const banco = app.pesquisador.banco, pastaId = banco.pastas()[0].id, pedido = banco.criarPedido({ tipo: 'ideias', pastaId, texto: 'x' });
   banco.entregar(pedido.id, [{ pastaId, titulo: 'Cobrar sem medo', abertura: 'Você cobra pouco?', porQueDeuCerto: 'b', porQueServe: 'c', referencia: null, objetivo: 'vender' }]);
-  await page.click('#secoes [data-secao="ideias"]'); await page.click('#sec-ideias .pasta:has(.conta)'); await page.waitForSelector('#sec-ideias .ideia');
-  ok(await visivel('#sec-ideias button:text-is("Fazer vídeo")') && await visivel('#sec-ideias button:text-is("Fazer carrossel")'), 'a ideia tem Fazer vídeo e Fazer carrossel');
+  await page.waitForSelector('#lista [data-chave="ideias"]'); await abrirNaSala(page, 'pesquisa'); await page.waitForSelector('#sec-pesquisa .ideia');
+  ok(await visivel('#sec-pesquisa button:text-is("Fazer vídeo")') && await visivel('#sec-pesquisa button:text-is("Fazer carrossel")'), 'a ideia tem Fazer vídeo e Fazer carrossel');
   await captar('ideia');
-  await page.click('#sec-ideias button:text-is("Fazer carrossel")');
+  await page.click('#sec-pesquisa button:text-is("Fazer carrossel")');
   ok(await page.isChecked('[data-objetivo="vender"]') && !(await visivel('#nc-tema')) && !(await visivel('[data-de="texto"]')), 'da ideia, a janela abre com o objetivo sugerido e não pede tema');
-  await page.click('#nc-criar'); await page.waitForSelector('#sec-ideias button:text-is("Ver o carrossel")');
-  ok(await visivel('#sec-ideias button:text-is("Fazer vídeo")') && await visivel('#sec-ideias .selo-ideia:text-is("Virou carrossel")'), 'virou carrossel e ainda dá pra fazer o vídeo');
-  await page.click('#sec-ideias button:text-is("Fazer vídeo")'); await page.waitForSelector('#sec-ideias button:text-is("Ver o vídeo")');
-  ok(await visivel('#sec-ideias .selo-ideia:text-is("Virou vídeo e carrossel")') && await visivel('#sec-ideias button:text-is("Ver o carrossel")'), 'a mesma ideia vira os dois');
-  await page.click('#sec-ideias button:text-is("Ver o carrossel")'); await page.waitForSelector('#lista .ficha h3:text-is("Cobrar sem medo")');
-  ok(await visivel('#lista .ficha:has(h3:text-is("Cobrar sem medo")) .selo-ideia:text-is("Vídeo")'), 'o cartão do vídeo tem o selo Vídeo');
+  await page.click('#nc-criar'); await page.waitForSelector('#sec-pesquisa button:text-is("Ver o carrossel")');
+  ok(await visivel('#sec-pesquisa button:text-is("Fazer vídeo")') && await visivel('#sec-pesquisa .selo-ideia:text-is("Virou carrossel")'), 'virou carrossel e ainda dá pra fazer o vídeo');
+  await page.click('#sec-pesquisa button:text-is("Fazer vídeo")'); await page.waitForSelector('#sec-pesquisa button:text-is("Ver o vídeo")');
+  ok(await visivel('#sec-pesquisa .selo-ideia:text-is("Virou vídeo e carrossel")') && await visivel('#sec-pesquisa button:text-is("Ver o carrossel")'), 'a mesma ideia vira os dois');
+  await page.click('#sec-pesquisa button:text-is("Ver o carrossel")'); await page.waitForSelector('#sala-corpo section:visible .nome-pasta:text-is("Cobrar sem medo")');
+  await fecharASala(page); ok(await visivel(`${cartao('Cobrar sem medo')} .selo-ideia:text-is("Vídeo")`), 'o cartão do vídeo tem o selo Vídeo');
 
   // ---- With a style, it goes on by itself up to the approval; then it is in Prontos
   passo = 'com o estilo aprovado, monta sozinho';
   const { id: estilo } = await chamar('api/estilos-de-carrossel');
   await app.desenhista.esperarOcioso(); await chamar(`api/estilos-de-carrossel/${estilo}/aprovar`);
-  await etapaDe('Organizar a semana', 'aprovacao-pacote'); await page.waitForSelector(`${cartao('Organizar a semana')} .mini img`);
-  ok(await page.evaluate(() => { const i = document.querySelector('#lista .ficha .mini img'); return i.complete && i.naturalWidth === 1080; }), 'o cartão mostra a capa');
-  ok(await visivel(`${cartao('Organizar a semana')} button:text-is("Ver os slides e aprovar")`), 'e leva pros slides');
-  await captar('conteudos');
+  await etapaDe('Organizar a semana', 'aprovacao-pacote'); await page.click(`${cartao('Organizar a semana')}:has-text("Aprovar carrossel")`);
+  await ate(page.waitForSelector('#sec-postagem .slide-atual img'), 'o cartão leva pros slides'); await page.click('#sec-postagem .voltar');
+  await ate(page.waitForFunction(() => { const i = document.querySelector('#sec-postagem .pasta .mini img'); return i?.complete && i.naturalWidth === 1080; }), 'na lista, ele mostra a capa');
+  await captar('conteudos'); await fecharASala(page);
   passo = 'prontos';
-  const id = await estado(() => window.ESC.ultimoEstado.videos.find(v => v.tema === 'Organizar a semana').id);
-  ok(!(await visivel('.vitrine')), 'antes de aprovar, não está em Prontos');
+  const id = await idDe('Organizar a semana');
+  ok(!(await visivel('#lista [data-acao-lista="historico"]')), 'antes de aprovar, não está em Prontos');
   for (const tipo of ['aprovou', 'postado']) await chamar(`api/videos/${id}/evento`, { tipo });
-  await page.waitForSelector('#lista .grupo:has-text("Prontos (1)")'); await page.click('.vitrine button'); await page.waitForSelector('#hist-video .slides-prontos img');
+  await page.click('#lista [data-acao-lista="historico"]:has-text("Prontos (1)")'); await page.waitForSelector('#hist-video .slides-prontos img');
   ok(await visivel('#hist-titulo:text-is("Prontos")') && /6 slides/.test(await page.innerText('#hist-dados')), 'em Prontos ele aparece com os slides');
   const slide = () => page.getAttribute('#hist-video .slides-prontos img', 'src'), capa = await slide();
   await page.click('#hist-video [aria-label="Próximo slide"]'); ok(await slide() !== capa && /2 de 6/.test(await page.innerText('#hist-video')), 'as setas passam os slides');

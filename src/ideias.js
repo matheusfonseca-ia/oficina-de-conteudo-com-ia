@@ -1,9 +1,14 @@
-// The Ideias and Roteiros sections of the panel: the idea bank (lib/banco-de-ideias.mjs), read again only when its `rev` changes.
-// An idea never leaves its folder: approved ones stay marked, refused ones go to "Recusadas".
+// The room of Pesquisa: the idea bank (lib/banco-de-ideias.mjs), read again only when its `rev` changes, and the videos that still
+// have a reference to find or to choose. The new scripts and the models of the bank are drawn here too, for the Roteiro
+// (src/roteiro.js) to show. An idea never leaves its folder: approved ones stay marked, refused ones go to "Recusadas".
 import { api } from './api.js';
-import { $, esc, urlSegura, pintar, guardarRascunhos, rascunho, esquecer, avisar, dois, plural } from './util.js';
+import { esperandoVoce, salaDoVideo } from '../lib/esperando.mjs';
+import { textoDaEspera } from '../lib/ficha.mjs';
+import { agir } from './acoes.js';
+import { ajuste, blocoDeErro, criarSecao, grupo, pastaDoVideo, pastas, pularPostagem, trabalho, trilha, voltar } from './cartoes.js';
+import { $, esc, urlSegura, rascunho, esquecer, avisar, dois, plural } from './util.js';
 import { abrirLeitura, abrirChefe } from './formularios.js';
-import { mostrarSecao, secaoAtual, aoMudarSecao } from './secoes.js';
+import { abrirSala, aoAbrirItem, aoMudarSala, salaAberta } from './janela.js';
 import { perguntarCarrossel } from './novo-carrossel.js';
 
 const ESTILO = 'estilo'; // the "folder" of the scripts born from a model (pastaId null)
@@ -14,6 +19,7 @@ const modificando = new Set();          // ideas with the "what to change" field
 const novasAqui = new Set();            // unseen ideas of the folder that is open (the server already marked them as seen)
 const esperandoRoteiro = new Set();     // scripts the student asked for: a notice when they are ready
 let irPraVideo = () => {};              // set by the panel
+let s = null, sRoteiro = null;          // the sections of the two rooms (criarSecao)
 
 const chaveDa = i => i.pastaId ?? ESTILO;
 const daPasta = chave => banco.ideias.filter(i => chaveDa(i) === chave).sort((a, b) => a.numero - b.numero);
@@ -81,8 +87,24 @@ function pedidosHtml(tipo, filtro = () => true) {
   }).join('');
 }
 
-function htmlDasIdeias() {
+// ---- the videos in this room: the ones that still have a reference to find, or to choose (fichas from before the idea bank) ----
+function referencias(v) {
+  const itens = (v.pesquisa?.referencias || []).map((r, i) => `<li><a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">${esc(r.titulo)}</a>${r.criador ? ` <span class="etapa">${esc(r.criador)}</span>` : ''}
+    <div class="etapa">${esc(r.porQueFuncionou)}</div><button data-acao="referencia" data-indice="${i}">Usar esta</button></li>`).join('');
+  return `<ol class="refs">${itens}</ol>${ajuste(v, 'Quer outras? Ex.: mais vídeos de humor, só em português')}
+    <div class="acoes"><button data-acao="revisar">Buscar outras</button><button data-acao="sem-referencia">Seguir sem referência</button></div>`;
+}
+const doVideo = v => `<div data-id="${esc(v.id)}">${voltar(v.tema || v.id, textoDaEspera(v))}${trilha(v)}<div class="ficha">${v.erro ? blocoDeErro(v) : v.etapa === 'escolha-referencia' && !v.trabalhando ? referencias(v) : trabalho(v)}</div>${pularPostagem(v)}</div>`;
+function videosNaSala(e) {
+  const daqui = e.videos.filter(v => salaDoVideo(v) === 'pesquisa'), espera = daqui.filter(v => v.erro || esperandoVoce(v, e));
+  return grupo('Esperando você', pastas(espera.map(v => pastaDoVideo(v, true)))) + grupo('Trabalhando', pastas(daqui.filter(v => !espera.includes(v)).map(v => pastaDoVideo(v))));
+}
+
+function htmlDasIdeias(_, e) {
+  const v = e.videos.find(x => x.id === s.aberta); if (v) return doVideo(v);
+  s.aberta = null; if (!banco) return '';
   const pasta = banco.pastas.find(p => p.id === pastaAberta);
+  marcarVistas(pasta?.id);
   if (!pasta) {
     pastaAberta = null;
     const pastas = banco.pastas.map(p => {
@@ -91,7 +113,7 @@ function htmlDasIdeias() {
     }).join('');
     return `<form class="ficha nova-pesquisa" data-pesquisa=""><h3>Pesquisa nova</h3><textarea data-rascunho="pesquisa" rows="3" maxlength="300" placeholder="O que você quer pesquisar? Ex.: como vender mais no WhatsApp" aria-label="O que você quer pesquisar"></textarea>
       <div class="acoes"><button class="forte">Pesquisar</button></div>${apifyLigado ? '' : '<button type="button" class="link" data-ligar="apify">Quer ver as views de cada vídeo? Ligue o Apify (opcional)</button>'}</form>`
-      + pedidosHtml('ideias') + `<div class="grupo">Suas pastas<button data-editar-pastas>Mudar pastas</button></div><div class="pastas">${pastas}</div>`;
+      + videosNaSala(e) + pedidosHtml('ideias') + `<div class="grupo">Suas pastas<button data-editar-pastas>Mudar pastas</button></div><div class="pastas">${pastas}</div>`;
   }
   const vazia = !daPasta(pasta.id).length;
   return `<button class="link voltar" data-pasta-abrir="">‹ Todas as pastas</button><h2 class="nome-pasta">${esc(pasta.nome)}</h2>${pasta.sobre ? `<div class="etapa">${esc(pasta.sobre)}</div>` : ''}`
@@ -99,7 +121,10 @@ function htmlDasIdeias() {
     + `<form class="ficha nova-pesquisa" data-pesquisa="${esc(pasta.id)}"><h3>${vazia ? 'Buscar ideias pra esta pasta' : 'Buscar mais ideias pra esta pasta'}</h3><textarea data-rascunho="pesquisa-${esc(pasta.id)}" rows="2" maxlength="300" placeholder="Quer um assunto específico? Pode deixar em branco" aria-label="Assunto (opcional)"></textarea><div class="acoes"><button${vazia ? ' class="forte"' : ''}>Pesquisar</button></div></form>`;
 }
 
-function htmlDosRoteiros() {
+// The new scripts and the models, on the list of the Roteiro.
+export function htmlDosRoteiros() {
+  if (!banco) return '';
+  marcarVistas(ESTILO);
   const modelos = banco.modelos.map(m => {
     const ocupado = banco.pedidos.some(p => p.tipo === 'estilo' && p.modeloId === m.id && p.estado === 'fila'), id = `data-id="${esc(m.id)}"`;
     return `<form class="ficha modelo" data-modelo-form="${esc(m.id)}"><h3>${esc(m.roteiro.titulo)}</h3><div class="etapa">“${esc(m.roteiro.gancho)}”</div>
@@ -113,17 +138,15 @@ function htmlDosRoteiros() {
       : '<div class="etapa explica">Ainda não tem nenhum. Quando um roteiro ficar com a sua cara, clique em <b>Aprovar e usar como estilo</b>. Ele aparece aqui, e o Roteiro passa a escrever parecido.</div>');
 }
 
-function desenhar() {
-  if (!banco) return;
-  // What is on screen counts as seen. The mark stays until the student leaves the folder.
-  const visivel = !document.body.classList.contains('palco') && (secaoAtual() === 'roteiros' ? ESTILO : secaoAtual() === 'ideias' ? pastaAberta : null);
-  if (visivel) {
-    const novas = daPasta(visivel).filter(i => !i.vista && !novasAqui.has(i.id));
-    if (novas.length) { novas.forEach(i => { novasAqui.add(i.id); i.vista = true; }); api.post(`/api/pastas/${encodeURIComponent(visivel)}/vistas`).catch(e => console.warn('vistas:', e.message)); }
-  }
-  pintar($('#sec-ideias'), htmlDasIdeias());
-  pintar($('#sec-roteiros'), htmlDosRoteiros());
+const desenhar = () => { s.desenhar(); sRoteiro.desenhar(); }; // only the room on the screen draws
+// What is being drawn counts as seen. The mark stays until the student leaves the folder.
+function marcarVistas(chave) {
+  if (!chave || document.body.classList.contains('palco')) return;
+  const novas = daPasta(chave).filter(i => !i.vista && !novasAqui.has(i.id));
+  if (novas.length) { novas.forEach(i => { novasAqui.add(i.id); i.vista = true; }); api.post(`/api/pastas/${encodeURIComponent(chave)}/vistas`).catch(e => console.warn('vistas:', e.message)); }
 }
+// The list of a room, with nothing open over it.
+const naLista = sala => salaAberta() === sala && !(sala === 'pesquisa' ? s : sRoteiro).aberta;
 
 function avisarNovidades(antes) {
   const conhecidas = new Map(antes.ideias.map(i => [i.id, i])), chegaram = banco.ideias.filter(i => !conhecidas.has(i.id));
@@ -134,20 +157,16 @@ function avisarNovidades(antes) {
     if (!i?.roteiro) continue;
     // Still on that idea, doing nothing else: the script opens by itself. Otherwise, a notice with the way there.
     const parado = !document.querySelector('.janela.aberta') && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName);
-    if (parado && esperandoRoteiro.size === 0 && secaoAtual() === 'ideias' && pastaAberta === i.pastaId && naTela.get(chaveDa(i)) === i.id) abrirLeitura(roteiroDa(i));
+    if (parado && esperandoRoteiro.size === 0 && naLista('pesquisa') && pastaAberta === i.pastaId && naTela.get(chaveDa(i)) === i.id) abrirLeitura(roteiroDa(i));
     else avisar(`O roteiro da ${nomeDa(i)} está pronto.`, 'Ler', () => abrirLeitura(roteiroDa(i)));
   }
   if (!chegaram.length) return;
   const primeira = chegaram[0], estilo = primeira.pastaId === null;
-  // On another folder (or section): a notice with the way there. Already looking at it: just jump to the first new one.
-  if (estilo ? secaoAtual() === 'roteiros' : secaoAtual() === 'ideias' && pastaAberta === primeira.pastaId) { if (!modificando.size) naTela.set(chaveDa(primeira), primeira.id); return; }
+  // On another folder (or room): a notice with the way there. Already looking at it: just jump to the first new one.
+  if (estilo ? naLista('roteiro') : naLista('pesquisa') && pastaAberta === primeira.pastaId) { if (!modificando.size) naTela.set(chaveDa(primeira), primeira.id); return; }
   avisar(estilo ? plural(chegaram.length, 'roteiro novo chegou.', 'roteiros novos chegaram.') : plural(chegaram.length, 'ideia nova chegou.', 'ideias novas chegaram.'), 'Ver', () => abrirIdeia(primeira));
 }
-function abrirIdeia(i) {
-  if (i.pastaId !== null) abrirPasta(i.pastaId);
-  naTela.set(chaveDa(i), i.id);
-  mostrarSecao(i.pastaId === null ? 'roteiros' : 'ideias');
-}
+const abrirIdeia = i => abrirSala(i.pastaId === null ? 'roteiro' : 'pesquisa', { chave: `ideia:${i.id}` });
 function abrirPasta(id) {
   pastaAberta = id || null; novasAqui.clear();
   const nova = pastaAberta && daPasta(pastaAberta).find(i => !i.vista && i.status === 'nova');
@@ -203,39 +222,63 @@ async function pesquisar(form) {
   esquecer(chave); form.querySelector('textarea').value = '';
 }
 
+// The clicks of the bank, in the two rooms. What is not from here (data-acao) belongs to a video.
+function cliqueNasIdeias(d, b) {
+  if (d.acao) return void agir(b);
+  if (d.pastaAbrir !== undefined) { abrirPasta(d.pastaAbrir); desenhar(); $('#sala-corpo').scrollTop = 0; }
+  else if (d.editarPastas !== undefined) abrirChefe('pastas').catch(err => avisar(err.message));
+  else if (d.ligar) abrirChefe('conexoes', d.ligar).catch(err => avisar(err.message));
+  else if (d.pedido) fazer(() => api.post(`/api/pesquisas/${encodeURIComponent(d.id)}/${d.pedido}`), b);
+  else if (d.modelo === 'ler') abrirLeitura(banco.modelos.find(m => m.id === d.id)?.roteiro);
+  else if (d.modelo === 'tirar') { if (confirm('Tirar este modelo? O Roteiro para de seguir o jeito dele. O vídeo dele continua na Oficina.')) fazer(() => api.del(`/api/modelos/${encodeURIComponent(d.id)}`), b); }
+  else if (d.ideia === 'todas') fazer(async () => { const alvo = daPasta(d.id).filter(i => i.status === 'nova' && !i.roteiro && !i.trabalho); await api.post(`/api/pastas/${encodeURIComponent(d.id)}/roteiros`); avisar(`O Roteiro vai escrever ${plural(alvo.length, 'roteiro', 'roteiros')}, um de cada vez.`); }, b);
+  else if (d.ideia) {
+    const i = banco.ideias.find(x => x.id === d.id); if (!i) return;
+    const r = ['abrir', 'ler', 'video', 'ver-carrossel', 'modificar', 'cancelar-mudanca'].includes(d.ideia);
+    if (r) { ACOES[d.ideia](i); desenhar(); if (d.ideia === 'modificar') $(`[data-rascunho="modificar-${CSS.escape(i.id)}"]`)?.focus(); }
+    else fazer(() => ACOES[d.ideia](i), b);
+  }
+}
+const enviarNasIdeias = f => {
+  const btn = f.querySelector('button.forte, button');
+  if (f.dataset.pesquisa !== undefined) fazer(() => pesquisar(f), btn);
+  else if (f.dataset.modeloForm) { const c = 'estilo-' + f.dataset.modeloForm; fazer(async () => { await api.post(`/api/modelos/${encodeURIComponent(f.dataset.modeloForm)}/gerar`, { texto: rascunho(c) }); esquecer(c); f.querySelector('input').value = ''; }, btn); }
+};
+// The section of a room that shows the bank: Pesquisa and Roteiro.
+export function criarSalaComIdeias(sala, opcoes) {
+  const secao = criarSecao(sala, { clique: cliqueNasIdeias, enviar: enviarNasIdeias, tem: v => salaDoVideo(v) === sala, ...opcoes });
+  secao.el.addEventListener('toggle', e => { const n = e.target.dataset?.guardado; if (n) abertos[e.target.open ? 'add' : 'delete'](n); }, true);
+  // Enter sends the search (Shift+Enter breaks a line).
+  secao.el.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.target.matches('.nova-pesquisa textarea')) { e.preventDefault(); e.target.form.requestSubmit(); } });
+  return secao;
+}
+
+// Where what waits without being a video is solved. → the selector of what to bring into view.
+const COM_PROBLEMA = '.pedido:has(.erro)', aberta = i => i.status === 'nova';
+function mostrarIdeia({ chave }, daSala) {
+  const lista = (banco?.ideias || []).filter(i => aberta(i) && daSala(i)), id = chave?.startsWith('ideia:') && chave.slice(6);
+  const i = id ? lista.find(x => x.id === id) : ['erro-ideias', 'erro-roteiros'].includes(chave) ? lista.find(x => x.erro) : null; if (!i) return null;
+  if (i.pastaId !== null) abrirPasta(i.pastaId);
+  naTela.set(chaveDa(i), i.id); return '.ideia';
+}
+export function mostrarNosRoteiros(pedido) {
+  const { chave } = pedido, nova = chave === 'roteiros' && banco && daPasta(ESTILO).find(i => aberta(i) && !i.vista); if (nova) naTela.set(ESTILO, nova.id);
+  return mostrarIdeia(pedido, i => i.pastaId === null) || { roteiros: '.ideia', 'erro-pedidos-de-roteiro': COM_PROBLEMA, modelos: '.modelo' }[chave];
+}
+
 export function iniciarIdeias({ verVideo }) {
   irPraVideo = verVideo;
-  for (const el of [$('#sec-ideias'), $('#sec-roteiros')]) {
-    guardarRascunhos(el);
-    el.addEventListener('toggle', e => { const n = e.target.dataset?.guardado; if (n) abertos[e.target.open ? 'add' : 'delete'](n); }, true);
-    el.addEventListener('submit', e => {
-      e.preventDefault();
-      const f = e.target, btn = f.querySelector('button.forte, button');
-      if (f.dataset.pesquisa !== undefined) fazer(() => pesquisar(f), btn);
-      else if (f.dataset.modeloForm) { const c = 'estilo-' + f.dataset.modeloForm; fazer(async () => { await api.post(`/api/modelos/${encodeURIComponent(f.dataset.modeloForm)}/gerar`, { texto: rascunho(c) }); esquecer(c); f.querySelector('input').value = ''; }, btn); }
-    });
-    // Enter sends the search (Shift+Enter breaks a line).
-    el.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.target.matches('.nova-pesquisa textarea')) { e.preventDefault(); e.target.form.requestSubmit(); } });
-    el.addEventListener('click', e => {
-      const b = e.target.closest('button'); if (!b || b.disabled) return;
-      const d = b.dataset;
-      if (d.pastaAbrir !== undefined) { abrirPasta(d.pastaAbrir); desenhar(); $('#painel').scrollTop = 0; }
-      else if (d.editarPastas !== undefined) abrirChefe('pastas').catch(err => avisar(err.message));
-      else if (d.ligar) abrirChefe('conexoes', d.ligar).catch(err => avisar(err.message));
-      else if (d.pedido) fazer(() => api.post(`/api/pesquisas/${encodeURIComponent(d.id)}/${d.pedido}`), b);
-      else if (d.modelo === 'ler') abrirLeitura(banco.modelos.find(m => m.id === d.id)?.roteiro);
-      else if (d.modelo === 'tirar') { if (confirm('Tirar este modelo? O Roteiro para de seguir o jeito dele. O vídeo dele continua em Conteúdos.')) fazer(() => api.del(`/api/modelos/${encodeURIComponent(d.id)}`), b); }
-      else if (d.ideia === 'todas') fazer(async () => { const alvo = daPasta(d.id).filter(i => i.status === 'nova' && !i.roteiro && !i.trabalho); await api.post(`/api/pastas/${encodeURIComponent(d.id)}/roteiros`); avisar(`O Roteiro vai escrever ${plural(alvo.length, 'roteiro', 'roteiros')}, um de cada vez.`); }, b);
-      else if (d.ideia) {
-        const i = banco.ideias.find(x => x.id === d.id); if (!i) return;
-        const r = ['abrir', 'ler', 'video', 'ver-carrossel', 'modificar', 'cancelar-mudanca'].includes(d.ideia);
-        if (r) { ACOES[d.ideia](i); desenhar(); if (d.ideia === 'modificar') $(`[data-rascunho="modificar-${CSS.escape(i.id)}"]`)?.focus(); }
-        else fazer(() => ACOES[d.ideia](i), b);
-      }
-    });
-  }
-  // Leaving a section forgets which ideas were "new".
-  aoMudarSecao(() => { novasAqui.clear(); desenhar(); });
+  aoMudarSala(() => novasAqui.clear()); // before the sections draw: leaving a room forgets which ideas were "new"
+  s = criarSalaComIdeias('pesquisa', { html: htmlDasIdeias });
+  aoAbrirItem('pesquisa', ({ item, chave }) => {
+    s.aberta = item; abrirPasta(null); if (item) return null;
+    // New ideas of a single folder: straight to it. Of several, the list says which ones.
+    const comNovas = chave === 'ideias' ? [...new Set((banco?.ideias || []).filter(i => aberta(i) && i.pastaId !== null && !i.vista).map(i => i.pastaId))] : [];
+    if (comNovas.length === 1) { abrirPasta(comNovas[0]); return null; }
+    return mostrarIdeia({ chave }, i => i.pastaId !== null) || (chave === 'erro-pesquisa' ? COM_PROBLEMA : null);
+  });
+  return s;
 }
-// The room of Pesquisa on the scene, and the end of the guide.
-export function abrirPesquisa() { mostrarSecao('ideias'); if (!pastaAberta) $('#sec-ideias [data-rascunho="pesquisa"]')?.focus({ preventScroll: true }); }
+export const ligarRoteiro = secao => { sRoteiro = secao; };
+// The room of Pesquisa on the scene, and the end of the guide: ready to type, when nothing in there waits.
+export function abrirPesquisa() { abrirSala('pesquisa'); if (naLista('pesquisa') && !pastaAberta) $('#sec-pesquisa [data-rascunho="pesquisa"]')?.focus({ preventScroll: true }); }

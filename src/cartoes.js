@@ -1,8 +1,10 @@
-// The structure shared by Edição, Postagem and Análise, the same one of the Ideias: a folder for each video and, inside it,
-// one card at a time with arrows and all the numbers on top. Each section says what its folders and cards are.
+// The structure shared by the rooms: a folder for each video and, inside it, one card at a time with arrows and all the numbers
+// on top. Each room says what its folders and cards are. Also what a video shows the same way wherever it is.
 import { $, esc, dois, pintar, guardarRascunhos, avisar } from './util.js';
-import { ehCarrossel } from '../lib/ficha.mjs';
-import { mostrarSecao, secaoAtual, aoMudarSecao } from './secoes.js';
+import { ETAPAS, ehCarrossel, podeDesfazer, podeVoltarPraAprovacao, salaDaEtapa, textoDaEspera } from '../lib/ficha.mjs';
+import { salaDoVideo } from '../lib/esperando.mjs';
+import { NOMES, ORDEM } from './layout.js';
+import { aoMudarSala, mostrarSala, salaAberta } from './janela.js';
 
 export const campo = (rotulo, html) => (html ? `<div class="campo"><dt>${rotulo}</dt><dd>${html}</dd></div>` : '');
 export const grupo = (nome, html) => (html ? `<div class="grupo">${nome}</div>${html}` : '');
@@ -21,6 +23,34 @@ export function pasta({ id, nome, etapa = '', sobre = '', conta = '', img = '', 
 export const pastas = lista => (lista.length ? `<div class="pastas">${lista.map(pasta).join('')}</div>` : '');
 export const voltar = (nome, sobre = '', para = '') => `<button class="link voltar" data-pasta="${esc(para)}" data-foco="voltar">‹ Voltar</button><h2 class="nome-pasta">${esc(nome)}</h2>${sobre ? `<div class="etapa">${esc(sobre)}</div>` : ''}`;
 
+// ---- a video, in whatever room it is ----
+export function trilha(v) {
+  const sala = salaDaEtapa(v.etapa === 'cancelado' ? v.canceladoDe : v.etapa);
+  // Esperando a gravação: o roteiro está feito e a edição ainda não começou.
+  const atual = sala === 'gravacao' ? ORDEM.indexOf('roteiro') + 0.5 : ORDEM.indexOf(sala);
+  return '<div class="trilha">' + ORDEM.map((s, i) => {
+    // A carousel that did not come from an idea never went through the Pesquisa.
+    const cls = v.pular.includes(s) || (s === 'pesquisa' && ehCarrossel(v) && !v.ideiaId) ? 'pulada' : v.etapa === 'concluido' || i < atual ? 'feita' : i === atual && v.etapa !== 'cancelado' ? 'aqui' : '';
+    return `<i class="${cls}" title="${NOMES[s]}"></i>`;
+  }).join('') + '</div>';
+}
+export const barra = v => (v.andamento ? `<div class="barra"><b style="width:${Math.round(v.andamento.progresso * 100)}%"></b></div>` : '');
+export const ajuste = (v, dica) => `<textarea data-campo="revisao" data-rascunho="revisao-${esc(v.id)}" placeholder="${dica}" aria-label="O que mudar"></textarea>`;
+export const trabalho = v => `<div class="trabalho">${esc(v.andamento?.mensagem || textoDaEspera(v))}…</div>${barra(v)}`;
+// What went wrong and every way out of it.
+export const blocoDeErro = v => `<div class="erro">${esc(v.erro.mensagem)}</div><div class="acoes"><button class="forte" data-acao="tentar">Tentar de novo</button>${podeDesfazer(v) ? '<button data-acao="desfazer-carrossel">Desfazer</button>' : ''}${v.etapa === 'publicando' && podeVoltarPraAprovacao(v.publicacao) ? '<button data-acao="voltar-pra-aprovacao">Voltar pra aprovação</button>' : ''}${v.erro.sala === 'pesquisa' ? '<button data-acao="pular-pesquisa">Seguir sem pesquisa</button>' : ''}</div>`;
+// For any video that has not got to the Postagem yet.
+export const pularPostagem = v => (!ehCarrossel(v) && ORDEM.indexOf(salaDaEtapa(v.etapa)) < ORDEM.indexOf('postagem') && ETAPAS[v.etapa].tipo !== 'fim' && !v.pular.includes('postagem')
+  ? '<div class="acoes"><button data-acao="pular-postagem">Pular postagem (eu mesmo posto)</button></div>' : '');
+// The folder of a video on the list of its room.
+export const pastaDoVideo = (v, espera = false) => ({ id: v.id, nome: v.tema || v.id, espera, sobre: ehCarrossel(v) ? 'Carrossel' : '', etapa: v.erro ? 'Precisa de você' : v.andamento?.mensagem || textoDaEspera(v) });
+// The video on the screen went on to another room by itself: say where, with the way there.
+export function foiPraOutraSala(v) {
+  const sala = salaDoVideo(v), destino = v.etapa === 'cancelado' ? 'Cancelados' : sala ? NOMES[sala] : 'Prontos';
+  const pra = destino === NOMES.roteiro ? 'pro' : 'pra', ir = sala ? `<button class="forte" data-abrir="${sala}" data-item="${esc(v.id)}">Ir ${pra} ${destino}</button>` : '<button class="forte" data-acao="assistir">Ver em Prontos</button>';
+  return `<div data-id="${esc(v.id)}">${voltar(v.tema || v.id, v.erro?.mensagem || v.andamento?.mensagem || textoDaEspera(v))}<div class="ficha"><h3>Foi ${pra} ${destino}</h3><div class="acoes">${ir}</div></div></div>`;
+}
+
 // `cartoes`: [{ id, numero, nome, selo, ok, corpo, acoes }]. `atual`: the id on screen.
 export function leitor(cartoes, atual) {
   const pos = Math.max(0, cartoes.findIndex(c => c.id === atual)), c = cartoes[pos];
@@ -33,18 +63,20 @@ export function leitor(cartoes, atual) {
 export const selo = (texto, ok = false) => `<span class="selo-ideia${ok ? ' ok' : ''}">${esc(texto)}</span>`;
 export const decisao = botoes => `<div class="decisao">${botoes.join('')}</div>`;
 
-// One section of the panel. `html(s, estado)` draws it; `s.aberta` is the open folder, `s.naTela` (folder → card) what is on
-// screen and `s.modificando` the cards with the "what to change" field open. `clique(d, botao)` gets the other buttons.
-export function criarSecao(secao, { html, clique, depois = null, aoTrocar = null, enviar = null }) {
+// What one room shows inside the window. `html(s, estado)` draws it; `s.aberta` is the open folder, `s.naTela` (folder → card) what
+// is on screen and `s.modificando` the cards with the "what to change" field open. `clique(d, botao)` gets the other buttons.
+// `tem(v)`: the video still belongs here (otherwise the room says where it went).
+export function criarSecao(secao, { html, clique, tem, depois = null, aoTrocar = null, enviar = null }) {
   const el = $(`#sec-${secao}`); let compondo = false; // between the accent and its letter a repaint would lose the accent
   const s = { aberta: null, naTela: new Map(), modificando: new Set(), el };
   s.desenhar = () => {
     const estado = window.ESC.ultimoEstado;
-    if (!estado || secaoAtual() !== secao || compondo) return;
+    if (!estado || salaAberta() !== secao || compondo) return;
     if (el.contains(document.activeElement) && document.activeElement.matches('input[type="datetime-local"], input[type="color"]')) return; // choosing the time or the colour: wait
-    pintar(el, html(s, estado)); depois?.(el, estado);
+    const v = estado.videos.find(x => x.id === s.aberta);
+    pintar(el, v && !tem(v) ? foiPraOutraSala(v) : html(s, estado)); depois?.(el, estado);
   };
-  s.abrir = (id, cartao = null) => { s.aberta = id || null; if (id && cartao !== null) s.naTela.set(id, String(cartao)); s.modificando.clear(); if (secaoAtual() !== secao) mostrarSecao(secao); else { s.desenhar(); $('#painel').scrollTop = 0; } };
+  s.abrir = (id, cartao = null) => { s.aberta = id || null; if (id && cartao !== null) s.naTela.set(id, String(cartao)); if (salaAberta() !== secao) mostrarSala(secao); else { s.desenhar(); $('#sala-corpo').scrollTop = 0; } };
   // Runs what a click asked for and shows the result right away, without waiting for the next reading of the state.
   s.fazer = async (fn, btn = null) => {
     if (btn) btn.disabled = true;
@@ -57,13 +89,14 @@ export function criarSecao(secao, { html, clique, depois = null, aoTrocar = null
   el.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b || b.disabled) return;
     const d = b.dataset;
-    if (d.pasta !== undefined) s.abrir(d.pasta);
+    // The fields that were open close with Voltar, and not with the window: what was being written is still there.
+    if (d.pasta !== undefined) { if (b.matches('.voltar')) s.modificando.clear(); s.abrir(d.pasta); }
     else if (d.cartao !== undefined) { s.naTela.set(s.aberta, d.cartao); aoTrocar?.(s, d.cartao); s.desenhar(); }
     else if (d.modificar !== undefined) { clique({ abrirMudanca: d.modificar }, b); s.modificando.add(d.modificar); s.desenhar(); el.querySelector('.mudanca [data-rascunho]')?.focus(); }
     else if (d.desistir !== undefined) { s.modificando.delete(d.desistir); s.desenhar(); }
     else clique(d, b);
   });
   if (enviar) el.addEventListener('submit', e => { e.preventDefault(); enviar(e.target); });
-  aoMudarSecao(s.desenhar);
+  aoMudarSala(() => { compondo = false; s.desenhar(); }); // closed in the middle of an accent, the field never says it ended
   return s;
 }

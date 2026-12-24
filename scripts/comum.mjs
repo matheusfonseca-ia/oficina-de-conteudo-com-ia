@@ -29,6 +29,17 @@ export function estiloPronto(app, nome, cores = {}) {
   fs.mkdirSync(path.join(pasta, 'exemplos')); for (const tipo of Object.keys(TIPOS)) fs.writeFileSync(path.join(pasta, 'exemplos', `${tipo}.png`), escreverPNG(4, 5, () => [200, 190, 170]));
   banco.mudar(b => { b.padrao ||= id; }); app.desenhista.giro++; return id;
 }
+// Goes to a room the way a person does: its badge on the scene or, with the window already open, the shortcut on top of it.
+// `item` (the id of a video or carousel): on to it, from wherever the room opened.
+export async function abrirNaSala(page, sala, item = null) {
+  const aberta = await page.evaluate(() => document.querySelector('#sala.aberta')?.dataset.sala || null), sec = `#sec-${sala}`;
+  if (!aberta) await page.click(`.badge[data-sala="${sala}"] .b-title`); else if (aberta !== sala) await page.click(`#sala-topo [data-sala="${sala}"]`);
+  await page.waitForSelector(sec, { state: 'visible' });
+  const dele = `${sec} [data-id="${item}"]`, naLista = `${sec} [data-pasta="${item}"]`; if (!item || await page.locator(dele).count()) return;
+  if (!await page.locator(naLista).count()) await page.click(`${sec} .voltar`);
+  await page.click(naLista); await page.waitForSelector(dele, { state: 'attached' });
+}
+export const fecharASala = async page => { if (await page.locator('#sala.aberta').count()) await page.click('#sala-fechar'); };
 // `jaEntrou`: someone who already went through the first visit.
 export async function abrir({ dados, jaEntrou = true, viewport = { width: 1440, height: 900 } }) {
   for (const f of ['reels-com-broll', 'reels-de-negocio']) for (const a of ['SKILL.md', 'formato.md']) { fs.mkdirSync(path.join(dados, 'skills', f), { recursive: true }); fs.writeFileSync(path.join(dados, 'skills', f, a), `# ${f}`); }
@@ -42,12 +53,17 @@ export async function abrir({ dados, jaEntrou = true, viewport = { width: 1440, 
   let browser;
   for (const channel of ['chrome', 'msedge']) { try { browser = await chromium.launch({ channel }); break; } catch {} }
   if (!browser) { console.error('Precisa do Chrome ou do Edge instalado pro teste de fumaça.'); process.exit(1); }
-  const page = await browser.newPage({ viewport }); page.setDefaultTimeout(15000);
-  const erros = [], checks = [], ok = (cond, msg) => checks.push([cond, msg]);
-  page.on('pageerror', e => erros.push(e.message)); page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource|ERR_CONNECTION_REFUSED/.test(m.text())) erros.push(m.text()); });
+  const contexto = await browser.newContext({ viewport }), erros = [], checks = [], ok = (cond, msg) => checks.push([cond, msg]);
+  // Another page of the same Oficina, for what can be checked side by side.
+  const novaPagina = async () => {
+    const p = await contexto.newPage(); p.setDefaultTimeout(15000);
+    p.on('pageerror', e => erros.push(e.message)); p.on('console', m => { if (m.type() === 'error' && !/Failed to load resource|ERR_CONNECTION_REFUSED/.test(m.text())) erros.push(m.text()); });
+    return p;
+  };
+  const page = await novaPagina();
   // page.waitForFunction does not wait for an async function: it takes the promise as "yes". This one does.
   const esperar = async (fn, arg, tempo = 30_000) => { const fim = Date.now() + tempo; while (!await page.evaluate(fn, arg).catch(() => false)) { if (Date.now() > fim) throw new Error(`Não aconteceu em ${tempo / 1000} s: ${String(fn).slice(0, 90)}`); await page.waitForTimeout(60); } };
-  return { app, page, ok, esperar, url: `http://127.0.0.1:${app.server.address().port}/`,
+  return { app, page, novaPagina, ok, esperar, url: `http://127.0.0.1:${app.server.address().port}/`,
     // The step that waits for something: a timeout becomes a check with its name, and the test goes on.
     ate: (promessa, msg) => promessa.then(() => ok(true, msg), () => ok(false, msg)),
     async terminar() {

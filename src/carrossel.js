@@ -1,4 +1,4 @@
-// The slides of a carousel on its final screen, inside the Postagem section: one slide at a time with its texts next to it, the
+// The slides of a carousel on its final screen, inside the room of Postagem: one slide at a time with its texts next to it, the
 // picture, the order and what applies to all of them. A text saves itself shortly after the last key; every change makes the
 // picture again. While something is still being saved or drawn, nothing can be approved or downloaded.
 import { api } from './api.js';

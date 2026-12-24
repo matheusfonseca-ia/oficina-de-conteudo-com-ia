@@ -1,16 +1,16 @@
-// What the buttons of a video do (data-acao, inside something with data-id), on any section of the panel, and the window
+// What the buttons of a video do (data-acao, inside something with data-id), in any room and in Prontos, and the window
 // with the engine's panel of choices.
 import { api } from './api.js';
 import { abrirLeitura, nomearEstilo, pedirOutraVersao } from './formularios.js';
 import { desfazerCarrossel, guardarDigitado, travado } from './carrossel.js';
-import { mostrarSecao } from './secoes.js';
+import { abrirSala } from './janela.js';
 import { registrarCamada, camadaDeCima, aoAbrir, aoFechar } from './camadas.js';
 import { ehCarrossel } from '../lib/ficha.mjs';
 import { pedidoDePublicacao } from './publicar.js';
 import { escolhidaDaPostagem, legendaInteira, opcoesDaPostagem } from '../lib/postagem.mjs';
 import { $, avisar, esquecer } from './util.js';
 
-const ir = {}; // where the other sections open: set by the panel, which knows them all
+const ir = {}; // where the other places open: set by the panel, which knows them all
 export const ligarCaminhos = caminhos => Object.assign(ir, caminhos);
 
 // The clipboard only answers while the page has the focus; the old way works for the rest.
@@ -34,10 +34,8 @@ export async function agir(btn) {
   // What only opens something never waits for the server.
   if (acao === 'assistir') return ir.historico(id);
   if (acao === 'previa') return ir.previa(id);
-  if (acao === 'legendas') return ir.postagem(id);
-  if (acao === 'estilos') return ir.edicao(id);
   if (acao === 'estilo-de-carrossel') return ir.estiloDeCarrossel(btn.dataset.estilo || null);
-  if (acao === 'relatorio') return ir.analise(id);
+  if (acao === 'relatorio') return abrirSala('analise', { item: id });
   if (acao === 'ler') return abrirLeitura(v.roteiro);
   if (btn.dataset.trava !== undefined && travado(v)) return avisar('Espere a imagem nova dos slides ficar pronta.');
   // On the final screen there may be changes made by hand after that; anywhere else (an error halfway) there is nothing more to lose.
@@ -51,12 +49,12 @@ export async function agir(btn) {
     else if (acao === 'desfazer-carrossel') await desfazerCarrossel(id);
     else if (acao === 'refazer-legendas') await api.post(`/api/carrosseis/${encodeURIComponent(id)}/legendas`);
     else if (acao === 'baixar-slides') { const a = document.createElement('a'); a.href = `/api/carrosseis/${encodeURIComponent(id)}/baixar.zip`; a.download = ''; a.click(); return; }
-    else if (acao === 'recusar-carrossel') { await evento({ tipo: 'recusou-carrossel' }); avisar('Carrossel recusado. Ele está em Cancelados.', 'Desfazer', () => evento({ tipo: 'voltar-pra-edicao' }).then(() => window.ESC.lerEstado()).then(() => ir.postagem(id)).catch(e => avisar(e.message))); }
+    else if (acao === 'recusar-carrossel') { await evento({ tipo: 'recusou-carrossel' }); avisar('Carrossel recusado. Ele está em Cancelados.', 'Desfazer', () => evento({ tipo: 'voltar-pra-edicao' }).then(() => window.ESC.lerEstado()).then(() => abrirSala('postagem', { item: id })).catch(e => avisar(e.message))); }
     else if (acao === 'montar-previa') await api.post(base + '/previa');
     else if (acao === 'mesmas') await api.post(base + '/mesmas-escolhas');
     else if (acao === 'revisar') { const texto = el.querySelector('[data-campo="revisao"]').value.trim(); if (!texto) { el.querySelector('[data-campo="revisao"]').focus(); throw new Error('Escreva o que mudar.'); } await evento({ tipo: 'revisar', texto }); }
     else if (acao === 'aprovar') await evento({ tipo: 'aprovou', ...opcao });
-    else if (acao === 'aprovar-estilo') { await evento({ tipo: 'aprovou', comoEstilo: true }); avisar('Roteiro aprovado. Ele virou modelo, na aba Roteiros.', 'Ver', () => mostrarSecao('roteiros')); }
+    else if (acao === 'aprovar-estilo') { await evento({ tipo: 'aprovou', comoEstilo: true }); avisar('Roteiro aprovado. Ele virou modelo, na sala Roteiro.', 'Ver', () => abrirSala('roteiro', { chave: 'modelos' })); }
     else if (acao === 'publicar') await evento({ tipo: 'aprovou', ...opcao, publicar: pedidoDePublicacao(el, id) });
     else if (acao === 'cancelar-agendamento') { if (confirm('Cancelar este agendamento?')) await api.post(base + '/cancelar'); }
     else if (acao === 'cancelar-edicao') {
@@ -81,7 +79,7 @@ export async function agir(btn) {
     else if (acao === 'editar-de-novo') {
       const pedido = await pedirOutraVersao(v, btn); if (!pedido) return;
       const nova = await api.post(base + '/editar-de-novo', pedido);
-      await window.ESC.lerEstado(); ir.edicao(nova.id);
+      await window.ESC.lerEstado(); abrirSala('edicao', { item: nova.id });
       avisar(pedido.modo === 'ajuste' ? 'A Edição já está mudando. A versão atual continua em Prontos.' : 'Preparando a gravação de novo. Já já dá pra escolher outro formato e estilo.');
     }
     if (LIMPAM.includes(acao)) esquecer('revisao-' + id);

@@ -5,7 +5,7 @@ import path from 'node:path';
 import { FONTES } from '../lib/pagina-de-slides.mjs';
 import { escreverPNG } from '../lib/png.mjs';
 import { renderFalso } from '../tests/fixtures/carrossel.mjs';
-import { abrir, captura, pastaTemporaria } from './comum.mjs';
+import { abrir, abrirNaSala, captura, pastaTemporaria } from './comum.mjs';
 
 const dados = pastaTemporaria('estilo');
 const { app, page, ok, esperar, ate, url, terminar } = await abrir({ dados });
@@ -23,7 +23,7 @@ try {
   await page.goto(url); await page.waitForSelector('#novo-carrossel', { timeout: 5000 });
   await criarCarrossel('Organizar a semana'); await etapaDe('Organizar a semana', 'esperando-estilo');
   passo = 'do carrossel que espera pro estilo';
-  await page.click('[data-acao="estilo-de-carrossel"]'); await page.waitForSelector(`${E} .nome-pasta:text-is("Estilos de carrossel")`);
+  await abrirNaSala(page, 'edicao'); await page.click(`${E} [data-acao="estilo-de-carrossel"]`); await page.waitForSelector(`${E} .nome-pasta:text-is("Estilos de carrossel")`);
   ok(true, 'o carrossel que espera leva pros estilos de carrossel');
   await page.click(`${E} .voltar`); ok(await visivel(`${E} .pasta.espera:has-text("Organizar a semana")`), 'a Edição mostra o carrossel esperando');
   await page.click(`${E} .pasta:has-text("Organizar a semana")`); ok(await visivel(`${E} button:text-is("Cancelar este carrossel")`), 'dá pra abrir ele e cancelar por ali');
@@ -65,7 +65,7 @@ try {
   const vistos = new Set();
   for (let i = 0; i < 8; i++) { if (i) await page.click(`${E} [aria-label="Próxima"]`); await page.waitForFunction(() => { const x = document.querySelector('#sec-edicao .slide-exemplo'); return x.complete && x.naturalWidth === 1080 && x.naturalHeight === 1350; }); vistos.add(await page.getAttribute(`${E} .slide-exemplo`, 'src')); }
   ok(vistos.size === 8, 'as setas passam pelas oito imagens');
-  ok(/^1$/.test(await page.innerText('#secoes [data-secao="edicao"] .conta')) || Number(await page.innerText('#secoes [data-secao="edicao"] .conta')) >= 1, 'a aba Edição avisa que tem estilo pra ver');
+  ok(Number(await page.textContent('#sala-topo [data-sala="edicao"] .conta')) >= 1 && await page.locator('#lista [data-chave="estilo-de-carrossel"]').count() === 1, 'a sala Edição e a coluna avisam que tem estilo pra ver');
   await captar('exemplos');
   passo = 'aprovar';
   await page.click(`${E} button:text-is("Aprovar")`);
