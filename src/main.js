@@ -36,6 +36,7 @@ const overviewXs = Object.values(LAYOUT).flatMap(L => [-1, 1].flatMap(x => [-1, 
   ((L.pos[0] + x * L.w / 2) - (L.pos[1] + z * L.d / 2)) / Math.SQRT2)));
 const overviewWidth = Math.max(...overviewXs) - Math.min(...overviewXs);
 // A small window: shorter cards, that leave more room for the scene (.badge.resumida in src/shell.html).
+const cartoesMinimos = () => innerWidth < 900; // only the name, the mark and the way in (.badge.minima)
 const cartoesResumidos = () => innerHeight < 780 || innerWidth - PAINEL() < 1000;
 function overviewZoom() {
   const panel = PAINEL();
@@ -90,6 +91,7 @@ function flyTo(targetPos, zoom, dur = 800, opts = {}) {
     arc: opts.arc || 0, onDone: opts.onDone,
   };
 }
+function voltarPraCasa(dur) { flyTo(overviewPos(), overviewZoom(), dur); tween.praCasa = true; } // to see the whole office
 function tickTween(now) {
   if (!tween) return;
   const k = Math.max(0, Math.min(1, (now - tween.t0) / tween.dur)); // a frame may carry an earlier time than the click that came just before it
@@ -419,6 +421,14 @@ addEventListener('pointermove', (e) => {
     drag.x = e.clientX; drag.y = e.clientY;
   }
 });
+// The same on a card, a name, the boss's button or the balloon: the browser would still call it a click. Their other buttons do not open a room.
+let puxando = null;
+hud.addEventListener('pointerdown', (e) => { puxando = { x: e.clientX, y: e.clientY, moveu: false }; }, true);
+addEventListener('pointermove', (e) => { if (puxando && Math.abs(e.clientX - puxando.x) + Math.abs(e.clientY - puxando.y) > 4) puxando.moveu = true; });
+hud.addEventListener('click', (e) => { // detail 0: the keyboard
+  if (e.detail && puxando?.moveu && !e.target.closest('[data-acao]')) { e.stopPropagation(); e.preventDefault(); }
+  puxando = null;
+}, true);
 const ouvintesClique = [];
 addEventListener('pointerup', (e) => {
   if (!drag) return;
@@ -477,7 +487,7 @@ document.getElementById('zHome').addEventListener('click', zoomOut);
 
 function zoomOut() {
   if (focused) { exitFocus(true); return; }
-  flyTo(overviewPos(), overviewZoom(), 550);
+  voltarPraCasa(550);
   syncOverviewBtn();
 }
 document.getElementById('overviewBtn').addEventListener('click', zoomOut);
@@ -521,13 +531,13 @@ function exitFocus(flyOut = true) {
   focused = null;
   focusDimTarget = 0;
   vignette.classList.remove('on');
-  if (flyOut) flyTo(overviewPos(), overviewZoom(), 700);
+  if (flyOut) voltarPraCasa(700);
   syncOverviewBtn();
 }
 // the panel opening/closing (L) re-frames without leaving focus
 function enquadrar() {
   if (focused) { const t = focusTarget(focused); flyTo(t.pos, t.zoom, 600); }
-  else flyTo(overviewPos(), overviewZoom(), 550);
+  else voltarPraCasa(550);
 }
 
 /* ---------- pose by state (Oficina poses: type · wave · slump · sip) ---------- */
@@ -560,10 +570,11 @@ function tickLOD() {
   const rightEdge = innerWidth - (limpo ? 0 : LARGURA_COLUNA + 26);
   // Cards are drawn at their real size at any zoom, so what they say can always be read. In a small window, or close to a room, they keep
   // only the name, what the room is doing and the buttons (.resumida).
-  const resumida = cartoesResumidos() || z > 1.25, topo = 12 + 46 * smooth(1.2, 1.45, z), gap = resumida ? 12 : 22;
+  const resumida = cartoesResumidos() || z > 1.25, minima = cartoesMinimos(), topo = 12 + 46 * smooth(1.2, 1.45, z), gap = minima ? 8 : resumida ? 12 : 22;
   for (const k of ORDEM) {
     const d = placas[k];
     if (d.resumida !== resumida) d.el.classList.toggle('resumida', d.resumida = resumida);
+    if (d.minima !== minima) d.el.classList.toggle('minima', d.minima = minima);
     if (limpo || focused === k) { d.el.style.opacity = limpo ? 0 : 1; if (limpo) continue; }
     const corners = d.cantos.map(toScreen);
     const xs = corners.map(p => p[0]), ys = corners.map(p => p[1]);
@@ -582,26 +593,28 @@ function tickLOD() {
       top = maxY + gap;
     } else {
       left = d.lado === 'left' ? minX - bw - gap : maxX + gap;
-      top = minY + (maxY - minY) * 0.3 - 50; // from the title down: a taller card never climbs over the room behind
+      top = minY + (maxY - minY) * 0.3 - (minima ? 14 : 50); // from the title down: a taller card never climbs over the room behind
     }
     // Stop at the viewport edge continuously; never jump to another free slot.
     // The corners belong to the buttons of the page: the way back, the help and the zoom.
     const x = clamp(left, 8, Math.max(8, rightEdge - bw));
     const y = clamp(top, topo, Math.max(topo, innerHeight - bh - (d.lado.endsWith('right') ? 170 : 62)));
-    d.caixa = { x, y, w: bw, h: bh, noAlto: d.lado.startsWith('top'), direita: rightEdge };
     d.el.style.transform = `translate(${x}px,${y}px)`;
     d.el.style.opacity = focused === k ? 1 : 1 - 0.75 * focusDim; // unfocused cards recede with the scene
-    // Looking around, the card of a room that went out of the view would only cover another one. Not on the way back from a room: the focus
+    // Looking around, the card of a room that went out of the view, or one held at the edge further from its place than its own size, would
+    // only cover another room. Not on the way back from a room: the focus
     // returns to the card that opened it.
     const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
-    d.el.style.visibility = !focused && !tween && (cx < 0 || cx > rightEdge || cy < 0 || cy > innerHeight) ? 'hidden' : '';
+    const aVista = !!focused || !!tween || (cx >= 0 && cx <= rightEdge && cy >= 0 && cy <= innerHeight && Math.abs(x - left) <= bw && Math.abs(y - top) <= bh);
+    d.el.style.visibility = aVista ? '' : 'hidden';
+    d.caixa = { x, y, w: bw, h: bh, noAlto: d.lado.startsWith('top'), direita: rightEdge, aVista };
   }
   // name pills stay on at EVERY zoom — smaller when far, full-size when near
   const pillScale = 0.62 + 0.38 * smooth(1.2, 2.4, z);
+  const [cx, cy] = toScreen(new THREE.Vector3(1, 0, 1).setLength(LAYOUT.cerebro.raio)), meio = chefe.pill.offsetWidth / 2, alto = chefe.pill.offsetHeight;
   { // the boss's button, on the front edge of his island: over the dome it would cover him, and the room behind
-    const [sx, sy] = toScreen(new THREE.Vector3(1, 0, 1).setLength(LAYOUT.cerebro.raio));
     chefe.pill.style.display = limpo ? 'none' : 'block';
-    chefe.pill.style.transform = `translate(${sx}px,${sy}px) translate(-50%,-60%)`; // a button: always at its real size
+    chefe.pill.style.transform = `translate(${cx}px,${cy}px) translate(-50%,-60%)`; // a button: always at its real size
     chefe.pill.style.opacity = focused && focused !== 'cerebro' ? 1 - 0.85 * focusDim : 1;
   }
   for (const [k, s] of Object.entries(salas)) {
@@ -609,6 +622,9 @@ function tickLOD() {
     const [sx, sy] = toScreen(v3.set(p.x, p.y + 5.9 * 1.12 * ESCALA, p.z).clone());
     s.pill.style.display = limpo ? 'none' : 'block';
     s.pill.style.transform = `translate(${sx}px,${sy}px) translate(-50%,-100%) scale(${pillScale})`;
+    // From afar in a small window, a name may end up under the boss's button: half a name says less than none, and the card has the room's.
+    const coberto = Math.abs(sx - cx) < meio + s.pill.offsetWidth * pillScale / 2 + 3 && sy > cy - alto * 0.6 - 3 && sy - s.pill.offsetHeight * pillScale < cy + alto * 0.4 + 3;
+    s.pill.style.visibility = coberto ? 'hidden' : '';
     s.pill.style.opacity = focused && focused !== k ? 1 - 0.85 * focusDim : 1;
   }
 }
@@ -616,7 +632,7 @@ function tickLOD() {
 const ticks = [];
 window.ESC = { salas, cena: scene, camera, toScreen, portas, ilhas, placas: Object.fromEntries(ORDEM.map(k => [k, placas[k].el])),
   aoClicarSala: f => ouvintesClique.push(f), clicarNaPlaca, caixaDaPlaca: k => placas[k].caixa, convidar: k => { convidada = k; }, aoTick: f => ticks.push(f), enquadrar, entrar: enterFocus, visaoGeral: zoomOut,
-  focada: () => focused, view,
+  focada: () => focused, parada: () => !tween, view,
   // For the onboarding and the guide: lock the camera, show a room (null = the whole Oficina) and make its robot wave.
   travar: sim => { travada = sim; drag = null; },
   apresentar: k => { acenando = k; if (k) enterFocus(k); else if (focused) exitFocus(true); else enquadrar(); } };
@@ -626,7 +642,8 @@ const contorno = window.ESC.contorno = criarContorno(window.ESC);
 /* ---------- boot ---------- */
 function resize() {
   renderer.setSize(innerWidth, innerHeight);
-  if (!focused && !tween) { view.target.set(...overviewPos()); view.zoom = overviewZoom(); }
+  // On the way back, the place it was flying to was for the size before.
+  if (!focused && (!tween || tween.praCasa)) { tween = null; view.arc = 0; reolhar = true; view.target.set(...overviewPos()); view.zoom = overviewZoom(); }
   applyCamera();
 }
 addEventListener('resize', resize);

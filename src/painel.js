@@ -1,18 +1,18 @@
 // Reads the state every 1.5 s, moves the scene and tells everyone: the column, the open room, Prontos, the preview.
 import { api } from './api.js';
 import { ehCarrossel, salaDaEtapa, textoDaEspera } from '../lib/ficha.mjs';
-import { contarPorSala, fazendoNaEdicao, salaDoVideo, salasComoEstao } from '../lib/esperando.mjs';
+import { contarPorSala, fazendoNaEdicao, naHora, salaDoVideo, salasComoEstao } from '../lib/esperando.mjs';
 import { camadaDeCima } from './camadas.js';
 import { criarPacotes } from './pacote.js';
 import { calcularMovimentos } from './movimentos.js';
 import { iniciarFormularios, escolherDestino } from './formularios.js';
-import { abrirSala, aoMudarSala, contarSalas, iniciarJanela } from './janela.js';
+import { abrirSala, aoMudarSala, contarSalas, iniciarJanela, mostrarFalta, salaAberta } from './janela.js';
 import { desenharColuna, iniciarColuna, itensDaColuna } from './coluna.js';
 import { iniciarIdeias, atualizarIdeias, abrirPesquisa, porDecidir } from './ideias.js';
 import { iniciarRoteiro } from './roteiro.js';
 import { iniciarEdicao, atualizarEdicao, irProEstilo } from './edicao.js';
 import { abrirEstilosDeCarrossel, atualizarEstilosDeCarrossel } from './estilos-de-carrossel.js';
-import { iniciarPosts, naHora } from './posts.js';
+import { iniciarPosts } from './posts.js';
 import { iniciarAnalise } from './analise.js';
 import { iniciarHistorico, atualizarHistorico, abrirHistorico, fecharHistorico } from './historico.js';
 import { iniciarDuvidas } from './duvidas.js';
@@ -120,11 +120,21 @@ function avisarProntos(e) {
   comSlides = new Set(montados.keys());
 }
 
+// "Conferir de novo", on the card and in the window of the Edição: it looks for the programs again, which takes some seconds.
+async function conferirProgramas(b) {
+  if (b.dataset.conferindo) return;
+  b.dataset.conferindo = '1'; b.textContent = 'Conferindo…'; $('#sala-falta-ainda').textContent = '';
+  try {
+    const c = await api.post('/api/checagem'); await window.ESC.lerEstado();
+    if (!c.ok) { if (salaAberta() === 'edicao') $('#sala-falta-ainda').textContent = 'Ainda falta.'; else avisar('Ainda falta instalar um programa.', 'Como instalar', () => abrirSala('edicao')); }
+  } catch (e) { avisar(e.message); }
+  finally { delete b.dataset.conferindo; b.textContent = 'Conferir de novo'; }
+}
+
 // Room cards: the Oficina's compact department badge (main.js places them, the same way as there).
 function criarPlacas(ESC) {
   for (const el of Object.values(ESC.placas))
     el.addEventListener('click', ev => {
-      if (ev.target.dataset.acao === 'checar') api.post('/api/checagem').catch(e => alert(e.message));
       if (ev.target.dataset.acao === 'conectar') { ev.stopPropagation(); dispatchEvent(new CustomEvent('abrir-chefe', { detail: { aba: 'conexoes', servico: ev.target.dataset.servico } })); }
     });
   // `itens`: what waits for the student (lib/esperando.mjs). The text, the mark and the button of a card come from there, never from the step.
@@ -132,12 +142,12 @@ function criarPlacas(ESC) {
     for (const s of e.salas) {
       const el = ESC.placas[s.chave]; if (!el) continue;
       el.dataset.estado = s.estado;
-      const precisa = s.estado === 'esperando' || s.estado === 'problema', { texto, cheio } = textoDaPlaca(s.chave, itens);
+      const precisa = s.estado === 'esperando' || s.estado === 'problema', semPrograma = s.chave === 'edicao' && !e.checagem.ok, { texto, cheio } = textoDaPlaca(s.chave, itens, semPrograma);
       pintar(el.querySelector('.b-corpo'), `<div class="b-topo"><span class="b-title"><i></i>${esc(s.nome)}</span>${precisa ? `<span class="b-aviso" title="${s.estado === 'problema' ? 'Precisa de você' : 'Esperando você'}">⚠</span>` : ''}</div>`
         + (s.ativa ? `<div class="b-conta"><b>${s.fila}</b> ${s.fila === 1 ? 'conteúdo na sala' : 'conteúdos na sala'}</div>` : '')
         + `<div class="b-status">${esc(s.texto)}</div>`
         + (s.ativa ? `<div class="b-feitos">${esc(s.rotuloContador)}<b>${s.contador}</b></div>` : '')
-        + (s.chave === 'edicao' && !e.checagem.ok ? '<button data-acao="checar" data-foco="placa-checar">Conferir de novo</button>' : '')
+        + (semPrograma ? '<button data-acao="checar" data-foco="placa-checar">Conferir de novo</button>' : '')
         + (s.chave === 'postagem' || s.chave === 'analise' ? placaDoPostForMe(e, s.chave) : ''));
       const b = el.querySelector('.b-abrir'), rotulo = cheio ? `${NOMES[s.chave]}: ${texto.slice(0, -2)}, ${s.texto}` : `Abrir ${NOMES[s.chave]}`;
       if (b.textContent !== texto) b.textContent = texto;
@@ -188,7 +198,7 @@ async function verVideo(id) {
 let convite = null;
 export function iniciarPainel(ESC) {
   const pacotes = criarPacotes(ESC); ESC.aoTick(pacotes.tick);
-  const placas = criarPlacas(ESC);
+  const placas = criarPlacas(ESC); addEventListener('click', e => { const b = e.target.closest?.('[data-acao="checar"]'); if (b) conferirProgramas(b); });
   // The windows register their layers in the order of the page (src/camadas.js): keep this order.
   iniciarJanela(ESC, { esperando: () => (ESC.ultimoEstado ? itensDaColuna(ESC.ultimoEstado) : []), vistas: porDecidir });
   // Going to a room takes Prontos, the preview and a style out of the way.
@@ -230,7 +240,7 @@ export function iniciarPainel(ESC) {
     aplicarEstado(ESC, e, pacotes); ESC.aoEstado?.(e); placas(e, itens); convite.desenhar(e, itens);
     $('#novidade').hidden = novidadeVista || !e.inicio?.novidade;
     cuidarDasContas(e); avisarProntos(e); avisarHora(e);
-    desenharColuna(e); for (const s of dasSalas) s.desenhar(); atualizarHistorico(e); atualizarPrevia(e); atualizarEstilo();
+    mostrarFalta(); desenharColuna(e); for (const s of dasSalas) s.desenhar(); atualizarHistorico(e); atualizarPrevia(e); atualizarEstilo();
     document.body.classList.remove('carregando');
     primeiraVisita(ESC, e);
     contarSalas(contarPorSala(itensDaColuna(e)));

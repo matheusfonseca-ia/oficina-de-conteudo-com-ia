@@ -63,3 +63,15 @@ test('o que a sala faz continua à vista: trabalho, estilo sendo desenhado e pro
   const falta = cena(estado([video('aprovacao-video')], { checagem: { ok: false, mensagem: 'Falta instalar o FFmpeg' } })).edicao;
   assert.deepEqual([falta.estado, falta.texto], ['problema', 'Falta instalar o FFmpeg']);
 });
+
+test('na hora marcada, a chamada do post muda, na coluna e na placa', () => {
+  const post = horario => estado([video('pronto-pra-postar', { postagem: { horario } })]);
+  assert.equal(placa('postagem', post('2099-01-01T18:00:00-03:00')).texto, 'Postar ›');
+  assert.equal(itensEsperando(post('2020-01-01T18:00:00-03:00'))[0].falta, 'Hora de postar');
+  assert.equal(placa('postagem', post('2020-01-01T18:00:00-03:00')).texto, 'Hora de postar ›');
+});
+
+test('com um programa faltando, a sala diz só qual é; a instrução inteira fica pra janela', () => {
+  const falta = (nome, mensagem) => cena(estado([], { checagem: { ok: false, mensagem, itens: [{ nome: 'Node', ok: true }, { nome, ok: false }] } })).edicao;
+  assert.deepEqual([falta('HyperFrames', 'Falta instalar o HyperFrames. Rode de novo o instalador.')].map(s => [s.estado, s.texto])[0], ['problema', 'Falta: HyperFrames']);
+});

@@ -2,7 +2,7 @@
 // (`criarSecao` in src/cartoes.js) and draws itself when its turn comes. Opening a room brings the camera to it; closing goes back.
 import { registrarCamada, aoAbrir, aoFechar, camadaDeCima } from './camadas.js';
 import { CORES, NOMES, ORDEM } from './layout.js';
-import { $, esc } from './util.js';
+import { $, esc, pintar } from './util.js';
 
 let ESC = null, atual = null, contas = {}, faltavam = 0, acabou = false, abertaEm = 0, noFundo = false;
 let queEsperam = () => [], soVistas = () => 0;
@@ -32,6 +32,7 @@ export function mostrarSala(sala) {
   $('#sala-nome').textContent = NOMES[sala];
   for (const b of el.querySelectorAll('#sala-topo [data-sala]')) b.hidden = b.dataset.sala === sala;
   for (const s of ORDEM) $(`#sec-${s}`).hidden = s !== sala;
+  mostrarFalta();
   if (abriu) { abertaEm = performance.now(); el.classList.add('aberta'); aoAbrir('sala'); }
   ESC.entrar(sala); ouvintes.forEach(f => f(sala));
   faltavam = Math.max(mesma ? faltavam : 0, quantosFaltam()); contar(); // what was solved a moment ago is only taken out by the next reading
@@ -46,6 +47,15 @@ export function fecharSala() {
   atual = null; $('#sala').classList.remove('aberta'); ESC.visaoGeral();
   ouvintes.forEach(f => f(null)); aoFechar('sala');
   return true;
+}
+
+// A program is missing: what to do about it, whole, on top of the Edição, whatever is open in it.
+export function mostrarFalta() {
+  const c = ESC.ultimoEstado?.checagem, el = $('#sala-falta'), falta = atual === 'edicao' && !!c && !c.ok;
+  const tinhaFoco = el.contains(document.activeElement); el.hidden = !falta;
+  if (falta) {
+    if (pintar($('#sala-falta-texto'), `<h3>Falta uma coisa pra Edição funcionar</h3><p>${esc(c.mensagem).replace(/https:\/\/[^\s)]*[^\s).,]/g, u => `<a href="${u}" target="_blank" rel="noopener">${u}</a>`)}</p>`)) $('#sala-falta-ainda').textContent = '';
+  } else { $('#sala-falta-ainda').textContent = ''; if (tinhaFoco && atual) $('#sala-topo [data-sala]:not([hidden])').focus({ preventScroll: true }); }
 }
 
 // How much waits in each room, at every reading of the state. The last one solved with the window open: it stays there and says

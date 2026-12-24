@@ -2,7 +2,7 @@
 // approve, change or refuse. What is on screen is the chosen one. Where and when to post comes right below.
 import { api } from './api.js';
 import { avisosDosSlides, cliqueNoCarrossel, doCarrossel, guardarDigitado, imagensFalharam, iniciarCarrossel, pintarCarrossel } from './carrossel.js';
-import { esperaNaPostagem, mudandoSlides, temFalha } from '../lib/esperando.mjs';
+import { esperaNaPostagem, mudandoSlides, naHora, temFalha } from '../lib/esperando.mjs';
 import { comoEditarDeNovo, ehCarrossel, salaDaEtapa, textoDaEspera } from '../lib/ficha.mjs';
 import { escolhidaDaPostagem, opcoesDaPostagem } from '../lib/postagem.mjs';
 import { agir } from './acoes.js';
@@ -13,7 +13,6 @@ import { esc, avisar, tirarAvisoDe, dois, plural, rascunho, esquecer, horaTexto,
 
 const DA_SALA = ['postagem', 'aprovacao-pacote', 'pronto-pra-postar', 'publicando', 'agendado'];
 const parado = v => !v.erro && !v.trabalhando;
-export const naHora = v => v.etapa === 'pronto-pra-postar' && !!v.postagem?.horario && new Date(v.postagem.horario) <= new Date();
 const abertos = new Set(); // <details> the student opened
 
 function resumoDoPost(v) {

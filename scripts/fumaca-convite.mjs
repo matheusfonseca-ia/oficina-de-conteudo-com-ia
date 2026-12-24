@@ -3,6 +3,9 @@
 // (opening a room ends it for good); then independent pages run side by side.
 import fs from 'node:fs';
 import path from 'node:path';
+import { checarFerramentas } from '../lib/checagem.mjs';
+import { resumoDasSalas } from '../lib/resumo.mjs';
+import { carregarSalas } from '../lib/salas.mjs';
 import { abrir, fecharASala, ferramentas, fichasDeTeste, pastaTemporaria, videoDeTeste } from './comum.mjs';
 
 const dados = pastaTemporaria('convite'), MP4 = videoDeTeste(path.join(dados, 'teste.mp4'));
@@ -13,7 +16,7 @@ const { captar, visivel, aberta, foco } = ferramentas({ nome: 'convite', store, 
 const TELAS = [[1440, 900], [1280, 720], [1024, 700]];
 const contorno = p => p.evaluate(() => window.ESC.contorno.estado());
 const chamando = p => p.evaluate(() => [...document.querySelectorAll('.badge.chama')].map(b => b.dataset.sala).join());
-const quieta = p => p.waitForFunction(() => { const v = JSON.stringify([window.ESC.view.target, window.ESC.view.zoom]), igual = window.__v === v; window.__v = v; return igual; }, null, { polling: 150 }); // the camera stopped
+const quieta = p => p.waitForFunction(() => window.ESC.parada()); // the camera stopped
 const pronta = async p => { await p.goto(url); await p.waitForFunction(() => !!window.ESC?.ultimoEstado); await quieta(p); };
 // Whose card the balloon touches with its tip, and if it is clear of everything else that can be clicked.
 const balao = p => p.evaluate(() => {
@@ -46,6 +49,10 @@ async function convite(p) {
   }
   await p.setViewportSize({ width: 1440, height: 900 }); ok(await chamando(p) === '', 'com o convite na tela, nenhuma placa pulsa');
   const some = async msg => { await ate(p.waitForFunction(() => !document.querySelector('#convite').checkVisibility() && !window.ESC.contorno.estado().sala), msg); };
+  // Looking around: with its card out of the view, the balloon would float over nothing.
+  const placaVista = () => p.evaluate(() => document.querySelector('.badge[data-sala="edicao"]').checkVisibility({ visibilityProperty: true })), acompanha = async (visto, msg) => { await p.waitForTimeout(150); const v = [await placaVista(), !!(await balao(p))]; ok(v[0] === visto && v[1] === visto, `${msg} (${v})`); };
+  await p.mouse.move(700, 800); await p.mouse.down(); await p.mouse.move(700, 440, { steps: 6 }); await p.mouse.move(1080, 440, { steps: 6 }); await p.mouse.move(1080, 800, { steps: 6 }); await p.mouse.up(); await p.mouse.move(400, 800); await p.mouse.down(); await p.mouse.move(700, 800, { steps: 6 }); await p.mouse.up(); await acompanha(false, 'arrastando até a placa sair, o balão sai junto'); await p.click('#zHome'); await p.waitForTimeout(100); await quieta(p); await acompanha(true, 'e volta com ela');
+  await p.mouse.move(60, 60); for (let i = 0; i < 8; i++) { await p.mouse.wheel(0, -120); await p.waitForTimeout(30); } await acompanha(false, 'no zoom também'); await p.click('#zHome'); await p.waitForTimeout(100); await quieta(p);
   await p.click('#ver-guia'); await some('durante o guia não tem balão nem contorno'); await p.keyboard.press('Escape'); await ate(p.waitForSelector('#convite', { state: 'visible' }), 'e ele volta depois');
   await p.click('#ver-duvidas'); await some('com uma janela aberta também não'); await p.keyboard.press('Escape'); await p.waitForSelector('#convite', { state: 'visible' });
   await p.keyboard.press('l'); await some('nem com as placas escondidas (L)'); await p.keyboard.press('l');
@@ -55,6 +62,9 @@ async function convite(p) {
   await p.click('#lista [data-abrir="roteiro"]'); ok(!(await visivel(p, '#convite')), 'abriu uma sala qualquer, o balão some'); await fecharASala(p); await quieta(p); ok(!(await visivel(p, '#convite')), 'e não volta quando ela fecha');
   await pronta(p); await p.waitForTimeout(300); ok(!(await visivel(p, '#convite')) && (await contorno(p)).sala === null, 'nem depois de recarregar'); ok(!!JSON.parse(fs.readFileSync(path.join(dados, 'inicio.json'), 'utf8')).salaAbertaEm, 'fica guardado no computador');
   ok(await chamando(p) === 'edicao', 'depois do convite, só pulsa a placa do primeiro que espera');
+  // With the keyboard: the balloon is gone when the room closes, so the focus goes to the card it pointed to.
+  { const arq = path.join(dados, 'inicio.json'), { salaAbertaEm, ...d } = JSON.parse(fs.readFileSync(arq, 'utf8')); void salaAbertaEm; fs.writeFileSync(arq, JSON.stringify(d)); }
+  await pronta(p); await p.waitForSelector('#convite', { state: 'visible' }); await p.focus('#convite'); await p.keyboard.press('Enter'); ok(await aberta(p) === 'edicao', 'Enter no balão abre a sala'); await p.keyboard.press('Escape'); await ate(foco(p, '.badge[data-sala="edicao"] .b-abrir'), 'e fechar põe o foco no botão da placa dela'); await quieta(p);
 }
 
 // ---- side by side ----
@@ -80,6 +90,12 @@ async function placas(p) {
   });
   if (sobre) { await p.mouse.click(...sobre); ok(await aberta(p) === 'analise', 'clicar numa placa que está por cima de outra sala abre a sala da placa'); } else ok(false, 'não deu pra pôr a placa por cima de outra sala');
   await fecharASala(p); await quieta(p);
+  // More than 4 px between pressing and letting go is a drag, also on a card, on a name and on the boss's button.
+  const JANELA = '#sala.aberta, #cerebro.aberta';
+  for (const [nome, s] of [['título da placa', '.badge[data-sala="edicao"] .b-title'], ['botão da placa', '.badge[data-sala="edicao"] .b-abrir'], ['nome do robô', '.pill[data-sala="edicao"]'], ['botão do chefe', '.pill[data-sala="cerebro"]']]) {
+    const c = await p.locator(s).boundingBox(), y = c.y + c.height / 2, puxar = async dx => { await p.mouse.move(c.x + 12, y); await p.mouse.down(); await p.mouse.move(c.x + 12 + dx, y, { steps: 3 }); await p.mouse.up(); await p.waitForTimeout(120); return p.locator(JANELA).count(); };
+    ok(await puxar(12) === 0, `arrastar 12 px no ${nome} não abre nada`); ok(await puxar(2) === 1, `e com a mão tremendo 2 px, abre (${nome})`); await p.keyboard.press('Escape'); await p.evaluate(() => window.ESC.visaoGeral()); await p.waitForTimeout(100); await quieta(p);
+  }
   // The keyboard: each card has one stop, a real button that says where it goes, and a new reading leaves it alone.
   const botao = '.badge[data-sala="postagem"] .b-abrir'; await p.focus('.badge[data-sala="edicao"] .b-abrir'); await p.keyboard.press('Tab'); await p.keyboard.press('Tab'); await ate(foco(p, botao), 'Tab vai de uma placa pra outra pelos botões dela');
   ok(await p.getAttribute(botao, 'aria-label') === 'Postagem: Escolher legenda, Post pra escolher' && await p.innerText(botao) === 'Escolher legenda ›', 'o botão diz o que falta e em quê');
@@ -118,23 +134,69 @@ async function menosMovimento(p) {
 // Every size, from afar and close: the button can be read, no card covers a room that is not its own, nor another card.
 async function tamanhos(p) {
   const olhar = () => p.evaluate(() => {
-    const E = window.ESC, V = E.salas.edicao.centro.constructor, placas = [...document.querySelectorAll('.badge')].filter(b => b.checkVisibility({ visibilityProperty: true })).map(b => ({ sala: b.dataset.sala, r: b.getBoundingClientRect(), letra: parseFloat(getComputedStyle(b.querySelector('.b-abrir')).fontSize) * b.getBoundingClientRect().width / b.offsetWidth, corta: b.querySelector('.b-abrir').scrollWidth > b.querySelector('.b-abrir').clientWidth }));
-    const cobre = [], bate = [];
-    for (const { sala, r } of placas) {
-      for (const [k, { L }] of Object.entries(E.ilhas)) if (k !== sala && k !== 'cerebro') for (let i = -1; i <= 1; i += 0.25) for (let j = -1; j <= 1; j += 0.25) { const [x, y] = E.toScreen(new V(L.pos[0] + i * L.w / 2, 0, L.pos[1] + j * L.d / 2)); if (x > r.left && x < r.right && y > r.top && y < r.bottom) { cobre.push(`${sala} sobre ${k}`); i = j = 2; } }
-      for (const o of placas) if (o.sala > sala && r.left < o.r.right && r.right > o.r.left && r.top < o.r.bottom && r.bottom > o.r.top) bate.push(`${sala} e ${o.sala}`);
+    const E = window.ESC, V = E.salas.edicao.centro.constructor, placas = [...document.querySelectorAll('.badge')].filter(b => b.checkVisibility({ visibilityProperty: true })).map(b => ({ sala: b.dataset.sala, r: b.getBoundingClientRect(), letra: parseFloat(getComputedStyle(b.querySelector('.b-abrir')).fontSize) * b.getBoundingClientRect().width / b.offsetWidth, corta: ['.b-abrir', '.b-title'].some(c => b.querySelector(c).scrollWidth > b.querySelector(c).clientWidth) }));
+    // How much of a room (its floor and the two walls at the back) is under the card of another one, in %.
+    const cobre = {}, bate = [], N = 24;
+    for (const [k, { L }] of Object.entries(E.ilhas)) {
+      if (k === 'cerebro') continue;
+      const pontos = []; for (let i = 0; i <= N; i++) for (let j = 0; j <= N; j++) { const u = (i / N - 0.5) * L.w, v = (j / N - 0.5) * L.d; pontos.push([u, 0, v]); if (j <= N / 3) { pontos.push([u, j / (N / 3) * 7, -L.d / 2]); pontos.push([-L.w / 2, j / (N / 3) * 7, u]); } }
+      const tela = pontos.map(([x, y, z]) => E.toScreen(new V(L.pos[0] + x, y, L.pos[1] + z))).filter(([x, y]) => x >= 0 && y >= 0 && y <= innerHeight && x <= innerWidth - 346);
+      for (const { sala, r } of placas) if (sala !== k && tela.length > 60) { const n = Math.round(100 * tela.filter(([x, y]) => x > r.left && x < r.right && y > r.top && y < r.bottom).length / tela.length); if (n) cobre[`${sala} sobre ${k}`] = n; }
     }
-    return { letra: Math.min(...placas.map(x => x.letra)), chefe: parseFloat(getComputedStyle(document.querySelector('.do-chefe')).fontSize), corta: placas.some(x => x.corta), quantas: placas.length, cobre, bate };
+    const bateEm = (a, c) => a.left < c.right && a.right > c.left && a.top < c.bottom && a.bottom > c.top;
+    for (const x of placas) for (const o of placas) if (o.sala > x.sala && bateEm(x.r, o.r)) bate.push(`${x.sala} e ${o.sala}`);
+    const chefe = document.querySelector('.do-chefe'), nomes = [...document.querySelectorAll('.pill:not(.do-chefe)')].filter(n => n.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && bateEm(n.getBoundingClientRect(), chefe.getBoundingClientRect())).map(n => n.dataset.sala);
+    return { letra: Math.min(...placas.map(x => x.letra)), chefe: parseFloat(getComputedStyle(chefe).fontSize), corta: placas.some(x => x.corta), quantas: placas.length, cobre, bate, nomes };
   });
-  for (const [width, height] of [...TELAS, [1366, 650], [1440, 789], [960, 800]]) {
+  const pior = x => Math.max(0, ...Object.values(x.cobre));
+  for (const [width, height] of [...TELAS, [1366, 650], [1440, 789], [960, 800], [800, 700]]) {
     await p.setViewportSize({ width, height }); await p.waitForTimeout(150); await quieta(p);
-    const longe = await olhar(); ok(longe.quantas === 5 && longe.letra > 11.99 && longe.chefe >= 12 && !longe.corta && !longe.cobre.length && !longe.bate.length, `${width}x${height}: cinco placas, botão com 12 px ou mais, sem cobrir outra sala nem outra placa (${JSON.stringify(longe)})`);
-    for (const z of [1.4, 2.5]) { await p.evaluate(v => { window.ESC.view.zoom = v; }, z); await p.waitForTimeout(80); const perto = await olhar(); ok(perto.letra > 11.99 && !perto.cobre.length && !perto.bate.length, `${width}x${height}, zoom ${z}: o botão continua legível e as placas não cobrem outra sala (${JSON.stringify(perto)})`); }
-    await p.click('#zHome'); await p.waitForTimeout(100);
+    const longe = await olhar(); ok(longe.quantas === 5 && longe.letra > 11.99 && longe.chefe >= 12 && !longe.corta && pior(longe) === 0 && !longe.bate.length && !longe.nomes.length, `${width}x${height}: cinco placas, botão com 12 px ou mais, sem cobrir outra sala, outra placa nem um nome (${JSON.stringify(longe)})`); await captar(p, `tamanho-${width}x${height}`);
+    // Close, a card is held at the edge of the screen: it may take a corner of what is there. From the middle, over each room and halfway
+    // there, where two cards share the screen.
+    const meio = await p.evaluate(() => window.ESC.view.target.toArray());
+    for (const z of [1.4, 1.8, 2.5]) {
+      const vistos = []; for (const [sala, quanto] of [['pesquisa', 0], ...['pesquisa', 'roteiro', 'edicao', 'postagem', 'analise'].flatMap(k => [[k, 0.5], [k, 1]])]) { await p.evaluate(([v, k, t, m]) => { const { view, salas: { [k]: { centro: c } } } = window.ESC; view.zoom = v; view.target.set(m[0] + (c.x + 4 - m[0]) * t, 0, m[2] + (c.z - 4 - m[2]) * t); }, [z, sala, quanto, meio]); await p.waitForTimeout(60); vistos.push([`${sala} ${quanto}`, await olhar()]); }
+      const n = Math.max(...vistos.map(([, v]) => pior(v))); ok(n <= 2 && vistos.every(([, v]) => v.letra > 11.99 && !v.bate.length), `${width}x${height}, zoom ${z}: o botão continua legível, as placas não se cobrem e tomam no máximo 2% de outra sala (${n}%: ${JSON.stringify(vistos.filter(([, v]) => pior(v) || v.bate.length).map(([k, v]) => [k, v.cobre, v.bate]))})`);
+    }
+    await p.click('#zHome'); await p.waitForTimeout(100); await quieta(p);
   }
+}
+// The window changes size while the camera is still on its way back.
+async function noMeioDoVoo(p) {
+  const onde = () => p.evaluate(() => [window.ESC.view.zoom, ...window.ESC.view.target.toArray()].map(n => +n.toFixed(2)).join()), certo = {};
+  for (const [width, height] of [[1440, 900], [800, 700]]) { await p.setViewportSize({ width, height }); await pronta(p); certo[width] = await onde(); }
+  for (const [de, width, height] of [[[800, 700], 1440, 900], [[1440, 900], 800, 700]]) {
+    await p.setViewportSize({ width: de[0], height: de[1] }); await quieta(p); await p.keyboard.press('3'); await p.waitForTimeout(1100); await p.keyboard.press('Escape'); await p.waitForTimeout(120); await p.setViewportSize({ width, height }); await p.waitForTimeout(900); await quieta(p);
+    const v = await onde(), n = await p.evaluate(() => [...document.querySelectorAll('.badge')].filter(b => b.checkVisibility({ visibilityProperty: true })).length); ok(v === certo[width] && n === 5, `mudar pra ${width}x${height} no meio da volta enquadra o escritório no tamanho novo (${v} | ${certo[width]}, ${n} placas)`);
+  }
+}
+// What to do about a program that is missing can be read whole, in the window of the Edição; the card only says which one it is.
+async function programaFaltando(p) {
+  const exec = quais => cmd => ({ ok: !quais.includes(cmd), naoAchou: quais.includes(cmd) }), nada = path.join(dados, 'nada'), tudo = quais => checarFerramentas({ exec: exec(quais), skillsDir: nada, maquinaDir: nada, windows: true });
+  const todas = [['claude'], ['ffmpeg'], ['ffprobe'], ['python3', 'python'], ['hyperframes'], []].map(tudo), maior = todas.reduce((a, b) => (b.mensagem.length > a.mensagem.length ? b : a)), doMotor = { ok: false, mensagem: 'Rode de novo o instalador da Oficina (instalar.ps1 no Windows, instalar.sh no Mac).', itens: [{ nome: 'Motor da Oficina', ok: false }] };
+  let falta = maior, instalado = null; await p.route('**/api/estado', async x => { const j = await (await x.fetch()).json(); j.checagem = falta; if (!falta.ok) Object.assign(j.salas.find(s => s.chave === 'edicao'), { estado: 'problema', texto: falta.mensagem, fazendo: resumoDasSalas(carregarSalas(), [], falta).find(s => s.chave === 'edicao').fazendo }); await x.fulfill({ json: j }); });
+  await p.route('**/api/checagem', x => { falta = instalado || falta; return x.fulfill({ json: falta }); }); // only looking again finds what was installed
+  const claude = todas[0], placa = '.badge[data-sala="edicao"]', bloco = '#sala-falta';
+  ok(claude.mensagem === maior.mensagem || maior.mensagem.length >= claude.mensagem.length, `a mensagem mais comprida tem ${maior.mensagem.length} letras`);
+  for (const [width, height] of [[1440, 900], [1280, 720], [800, 700]]) for (const c of new Set([maior, claude, todas[4], todas[5], doMotor])) {
+    falta = c; const nome = c.itens.find(i => !i.ok).nome; await p.setViewportSize({ width, height }); await p.waitForFunction(() => document.querySelector('.badge').classList.contains('minima') === innerWidth < 900); await p.evaluate(() => window.ESC.lerEstado()); await quieta(p); // the cards follow the window at the next frame
+    const b = await p.evaluate(s => { const el = document.querySelector(`${s} .b-status`); return { texto: el.innerText, corta: el.scrollHeight > el.clientHeight + 1, mostra: el.checkVisibility(), botao: document.querySelector(`${s} .b-abrir`).innerText }; }, placa);
+    ok((width < 900 ? !b.mostra : b.mostra && b.texto === `Falta: ${nome}` && !b.corta), `${width}: a placa diz só qual é (${JSON.stringify(b)})`);
+    await p.click(`${placa} .b-abrir`); await p.waitForSelector(bloco, { state: 'visible' });
+    const j = await p.evaluate(s => { const el = document.querySelector(s), t = el.querySelector('p'), r = el.getBoundingClientRect(), cx = document.querySelector('.sala-caixa').getBoundingClientRect(); return { texto: t.innerText, corta: t.scrollHeight > t.clientHeight + 1 || t.scrollWidth > t.clientWidth + 1, dentro: r.top >= cx.top && r.bottom <= cx.bottom && r.right <= cx.right, letra: parseFloat(getComputedStyle(t).fontSize), corpo: document.querySelector('#sala-corpo').clientHeight }; }, bloco);
+    ok(j.texto === c.mensagem && !j.corta && j.dentro && j.letra >= 14 && j.corpo > 200, `${width}: na janela da Edição dá pra ler a instrução inteira (${nome}: ${JSON.stringify(j)})`);
+    if (c === maior) await captar(p, `falta-${width}`); await fecharASala(p); await quieta(p);
+  }
+  await p.setViewportSize({ width: 1440, height: 900 }); await p.keyboard.press('2'); ok(!(await visivel(p, bloco)), 'nas outras salas ele não aparece'); await p.click('#sala-topo [data-sala="edicao"]');
+  const pediu = p.waitForRequest('**/api/checagem'); await p.click(`${bloco} button`); await ate(pediu, 'Conferir de novo confere'); await ate(p.waitForSelector(`${bloco} :text("Ainda falta")`), 'e diz quando ainda falta');
+  instalado = { ok: true, mensagem: null, itens: [] }; await p.click(`${bloco} button`); await ate(p.waitForSelector(bloco, { state: 'hidden' }), 'instalado, o aviso some'); await ate(foco(p, '#sala *'), 'e o foco continua dentro da janela');
+  await p.unrouteAll({ behavior: 'wait' });
 }
 // The scene and the cards follow the list of what waits, not the step.
 async function deAcordo(p) {
+  store.salvar({ ...store.carregar('post-pra-escolher'), etapa: 'pronto-pra-postar', postagem: { ...postagem, horario: '2020-01-01T18:00:00-03:00' } }); await p.waitForFunction(() => /Hora de postar/.test(document.querySelector('#lista').innerText));
+  { const c = (await p.innerText('#lista [data-item="post-pra-escolher"] .falta')).trim(), b = await p.innerText('.badge[data-sala="postagem"] .b-abrir'); ok(b === `${c} ›`, `na hora de postar, a coluna e a placa dizem o mesmo ("${c}", "${b}")`); }
   const id = por('Slides que falharam', 'montando-carrossel', { tipo: 'carrossel', bruto: null, postagem, erro: falha('edicao') }); store.salvar({ ...store.carregar('post-pra-escolher'), etapa: 'concluido' }); store.salvar({ ...store.carregar('editado-pra-ver'), etapa: 'concluido' });
   const placa = '.badge[data-sala="postagem"] .b-abrir'; await ate(p.waitForFunction(s => document.querySelector(s).textContent === 'Resolver ›', placa), 'carrossel que falhou mudando os slides chama na Postagem');
   const r = await p.evaluate(() => Object.fromEntries(Object.entries(window.ESC.salas).map(([k, s]) => [k, [s.estado, !!document.querySelector(`.badge[data-sala="${k}"] .b-aviso`)].join()])));
@@ -144,6 +206,6 @@ async function deAcordo(p) {
 
 const parte = async (nome, fn, p) => { try { await pronta(p); await fn(p); } catch (e) { ok(false, `parou em "${nome}": ${String(e.message || e).split(/\r?\n/)[0]}`); await captar(p, `erro-${nome}`).catch(() => {}); } };
 await parte('convite', convite, page);
-await Promise.all([['cliques', cliques], ['placas', placas], ['mouse', mouse], ['menosMovimento', menosMovimento], ['tamanhos', tamanhos]].map(async ([nome, fn]) => { const p = await novaPagina(); await parte(nome, fn, p); await p.close(); }));
+await Promise.all([['cliques', cliques], ['placas', placas], ['mouse', mouse], ['menosMovimento', menosMovimento], ['tamanhos', tamanhos], ['noMeioDoVoo', noMeioDoVoo], ['programaFaltando', programaFaltando]].map(async ([nome, fn]) => { const p = await novaPagina(); await parte(nome, fn, p); await p.close(); }));
 await parte('deAcordo', deAcordo, page);
 await terminar();
