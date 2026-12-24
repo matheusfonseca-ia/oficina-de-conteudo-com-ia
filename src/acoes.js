@@ -4,7 +4,7 @@ import { api } from './api.js';
 import { abrirLeitura, nomearEstilo, pedirOutraVersao } from './formularios.js';
 import { desfazerCarrossel, guardarDigitado, travado } from './carrossel.js';
 import { mostrarSecao } from './secoes.js';
-import { registrarCamada, aoAbrir, aoFechar } from './camadas.js';
+import { registrarCamada, camadaDeCima, aoAbrir, aoFechar } from './camadas.js';
 import { ehCarrossel } from '../lib/ficha.mjs';
 import { pedidoDePublicacao } from './publicar.js';
 import { escolhidaDaPostagem, legendaInteira, opcoesDaPostagem } from '../lib/postagem.mjs';
@@ -46,7 +46,7 @@ export async function agir(btn) {
   try {
     if (acao !== 'desfazer-carrossel') await guardarDigitado(id);
     if (EVENTOS[acao]) await evento({ tipo: EVENTOS[acao] });
-    else if (acao === 'painel') { const { url } = await api.post(base + '/painel'); abrirModal(url, id); }
+    else if (acao === 'painel') { const { url } = await api.post(base + '/painel'); abrirModal(url, id, btn); }
     else if (acao === 'refazer-imagens') await api.post(`/api/carrosseis/${encodeURIComponent(id)}/imagens`);
     else if (acao === 'desfazer-carrossel') await desfazerCarrossel(id);
     else if (acao === 'refazer-legendas') await api.post(`/api/carrosseis/${encodeURIComponent(id)}/legendas`);
@@ -74,25 +74,25 @@ export async function agir(btn) {
     else if (acao === 'pular-pesquisa') await evento({ tipo: 'pular', sala: 'pesquisa' });
     else if (acao === 'copiar') await copiarLegenda(btn, opcoesDaPostagem(v.postagem)[opcao.opcao ?? escolhidaDaPostagem(v.postagem)]);
     else if (acao === 'salvar-estilo') {
-      const nome = await nomearEstilo(v); if (nome === undefined) return;
+      const nome = await nomearEstilo(v, btn); if (nome === undefined) return;
       const e = await api.post(base + '/salvar-estilo', { nome });
       avisar(`Estilo “${e.nome}” guardado. Dá pra usar nos próximos vídeos.`, 'Ver', () => ir.estilo(e.id));
     }
     else if (acao === 'editar-de-novo') {
-      const pedido = await pedirOutraVersao(v); if (!pedido) return;
+      const pedido = await pedirOutraVersao(v, btn); if (!pedido) return;
       const nova = await api.post(base + '/editar-de-novo', pedido);
       await window.ESC.lerEstado(); ir.edicao(nova.id);
       avisar(pedido.modo === 'ajuste' ? 'A Edição já está mudando. A versão atual continua em Prontos.' : 'Preparando a gravação de novo. Já já dá pra escolher outro formato e estilo.');
     }
     if (LIMPAM.includes(acao)) esquecer('revisao-' + id);
     if (acao === 'aprovar' && window.Notification?.permission === 'default') Notification.requestPermission();
-    if (acao !== 'copiar') { document.activeElement?.blur(); await window.ESC.lerEstado(); }
+    if (acao !== 'copiar') { if (!camadaDeCima()) document.activeElement?.blur(); await window.ESC.lerEstado(); }
   } catch (e) { avisar(e.message); }
   finally { btn.disabled = false; }
 }
 
 let modalId = null;
-export function abrirModal(url, id) { modalId = id; $('#modal iframe').src = url; $('#modal-aba').href = url; $('#modal').classList.add('aberto'); aoAbrir('modal'); }
+export function abrirModal(url, id, quem) { modalId = id; $('#modal iframe').src = url; $('#modal-aba').href = url; $('#modal').classList.add('aberto'); aoAbrir('modal', quem); }
 export function fecharModal() {
   if (modalId) api.post(`/api/videos/${encodeURIComponent(modalId)}/fechar-painel`).catch(() => {}); // painel que não salvou é encerrado, o vídeo fica livre
   modalId = null; $('#modal').classList.remove('aberto'); $('#modal iframe').src = 'about:blank';

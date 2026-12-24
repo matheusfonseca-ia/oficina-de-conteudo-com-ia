@@ -8,7 +8,7 @@ import { mostrarSecao } from './secoes.js';
 import { registrarCamada, aoAbrir, aoFechar } from './camadas.js';
 import { $, esc, avisar } from './util.js';
 
-const abrir = id => { $(id).classList.add('aberta'); aoAbrir(id.slice(1)); };
+const abrir = (id, quem) => { $(id).classList.add('aberta'); aoAbrir(id.slice(1), quem); };
 const fechar = id => { $(id).classList.remove('aberta'); aoFechar(id.slice(1)); };
 const camada = (id, ordem, aoEsc) => registrarCamada({ id, ordem, el: () => $('#' + id), aberta: () => $('#' + id).classList.contains('aberta'), fechar: aoEsc });
 let desistir = null; // the answer "gave up" of the question that is open
@@ -123,23 +123,23 @@ async function agirConexao(btn) {
 }
 
 // A small window that ends with an answer: `resposta()` reads the fields, Cancelar and Esc answer undefined.
-function perguntar(id, resposta) {
+function perguntar(id, resposta, quem) {
   return new Promise(resolve => {
     const el = $(id), fim = valor => { el.onsubmit = el.onclick = desistir = null; fechar(id); resolve(valor); };
     desistir = () => fim(undefined);
     el.onsubmit = e => { e.preventDefault(); const r = resposta(e.submitter); if (r !== undefined) fim(r); };
     el.onclick = e => { if (e.target === el || e.target.closest('[data-cancelar]')) fim(undefined); };
-    abrir(id);
+    abrir(id, quem);
   });
 }
 // The name of the style that is being kept. '' = the Oficina gives one; undefined = gave up.
-export function nomearEstilo(v) {
+export function nomearEstilo(v, quem) {
   $('#estilo-nome').value = ''; $('#estilo-titulo').textContent = v.estiloSalvo ? 'Atualizar o estilo guardado' : 'Guardar este estilo de edição';
   $('#estilo-explica').textContent = v.estiloSalvo ? 'O estilo que saiu deste vídeo passa a ser como ele está agora. Deixe o nome em branco pra manter o que já tem.' : 'O formato, o visual, a música e os ajustes deste vídeo ficam guardados na aba Edição, pra usar nos próximos.';
-  const r = perguntar('#guardar-estilo', () => $('#estilo-nome').value.trim()); $('#estilo-nome').focus(); return r;
+  const r = perguntar('#guardar-estilo', () => $('#estilo-nome').value.trim(), quem); $('#estilo-nome').focus(); return r;
 }
 // "Editar de novo": one change on what exists, or another way from the recording. → { modo, texto } | undefined
-export function pedirOutraVersao(v) {
+export function pedirOutraVersao(v, quem) {
   const como = comoEditarDeNovo(v), texto = $('#versao-texto'), aviso = $('#versao-aviso'); texto.value = ''; aviso.textContent = como.ajuste || '';
   $('#versao-ajuste').hidden = v.etapa === 'aprovacao-video'; texto.disabled = $('#versao-pedir').disabled = !!como.ajuste; $('#versao-refazer').disabled = !!como.refazer;
   $('#versao-fica').textContent = v.etapa === 'aprovacao-video' ? 'A tentativa de agora vai pra Cancelados.' : 'O vídeo de agora, a legenda e os números dele continuam em Prontos.';
@@ -147,7 +147,7 @@ export function pedirOutraVersao(v) {
     if (botao?.id === 'versao-refazer') return { modo: 'refazer' };
     if (texto.value.trim()) return { modo: 'ajuste', texto: texto.value.trim() };
     aviso.textContent = 'Escreva o que mudar.'; texto.focus();
-  });
+  }, quem);
   (como.ajuste ? $('#versao-refazer') : texto).focus(); return r;
 }
 export function abrirLeitura(roteiro) { abrirTexto(roteiro?.titulo || 'Roteiro', textoDoRoteiro(roteiro)); }

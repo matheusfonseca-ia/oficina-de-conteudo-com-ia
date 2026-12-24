@@ -17,22 +17,48 @@ const focaveis = el => [...el.querySelectorAll('a[href], button, input, textarea
   .filter(c => !c.disabled && c.tabIndex >= 0 && c.checkVisibility({ visibilityProperty: true })
     && !(c.type === 'radio' && !c.checked && el.querySelector(`input[name="${c.name}"]:checked`)));
 
-// Right after the window shows up. A window with a better first field focuses it afterwards.
-export function aoAbrir(id) {
+const naTela = c => !!c?.isConnected && c !== document.body && c.checkVisibility({ visibilityProperty: true });
+
+// Who opened, and how to find the same button again after a repaint.
+function lembrar(quem) {
+  const de = nome => quem?.getAttribute?.(nome), igual = nome => `[${nome}="${CSS.escape(de(nome))}"]`;
+  const dono = quem?.closest?.('[data-id]')?.dataset.id;
+  const seletor = de('data-foco') ? igual('data-foco') : de('data-acao') && dono ? `[data-id="${CSS.escape(dono)}"] ${igual('data-acao')}`
+    : de('data-acao-lista') ? igual('data-acao-lista') : quem?.id ? `#${CSS.escape(quem.id)}` : null;
+  return { quem, seletor, raiz: quem?.parentElement?.closest('[id]')?.id };
+}
+// The opener, or whatever stands in its place now (the one in the same part of the page first).
+function achar({ quem, seletor, raiz }) {
+  const fora = c => (raiz && c.closest(`#${CSS.escape(raiz)}`) ? 0 : 1);
+  return [quem, ...(seletor ? [...document.querySelectorAll(seletor)].sort((a, b) => fora(a) - fora(b)) : [])].filter(naTela);
+}
+
+// Right after the window shows up. A window with a better first field focuses it afterwards. `quem`: the opener, for who
+// disables its button before the window shows up (a disabled button loses the focus).
+export function aoAbrir(id, quem = document.activeElement) {
   const el = elementoDe(id); if (!el) return;
-  if (!anteriores.has(id)) anteriores.set(id, document.activeElement);
-  if (!el.contains(document.activeElement)) focaveis(el)[0]?.focus({ preventScroll: true });
+  if (!anteriores.has(id)) anteriores.set(id, lembrar(quem));
+  // Under another window, the focus stays up there.
+  if (camadaDeCima()?.id === id && !el.contains(document.activeElement)) focaveis(el)[0]?.focus({ preventScroll: true });
 }
 export function aoFechar(id) {
-  if (!anteriores.has(id)) return;
-  const antes = anteriores.get(id), el = elementoDe(id); anteriores.delete(id);
-  const voltar = () => {
-    const agora = document.activeElement;
-    if (agora && agora !== document.body && !el.contains(agora)) return; // something else already took the focus
+  const meu = anteriores.get(id); if (!meu) return;
+  const el = elementoDe(id), topo = camadaDeCima()?.id; anteriores.delete(id);
+  // Another window may have saved something of this one, or the one now on top something that is gone (the button of a
+  // notice): both go back to where this one came from.
+  for (const [outro, dele] of anteriores) if (el.contains(dele.quem) || (outro === topo && !achar(dele).length)) anteriores.set(outro, meu);
+  let provisorio = null;
+  const voltar = vezes => {
+    const cima = camadaDeCima()?.el(), agora = document.activeElement;
+    const solto = !agora || agora === document.body || el.contains(agora) || agora === provisorio;
+    if (!solto && (!cima || cima.contains(agora))) return; // something else already took the focus
     if (el.contains(agora)) agora.blur();
-    if (antes?.isConnected) antes.focus({ preventScroll: true });
+    const achados = achar(meu).filter(c => !cima || cima.contains(c)), alvo = achados.find(c => !c.disabled);
+    if (alvo) return void alvo.focus({ preventScroll: true });
+    if (cima && !cima.contains(document.activeElement)) { provisorio = focaveis(cima)[0]; provisorio?.focus({ preventScroll: true }); }
+    if (achados.length && vezes) setTimeout(voltar, 100, vezes - 1); // still disabled: whoever asked enables it soon
   };
-  if (antes?.disabled) setTimeout(voltar); else voltar(); // the button that asked is enabled again right after the answer
+  voltar(100);
 }
 
 // Before any other key listener: what a layer handles never reaches the scene.

@@ -41,9 +41,19 @@ await page.waitForFunction(() => /não funcionou/.test(document.querySelector('#
 pfm.chamadas.length = 0;
 await page.click('#conexoes-fechar');
 const id = await page.evaluate(() => window.ESC.ultimoEstado.videos[0].id);
-await page.click(`.ficha[data-id="${id}"] [data-acao="painel"]`);
-await page.waitForSelector('#modal iframe[src="http://localhost:4517/"]');
+const botaoDoPainel = `.ficha[data-id="${id}"] [data-acao="painel"]`;
+// What a repaint does to the button that opened a window: the same button, another node.
+const redesenhar = s => page.evaluate(x => { const b = document.querySelector(x); b.replaceWith(b.cloneNode(true)); }, s);
+const focoVolta = (s, msg) => ate(page.waitForFunction(x => document.activeElement?.matches(x), s, { timeout: 3000 }), msg);
+process.env.OFC_TEST_PAINEL_MS = '60000'; // this first panel only ends with Fechar
+await page.click(botaoDoPainel); await page.waitForSelector('#modal iframe[src="http://localhost:4517/"]');
+await page.waitForTimeout(1800); // past the reading of the state that follows the click
+ok(await page.evaluate(() => !!document.activeElement?.closest('#modal')), 'o foco fica dentro do painel de escolhas');
 await page.keyboard.press('Escape'); ok(await page.locator('#modal.aberto').count() === 1, 'Esc não fecha o painel de escolhas');
+await redesenhar(botaoDoPainel); await page.click('#modal-fechar');
+await focoVolta(botaoDoPainel, 'fechar o painel devolve o foco pro botão, mesmo redesenhado');
+delete process.env.OFC_TEST_PAINEL_MS;
+await page.click(botaoDoPainel); await page.waitForSelector('#modal iframe[src="http://localhost:4517/"]');
 await page.waitForFunction(i => window.ESC.ultimoEstado.videos.find(v => v.id === i)?.etapa === 'aprovacao-video', id, { timeout: 15000 });
 await page.waitForTimeout(2000);
 ok(await page.locator('#modal.aberto').count() === 0, 'modal do painel fecha quando as escolhas chegam');
@@ -97,6 +107,23 @@ await page.screenshot({ path: saida });
   await ate(page.waitForFunction(() => document.activeElement?.matches('#hist-dados [data-acao="editar-de-novo"]'), null, { timeout: 3000 }), 'o foco volta pro botão que abriu a pergunta');
   await page.keyboard.press('Escape'); ok(!await aberta('#historico'), 'o segundo Esc fecha Prontos');
   ok(await foco('[data-acao-lista="historico"]'), 'e o foco volta pra quem abriu Prontos');
+  // The opener was redrawn, or is still disabled: the focus finds it anyway.
+  const prontos = '[data-acao-lista="historico"]';
+  await page.click(prontos); await redesenhar(prontos); await page.keyboard.press('Escape');
+  await focoVolta(prontos, 'o foco volta pro botão redesenhado');
+  await page.click(prontos); await page.evaluate(s => { document.querySelector(s).disabled = true; }, prontos); await page.keyboard.press('Escape');
+  await page.waitForTimeout(300); await page.evaluate(s => { document.querySelector(s).disabled = false; }, prontos);
+  await focoVolta(prontos, 'o foco volta quando o botão é ligado de novo');
+  await page.click(prontos); await page.focus('#hist-lista .item'); await page.evaluate(() => document.querySelector('#novo-carrossel').click());
+  await redesenhar('#hist-lista .item'); await page.keyboard.press('Escape');
+  await focoVolta('#hist-lista .item[data-foco]', 'o item redesenhado é achado pelo data-foco');
+  await page.keyboard.press('Escape');
+  // A window that opens under another one does not take the focus; it gets it when the upper one closes.
+  await page.click('#novo-carrossel'); await page.evaluate(() => document.querySelector('#ver-duvidas').click());
+  ok(await foco('#pedir-carrossel *'), 'a janela que abre por baixo não rouba o foco');
+  await page.keyboard.press('Escape'); ok(!await aberta('#pedir-carrossel') && await foco('#duvidas *'), 'fechada a de cima, o foco vai pra que sobrou');
+  await page.keyboard.press('Escape'); ok(!await aberta('#duvidas'), 'e o Esc seguinte fecha ela');
+  await focoVolta('#novo-carrossel', 'o foco termina em quem abriu a primeira');
 }
 // The frequent questions.
 await page.click('#ver-duvidas'); await page.waitForSelector('#duvidas.aberta');
