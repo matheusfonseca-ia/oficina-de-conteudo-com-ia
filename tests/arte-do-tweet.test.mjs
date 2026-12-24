@@ -19,7 +19,7 @@ const arte = resto => pedidoDaArte({ slides: 'x', fotos: '', daWeb: ['- s1: web'
 const olhar = resto => pedidoDoOlhar({ fotosDosSlides: 'x', slides: 'x', dele: [], tema: '', fatos: '', achados: [], pedido: null, daWeb: ['- s1: web'], fotos: '', ...resto });
 test('o pedido da arte: a capa escolhe antes, entre todas; foto comum da própria coisa serve, a que engana não', () => {
   const p = arte(); for (const x of [/primeiro slide sempre ganha imagem[^\n]*antes dos outros[^\n]*a pessoa, a coisa ou o lugar da história/, /qualquer uma pode ir em qualquer slide/, /as duas têm a ver com o texto daquele slide/, /feita por IA/, /contradiz o texto/]) assert.match(p, x); assert.doesNotMatch(p, /coisa do próprio dono|só serve no slide em que está listada/);
-  for (const x of [p, olhar(), pedidoDeNovo({ capa: true, quais: ['s1'], slides: 'x', fatos: '', fotos: '', daWeb: ['- s1: web'], motivos: [] })]) for (const y of [/até de banco de imagens, serve quando mostra a própria coisa/, /outra pessoa no lugar da personagem/, /outra língua/, /assinatura/, /Tamanho não é motivo/]) assert.match(x, y);
+  for (const x of [p, olhar(), pedidoDeNovo({ capa: true, quais: ['s1'], slides: 'x', fatos: '', fotos: '', daWeb: ['- s1: web'], motivos: [] })]) for (const y of [/até de banco de imagens, serve quando mostra a própria coisa/, /outra pessoa no lugar da personagem/, /outra língua/, /assinatura/, /Tamanho não é motivo/, /CPF/, /mais à frente vai revelar/, /slide do meio, sem imagem é melhor/]) assert.match(x, y);
   assert.doesNotMatch(arte({ notas: [{ slide: 's2', nota: 'x' }] }), /antes dos outros/, 'num pedido, só o slide pedido');
 });
 test('o olhar: capa sem imagem é problema e vem com a troca; num pedido por escrito, não se fala disso', () => {
