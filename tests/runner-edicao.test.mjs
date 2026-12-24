@@ -34,7 +34,16 @@ test('lerEstado: missing or corrupted file is null, fields get defaults', () => 
   const p = pasta(); assert.equal(lerEstado(p), null);
   fs.writeFileSync(path.join(p, 'edit', 'estado.json'), '{'); assert.equal(lerEstado(p), null);
   fs.writeFileSync(path.join(p, 'edit', 'estado.json'), '{"etapa":"montando"}');
-  assert.deepEqual(lerEstado(p), { etapa: 'montando', progresso: 0, mensagem: '', erro: null });
+  assert.deepEqual(lerEstado(p), { etapa: 'montando', progresso: 0, mensagem: '', erro: null, passo: null, passos: null });
+});
+
+test('lerEstado: passo e passos vêm de um agente; só entra o que a Oficina conhece', () => {
+  const p = pasta(), ler = extra => { fs.writeFileSync(path.join(p, 'edit', 'estado.json'), JSON.stringify({ etapa: 'montando', mensagem: 'Cortando', ...extra })); return lerEstado(p); };
+  const e = ler({ passo: 'cortes', passos: ['legendas', 'cortes', 'x', 'cortes', 3, 'transcricao'] });
+  assert.equal(e.passo, 'cortes'); assert.deepEqual(e.passos, ['transcricao', 'cortes', 'legendas']);
+  for (const ruim of [{}, { passo: 'outro', passos: [] }, { passo: 2, passos: 'cortes' }, { passo: ['cortes'], passos: ['x'] }, { passo: null, passos: { length: 1 } }]) {
+    const r = ler(ruim); assert.deepEqual([r.passo, r.passos, r.mensagem], [null, null, 'Cortando'], JSON.stringify(ruim));
+  }
 });
 
 test('rodarEdicao PREPARAR with a new session returns the state and the session id', async () => {

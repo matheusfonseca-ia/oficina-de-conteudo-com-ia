@@ -14,10 +14,11 @@ escritório quando a pasta do vídeo tem `edit/escritorio.json`. Fora disso, nad
   termina. Também não renderize essa prévia.
 - **Mantenha `edit/estado.json` atualizado** a cada passo que demore mais de alguns segundos:
   ```json
-  { "etapa": "montando", "progresso": 0.4, "mensagem": "Cortando as pausas", "projeto": null, "erro": null, "atualizadoEm": "2026-11-05T14:03:00-03:00" }
+  { "etapa": "montando", "progresso": 0.4, "mensagem": "Cortando as pausas", "projeto": null, "erro": null, "atualizadoEm": "2026-11-05T14:03:00-03:00", "passo": "cortes", "passos": ["transcricao", "cortes", "graficos", "legendas", "som", "conferencia"] }
   ```
   `mensagem` é curta, em português simples, e aparece no monitor da sala. `progresso` vai de 0 a 1.
   Escreva o arquivo inteiro de uma vez (grave num `.tmp` e renomeie).
+  `passo` e `passos`: Só no ESCOLHAS_PRONTAS. `passos`: os que este formato e nível usam, decididos ao escrever o `edit/plano.md`, com estes nomes exatos. `passo`: o que você está fazendo agora. São só um aviso pra tela: não mudam a ordem nem o jeito do trabalho.
 - **Termine a execução** depois de gravar o estado final de cada comando. Não fique esperando resposta.
 - Erro em qualquer comando: grave `{"etapa":"erro","erro":"<o que aconteceu, em linguagem simples>", ...}`
   e termine. Exemplo: "Falta instalar o FFmpeg. No Windows: winget install ffmpeg". Não tente instalar

@@ -414,6 +414,50 @@ test('fechar no meio da montagem não é erro e continua ao abrir', async () => 
   const { o, novo, etapa, store } = comCarrosseis({ runners: { montagem: ({ signal }) => new Promise((_, r) => signal.addEventListener('abort', () => r(signal.reason))) } }); novo('c'); o.acordar(); while (etapa('c') !== 'montando-carrossel' || !o.naVez.has('c')) await new Promise(r => setTimeout(r, 2)); await o.pararTudo(); assert.equal(etapa('c'), 'montando-carrossel'); assert.equal(store.carregar('c').erro, null);
 });
 
+// A room that writes what the test says and stays open until the test lets it go.
+function motorNaMao() {
+  const sala = { comando: null, pasta: null, soltar: null };
+  sala.edicao = async ({ pastaVideo, comando }) => { Object.assign(sala, { pasta: pastaVideo, comando }); await new Promise((ok, falha) => { sala.soltar = erro => (erro ? falha(new Error(erro)) : ok()); }); return { estado: {}, sessao: 'S' }; };
+  let t = Date.now() + 1000;
+  sala.diz = extra => {
+    const arq = path.join(sala.pasta, 'edit', 'estado.json'); fs.mkdirSync(path.dirname(arq), { recursive: true });
+    fs.writeFileSync(arq, JSON.stringify({ etapa: 'montando', progresso: 0.5, mensagem: 'Cortando', ...extra })); t += 10; fs.utimesSync(arq, new Date(t), new Date(t));
+  };
+  return sala;
+}
+const marcas = a => a.passos?.map(p => `${p.nome}:${p.situacao}`);
+
+test('andamento de uma edição completa diz os passos, e o que já foi marcado não desmarca', async () => {
+  const previa = async ({ pastaVideo }) => fs.writeFileSync(arqPrevia(pastaVideo), 'v');
+  const sala = motorNaMao(), { o, nova } = montar({ edicao: sala.edicao, previa });
+  nova('a', 'editando'); o.acordar(); await respiro();
+  assert.equal(sala.comando, 'ESCOLHAS_PRONTAS');
+  sala.diz({}); assert.deepEqual(o.andamento('a'), { progresso: 0.5, mensagem: 'Cortando' });
+  sala.diz({ passo: 'legendas', passos: ['transcricao', 'cortes', 'graficos', 'legendas'] });
+  assert.deepEqual(marcas(o.andamento('a')), ['Transcrição:feito', 'Cortes:feito', 'Gráficos:feito', 'Legendas:agora']);
+  // Back to fix a cut, and the list changes halfway: what was marked stays.
+  sala.diz({ passo: 'cortes', passos: ['transcricao', 'cortes', 'som'], mensagem: 'Ajustando um corte' });
+  assert.deepEqual(marcas(o.andamento('a')), ['Transcrição:feito', 'Cortes:feito', 'Gráficos:feito', 'Legendas:agora', 'Som:falta']);
+  assert.equal(o.andamento('a').mensagem, 'Ajustando um corte');
+  sala.soltar('quebrou'); await o.esperarOcioso();
+  // Tried again: a new edit starts with nothing marked.
+  o.evento('a', { tipo: 'tentar-de-novo' }); await respiro();
+  sala.diz({ passo: 'transcricao', passos: ['transcricao', 'cortes'] });
+  assert.deepEqual(marcas(o.andamento('a')), ['Transcrição:agora', 'Cortes:falta']);
+  sala.soltar(); await o.esperarOcioso();
+});
+
+test('preparar, ajuste, prévia e exportação mostram só a mensagem e a barra', async () => {
+  const sala = motorNaMao(), { store, o, nova } = montar({ edicao: sala.edicao, previa: async () => {}, postagem: async () => ({ legenda: 'L' }) });
+  for (const [id, etapa, comando, extra] of [['a', 'bruto-recebido', 'PREPARAR'], ['b', 'editando', 'REVISAR: legenda maior', { revisao: 'legenda maior' }], ['c', 'exportando', 'EXPORTAR']]) {
+    store.salvar({ ...nova(id, etapa), ...extra });
+    o.acordar(); await respiro(); assert.equal(sala.comando, comando);
+    sala.diz({ passo: 'cortes', passos: ['cortes'] });
+    assert.deepEqual(o.andamento(id), { progresso: 0.5, mensagem: 'Cortando' }, comando);
+    sala.soltar('chega'); await o.esperarOcioso();
+  }
+});
+
 // ---- how long each edit takes ----
 // A clock that only moves when the test says so: each run of the room and each preview takes a known time.
 const MIN = 60e3;
