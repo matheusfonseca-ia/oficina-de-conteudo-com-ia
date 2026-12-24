@@ -124,6 +124,19 @@ test('Tweet: do tema à aprovação sem nenhum estilo, com o Claude falso; a Pos
   const f = app.orquestrador.store.carregar(id); assert.deepEqual(f.historico.map(h => h.etapa), ['roteiro', 'montando-carrossel', 'postagem', 'aprovacao-pacote']);
   const c = await ler(`/api/carrosseis/${id}`); assert.equal(c.slides.length, 6); assert.ok(c.slides.every(s => s.tipo === 'tweet' && s.pronta)); assert.match(c.slides.at(-1).campos.texto, /comentar a palavra GUIA/); assert.match(c.recado, /primeiro slide ficou sem imagem/); assert.equal(app.carrosseis.arquivos(id).length, 6);
   assert.match(visto.texto, /300 bolos/); assert.doesNotMatch(visto.texto, /\*\*/); assert.match(visto.fatos, /vendeu 300 bolos por encomenda/); assert.doesNotMatch(visto.fatos, /https/); assert.equal(app.carrosseis.fatos(id).fatos.length, 4);
+  assert.deepEqual([visto.visual, visto.material, visto.palavra], ['tweet', TEMA.texto, 'GUIA']);
+});
+test('Tweet: as legendas são conferidas por uma segunda chamada; se ela falha, o recado aparece na tela e some quando outra dá certo', async t => {
+  const antes = process.env.OFC_TEST_CARROSSEL, por = x => { process.env.OFC_TEST_CARROSSEL = JSON.stringify(x); }; t.after(() => { if (antes === undefined) delete process.env.OFC_TEST_CARROSSEL; else process.env.OFC_TEST_CARROSSEL = antes; }); t.mock.method(console, 'error', () => {});
+  por({ LEGENDAS: { nada: 1 } }); const { post, ate, ler } = await subir(t, { estilo: false, runners: { postagem: undefined } }), { corpo: { id } } = await post('/api/carrosseis', { ...TEMA, visual: 'tweet', chamada: { para: 'seguir' } }), pronto = () => ate(e => e.videos[0]?.etapa === 'aprovacao-pacote' && !e.videos[0].trabalhando), u = `/api/carrosseis/${id}`;
+  let e = await pronto(); assert.equal(e.videos[0].postagem.opcoes.length, 3); assert.equal(e.videos[0].postagem.recado, undefined); assert.match((await ler(u)).recado, /não consegui conferir as legendas/); assert.equal((await ler(u)).legendasVelhas, false);
+  por({ LEGENDAS: { legendas: [{ numero: 1, legenda: 'Corrigida' }] } }); await post(`${u}/legendas`); e = await pronto(); assert.equal(e.videos[0].postagem.opcoes.length, 6); assert.equal(e.videos[0].postagem.opcoes[3].legenda, 'Corrigida'); assert.doesNotMatch((await ler(u)).recado, /legendas/);
+});
+test('Tweet: a tela recebe o aviso do que as páginas não dizem, e nunca as palavras copiadas da página nem o andamento da conferência', async t => {
+  const antes = process.env.OFC_TEST_CARROSSEL; t.after(() => { if (antes === undefined) delete process.env.OFC_TEST_CARROSSEL; else process.env.OFC_TEST_CARROSSEL = antes; });
+  const fatos = [1, 2, 3, 4].map(n => ({ fato: `Fato ${n}.`, trecho: 'palavras da pagina', link: `https://jornal.example.com/${n}`, pagina: 'J' })); process.env.OFC_TEST_CARROSSEL = JSON.stringify({ APURAR: { achou: true, historia: 'Uma história.', fatos }, CONFERIR: { problemas: [{ slide: 's2', frase: 'no balcão', oQueAPaginaDiz: '', gravidade: 'não achei' }], naoAbriu: [] }, CORRIGIR: { slides: [] } });
+  const m = await subir(t, { estilo: false }), { corpo: { id } } = await m.post('/api/carrosseis', { ...TEMA, visual: 'tweet', chamada: { para: 'seguir' } }); await m.ate(e => e.videos[0]?.etapa === 'aprovacao-pacote'); const c = await m.ler(`/api/carrosseis/${id}`);
+  assert.deepEqual(c.slides[1].avisos.filter(a => a.codigo !== 'sem-fonte'), [{ codigo: 'nao-achei', campo: null, motivo: 'Não achei isto na fonte: “no balcão”. Confira antes de aprovar.' }]); assert.equal(c.fatos.length, 4); assert.ok(c.slides.every(s => s.fotoSua === null)); m.app.carrosseis.guardar(id, x => { x.slides[2].fotoSua = 'o kit'; }); assert.equal((await m.ler(`/api/carrosseis/${id}`)).slides[2].fotoSua, 'o kit'); assert.doesNotMatch(JSON.stringify(c), /palavras da pagina|conferencia|naoAchei/);
 });
 
 // ---- the images from the internet on the final screen
@@ -170,6 +183,7 @@ test('colar um link: a segunda imagem só num Tweet que já tem a primeira, e no
   r = await link('s2', 1, de('a')); assert.equal(r.status, 409); assert.match(r.corpo.erro, /já está neste slide/);
   r = await link('s2', 0, de('c')); assert.equal(r.status, 200, 'trocar uma do par também aceita 500'); assert.deepEqual([r.corpo.slides[1].foto, r.corpo.slides[1].segunda.foto], [WC, WB]); assert.deepEqual([...r.corpo.slides[1].opcoes].sort(), [WA, WB, WC]);
   r = await link(r.corpo.slides.at(-1).id, 0, de('a')); assert.equal(r.status, 200, 'na chamada também pode'); await parado(m, id);
+  const umSo = async (largura, altura) => { medidas[de('d')] = { largura, altura }; return (await link('s3', 0, de('d'))); }; assert.equal((await umSo(650, 455)).corpo.erro, 'Essa imagem é pequena demais pro slide.', 'sozinha, cresceria demais'); assert.equal(naPasta(m, id).includes('d'), false); assert.equal((await umSo(634, 663)).status, 200); await parado(m, id);
   const e = await m.pronto(); assert.equal((await m.post(`/api/carrosseis/${e}/link`, { slide: 's1', lugar: 1, endereco: de('a') })).status, 409);
 });
 test('colar um link: dois cliques no mesmo são um download só; outro endereço no mesmo lugar espera', async t => {

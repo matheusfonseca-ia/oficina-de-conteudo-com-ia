@@ -61,11 +61,13 @@ export function guardarCarrossel({ app, id, v, destino }) {
   if (v.slides.length > 10) problemas.push(`são ${v.slides.length} slides`);
   if (legendas.length < 3) problemas.push(`são ${legendas.length} legendas, e não 3`);
   if (v.visual === 'tweet' && v.historia && !v.fatos.length) problemas.push('conta uma história sem nenhum fato com link');
-  gravarJSON(path.join(destino, 'carrossel.json'), { tema: ficha.tema, de: c.de, assunto: c.assunto, pedido: cs.origem(id), visual: v.visual, objetivo: v.objetivo, chamada: v.chamada, estilo: v.estilo?.nome ?? null, historia: v.historia, recado: v.recado,
-    slides: v.slides.map(s => ({ tipo: s.tipo, campos: s.campos, foto: s.foto, segunda: s.segunda?.foto ?? null, desenho: s.desenho, avisos: s.avisos })), postagem: ficha.postagem });
+  // Everything the pages were found not to say, solved or not; what nobody solved is also a warning of its slide.
+  const conferencia = c.conferencia && { falhou: c.conferencia.passo === 'falhou', achados: (c.conferencia.achados || []).map(({ slide, ...a }) => ({ slide: c.slides.findIndex(s => s.id === slide) + 1, ...a })) };
+  gravarJSON(path.join(destino, 'carrossel.json'), { tema: ficha.tema, de: c.de, assunto: c.assunto, pedido: cs.origem(id), visual: v.visual, objetivo: v.objetivo, chamada: v.chamada, estilo: v.estilo?.nome ?? null, historia: v.historia, recado: v.recado, conferencia,
+    slides: v.slides.map(s => ({ tipo: s.tipo, campos: s.campos, foto: s.foto, segunda: s.segunda?.foto ?? null, fotoSua: s.fotoSua, desenho: s.desenho, avisos: s.avisos })), postagem: ficha.postagem });
   gravarJSON(path.join(destino, 'fatos.json'), v.fatos); gravarJSON(path.join(destino, 'imagens.json'), daWeb);
   fs.writeFileSync(path.join(destino, 'legendas.md'), legendas.map((o, i) => `## ${i + 1}. ${o.angulo || o.titulo || 'Legenda'}\n\n${o.legenda}\n\n${(o.hashtags || []).join(' ')}\n`).join('\n'));
-  return { visual: v.visual, slides: v.slides.length, avisos: v.slides.reduce((n, s) => n + s.avisos.length, 0), fatos: v.fatos.length, imagens: daWeb.filter(i => i.uso === 'no slide').length, medicao: c.medicao, problemas };
+  return { visual: v.visual, slides: v.slides.length, avisos: v.slides.reduce((n, s) => n + s.avisos.length, 0), fatos: v.fatos.length, achados: conferencia?.achados.length ?? null, lembretes: v.slides.filter(s => s.fotoSua).length, imagens: daWeb.filter(i => i.uso === 'no slide').length, medicao: c.medicao, problemas };
 }
 
 // ---- the accounts ----
@@ -79,7 +81,7 @@ function linhasDe(base, nome, a) {
   for (const [chave, e] of [['estilo', a.estilo], ['estilo-referencia', a.referencia]]) if (e) por(chave, `${chave === 'estilo' ? 'estilo' : 'estilo a partir dos prints'} ${e.nome || ''}`.trim(), e.ms, da(e.id));
   for (const c of a.carrosseis || []) {
     const dele = da(c.id), trocas = c.trocas || [], daTroca = x => trocas.find(t => Date.parse(x.em) >= t.inicio && Date.parse(x.em) <= (t.fim || Infinity));
-    por(c.chave, `${c.pasta}: ${c.slides || 0} slides, ${c.fatos ?? 0} fato(s), ${c.imagens ?? 0} imagem(ns), ${c.avisos ?? '-'} aviso(s)`, c.ms, dele.filter(x => !daTroca(x)));
+    por(c.chave, `${c.pasta}: ${c.slides || 0} slides, ${c.fatos ?? 0} fato(s)${c.achados != null ? `, ${c.achados} achado(s) na conferência` : ''}, ${c.imagens ?? 0} imagem(ns), ${c.avisos ?? '-'} aviso(s)${c.lembretes ? `, ${c.lembretes} lembrete(s) de foto` : ''}`, c.ms, dele.filter(x => !daTroca(x)));
     for (const t of trocas) por(`${c.chave}/${t.nome}`, `${c.pasta}, ${t.titulo}`, t.levou, dele.filter(x => daTroca(x) === t), !!t.fim && !t.erro);
   }
   const outras = chamadas.filter(x => !contadas.has(x)); if (outras.length) por('resto', 'fotos, refeitos e o resto', null, outras, true);
@@ -116,6 +118,10 @@ const CHAMADA = c => (c?.para === 'comentar' ? `comentar ${c.palavra}` : c?.para
 const listar = (dir, qual) => { try { return fs.readdirSync(dir).filter(n => qual.test(n)).sort(); } catch { return []; } };
 const contasEm = x => (x ? `${x.ms ? `pronto em ${min(x.ms)} · ` : ''}${x.l.length} chamada(s), ${min(soma(x.l, 'segundos') * 1000)} de trabalho · US$ ${soma(x.l, 'dolares').toFixed(2)}` : '');
 
+function conferidos(x) {
+  if (!x) return '';
+  return `<h4>Conferência nas páginas</h4>${x.falhou ? '<p class="erro">Não deu pra conferir.</p>' : x.achados.length ? '' : '<p>Nada a corrigir.</p>'}${x.achados.length ? `<ol>${x.achados.map(a => `<li>${a.slide ? `Slide ${a.slide}` : 'Slide que saiu'}, ${esc(a.gravidade)}: “${esc(a.frase)}”<br><small>${a.noFim ? 'Ainda estava no fim: virou aviso.' : 'Mandado corrigir.'} ${a.oQueAPaginaDiz ? `A página diz: ${esc(a.oQueAPaginaDiz)}` : 'Nenhuma página fala disso.'}</small></li>`).join('')}</ol>` : ''}`;
+}
 function umCarrossel(base, rel, titulo, contas, problemas, extra = '') {
   const dir = path.join(base, rel), c = lerJSON(path.join(dir, 'carrossel.json'), null); if (!c) return '';
   const fatos = lerJSON(path.join(dir, 'fatos.json'), []), imagens = lerJSON(path.join(dir, 'imagens.json'), []), aqui = nome => esc(nosPedacos(`${rel}/${nome}`)), pngs = new Set(listar(dir, /^slide-\d+\.png$/));
@@ -124,6 +130,7 @@ function umCarrossel(base, rel, titulo, contas, problemas, extra = '') {
     return `<figure>${pngs.has(png) ? `<a href="${aqui(png)}" target="_blank"><img src="${aqui(png)}" alt="Slide ${i + 1}" loading="lazy"></a>` : '<div class="sem">Sem imagem</div>'}
 <figcaption><small>${i + 1} · ${esc(s.tipo)}${s.desenho ? ' · desenho' : ''}</small>${textos.map(t => `<p>${emNegrito(t)}</p>`).join('')}
 ${s.avisos.map(a => `<p class="aviso">${esc(a.motivo)}</p>`).join('')}
+${s.fotoSua ? `<p class="lembrete">Uma foto sua cabe bem aqui: ${esc(s.fotoSua)}.</p>` : ''}
 ${dele.map(x => `<p class="origem">${x.arquivo ? `<a href="${aqui(x.arquivo)}" target="_blank"><img src="${aqui(x.arquivo)}" alt="" loading="lazy"></a>` : ''}<span>${x.uso === 'no slide' ? '<b>No slide</b>' : 'Opção'}: ${x.pagina ? `${link(x.pagina, x.titulo || x.pagina)}<br><small>${esc(x.pagina)}</small>` : `foto ${esc(x.ref)}`}</span></p>`).join('')}</figcaption></figure>`;
   }).join('\n');
   const legendas = opcoesDaPostagem(c.postagem);
@@ -132,7 +139,7 @@ ${dele.map(x => `<p class="origem">${x.arquivo ? `<a href="${aqui(x.arquivo)}" t
 <details${c.de === 'tema' ? ' open' : ''}><summary>O que foi pedido (${esc(c.de)})</summary><p>${emNegrito(c.de === 'tema' ? c.tema : [c.assunto && `Assunto: ${c.assunto}`, c.pedido].filter(Boolean).join('\n\n'))}</p></details>
 ${c.recado ? `<p class="recado">Recado na tela: ${esc(c.recado)}</p>` : ''}${(problemas || []).map(p => `<p class="erro">${esc(p)}</p>`).join('')}
 <div class="corpo"><div class="slides">${slides}</div>
-<aside><h4>Fatos</h4>${c.historia ? `<p><i>${esc(c.historia)}</i></p>` : ''}${fatos.length ? `<ol>${fatos.map(f => `<li>${esc(f.fato)}<br>${link(f.link, f.pagina || f.link)}<br><small>${esc(f.link)}</small></li>`).join('')}</ol>` : '<p>Sem fatos da internet.</p>'}</aside></div>
+<aside><h4>Fatos</h4>${c.historia ? `<p><i>${esc(c.historia)}</i></p>` : ''}${fatos.length ? `<ol>${fatos.map(f => `<li>${esc(f.fato)}<br>${link(f.link, f.pagina || f.link)}<br><small>${esc(f.link)}</small></li>`).join('')}</ol>` : '<p>Sem fatos da internet.</p>'}${conferidos(c.conferencia)}</aside></div>
 <details><summary>Legendas (${legendas.length})</summary>${legendas.map(o => `<article><b>${esc(o.angulo || o.titulo)}</b><p>${emNegrito(o.legenda)}</p><p>${esc((o.hashtags || []).join(' '))}</p></article>`).join('')}</details>${extra}</section>`;
 }
 function umEstilo(base, rel, titulo, contas, problemas) {
@@ -153,7 +160,7 @@ body{font:16px/1.5 system-ui,sans-serif;margin:0;padding:24px;background:#f4f4f2
 .carrossel{background:#fff;border:1px solid #ddd;border-radius:10px;padding:20px;margin:20px 0}.dados,small{color:#666}.corpo{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:24px;margin:16px 0}
 .slides{display:flex;gap:16px;overflow-x:auto;padding-bottom:12px;align-items:flex-start}figure{margin:0;flex:0 0 300px}figure>a>img,.sem{width:300px;aspect-ratio:4/5;object-fit:contain;border:1px solid #ddd;border-radius:6px;background:#eee;display:block}
 figcaption p{margin:8px 0;overflow-wrap:anywhere}.origem{display:flex;gap:8px;font-size:13px}.origem img{width:64px;height:64px;object-fit:cover;border-radius:4px}.origem span{min-width:0;overflow-wrap:anywhere}
-aside{border-left:3px solid #ddd;padding-left:16px;font-size:14px;overflow-wrap:anywhere}aside ol{padding-left:20px}aside li{margin-bottom:10px}.aviso,.recado{background:#fff3d6;padding:6px 10px;border-radius:6px;font-size:14px}.erro{background:#ffdfdb;padding:6px 10px;border-radius:6px}
+aside{border-left:3px solid #ddd;padding-left:16px;font-size:14px;overflow-wrap:anywhere}aside ol{padding-left:20px}aside li{margin-bottom:10px}.aviso,.recado{background:#fff3d6;padding:6px 10px;border-radius:6px;font-size:14px}.lembrete{background:#e4eefb;padding:6px 10px;border-radius:6px;font-size:14px}.erro{background:#ffdfdb;padding:6px 10px;border-radius:6px}
 details{margin:10px 0}summary{cursor:pointer;font-weight:600}article{border-top:1px solid #eee;padding:10px 0;max-width:720px}.troca{border-top:1px solid #ddd;padding-top:10px}@media(max-width:900px){.corpo{grid-template-columns:1fr}}
 </style></head><body><h1>Leitura do aceite</h1>${falso ? '<p class="erro">Rodada com o Claude falso: serve só pra testar o roteiro.</p>' : ''}<p>Confira cada fato no link, veja se a imagem tem a ver com o texto e leia tudo em voz alta. Clique num slide pra ver grande.</p>${partes}</body></html>\n`);
 }

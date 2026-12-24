@@ -119,6 +119,21 @@ test('fatos em texto: só os fatos, porque número de link ou de nome de site n�
   assert.equal(texto, '- Ela vendeu 300 bolos.\n- Dois\n- Três\n- Quatro'); assert.deepEqual(numerosForaDe('300 bolos, 4567 clientes, 24 horas em 2019', [texto]), ['4567', '24', '2019']); assert.equal(fatosEmTexto(null), '');
 });
 
+test('o pedido quer um acontecimento por fato, sem emendar páginas nem trazer o cargo de hoje, e as palavras da página', async () => {
+  const { pedidos: [{ entrada }] } = await depois([achada(fatos(4))])();
+  for (const x of [/um acontecimento só/, /Não emende/, /na ordem em que a página dá os passos/, /naquele dia, e não hoje/, /só se a página diz com todas as letras/, /entra sem ela, ou fica de fora/, /até 25 palavras, na língua dela/, /"trecho": "\.\.\."/, /citações curtas/]) assert.match(entrada, x);
+});
+test('as palavras da página ficam guardadas com o fato, no máximo 25, e não vão pra quem escreve; sem elas o fato vale igual', async () => {
+  const { r } = await depois([achada([fato(1, { trecho: ' she sold\n cakes ' }), fato(2, { trecho: 'a '.repeat(40) }), fato(3, { trecho: 7 }), fato(4)])])();
+  assert.deepEqual(r.fatos.map(f => f.trecho), ['she sold cakes', 'a '.repeat(25).trim(), undefined, undefined]); assert.equal('trecho' in r.fatos[3], false); assert.doesNotMatch(fatosEmTexto(r), /she sold/);
+});
+test('o que a conferência acertou vai junto com os fatos, sem repetir, e o Desfazer leva embora', t => {
+  const { cs } = comCarrossel(t), p = (oQueAPaginaDiz, gravidade = 'falso') => ({ slide: 's1', frase: 'x', oQueAPaginaDiz, gravidade }); cs.guardarFatos(id, guardada('A')); cs.guardarAntes(id, 'pedido', null);
+  cs.acertarFatos(id, [p('Ela saiu em 2015.'), p('Ela saiu em 2015.'), p('', 'mais forte que a fonte'), p('Nada disso.', 'não achei')]); cs.acertarFatos(id, [p('Foram dois sócios.', 'mais forte que a fonte')]);
+  assert.deepEqual(cs.fatos(id).acertos, ['Ela saiu em 2015.', 'Foram dois sócios.']); assert.match(fatosEmTexto(cs.fatos(id)), /- Fato número 4\.\n\nConferido de novo nas páginas[^\n]*\n- Ela saiu em 2015\.\n- Foram dois sócios\.$/);
+  cs.desfazer(id); assert.equal(cs.fatos(id).acertos, undefined); cs.gravarFatos(id, null); cs.acertarFatos(id, [p('x')]); assert.equal(cs.fatos(id), null);
+});
+
 // ---- failures ----
 test('fora do formato: pede de novo uma vez; na segunda segue sem história e não lança', async () => {
   for (const ruim of ['não achei', '{"achou": true}', achada(fatos(4), { historia: ' ' })]) {

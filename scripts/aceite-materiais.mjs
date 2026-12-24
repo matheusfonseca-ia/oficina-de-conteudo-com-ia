@@ -39,8 +39,10 @@ export function printsFalsos(pasta) {
   for (const [i, cor] of [[196, 70, 40], [32, 60, 92], [230, 196, 88]].entries()) fs.writeFileSync(path.join(pasta, `print-${i + 1}.png`), escreverPNG(540, 675, (x, y) => (x > 50 && x < 420 && y > 90 && y < 90 + 60 * (i + 2) ? [250, 248, 240] : cor)));
   return pasta;
 }
-// What the fake Claude "finds": three pages for every slide with an odd number, so that some have an image and others do not.
-export const BUSCA_FALSA = JSON.stringify({ BUSCAR: { slides: Array.from({ length: 60 }, (_, i) => i + 1).filter(n => n % 2).map(n => ({ id: `s${n}`, mostra: 'uma coisa de teste', enderecos: [1, 2, 3].map(k => `https://imagens.example.com/${n}/${k}`) })) } });
+// What the fake Claude "finds": three pages for every slide with an odd number, so that some have an image and others do not; something of the owner's
+// in the fourth; and, in the pages of the story, a sentence of the second slide that they do not have, which goes on being wrong after it is corrected.
+export const BUSCA_FALSA = JSON.stringify({ BUSCAR: { slides: Array.from({ length: 60 }, (_, i) => i + 1).filter(n => n % 2).map(n => ({ id: `s${n}`, mostra: 'uma coisa de teste', enderecos: [1, 2, 3].map(k => `https://imagens.example.com/${n}/${k}`) })), fotoSua: [{ id: 's4', oque: 'o <b>kit</b>' }] },
+  CONFERIR: { problemas: [{ slide: 's2', frase: 'E ele <i>parou</i> de entrar', oQueAPaginaDiz: 'O movimento da rua caiu.', gravidade: 'mais forte que a fonte' }], naoAbriu: [] } });
 // In place of lib/baixar-imagem.mjs. The title is what a page out there could have, to see that nothing of it runs in the reading page.
 export async function baixarSemInternet({ endereco, pasta, signal }) {
   signal?.throwIfAborted(); const h = crypto.createHash('sha1').update(endereco).digest('hex'), cor = [0, 2, 4].map(i => 60 + (parseInt(h.slice(i, i + 2), 16) >> 1)), arquivo = `web-${h.slice(0, 12)}.png`;

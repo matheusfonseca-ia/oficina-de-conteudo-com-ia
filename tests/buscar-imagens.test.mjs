@@ -16,7 +16,7 @@ function montar(t, respostas, { casos, medidas, ...resto } = {}) {
   const pasta = fs.mkdtempSync(path.join(os.tmpdir(), 'ofc-buscar-')); t.after(() => fs.rmSync(pasta, { recursive: true, force: true }));
   const pedidos = [], baixar = baixarFalso(casos, medidas), run = async o => { pedidos.push(o); const r = respostas[Math.min(pedidos.length, respostas.length) - 1]; if (r instanceof Error) throw r; return { text: typeof r === 'string' ? r : JSON.stringify(r) }; };
   // The two steps in a row, as the assembling does: the addresses, and then the pictures.
-  const buscar = async extra => { const a = { slides: SLIDES, quantas: 'A capa e mais uma.', notas: [], material: 'A história da cafeteira italiana', caixas: {}, larguraMinima: 800, pasta, baixar, config: { claude: { command: 'x', prefixArgs: [] } }, run, ...resto, ...extra }, { enderecos, ...r } = await buscarEnderecos(a); return { porSlide: await baixarCandidatas({ ...a, enderecos }), ...r }; };
+  const buscar = async extra => { const a = { slides: SLIDES, quantas: 'A capa e mais uma.', notas: [], material: 'A história da cafeteira italiana', caixas: {}, larguraMinima: 800, pasta, baixar, config: { claude: { command: 'x', prefixArgs: [] } }, run, ...resto, ...extra }, { enderecos, doDono, ...r } = await buscarEnderecos(a); return { porSlide: await baixarCandidatas({ ...a, enderecos }), ...r }; };
   return { pasta, pedidos, baixar, buscar };
 }
 const refs = r => Object.fromEntries(Object.entries(r.porSlide).map(([id, l]) => [id, l.map(b => b.arquivo[4]).join('')]));

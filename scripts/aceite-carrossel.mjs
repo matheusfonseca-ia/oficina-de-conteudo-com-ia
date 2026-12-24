@@ -15,7 +15,7 @@
 //   --so nutricionista,plantas   only these people (--referencia and --trocas go to the first one when their owner is not here; --video only has plantas)
 //   --teto-dolares 20            asks for nothing new (nor tries again) once the calls in --pasta, the ones of earlier runs included, add up to that at list price.
 //                                With it each person asks for one thing at a time; what was already asked is finished, so it can pass a little
-//   --refazer 2                  asks again for the 2nd carousel of the folder · --refazer-legendas   new captions for all of them · --so-estilos   only the styles
+//   --refazer 2  (or 1,2,3)      asks again for the 2nd carousel of the folder, Tweets included · --refazer-legendas   new captions for all of them · --so-estilos   only the styles
 //   --fotos-de-plantas <folder>  photos (.jpg) for the collection of plantas
 //   --falso                      with the fake Claude, images made here and no internet, to try the script itself. --referencia then needs no folder
 //
@@ -77,7 +77,7 @@ async function aceite() {
 
   const falso = tem('--falso'), todas = pessoas(), nomes = Object.keys(todas), so = opcao('--so')?.split(',') || nomes, estranho = so.find(n => !nomes.includes(n)); if (estranho !== undefined) desistir(`Não conheço "${estranho}". Use ${nomes.join(', ')}.`);
   const teto = tem('--teto-dolares') ? Number(opcao('--teto-dolares')) : null; if (teto !== null && !(teto > 0)) desistir('Escreva o teto em dólares, assim: --teto-dolares 20');
-  const refazer = tem('--refazer') ? Number(opcao('--refazer')) : null; if (refazer !== null && !(Number.isInteger(refazer) && refazer > 0)) desistir('Diga qual carrossel refazer, assim: --refazer 2');
+  const refazer = tem('--refazer') ? (opcao('--refazer') || '').split(',').map(Number) : []; if (refazer.some(n => !(Number.isInteger(n) && n > 0))) desistir('Diga qual carrossel refazer, assim: --refazer 2 (ou --refazer 1,2,3)');
   if (tem('--video') && !so.includes('plantas')) desistir('O vídeo pronto é o da plantas: tire o --so ou ponha ela nele.');
   // Which group goes to whom. Without any option, the three carousels of the 0.8.0.
   const de = nome => (so.includes(nome) ? nome : so[0]), dono = { video: tem('--video') ? 'plantas' : null, referencia: tem('--referencia') ? de('contabilidade') : null, trocas: tem('--trocas') ? de('plantas') : null };
@@ -128,7 +128,7 @@ async function aceite() {
       ...(pessoa.video?.carrosseis || []).map((p, i) => ({ grupo: 'video', chave: `video-${i + 1}`, tipo: `video-${p.visual}`, corpo: () => ({ ...p, videoId: video() }) })),
       { grupo: 'referencia', chave: 'referencia', tipo: 'referencia', corpo: () => pessoa.referencia || pessoa.estilo.find(p => p.de === 'tema') },
     ];
-    const refeito = chave => !!refazer && andamento.carrosseis[refazer - 1]?.chave === chave; // --refazer: this one is asked for again, in the same place
+    const refeito = chave => refazer.some(n => andamento.carrosseis[n - 1]?.chave === chave); // --refazer: these are asked for again, in the same place
     const feito = chave => andamento.carrosseis.find(c => c.chave === chave && c.id), visualDo = item => (['tweets'].includes(item.grupo) || item.tipo === 'video-tweet' ? 'tweet' : 'estilo');
     const vivo = setInterval(() => {}, 1000);
 
@@ -185,8 +185,8 @@ async function aceite() {
     // ---- the carousels, with the style of the person when some of them needs it ----
     async function osCarrosseis() {
       const quero = { estilo: osDeHoje, tweets: tem('--tweets'), video: dono.video === nome }, fila = catalogo.filter(x => quero[x.grupo] && !feito(x.chave));
-      if (refazer && !andamento.carrosseis[refazer - 1]) dizer(nome, `não tem o carrossel ${refazer} pra refazer`);
-      const outraVez = catalogo.find(x => x.grupo !== 'referencia' && refeito(x.chave)); if (outraVez) fila.push(outraVez);
+      for (const n of refazer) if (!andamento.carrosseis[n - 1]) dizer(nome, `não tem o carrossel ${n} pra refazer`);
+      fila.push(...catalogo.filter(x => x.grupo !== 'referencia' && refeito(x.chave) && !fila.includes(x)));
       if (dono.trocas === nome && !feito('tweets-1') && !fila.some(x => x.chave === 'tweets-1')) fila.push(catalogo.find(x => x.chave === 'tweets-1'));
       const deles = () => andamento.carrosseis.filter(c => c.id && c.chave !== 'referencia' && !c.trocas && !fila.some(x => x.chave === c.chave));
       const precisa = tem('--so-estilos') || (dono.trocas === nome && !app.desenhista.padrao()) || fila.some(x => visualDo(x) === 'estilo') || deles().some(c => c.visual !== 'tweet' && !c.ms);
