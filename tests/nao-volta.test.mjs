@@ -52,11 +52,11 @@ test('a tarefa reprovada se troca pelo gesto: com uma condição colada, ainda �
 });
 test('tarefa em duas frases, com outra no meio: recusada, é cobrada enquanto uma delas estiver lá, e vira aviso com o motivo', async t => {
   t.mock.method(console, 'error', () => {}); const DUAS = 'Hoje, cobre a muda com um saco plástico. Cabe na mesa. Rega duas vezes por semana.', m = montar(t); m.por.ESCREVER = [{ slides: REAL.slides.with(7, DUAS).map(texto => ({ campos: { texto } })) }]; m.por.REVISAR = [{ slides: [] }];
-  m.por.CONFERIR = [{ problemas: [], tarefa: { slide: 's8', frases: ['s8.1', 's8.3'], tecnica: true, apoio: null } }]; m.por.CORRIGIR = [{ slides: [{ id: 's8', campos: { texto: 'Cabe na mesa. Rega duas vezes por semana.' } }] }]; await m.rodar();
+  m.por.CONFERIR = [{ problemas: [], tarefa: { slide: 's8', frases: ['s8.1', 's8.3'], tecnica: true, condicao: false, apoio: null } }]; m.por.CORRIGIR = [{ slides: [{ id: 's8', campos: { texto: 'Cabe na mesa. Rega duas vezes por semana.' } }] }]; await m.rodar();
   assert.deepEqual(m.marcas().slice(3, 6), ['CONFERIR', 'CORRIGIR', 'CORRIGIR']); assert.match(m.pedidos[5].entrada, /o slide s8 ainda diz/); const avisos = m.cs.avisos('c').s8.map(a => a.motivo); assert.equal(avisos.length, 1); assert.match(avisos[0], /^A tarefa deste slide ensina uma regra técnica: “/); assert.doesNotMatch(avisos[0], /Não achei isto na fonte/);
 });
 test('depois do conserto a Oficina sabe qual é a tarefa nova: quem consertou diz', async t => {
-  const { tarefaAgora } = await import('../lib/tarefa.mjs'), NOVA = 'Procura na internet o nome da planta que você tem aí.', m = montar(t), T = { slide: 's8', frases: ['s8.1'], tecnica: true, apoio: null }; m.por.CONFERIR = [{ problemas: [], tarefa: T }, { problemas: [], tarefa: T }];
+  const { tarefaAgora } = await import('../lib/tarefa.mjs'), NOVA = 'Procura na internet o nome da planta que você tem aí.', m = montar(t), T = { slide: 's8', frases: ['s8.1'], tecnica: true, condicao: false, apoio: null }; m.por.CONFERIR = [{ problemas: [], tarefa: T }, { problemas: [], tarefa: T }];
   m.por.CORRIGIR = [{ slides: [{ id: 's8', campos: { texto: 'Leva a planta pra outra janela amanhã.' } }] }, { slides: [{ id: 's8', campos: { texto: `Agora sem desculpa. ${NOVA}` } }], tarefa: { slide: 's8', frase: NOVA } }]; await m.rodar(); const c = m.cs.ler('c'); assert.deepEqual(m.marcas().slice(-4), ['CONFERIR', 'CORRIGIR', 'CONFERIR', 'CORRIGIR']); assert.deepEqual(tarefaAgora(c.tarefa, c.slides), { slide: 's8', frase: NOVA }); assert.match(m.pedidos.at(-1).entrada, /"tarefa": \{"slide": "s8", "frase"/);
 });
 test('ainda diz: o slide que não mudou nada, ou a frase sem apoio que voltou igual', async t => {
