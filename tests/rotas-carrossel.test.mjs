@@ -394,7 +394,7 @@ test('número que o aluno digitou e tirou não prova o que a IA escreve depois; 
 });
 
 // ---- from a finished video
-const FALA = 'Eu vendia bolo no balcão.\n\nAí anotei cada encomenda e vendi 300 bolos.', DO_VIDEO = { de: 'video', objetivo: 'ensinar', chamada: { para: 'seguir' }, visual: 'tweet' };
+const FALA = `Eu vendia bolo no balcão.\n\nAí anotei cada encomenda e vendi 300 bolos.${' Conto como foi.'.repeat(30)}`, DO_VIDEO = { de: 'video', objetivo: 'ensinar', chamada: { para: 'seguir' }, visual: 'tweet' };
 function porVideo({ app }, id, { arquivos = { 'edit/transcricao.md': FALA }, mp4 = true, ...resto } = {}) {
   const { store } = app.orquestrador, pasta = store.pasta(id); fs.mkdirSync(path.join(pasta, 'edit', 'work'), { recursive: true });
   for (const [n, x] of Object.entries({ ...arquivos, ...(mp4 && { 'edit/final.mp4': 'mp4' }) })) fs.writeFileSync(path.join(pasta, n), x);
@@ -420,15 +420,19 @@ test('o mesmo vídeo vira vários: o próximo recebe o texto dos outros, menos o
   m.app.orquestrador.store.salvar({ ...m.app.orquestrador.store.carregar('v2'), versaoDe: 'v1' }); fs.writeFileSync(m.app.carrosseis.pasta(b, 'carrossel.json'), '{'); await fazer('v2'); assert.match(escreveu()[4], /Texto do primeiro/, 'outra versão é o mesmo vídeo');
 });
 test('só com o resumo saem de 4 a 6 slides; da gravação, o Roteiro sabe que há repetição', async t => {
-  responde(t, semImagem); const escreveu = pedidosEm(t, 'ESCREVER'), m = await subir(t, { estilo: false }); porVideo(m, 'v1', { arquivos: { 'edit/resumo.md': 'Tema: bolo' } }); porVideo(m, 'v2', { arquivos: { 'edit/work/transcript.json': JSON.stringify([{ id: 'w0', text: 'Eu', start: 0, end: 1 }, { id: 'w1', text: 'vendia.', start: 1, end: 2 }]) } });
-  for (const videoId of ['v1', 'v2']) { const { corpo } = await m.post('/api/carrosseis', { ...DO_VIDEO, videoId }); await parado(m, corpo.id); } assert.match(escreveu()[0], /De 4 a 6 slides/); assert.match(escreveu()[0], /só um resumo/); assert.match(escreveu()[1], /De 6 a 10 slides/); assert.match(escreveu()[1], /<<<\nEu vendia\.\n>>>/); assert.match(escreveu()[1], /antes dos cortes/);
+  responde(t, semImagem); const escreveu = pedidosEm(t, 'ESCREVER'), m = await subir(t, { estilo: false }); porVideo(m, 'v1', { arquivos: { 'edit/resumo.md': 'Tema: bolo' } }); porVideo(m, 'v2', { arquivos: { 'edit/work/transcript.json': JSON.stringify('Eu vendia. '.repeat(50).trim().split(' ').map((text, i) => ({ id: `w${i}`, text, start: i, end: i + 1 }))) } });
+  for (const videoId of ['v1', 'v2']) { const { corpo } = await m.post('/api/carrosseis', { ...DO_VIDEO, videoId }); await parado(m, corpo.id); } assert.match(escreveu()[0], /De 4 a 6 slides/); assert.match(escreveu()[0], /só um resumo/); assert.match(escreveu()[1], /De 6 a 10 slides/); assert.match(escreveu()[1], /<<<\nEu vendia\. [^<]* vendia\.\n>>>/); assert.match(escreveu()[1], /antes dos cortes/);
 });
 test('vídeo que não serve é recusado com o motivo, e nada é criado', async t => {
-  const m = await subir(t, { estilo: false }); porVideo(m, 'mudo', { arquivos: { 'edit/work/transcript.json': '{' } }); porVideo(m, 'cedo', { etapa: 'aprovacao-video', mp4: false }); porVideo(m, 'apagado', { mp4: false }); porVideo(m, 'c1', { tipo: 'carrossel' });
-  for (const [videoId, status, motivo] of [['nao-existe', 404, /não existe mais/], ['../mudo', 404, /não existe mais/], ['c1', 409, /carrossel/i], ['cedo', 409, /exportado/], ['mudo', 409, /^Não achei a fala deste vídeo\.$/], [undefined, 400, /Escolha o vídeo/]]) { const r = await m.post('/api/carrosseis', { ...DO_VIDEO, videoId }); assert.equal(r.status, status, videoId); assert.match(r.corpo.erro, motivo); }
-  assert.deepEqual((await m.estado()).videos.map(v => [v.id, v.podeVirarCarrossel]).sort(), [['apagado', true], ['c1', false], ['cedo', false], ['mudo', false]]); assert.equal(fs.readdirSync(path.join(m.dados, 'videos')).length, 4);
+  const m = await subir(t, { estilo: false }); porVideo(m, 'mudo', { arquivos: { 'edit/work/transcript.json': '{' } }); porVideo(m, 'cedo', { etapa: 'aprovacao-video', mp4: false }); porVideo(m, 'saindo', { etapa: 'exportando', erro: { sala: 'edicao', mensagem: 'x', em: 1 } }); porVideo(m, 'apagado', { mp4: false }); porVideo(m, 'c1', { tipo: 'carrossel' });
+  for (const [videoId, status, motivo] of [['nao-existe', 404, /não existe mais/], ['../mudo', 404, /não existe mais/], ['c1', 409, /carrossel/i], ['cedo', 409, /exportado/], ['saindo', 409, /^Espere a exportação deste vídeo terminar\.$/], ['mudo', 409, /^Não achei a fala deste vídeo\.$/], [undefined, 400, /Escolha o vídeo/]]) { const r = await m.post('/api/carrosseis', { ...DO_VIDEO, videoId }); assert.equal(r.status, status, videoId); assert.match(r.corpo.erro, motivo); }
+  assert.deepEqual((await m.estado()).videos.map(v => [v.id, v.podeVirarCarrossel]).sort(), [['apagado', true], ['c1', false], ['cedo', false], ['mudo', false], ['saindo', false]]); assert.equal(fs.readdirSync(path.join(m.dados, 'videos')).length, 5);
 });
 test('da exportação ao carrossel: a Edição grava a fala final e ela é a fonte', async t => {
   responde(t, semImagem); const m = await subir(t, { estilo: false }); porVideo(m, 'v1', { etapa: 'exportando', mp4: false, arquivos: { 'edit/transcricao.md': 'a fala da versão anterior' } }); m.app.orquestrador.acordar(); const e = await m.ate(x => x.videos[0].etapa === 'aprovacao-pacote'); assert.equal(e.videos[0].podeVirarCarrossel, true);
   const { corpo } = await m.post('/api/carrosseis', { ...DO_VIDEO, videoId: 'v1' }); assert.match(m.app.carrosseis.origem(corpo.id), /caderno/); await parado(m, corpo.id);
+});
+test('o título do cartão é cortado sem partir um emoji', async t => {
+  const m = await subir(t, { estilo: false }), familia = '👨‍👩‍👧', linha = `${'a'.repeat(119)}${familia}${familia}`; porVideo(m, 'v1'); const certo = `${'a'.repeat(119)}${familia}`;
+  assert.equal((await m.post('/api/carrosseis', { ...DO_VIDEO, videoId: 'v1', assunto: linha })).corpo.tema, certo); assert.equal((await m.post('/api/carrosseis', { ...TEMA, de: 'texto', texto: `${linha}\n\nO resto` })).corpo.tema, certo);
 });

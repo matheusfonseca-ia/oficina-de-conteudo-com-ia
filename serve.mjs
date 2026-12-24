@@ -18,7 +18,7 @@ import { numerosDaEdicao } from './lib/estimativa.mjs';
 import { PaineisMaquina } from './lib/painel-maquina.mjs';
 import { checarFerramentas } from './lib/checagem.mjs';
 import { agenteDaChecagem } from './lib/agente-runner.mjs';
-import { criarFicha, aplicar, ehCarrossel, podeCancelar, jaEditado, salaDaEtapa, videoPronto } from './lib/ficha.mjs';
+import { criarFicha, aplicar, ehCarrossel, podeCancelar, jaEditado, salaDaEtapa, porQueNaoVira } from './lib/ficha.mjs';
 import { conferirLimites, conferirMidia, legendaDoPost } from './lib/publicar.mjs';
 import { lerCerebro, salvarPerfil } from './lib/cerebro.mjs';
 import { perfilParaFormulario } from './lib/perfil.mjs';
@@ -217,7 +217,7 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
         const fichas = store.listar().map(f => (orquestrador.naFila(f.id) ? { ...f, naFila: true } : f)), cerebro = lerCerebro(store.cerebroDir), ideias = pesquisador.resumo(), dosEstilos = estilista.resumo(), deCarrossel = desenhista.resumo(), estilosDeCarrossel = desenhista.banco.ler().estilos, semanas = semanasComResumo(store.cerebroDir);
         ideias.trabalhos.edicao = deCarrossel.trabalho ? 'Desenhando o seu estilo de carrossel' : dosEstilos.trabalho; ideias.erros.edicao = dosEstilos.erro || deCarrossel.erro; ideias.novas.edicao = deCarrossel.novas;
         // notaEdicao: o recado da Edição pro dono (ex.: "a gravação não segue o roteiro"), mostrado enquanto ele assiste.
-        const videos = fichas.map(f => [f, exportadoEm(f.id)]).map(([f, em]) => ({ ...f, andamento: orquestrador.andamento(f.id), tempo: orquestrador.tempo(f.id), painelUrl: paineis.aberto(f.id), trabalhando: orquestrador.ocupado(f.id), exportadoEm: em, estiloSalvo: estilos.doVideo(f.id)?.id || null, ...doCarrossel(f), podeVirarCarrossel: videoPronto(f, em) && temMaterial({ pastaVideo: store.pasta(f.id), ficha: f }),
+        const videos = fichas.map(f => [f, exportadoEm(f.id)]).map(([f, em]) => ({ ...f, andamento: orquestrador.andamento(f.id), tempo: orquestrador.tempo(f.id), painelUrl: paineis.aberto(f.id), trabalhando: orquestrador.ocupado(f.id), exportadoEm: em, estiloSalvo: estilos.doVideo(f.id)?.id || null, ...doCarrossel(f), podeVirarCarrossel: !porQueNaoVira(f, em) && temMaterial({ pastaVideo: store.pasta(f.id), ficha: f }),
           previaEm: f.etapa === 'aprovacao-video' ? previaEm(store.pasta(f.id)) : null,
           notaEdicao: f.etapa === 'aprovacao-video' ? (lerEstado(store.pasta(f.id))?.mensagem || null) : null }));
         galeria.ver(videos);

@@ -70,8 +70,15 @@ test('refazer: vídeo novo com a mesma gravação e os clipes, sem nada da ediç
   fs.rmSync(path.join(m.store.pasta(m.id), 'bruto.mp4')); await assert.rejects(refazerVideo({ store: m.store, ficha: m.ficha }), /gravação original/); assert.equal(fs.readdirSync(m.store.videosDir).length, 2);
 });
 
+const naEdit = (m, n, t) => { const arq = path.join(m.store.pasta(m.id), 'edit', n); fs.mkdirSync(path.dirname(arq), { recursive: true }); fs.writeFileSync(arq, t); return arq; }, guardar = m => { ajustarPronto({ store: m.store, ficha: m.ficha, texto: 'x' }); return m.store.listar().find(f => f.id !== m.id); };
+const lista = n => JSON.stringify(Array.from({ length: n }, (_, i) => ({ id: `w${i}`, text: `p${i}`, start: i, end: i })));
 test('ajuste: a versão guardada leva a fala dela, pra ainda poder virar carrossel', () => {
-  const m = montar(), pasta = m.store.pasta(m.id); fs.mkdirSync(path.join(pasta, 'edit', 'work', 'wh'), { recursive: true });
-  for (const n of ['transcricao.md', 'work/transcript.json', 'work/wh/transcript.json']) fs.writeFileSync(path.join(pasta, 'edit', n), n);
-  ajustarPronto({ store: m.store, ficha: m.ficha, texto: 'x' }); const g = m.store.listar().find(f => f.id !== m.id); for (const n of ['transcricao.md', 'work/transcript.json', 'work/wh/transcript.json']) assert.equal(m.ler(g.id, `edit/${n}`), n);
+  const m = montar(); naEdit(m, 'transcricao.md', 'A fala.'); naEdit(m, 'work/pk/transcript.json', lista(60)); naEdit(m, 'work/wh/transcript.json', lista(5)); const g = guardar(m);
+  assert.equal(m.ler(g.id, 'edit/transcricao.md'), 'A fala.'); assert.equal(m.ler(g.id, 'edit/work/pk/transcript.json'), lista(60)); assert.equal(m.ler(g.id, 'edit/work/wh/transcript.json'), null, 'só a escolhida');
+});
+test('ajuste: fala que é atalho pra fora, pasta ou arquivo sem leitura não impede nada', { skip: process.platform === 'win32' }, t => {
+  t.mock.method(console, 'error', () => {}); const fora = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ofc-fora-')), 'segredo.md'); fs.writeFileSync(fora, 'segredo');
+  for (const estragar of [arq => fs.symlinkSync(fora, arq), arq => fs.mkdirSync(arq), arq => { fs.writeFileSync(arq, 'x'); fs.chmodSync(arq, 0); }, arq => fs.symlinkSync(path.join(path.dirname(fora), 'nada'), arq)]) for (const n of ['transcricao.md', 'work/transcript.json']) {
+    const m = montar(), arq = path.join(m.store.pasta(m.id), 'edit', n); fs.mkdirSync(path.dirname(arq), { recursive: true }); estragar(arq); const g = guardar(m); assert.equal(g.etapa, 'concluido'); assert.equal(m.ler(g.id, 'edit/final.mp4'), 'versão 1'); if (process.getuid?.() !== 0) assert.equal(fs.existsSync(path.join(m.store.pasta(g.id), 'edit', n)), false, `${estragar} ${n}`);
+  }
 });

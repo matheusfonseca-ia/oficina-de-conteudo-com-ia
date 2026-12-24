@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { aplicar, comoEditarDeNovo, criarCarrossel, criarFicha, ehCarrossel, emTrabalho, jaEditado, podeDesfazer, salaDaEtapa, sequenciaDe, textoDaEspera, textoDaEtapa, videoPronto, ETAPAS, SEQUENCIA, SEQUENCIA_CARROSSEL } from '../lib/ficha.mjs';
+import { aplicar, comoEditarDeNovo, criarCarrossel, criarFicha, ehCarrossel, emTrabalho, jaEditado, podeDesfazer, salaDaEtapa, sequenciaDe, textoDaEspera, textoDaEtapa, porQueNaoVira, videoPronto, ETAPAS, SEQUENCIA, SEQUENCIA_CARROSSEL } from '../lib/ficha.mjs';
 
 const r = { slides: 7, revisao: 3, avisos: 0, desfazer: true, legendasVelhas: false, estilo: 'Meu estilo' };
 const chegou = { opcoes: ['A', 'B', 'C'].map(legenda => ({ angulo: '', titulo: 't', legenda, hashtags: [] })), horario: '2099-01-01T21:00:00.000Z', motivoHorario: 'm' };
@@ -111,4 +111,8 @@ test('vídeo pronto: já foi exportado, ou o MP4 está lá; carrossel nunca é',
   const v = etapa => ({ ...criarFicha({ id: 'v', porta: 'bruto', tema: 't', agora: 1 }), etapa });
   for (const etapa of ['postagem', 'aprovacao-pacote', 'concluido']) assert.equal(videoPronto(v(etapa), null), true, etapa); for (const etapa of ['editando', 'aprovacao-video', 'exportando', 'cancelado']) { assert.equal(videoPronto(v(etapa), null), false, etapa); assert.equal(videoPronto(v(etapa), 5), true, etapa); }
   assert.equal(videoPronto({ ...emRoteiro, etapa: 'concluido' }, 5), false);
+});
+test('por que um vídeo ainda não vira carrossel', () => {
+  const v = etapa => ({ ...criarFicha({ id: 'v', porta: 'bruto', tema: 't', agora: 1 }), etapa });
+  assert.equal(porQueNaoVira(v('concluido'), 5), null); assert.equal(porQueNaoVira(v('exportando'), 5), 'Espere a exportação deste vídeo terminar.'); assert.equal(porQueNaoVira(v('exportando'), null), 'Espere a exportação deste vídeo terminar.'); assert.match(porQueNaoVira(v('editando'), null), /ainda não foi exportado/); assert.match(porQueNaoVira(emRoteiro, null), /já é um carrossel/);
 });
