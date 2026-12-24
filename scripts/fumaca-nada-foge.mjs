@@ -50,6 +50,20 @@ const PARTES = {
     await abrirDevagar(async () => { await p.focus(R); await rolar(p, '#sec-postagem .rolagem', 0); await p.setViewportSize({ width: 1280, height: 480 }); await p.waitForTimeout(200); a = await onde(p, R); });
     { const b = await onde(p, R); ok(!a.vista && a.topo === 0 && b.topo === 0, `o foco ficou lá embaixo, fora da vista, e a pessoa está no começo: a página não vai atrás dele ${dito(a, b)}`); } await p.setViewportSize({ width: 1280, height: 720 });
   },
+  // The two sides of the carousel share one scroll: what stays is what is under the mouse.
+  async lados(p, slides) {
+    let esquerda = false, direita = false, giro = 0; const mudar = async f => { f(); giro++; await p.waitForTimeout(3300); };
+    await p.route(`**/api/carrosseis/${slides}`, async x => { try { const j = await (await x.fetch()).json(); if (esquerda) j.slides[0].avisos = [{ motivo: 'O título ficou comprido demais pra este slide. Encurte o texto ou troque o estilo, senão a letra sai pequena.' }]; j.recado = direita ? 'As fotos novas entraram em dois slides e o texto foi ajustado pra caber.' : null; await x.fulfill({ json: j }); } catch { await x.abort().catch(() => {}); } });
+    await p.route('**/api/estado', async x => { try { const j = await (await x.fetch()).json(), v = j.videos.find(y => y.id === slides); if (v) v.imagens = { ...v.imagens, giro }; await x.fulfill({ json: j }); } catch { await x.abort().catch(() => {}); } });
+    await entrar(p); await p.click(`#lista [data-item="${slides}"]`); await p.waitForSelector('#sec-postagem .campo-do-slide'); await p.waitForTimeout(1800); await semFoco(p);
+    const TEXTO = '#sec-postagem .campo-do-slide:last-of-type textarea', TIRA = '#sec-postagem .tira', LADO = { direita: '#sec-postagem [data-parte="texto"]', esquerda: '#sec-postagem [data-parte="midia"]' }, em = async qual => { const c = await caixa(p, LADO[qual]); await p.mouse.move(c.x + c.width / 2, 400); await p.waitForTimeout(150); };
+    await em('direita'); await p.mouse.wheel(0, 180); await p.waitForTimeout(400); let a = await onde(p, TEXTO), b;
+    await mudar(() => { esquerda = true; }); b = await onde(p, TEXTO); ok(await visivel(p, '#sec-postagem .aviso-do-slide') && a.topo > 0 && parado(a, b), `lendo os textos, um aviso aparece no slide: o texto fica no lugar ${dito(a, b)}`);
+    a = b; await mudar(() => { direita = true; }); b = await onde(p, TEXTO); ok(await visivel(p, '#sec-postagem .aviso-sala') && parado(a, b), `um recado aparece em cima dos textos: também ${dito(a, b)}`);
+    // The mouse on what is about to go away: the rest of that side stays.
+    await rolar(p, '#sec-postagem .rolagem', 60); const r = await caixa(p, '#sec-postagem .aviso-sala'); await p.mouse.move(r.x + 40, r.y + r.height - 6); await p.waitForTimeout(150); a = await onde(p, TEXTO); await mudar(() => { direita = false; }); b = await onde(p, TEXTO); ok(a.topo > 0 && b.topo > 0 && parado(a, b), `o recado some debaixo do mouse: os textos ficam ${dito(a, b)}`);
+    await em('esquerda'); a = await onde(p, TIRA); await mudar(() => { direita = true; }); b = await onde(p, TIRA); ok(parado(a, b), `com o mouse nos slides, são eles que ficam ${dito(a, b)}`);
+  },
   async leitura(p) {
     // The gallery, scrolled to the end, and another recording gets ready.
     await entrar(p); await abrirNaSala(p, 'edicao', galeria); await p.waitForFunction(() => document.querySelectorAll('#sec-edicao .lado-detalhe .estilo').length >= 8); await p.waitForTimeout(1600);
@@ -112,7 +126,8 @@ const PARTES = {
     await entrar(p); await p.waitForTimeout(1700); ok(vezes === 1, 'a mesma versão: a página fica'); versao = 'outra'; await p.waitForTimeout(5000); ok(vezes === 2, `outra versão: a página recarrega sozinha, uma vez só (${vezes - 1})`);
     const campo = '#busca-nova', A = '#aviso:has-text("A Oficina foi atualizada")'; await p.waitForFunction(() => window.ESC?.ultimoEstado); await abrirNaSala(p, 'pesquisa'); await p.fill(campo, 'ideia pela metade'); versao = 'mais outra'; await ate(p.waitForSelector(A, { timeout: 5000 }), 'com um texto pela metade, ela pede em vez de recarregar'); await captar(p, 'atualizada');
     await p.waitForTimeout(1700); ok(vezes === 2 && await p.inputValue(campo) === 'ideia pela metade', 'e o texto continua lá'); await p.waitForSelector(A, { state: 'hidden', timeout: 9000 }); await ate(p.waitForSelector(A, { timeout: 12000 }), 'o pedido volta enquanto a página for a de antes');
-    await p.fill(campo, ''); await p.waitForTimeout(3500); ok(vezes === 3, `sem nada digitado, recarrega (${vezes - 1})`); await p.waitForFunction(() => window.ESC?.ultimoEstado); await abrirNaSala(p, 'pesquisa'); await p.fill(campo, 'outra ideia'); versao = 'a última'; await p.waitForSelector(A); await p.click('#aviso button'); await p.waitForTimeout(1500); ok(vezes === 4, 'e o botão recarrega na hora');
+    await p.fill(campo, ''); await fecharASala(p); for (const [abre, tema, fecha] of [['#tenho-ideia', '#ideia-tema', '#ideia-cancelar'], ['#novo-carrossel', '#nc-tema', '#pedir-carrossel [data-cancelar]']]) { await p.click(abre); await p.fill(tema, 'pela metade'); await p.click(fecha); await p.waitForTimeout(3500); ok(vezes === 2 && await p.inputValue(tema) === 'pela metade', `texto deixado numa janela fechada (${tema}) também segura a página`); if (vezes > 2) break; await p.evaluate(s => { document.querySelector(s).value = ''; }, tema); if (tema === '#ideia-tema') await p.evaluate(() => { document.querySelector('#nc-tema').value = 'segura'; }); }
+    await p.waitForTimeout(3500); ok(vezes === 3, `sem nada digitado, recarrega (${vezes - 1})`); await p.waitForFunction(() => window.ESC?.ultimoEstado); await abrirNaSala(p, 'pesquisa'); await p.fill(campo, 'outra ideia'); versao = 'a última'; await p.waitForSelector(A); await p.click('#aviso button'); await p.waitForTimeout(1500); ok(vezes === 4, 'e o botão recarrega na hora');
   },
   async slidesRapidos(p, slides) {
     await entrar(p); await abrirNaSala(p, 'postagem', slides); const S = '#sec-postagem'; await p.waitForSelector(`${S} .passar`); await p.waitForTimeout(700); await p.locator(`${S} [data-foco="slide1"]`).scrollIntoViewIfNeeded(); await p.waitForTimeout(100); const c = await caixa(p, `${S} [data-foco="slide1"]`); for (let i = 0; i < 3; i++) { await p.mouse.click(c.x + c.width / 2, c.y + c.height / 2); await p.waitForTimeout(80); }
@@ -123,5 +138,5 @@ const partes = async (nome, p, ...mais) => { try { await PARTES[nome](p, ...mais
 
 estiloPronto(app, 'Caderno'); const { id: slides } = await chamar('api/carrosseis', { de: 'tema', texto: 'Organizar a semana', objetivo: 'ensinar', chamada: { para: 'seguir' } });
 for (let i = 0; i < 200 && store.carregar(slides)?.etapa !== 'aprovacao-pacote'; i++) await new Promise(r => setTimeout(r, 100));
-await Promise.all([partes('slides', page, slides), novaPagina().then(p => partes('leitura', p)), novaPagina().then(async p => { await partes('coluna', p); await p.close(); }), novaPagina().then(p => partes('atualizacao', p)), novaPagina().then(async p => { await partes('cliques', p); await partes('slidesRapidos', p, slides); })]);
+await Promise.all([partes('slides', page, slides), novaPagina().then(p => partes('lados', p, slides)), novaPagina().then(p => partes('leitura', p)), novaPagina().then(async p => { await partes('coluna', p); await p.close(); }), novaPagina().then(p => partes('atualizacao', p)), novaPagina().then(async p => { await partes('cliques', p); await partes('slidesRapidos', p, slides); })]);
 buscar?.(); await terminar();
