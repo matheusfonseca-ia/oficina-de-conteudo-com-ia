@@ -94,5 +94,5 @@ export function iniciarJanela(cena, { esperando = () => [], vistas = () => 0 } =
     const b = e.target.closest('#sala-topo [data-sala], [data-abrir]'); if (!b) return;
     if (b.dataset.abrir) abrirSala(b.dataset.abrir, { item: b.dataset.item || null, chave: b.dataset.chave || null }); else abrirSala(b.dataset.sala);
   });
-  registrarCamada({ id: 'sala', ordem: 30, el: () => el, aberta: () => !!atual, fechar: fecharSala });
+  registrarCamada({ id: 'sala', ordem: 30, neutro: '.sala-caixa', el: () => el, aberta: () => !!atual, fechar: fecharSala });
 }
