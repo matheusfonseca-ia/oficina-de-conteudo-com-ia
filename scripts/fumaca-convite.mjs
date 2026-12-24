@@ -88,6 +88,7 @@ async function placas(p) {
   // More than 4 px between pressing and letting go is a drag, also on a card, on a name and on the boss's button.
   const JANELA = '#sala.aberta, #cerebro.aberta';
   for (const [nome, s] of [['título da placa', '.badge[data-sala="edicao"] .b-title'], ['botão da placa', '.badge[data-sala="edicao"] .b-abrir'], ['nome do robô', '.pill[data-sala="edicao"]'], ['botão do chefe', '.pill[data-sala="cerebro"]']]) {
+    if (nome === 'nome do robô') { await p.evaluate(() => { const { view, salas: { edicao: { centro: c } } } = window.ESC; view.zoom = 1.6; view.target.set(c.x + 4, 0, c.z - 4); }); await p.waitForTimeout(100); } // in the whole office only the cards say the names
     const c = await p.locator(s).boundingBox(), y = c.y + c.height / 2, puxar = async dx => { await p.mouse.move(c.x + 12, y); await p.mouse.down(); await p.mouse.move(c.x + 12 + dx, y, { steps: 3 }); await p.mouse.up(); await p.waitForTimeout(120); return p.locator(JANELA).count(); };
     ok(await puxar(12) === 0, `arrastar 12 px no ${nome} não abre nada`); ok(await puxar(2) === 1, `e com a mão tremendo 2 px, abre (${nome})`); await p.keyboard.press('Escape'); await p.evaluate(() => window.ESC.visaoGeral()); await p.waitForTimeout(100); await quieta(p);
   }
@@ -129,7 +130,7 @@ async function menosMovimento(p) {
 // Every size, from afar and close: the button can be read, no card covers a room that is not its own, nor another card.
 async function tamanhos(p) {
   const olhar = () => p.evaluate(() => {
-    const E = window.ESC, V = E.salas.edicao.centro.constructor, placas = [...document.querySelectorAll('.badge')].filter(b => b.checkVisibility({ visibilityProperty: true })).map(b => ({ sala: b.dataset.sala, r: b.getBoundingClientRect(), letra: parseFloat(getComputedStyle(b.querySelector('.b-abrir')).fontSize) * b.getBoundingClientRect().width / b.offsetWidth, corta: ['.b-abrir', '.b-title'].some(c => b.querySelector(c).scrollWidth > b.querySelector(c).clientWidth) }));
+    const E = window.ESC, V = E.salas.edicao.centro.constructor, placas = [...document.querySelectorAll('.badge')].filter(b => b.checkVisibility({ visibilityProperty: true })).map(b => ({ sala: b.dataset.sala, r: b.getBoundingClientRect(), letra: parseFloat(getComputedStyle(b.querySelector('.b-abrir')).fontSize) * b.getBoundingClientRect().width / parseFloat(getComputedStyle(b).width), corta: ['.b-abrir', '.b-title'].some(c => b.querySelector(c).scrollWidth > b.querySelector(c).clientWidth) }));
     // How much of a room (its floor and the two walls at the back) is under the card of another one, in %.
     const cobre = {}, bate = [], N = 24;
     for (const [k, { L }] of Object.entries(E.ilhas)) {
@@ -165,10 +166,27 @@ async function tamanhos(p) {
     }
     await p.click('#zHome'); await p.waitForTimeout(100); await quieta(p);
     // The "+" of the page, as a person presses it. While it flies, no card of a room that is out of the view shows up.
-    await p.evaluate(() => { window.__piscou = new Set(); if (window.__olha) return; window.__olha = true; window.ESC.aoTick(() => { if (window.ESC.focada()) return; for (const [k, b] of Object.entries(window.ESC.placas)) { const [x, y] = window.ESC.toScreen(window.ESC.salas[k].centro); if ((x < -1 || y < -1 || x > innerWidth - 345 || y > innerHeight + 1) && b.checkVisibility({ visibilityProperty: true, opacityProperty: true })) window.__piscou.add(k); } }); });
+    await p.evaluate(() => { window.__piscou = new Set(); if (window.__olha) return; window.__olha = true; window.ESC.aoTick(() => { if (window.ESC.focada()) return; for (const [k, b] of Object.entries(window.ESC.placas)) { const [x, y] = window.ESC.toScreen(window.ESC.salas[k].centro); if ((x < -13 || y < -13 || x > innerWidth - 333 || y > innerHeight + 13) && /* a card leaves 12 px after the middle of its room does (tickLOD) */ b.checkVisibility({ visibilityProperty: true, opacityProperty: true })) window.__piscou.add(k); } }); });
     const mais = []; for (let i = 0; i < 4; i++) { await p.click('#zIn'); await p.waitForTimeout(60); await quieta(p); await p.waitForTimeout(40); const v = await olhar(); mais.push([v.quantas, v.semEntrada, v.bate, pior(v)]); }
     ok(mais.every(m => !m[1].length && !m[2].length && m[3] <= 2) && mais[1][0] > 0, `${width}x${height}: apertar + quatro vezes não deixa sala à vista sem placa (${JSON.stringify(mais)})`);
     await p.click('#zHome'); await p.waitForTimeout(100); await quieta(p); const piscou = await p.evaluate(() => [...window.__piscou]); ok(!piscou.length, `${width}x${height}: no zoom, nenhuma placa de sala fora da tela pisca (${piscou})`);
+  }
+}
+// Looking around from afar: a room whose middle is behind the zoom buttons, or almost under the column, still has its card. And on the line
+// where a card goes away, a hand that trembles does not make it blink.
+async function beiradas(p) {
+  for (const [width, height] of [[1440, 900], [1280, 720]]) {
+    await p.setViewportSize({ width, height }); await pronta(p);
+    const r = await p.evaluate(async () => {
+      const E = window.ESC, { view } = E, V = E.salas.edicao.centro.constructor, R = new V(1, 0, -1).normalize(), F = new V(1, 0, 1).normalize(), quadro = () => new Promise(requestAnimationFrame), inicio = view.zoom, sem = [], coluna = innerWidth - 346;
+      // Puts the middle of a room on a point of the screen.
+      const levar = async (k, z, x, y) => { const c = E.salas[k].centro, px = z * innerHeight / 84, sobe = 0.92 / Math.hypot(1, 0.92, 1); view.zoom = z; view.target.copy(c).addScaledVector(R, (innerWidth / 2 - x) / px).addScaledVector(F, (innerHeight / 2 - y) / px / sobe); await quadro(); await quadro(); const [a, b] = E.toScreen(c); if (Math.hypot(a - x, b - y) > 2) throw new Error('fora do lugar'); return E.placas[k].checkVisibility({ visibilityProperty: true }); };
+      const botoes = document.querySelector('#zoomCtl').getBoundingClientRect(), pontos = [[coluna - 3, innerHeight * 0.5], [coluna - 18, innerHeight * 0.3], [coluna - 18, innerHeight * 0.65], [botoes.left + 21, botoes.top + 10], [botoes.left + 21, botoes.bottom - 21], [botoes.left - 10, botoes.top + 60], [coluna - 3, innerHeight - 140], [coluna - 18, innerHeight - 90]];
+      for (const z of [inicio, (inicio + 1) / 2, 1]) for (const k of ['edicao', 'roteiro', 'analise']) for (const [x, y] of pontos) { await levar(k, z, coluna / 2, innerHeight / 2); if (!await levar(k, z, x, y)) sem.push(`${k} em ${Math.round(x)},${Math.round(y)}, zoom ${z.toFixed(2)}`); }
+      let vezes = 0, antes = await levar('edicao', 1, coluna - 8, innerHeight / 2); for (let i = 0; i < 40; i++) { const agora = await levar('edicao', 1, coluna - 8 + i * 0.8 + (i % 2 ? 4 : -4), innerHeight / 2); if (agora !== antes) vezes++; antes = agora; }
+      return { sem, vezes, saiu: !antes };
+    });
+    ok(!r.sem.length, `${width}x${height}: atrás dos botões de zoom ou encostada na coluna, a sala continua com a placa (${r.sem})`); ok(r.vezes === 1 && r.saiu, `${width}x${height}: saindo devagar, com a mão tremendo, a placa some uma vez só (${r.vezes})`);
   }
 }
 // The key of Post for Me was refused: the rooms that need it say so, at every size.
@@ -235,8 +253,9 @@ async function deAcordo(p) {
   await p.click(placa); ok(await visivel(p, `#sec-postagem [data-id="${id}"] .erro`), 'a placa leva pra ele'); await fecharASala(p);
 }
 
+const so = process.argv[2]?.split(',');
 const parte = async (nome, fn, p) => { try { await pronta(p); await fn(p); } catch (e) { ok(false, `parou em "${nome}": ${String(e.message || e).split(/\r?\n/)[0]}`); await captar(p, `erro-${nome}`).catch(() => {}); } };
-await parte('convite', convite, page);
-await Promise.all([['cliques', cliques], ['placas', placas], ['mouse', mouse], ['menosMovimento', menosMovimento], ['tamanhos', tamanhos], ['reconectar', reconectar], ['noMeioDoVoo', noMeioDoVoo], ['leituraAtrasada', leituraAtrasada], ['programaFaltando', programaFaltando]].map(async ([nome, fn]) => { const p = await novaPagina(); await parte(nome, fn, p); await p.close(); }));
-await parte('deAcordo', deAcordo, page);
+if (!so || so.includes('convite')) await parte('convite', convite, page);
+await Promise.all([['cliques', cliques], ['placas', placas], ['mouse', mouse], ['menosMovimento', menosMovimento], ['tamanhos', tamanhos], ['beiradas', beiradas], ['reconectar', reconectar], ['noMeioDoVoo', noMeioDoVoo], ['leituraAtrasada', leituraAtrasada], ['programaFaltando', programaFaltando]].filter(([nome]) => !so || so.includes(nome)).map(async ([nome, fn]) => { const p = await novaPagina(); await parte(nome, fn, p); await p.close(); }));
+if (!so || so.includes('deAcordo')) await parte('deAcordo', deAcordo, page);
 await terminar();

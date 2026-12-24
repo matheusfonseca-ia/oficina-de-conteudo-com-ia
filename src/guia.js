@@ -18,7 +18,7 @@ let aberto = false;
 // Resolves with where the student wants to start ('ideias' | 'carrossel' | 'videos'), or null when it was closed.
 export function abrirGuia(ESC, { obrigatorio = false } = {}) {
   if (aberto) return Promise.resolve(null);
-  aberto = true;
+  aberto = true; const quem = document.activeElement;
   const caixa = $('#guia'), fechar = $('#guia-fechar'), voltar = $('#guia-voltar'), seguir = $('#guia-seguir'), acoes = $('#guia-inicio');
   document.body.classList.remove('limpo'); document.body.classList.add('palco'); ESC.travar(true);
   caixa.hidden = false; fechar.hidden = obrigatorio;
@@ -44,7 +44,7 @@ export function abrirGuia(ESC, { obrigatorio = false } = {}) {
       // Only the end of the guide counts as seen: closing the browser halfway brings it back.
       if (obrigatorio || destino) api.post('/api/guia').catch(e => console.warn('guia:', e.message));
       caixa.hidden = true; document.body.classList.remove('palco'); ESC.travar(false); ESC.apresentar(null);
-      aberto = false; pronto(destino);
+      aberto = false; quem?.focus({ preventScroll: true }); pronto(destino); // back to "Ver o guia"; what comes next may take it from there
     };
     const teclas = e => {
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (!obrigatorio) sair(null); }

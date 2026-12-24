@@ -4,7 +4,7 @@ import { api } from './api.js';
 import { abrirLeitura, nomearEstilo, pedirOutraVersao } from './formularios.js';
 import { desfazerCarrossel, guardarDigitado, travado } from './carrossel.js';
 import { abrirSala } from './janela.js';
-import { registrarCamada, camadaDeCima, aoAbrir, aoFechar } from './camadas.js';
+import { registrarCamada, aoAbrir, aoFechar, cuidarDoFoco } from './camadas.js';
 import { ehCarrossel } from '../lib/ficha.mjs';
 import { pedidoDePublicacao } from './publicar.js';
 import { escolhidaDaPostagem, legendaInteira, opcoesDaPostagem } from '../lib/postagem.mjs';
@@ -101,9 +101,9 @@ export async function agir(btn) {
     }
     if (LIMPAM.includes(acao)) esquecer('revisao-' + id);
     if (acao === 'aprovar' && window.Notification?.permission === 'default') Notification.requestPermission();
-    if (acao !== 'copiar') { if (!camadaDeCima()) document.activeElement?.blur(); await window.ESC.lerEstado(); }
+    if (acao !== 'copiar') await window.ESC.lerEstado();
   } catch (e) { avisar(e.message); }
-  finally { btn.disabled = false; }
+  finally { btn.disabled = false; cuidarDoFoco(); }
 }
 
 let modalId = null;

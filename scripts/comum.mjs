@@ -156,9 +156,9 @@ export function ferramentas({ nome, store, ok, ate, url }) {
   }
   // Two clicks on the same point, the way a person double clicks: whatever is under the mouse gets the second one.
   // The interval is written on the clicks: a busy page answers the first one late, and the second would only be sent after that.
-  async function doisCliques(p, x, y, intervalo) {
+  async function doisCliques(p, x, y, intervalo, noMeio = null) { // `noMeio`: what to look at between the two
     const cdp = await p.context().newCDPSession(p), t = Date.now(), manda = (type, clickCount, depois) => cdp.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount, timestamp: (t + depois) / 1000 });
-    await p.mouse.move(x, y); await manda('mousePressed', 1, 0); await manda('mouseReleased', 1, 0); await p.waitForTimeout(intervalo); await manda('mousePressed', 2, intervalo); await manda('mouseReleased', 2, intervalo); await cdp.detach();
+    await p.mouse.move(x, y); await manda('mousePressed', 1, 0); await manda('mouseReleased', 1, 0); await p.waitForTimeout(intervalo); await noMeio?.(); await manda('mousePressed', 2, intervalo); await manda('mouseReleased', 2, intervalo); await cdp.detach();
   }
   async function clicarDuasVezes(p, s, intervalo) { await p.locator(s).first().click({ trial: true }); const c = await caixa(p, s); await doisCliques(p, c.x + c.width / 2, c.y + c.height / 2, intervalo); }
   const passo = async (parte, fn, p) => { try { await p.goto(url); await p.waitForSelector('#lista [data-abrir]'); await fn(p); } catch (e) { ok(false, `parou em "${parte}": ${String(e.message || e).split(/\r?\n/)[0]}`); await captar(p, `erro-${parte}`).catch(() => {}); } };

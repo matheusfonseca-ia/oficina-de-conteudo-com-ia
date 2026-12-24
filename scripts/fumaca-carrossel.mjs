@@ -68,7 +68,7 @@ try {
   await page.click('#sec-pesquisa button:text-is("Fazer vídeo")'); await page.waitForSelector('#sec-pesquisa button:text-is("Ver o vídeo")');
   ok(await visivel('#sec-pesquisa .selo-ideia:text-is("Virou vídeo e carrossel")') && await visivel('#sec-pesquisa button:text-is("Ver o carrossel")'), 'a mesma ideia vira os dois');
   await page.click('#sec-pesquisa button:text-is("Ver o carrossel")'); await page.waitForSelector('#sala-corpo section:visible .nome-pasta:text-is("Cobrar sem medo")');
-  await fecharASala(page); ok(await visivel(`${cartao('Cobrar sem medo')} .selo-ideia:text-is("Vídeo")`), 'o cartão do vídeo tem o selo Vídeo');
+  await fecharASala(page); await ate(page.waitForSelector(`${cartao('Cobrar sem medo')} .selo-ideia:text-is("Vídeo")`), 'o cartão do vídeo tem o selo Vídeo'); // it comes with the next reading of the state
 
   // ---- With a style, it goes on by itself up to the approval; then it is in Prontos
   passo = 'com o estilo aprovado, monta sozinho';

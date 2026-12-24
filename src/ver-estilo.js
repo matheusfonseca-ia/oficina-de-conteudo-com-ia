@@ -3,7 +3,7 @@
 // state never stops it. `video`: the one that is waiting for the choices; without it (Estilos) the style can also be kept and changed.
 import { api } from './api.js';
 import { agir, cliqueSemQuerer, telaQueMuda } from './acoes.js';
-import { registrarCamada, aoAbrir, aoFechar } from './camadas.js';
+import { registrarCamada, aoAbrir, aoFechar, cuidarDoFoco } from './camadas.js';
 import { campo, selo } from './cartoes.js';
 import { $, avisar, esc, guardarRascunhos, pintar, plural, preencherRascunho, rascunho, urlSegura } from './util.js';
 
@@ -85,7 +85,9 @@ function desenhar() {
   $('#ver-estilo-titulo').textContent = c.tipo === 'video' ? `Estilo do vídeo “${nomeDoEstilo(c)}”` : nomeDoEstilo(c); pintar($('#ver-estilo-selo'), `${c.ultimo ? selo('Último') : ''}${c.tipo === 'guardado' ? selo('Guardado') : ''}`); $('#ver-estilo-dados').dataset.id = c.videoId || '';
   mostrar(aberto);
   const mudou = pintar($('#ver-estilo-dados'), resultado ? oQueDeu(resultado) : dados(aberto));
-  return pintar($('#ver-estilo-pe'), `${erro ? `<p class="erro" role="alert">${esc(erro)}</p>` : ''}${resultado ? `<div>${botao('entendi', 'Entendi', { forte: true, classe: 'fim' })}</div>` : pe(aberto)}`) || mudou;
+  const outroPe = pintar($('#ver-estilo-pe'), `${erro ? `<p class="erro" role="alert">${esc(erro)}</p>` : ''}${resultado ? `<div>${botao('entendi', 'Entendi', { forte: true, classe: 'fim' })}</div>` : pe(aberto)}`);
+  if (!fazendo) cuidarDoFoco(true); // the video that had it may be off the list
+  return outroPe || mudou;
 }
 // At every reading: the card may have changed, and the video may have got its choices somewhere else.
 export function atualizarEstilo() {

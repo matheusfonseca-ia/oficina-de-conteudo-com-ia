@@ -24,20 +24,27 @@ function trocar(vivo, antes, agora, mudaram = []) {
   else { vivo.replaceChildren(...document.importNode(agora, true).childNodes); mudaram.push(vivo); }
   return mudaram;
 }
+// Which button (or field) is this one? Its own key or, without one, what it does and whose it is: the same answer after it is drawn again.
+export function quemE(c) {
+  if (!c?.dataset || c === document.body) return null;
+  const { foco, rascunho: campo, ...faz } = c.dataset, dono = c.parentElement?.closest('[data-id]')?.dataset.id;
+  return { tag: c.tagName, chave: c.id || foco || campo || JSON.stringify([dono, faz, c.name, c.getAttribute('href'), /^(radio|checkbox)$/.test(c.type) ? c.value : '', Object.keys(faz).length ? '' : c.textContent.replace(/\d+/g, '')]) };
+}
+export const osMesmos = (raiz, quem) => (quem ? [...raiz.querySelectorAll(quem.tag)].filter(c => quemE(c).chave === quem.chave) : []);
 const rascunhos = new Map(), ultimos = new WeakMap();
 export const rascunho = chave => rascunhos.get(chave) || '';
 export const esquecer = chave => rascunhos.delete(chave);
 export const preencherRascunho = (chave, valor) => rascunhos.set(chave, valor); // a field that opens already filled
 export function pintar(el, html) {
   if (ultimos.get(el) === html) return false;
-  const foco = document.activeElement, dentro = el.contains(foco), chave = dentro ? foco.dataset.rascunho : null, marca = dentro && !chave ? foco.dataset.foco : null;
+  const foco = document.activeElement, dentro = el.contains(foco), chave = dentro ? foco.dataset.rascunho : null, quem = dentro && !chave ? quemE(foco) : null;
   const cursor = chave ? [foco.selectionStart, foco.selectionEnd, foco.scrollTop] : null;
   const mudaram = trocar(el, molde(ultimos.get(el) || ''), molde(html)); ultimos.set(el, html);
   for (const p of mudaram) for (const c of p.querySelectorAll('[data-rascunho]')) if (rascunhos.has(c.dataset.rascunho)) c.value = rascunhos.get(c.dataset.rascunho);
   if (!dentro || foco.isConnected) return true; // what had the focus was not touched
   const novo = chave && el.querySelector(`[data-rascunho="${CSS.escape(chave)}"]`);
   if (novo) { novo.focus({ preventScroll: true }); if (cursor[0] != null) novo.setSelectionRange(cursor[0], cursor[1]); novo.scrollTop = cursor[2]; }
-  if (marca) el.querySelector(`[data-foco="${CSS.escape(marca)}"]`)?.focus({ preventScroll: true }); // buttons that stay in place (the arrows)
+  osMesmos(el, quem)[0]?.focus({ preventScroll: true });
   return true;
 }
 export const guardarRascunhos = el => el.addEventListener('input', e => { const c = e.target.dataset?.rascunho; if (c) rascunhos.set(c, e.target.value); });

@@ -12,7 +12,7 @@ Object.assign(process.env, { OFC_TEST_MP4: MP4, OFC_TEST_CONTEXTO: contexto, OFC
 const { app, page, novaPagina, ok, ate, url, terminar } = await abrir({ dados });
 app.carrosseis.renderizar = app.desenhista.runners.renderizar = renderFalso();
 const { store, roteiro, referencias, opcao, postagem, conta, publicacao, leitura, por } = fichasDeTeste(app, dados, MP4, contexto);
-const { captar, nota, chamar, etapaNaTela, acao, visivel, clicar, aceitar, foco, caixa, cabe, inteiro, conferirBarra, passo } = ferramentas({ nome: 'janelas', store, ok, ate, url });
+const { captar, nota, chamar, etapaNaTela, acao, visivel, clicar, aceitar, foco, caixa, cabe, inteiro, conferirBarra, doisCliques, passo } = ferramentas({ nome: 'janelas', store, ok, ate, url });
 const V = {
   longo: por('Roteiro comprido pra ler', 'aprovacao-roteiro', { roteiro: { ...roteiro, desenvolvimento: [...Array.from({ length: 9 }, (_, i) => `Bloco ${i + 1}: ${'explica com calma o que a pessoa faz de errado e mostra o jeito certo, com um exemplo do dia a dia. '.repeat(2)}`), 'Último bloco do roteiro'] } }),
   longa: por('Legenda comprida pra aprovar', 'aprovacao-pacote', { postagem: { ...postagem, opcoes: [opcao(1, 'Uma linha da legenda que conta a história inteira.\n\n'.repeat(14)), opcao(2, 'Legenda dois')] } }),
@@ -92,8 +92,8 @@ async function largas(p) {
 async function comPostForMe(p) {
   await chamar('api/conexoes', { servico: 'postForMe', chave: CHAVE_PFM });
   // Two networks failed: solved the first one, the button of the second moves up under the mouse. It is another decision.
-  await abrirNaSala(p, 'postagem', V.duasRedes); { const c = await caixa(p, acao('postagem', 'postar-na-mao')), x = c.x + c.width / 2, y = c.y + c.height * 0.88; await p.mouse.click(x, y); await p.waitForTimeout(250);
-    ok(await p.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest('[data-acao="postar-na-mao"]')?.dataset.conta, [x, y]) === 'spc_ig', 'o botão da outra rede sobe pra baixo do mouse'); await p.mouse.down({ clickCount: 2 }); await p.mouse.up({ clickCount: 2 }); await p.waitForTimeout(700); }
+  await abrirNaSala(p, 'postagem', V.duasRedes); { const c = await caixa(p, acao('postagem', 'postar-na-mao')), x = c.x + c.width / 2, y = c.y + c.height * 0.88; await doisCliques(p, x, y, 250, async () =>
+    ok(await p.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest('[data-acao="postar-na-mao"]')?.dataset.conta, [x, y]) === 'spc_ig', 'o botão da outra rede sobe pra baixo do mouse')); await p.waitForTimeout(700); }
   { const { spc_yt: a, spc_ig: b } = store.carregar(V.duasRedes).publicacao.contas; ok(a.status === 'manual' && b.status === 'falhou', `dois cliques numa rede que falhou não resolvem a outra (${a.status}, ${b.status})`); }
   await p.click(acao('postagem', 'postar-na-mao')); await ate((async () => { for (let i = 0; i < 50; i++) { if (store.carregar(V.duasRedes).publicacao.contas.spc_ig.status === 'manual') return; await p.waitForTimeout(100); } throw 0; })(), 'e um clique de verdade resolve a segunda');
   // The networks finished loading: nobody could have been clicking there, so the button answers at once.

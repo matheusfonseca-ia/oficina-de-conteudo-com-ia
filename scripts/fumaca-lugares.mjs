@@ -160,7 +160,7 @@ async function carrossel(p) {
   estiloPronto(app, 'Caderno'); temEstilo.resolve();
   const { id } = await chamar('api/carrosseis', { de: 'tema', texto: 'Organizar a semana', objetivo: 'ensinar', chamada: { para: 'seguir' } }); await etapaNaTela(p, id, 'aprovacao-pacote');
   await fecharASala(p); await p.click(`#lista [data-item="${id}"]`); await p.waitForSelector('#sec-postagem .slide-atual img'); ok(await p.locator('#sec-postagem .tira [data-slide]').count() === 6, 'o carrossel na coluna abre direto nele, na Postagem'); { const f = await caixa(p, '#sec-postagem .moldura'), t = await caixa(p, '#sec-postagem .ideia'); ok(f.x + f.width <= t.x, 'os slides de um lado e as legendas do outro');
-    ok((await caixa(p, '#sec-postagem .aprovacao-final')).y < (await caixa(p, '#sec-postagem [data-outras]')).y, 'a aprovação do carrossel vem antes de pedir outras legendas');
+    ok(await p.evaluate(() => { const y = c => document.querySelector(`#sec-postagem ${c}`).getBoundingClientRect().y; return y('.aprovacao-final') < y('[data-outras]'); }), 'a aprovação do carrossel vem antes de pedir outras legendas');
     for (const [w, h] of TAMANHOS) { await p.setViewportSize({ width: w, height: h }); await conferirBarra(p, 'carrossel', `em ${w}x${h}`); } await p.setViewportSize({ width: 1440, height: 900 }); } await captar(p, 'carrossel');
   const slides = () => app.carrosseis.ler(id).slides, ate2 = async (f, msg) => { for (let i = 0; i < 100 && !f(); i++) await p.waitForTimeout(100); ok(f(), msg); };
   { const ordem = slides().map(x => x.id); await p.click('#sec-postagem .tira [data-slide] >> nth=1'); await p.click('#sec-postagem [data-slide-acao="depois"]:enabled'); await ate2(() => slides()[2].id === ordem[1], 'data-slide-acao depois: postagem');

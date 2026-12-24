@@ -1,5 +1,7 @@
 // What is on top: every window is a layer. One Esc closes only the top one, Tab goes around inside it, and whoever had the
 // focus before gets it back. The guide and the onboarding are not layers ("palco" has its own keys).
+import { osMesmos, quemE } from './util.js';
+
 const camadas = [], anteriores = new Map(); // id -> who had the focus before it opened
 
 // `fechar: null`: the window waits for an answer, Esc does nothing. `ordem` matches the z-index of the page.
@@ -20,17 +22,11 @@ const focaveis = el => [...el.querySelectorAll('a[href], button, input, textarea
 const naTela = c => !!c?.isConnected && c !== document.body && c.checkVisibility({ visibilityProperty: true });
 
 // Who opened, and how to find the same button again after a repaint.
-function lembrar(quem) {
-  const de = nome => quem?.getAttribute?.(nome), igual = nome => `[${nome}="${CSS.escape(de(nome))}"]`;
-  const dono = quem?.closest?.('[data-id]')?.dataset.id;
-  const seletor = de('data-foco') ? igual('data-foco') : de('data-acao') && dono ? `[data-id="${CSS.escape(dono)}"] ${igual('data-acao')}`
-    : de('data-acao-lista') ? igual('data-acao-lista') : quem?.id ? `#${CSS.escape(quem.id)}` : null;
-  return { quem, seletor, raiz: quem?.parentElement?.closest('[id]')?.id };
-}
+const lembrar = quem => ({ quem, como: quemE(quem), raiz: quem?.parentElement?.closest('[id]')?.id });
 // The opener, or whatever stands in its place now (the one in the same part of the page first).
-function achar({ quem, seletor, raiz }) {
+function achar({ quem, como, raiz }) {
   const fora = c => (raiz && c.closest(`#${CSS.escape(raiz)}`) ? 0 : 1);
-  return [quem, ...(seletor ? [...document.querySelectorAll(seletor)].sort((a, b) => fora(a) - fora(b)) : [])].filter(naTela);
+  return [quem, ...osMesmos(document, como).sort((a, b) => fora(a) - fora(b))].filter(naTela);
 }
 
 // Right after the window shows up. A window with a better first field focuses it afterwards. `quem`: the opener, for who
@@ -62,11 +58,32 @@ export function aoFechar(id) {
   voltar(100);
 }
 
+
+// ---- the focus inside the window on top (the rooms have their own rules: acolherFoco in src/cartoes.js) ----
+// A repaint, or a button that is turned off, would leave the keyboard nowhere: it goes on from the same button or, when there is none any
+// more, from the first of the window. `desligado`: the same one is off for good. Otherwise it is only working, and comes back soon.
+let comFoco = null;
+export function cuidarDoFoco(desligado = false) {
+  const c = camadaDeCima(), agora = document.activeElement; if (!c || c.id === 'sala' || !comFoco || (agora && agora !== document.body)) return;
+  const mesmos = osMesmos(c.el(), comFoco).filter(naTela), alvo = mesmos.find(x => !x.disabled);
+  if (alvo || !mesmos.length || desligado) (alvo || focaveis(c.el())[0])?.focus({ preventScroll: true });
+}
+let vigia = null;
+if (typeof window !== 'undefined') {
+  addEventListener('pointerdown', () => { comFoco = null; }, true); // a click on nothing takes the focus away on purpose
+  addEventListener('focusin', e => {
+    comFoco = quemE(e.target); vigia?.destroy(); vigia = null;
+    // The buttons inside a player keep every key to themselves. There, only the browser can tell that Esc was pressed (Chrome and Edge).
+    if (e.target.tagName === 'VIDEO' && window.CloseWatcher && camadaDeCima()?.fechar) { vigia = new CloseWatcher(); vigia.onclose = () => { vigia = null; camadaDeCima()?.fechar?.(); }; }
+  }, true);
+}
+
 // Before any other key listener: what a layer handles never reaches the scene.
 if (typeof window !== 'undefined') addEventListener('keydown', e => {
   if (e.key !== 'Tab' && (e.key !== 'Escape' || e.isComposing)) return;
-  const c = camadaDeCima(); if (!c) return;
-  if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); c.fechar?.(); return; }
-  const el = c.el(), lista = focaveis(el), agora = document.activeElement;
+  const c = camadaDeCima();
+  if (c && e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); c.fechar?.(); return; }
+  const el = c?.el() || document.querySelector('.palco-caixa:not([hidden])'); if (!el || e.key !== 'Tab') return; // the guide and the onboarding hold the Tab too
+  const lista = focaveis(el), agora = document.activeElement;
   if (!el.contains(agora) || agora === (e.shiftKey ? lista[0] : lista.at(-1))) { e.preventDefault(); (e.shiftKey ? lista.at(-1) : lista[0])?.focus(); }
 }, true);

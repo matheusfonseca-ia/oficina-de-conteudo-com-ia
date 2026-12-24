@@ -601,6 +601,15 @@ function tickLOD() {
   const resumida = cartoesResumidos(), minima = cartoesMinimos(), perto = z > 1.25, topo = 12 + 46 * smooth(1.2, 1.45, z), gap = minima ? 8 : resumida ? 12 : 22;
   // The corners belong to the buttons of the page: the way back, the help and the zoom.
   const segura = (l, t, w, h, embaixo) => [clamp(l, 8, Math.max(8, rightEdge - w)), clamp(t, topo, Math.max(topo, innerHeight - h - embaixo))];
+  const doChefe = (([x, y], w, h) => ({ x: x - w / 2, y: y - h * 0.6, w, h }))(toScreen(new THREE.Vector3(1, 0, 1).setLength(LAYOUT.cerebro.raio)), chefe.pill.offsetWidth, chefe.pill.offsetHeight);
+  { // the boss's button, on the front edge of his island: over the dome it would cover him, and the room behind
+    chefe.pill.style.display = limpo ? 'none' : 'block';
+    chefe.pill.style.transform = `translate(${doChefe.x}px,${doChefe.y}px)`; // a button: always at its real size
+    chefe.pill.style.opacity = focused && focused !== 'cerebro' ? 1 - 0.85 * focusDim : 1;
+  }
+  const bate = (a, b, folga = 4) => a.x < b.x + b.w + folga && a.x + a.w + folga > b.x && a.y < b.y + b.h + folga && a.y + a.h + folga > b.y;
+  // His button is always whole: in a small window a card over it goes a little up or down.
+  const semCobrir = (x, y, w, h) => (!bate({ x, y, w, h }, doChefe) ? y : y + h / 2 < doChefe.y + doChefe.h / 2 ? doChefe.y - h - 4 : doChefe.y + doChefe.h + 4);
   const lugares = limpo ? [] : ORDEM.map(k => {
     const d = placas[k], corners = d.cantos.map(toScreen);
     const xs = corners.map(p => p[0]), ys = corners.map(p => p[1]);
@@ -619,25 +628,32 @@ function tickLOD() {
       top = minY + (maxY - minY) * 0.3 - (minima ? 14 : 50); // from the title down: a taller card never climbs over the room behind
     }
     // Stop at the viewport edge continuously; never jump to another free slot.
-    const [x, y] = segura(left, top, w, h, d.lado.endsWith('right') ? 170 : 62);
+    const [x, seguro] = segura(left, top, w, h, d.lado.endsWith('right') ? 170 : 62), y = semCobrir(x, seguro, w, h);
     return { k, d, minX, maxX, minY, maxY, x, y, w, h, noChao: perto || Math.abs(x - left) > w * 0.35 || Math.abs(y - top) > h * 0.25 };
   });
-  const bate = (a, b) => a.x < b.x + b.w + 4 && a.x + a.w + 4 > b.x && a.y < b.y + b.h + 4 && a.y + a.h + 4 > b.y;
   for (const [i, l] of lugares.entries()) if (!l.noChao) l.noChao = lugares.slice(0, i).some(o => !o.noChao && bate(o, l)); // pushed against another at the edge
-  const postas = []; // the ones next to their rooms choose first
+  const postas = [doChefe]; // the ones next to their rooms choose first
   for (const l of lugares.sort((a, b) => a.noChao - b.noChao)) {
     const { k, d, noChao } = l, [cx, cy] = toScreen(salas[k].centro);
     vestir(d, resumida || noChao, minima || noChao);
     const w = d.el.offsetWidth, h = d.el.offsetHeight;
-    // A room out of the view has no card: it would only cover another one.
-    let { x, y } = l, aVista = cx >= 0 && cx <= rightEdge && cy >= 0 && cy <= innerHeight;
+    // A room out of the view has no card: it would only cover another one. Who is there leaves a little later than it arrives: on the
+    // line between the two, a slow drag would make it blink.
+    const some = d.mostra ? 12 : 0;
+    let { x, y } = l, aVista = cx >= -some && cx <= rightEdge + some && cy >= -some && cy <= innerHeight + some;
     if (noChao) { // the front half of the floor: the robot and its name are at the back
       [x, y] = segura(cx - w / 2, cy + (l.maxY - l.minY) * 0.12 - h / 2, w, h, 62);
       if (y + h > innerHeight - 165) x = Math.min(x, rightEdge - 72 - w);
-      // From afar a card is bigger than a room: one that left its own, or that would cover another card, helps nobody.
-      const mx = x + w / 2, my = y + h / 2, alto = l.maxY - l.minY;
-      aVista &&= mx >= l.minX && mx <= l.maxX && my >= l.minY - alto && my <= l.maxY + h && !postas.some(p => bate(p, { x, y, w, h }));
+      const largo = l.maxX - l.minX, folgada = largo > w * 1.2, livre = semCobrir(x, y, w, h);
+      // Over a smaller room it could end on the next one: not on the middle of it.
+      const meioDe = o => ({ x: o.minX + (o.maxX - o.minX) * 0.35, y: o.minY + (o.maxY - o.minY) * 0.35, w: (o.maxX - o.minX) * 0.3, h: (o.maxY - o.minY) * 0.3 });
+      if (folgada || !lugares.some(o => o !== l && bate(meioDe(o), { x, y: livre, w, h }, 0))) y = livre;
+      // From afar a card is bigger than a room: one that left its own, or that would cover another card, helps nobody. Over a room with
+      // place to spare, the column and the buttons of the page may push it a little past the edge.
+      const mx = x + w / 2, my = y + h / 2, longe = folgada ? largo * (d.mostra ? 0.28 : 0.22) : 0;
+      aVista &&= mx >= l.minX - longe && mx <= l.maxX + longe && my >= l.minY - (l.maxY - l.minY) && my <= l.maxY + h && !postas.some(p => bate(p, { x, y, w, h }, d.mostra ? 0 : 8));
     }
+    d.mostra = aVista;
     if (aVista) postas.push({ x, y, w, h });
     // During the way back from a room, the card is there without being seen: the focus returns to the one that opened the room.
     const volta = !!focused || !!tween?.praCasa;
@@ -647,22 +663,18 @@ function tickLOD() {
     d.el.style.opacity = !aVista ? 0 : focused === k ? 1 : 1 - 0.75 * focusDim; // unfocused cards recede with the scene
     d.caixa = { x, y, w, h, noAlto: noChao || d.lado.startsWith('top'), direita: rightEdge, aVista };
   }
-  // name pills stay on at EVERY zoom — smaller when far, full-size when near
-  const pillScale = 0.62 + 0.38 * smooth(1.2, 2.4, z);
-  const [cx, cy] = toScreen(new THREE.Vector3(1, 0, 1).setLength(LAYOUT.cerebro.raio)), meio = chefe.pill.offsetWidth / 2, alto = chefe.pill.offsetHeight;
-  { // the boss's button, on the front edge of his island: over the dome it would cover him, and the room behind
-    chefe.pill.style.display = limpo ? 'none' : 'block';
-    chefe.pill.style.transform = `translate(${cx}px,${cy}px) translate(-50%,-60%)`; // a button: always at its real size
-    chefe.pill.style.opacity = focused && focused !== 'cerebro' ? 1 - 0.85 * focusDim : 1;
-  }
+  // The names of the robots are always at their real size too, so they only show up where they fit: when a room is more than twice as wide as
+  // the longest of them, and over nothing else. In the whole office the cards already say whose each room is. Who is there leaves a little
+  // later, as the cards do.
+  const nomes = [...postas], maior = Math.max(...Object.values(salas).map(s => s.pill.offsetWidth));
   for (const [k, s] of Object.entries(salas)) {
-    const p = s.robo.position;
-    const [sx, sy] = toScreen(v3.set(p.x, p.y + 5.9 * 1.12 * ESCALA, p.z).clone());
+    const p = s.robo.position, [sx, sy] = toScreen(v3.set(p.x, p.y + 5.9 * 1.12 * ESCALA, p.z).clone()), sala = lugares.find(l => l.k === k);
     s.pill.style.display = limpo ? 'none' : 'block';
-    s.pill.style.transform = `translate(${sx}px,${sy}px) translate(-50%,-100%) scale(${pillScale})`;
-    // From afar in a small window, a name may end up under the boss's button: half a name says less than none, and the card has the room's.
-    const coberto = Math.abs(sx - cx) < meio + s.pill.offsetWidth * pillScale / 2 + 3 && sy > cy - alto * 0.6 - 3 && sy - s.pill.offsetHeight * pillScale < cy + alto * 0.4 + 3;
-    s.pill.style.visibility = coberto ? 'hidden' : '';
+    const w = s.pill.offsetWidth, h = s.pill.offsetHeight, eu = { x: sx - w / 2, y: sy - h, w, h };
+    s.comNome = !!sala && sala.maxX - sala.minX > maior * (s.comNome ? 2 : 2.15) && !nomes.some(o => bate(o, eu, s.comNome ? 0 : 8));
+    if (s.comNome) nomes.push(eu);
+    s.pill.style.transform = `translate(${sx}px,${sy}px) translate(-50%,-100%)`;
+    s.pill.style.visibility = s.comNome ? '' : 'hidden';
     s.pill.style.opacity = focused && focused !== k ? 1 - 0.85 * focusDim : 1;
   }
 }

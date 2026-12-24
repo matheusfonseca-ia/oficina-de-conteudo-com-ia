@@ -1,0 +1,218 @@
+// Can everything be read, and used without the mouse? Goes through the scene, the column, the five rooms, every window, the guide and the
+// onboarding, at two sizes and in the two modes, and measures every text on the screen: how big it shows up (letter x scale) and how much it
+// stands out from what is painted behind it. Then Tab, the focus and who gets it back. How it measures: scripts/medir-na-tela.mjs.
+// Left out, on purpose:
+// - the contrast of a text straight over a picture or a video of the student (its size still counts): there is no colour to compare with. With
+//   something of ours in between, even half transparent, it counts, over black and over white;
+// - the contrast of what is turned off (a disabled button and its label): it is not there to be used, and the rule of the 4,5 leaves it out too;
+// - the panel of choices of the engine (#modal iframe): another page, from the Máquina de Edição;
+// - what is drawn inside the 3D (the monitors, the boards): decoration, the same words are on the cards;
+// - the colours while the mouse is over something. Card over card at every zoom is in scripts/fumaca-convite.mjs.
+// `--partes=a,b` runs only those. Fake Claude and renderer, temp data folder, real Chrome/Edge.
+import fs from 'node:fs';
+import path from 'node:path';
+import { CHAMADAS } from '../lib/esperando.mjs';
+import { escreverPNG } from '../lib/png.mjs';
+import { renderFalso } from '../tests/fixtures/carrossel.mjs';
+import { abrir, abrirNaSala, estiloPronto, fecharASala, ferramentas, fichasDeTeste, pastaTemporaria, videoDeTeste } from './comum.mjs';
+import { olho } from './medir-na-tela.mjs';
+
+const dados = pastaTemporaria('visibilidade'), MP4 = videoDeTeste(path.join(dados, 'teste.mp4'));
+const contexto = JSON.stringify({ videos: [{ arquivo: 'bruto.mp4', orientacao: 'vertical', duracao: 60 }], formatos: ['reels-com-broll'], estilosVisuais: [], preferencias: null });
+Object.assign(process.env, { OFC_TEST_MP4: MP4, OFC_TEST_CONTEXTO: contexto });
+const { app, page, novaPagina, ok, ate, url, terminar } = await abrir({ dados });
+app.carrosseis.renderizar = app.desenhista.runners.renderizar = renderFalso();
+const { store, roteiro, referencias, postagem, conta, publicacao, falha, leitura, por } = fichasDeTeste(app, dados, MP4, contexto);
+const { captar, chamar, foco } = ferramentas({ nome: 'visibilidade', store, ok, ate, url });
+const TAMANHOS = [[1440, 900], [1280, 720]], MODOS = ['escuro', 'claro'];
+
+// ---- something of everything ----
+const V = {
+  referencia: por('Escolher a referência', 'escolha-referencia', { pesquisa: { referencias } }), semPesquisa: por('Pesquisa que falhou', 'pesquisa', { erro: falha('pesquisa') }),
+  roteiro: por('Roteiro pra aprovar', 'aprovacao-roteiro', { roteiro }), gravar: por('Esperando gravar', 'aguardando-gravacao', { roteiro }),
+  escolher: por('Escolher o estilo', 'escolhas-edicao'), outroEscolher: por('Outro sem estilo', 'escolhas-edicao'), assistir: por('Editado pra assistir', 'aprovacao-video', { notaEdicao: 'Cortei os erros.' }, { previa: true, escolhido: true }),
+  quebrou: por('Edição que falhou', 'editando', { erro: falha('edicao') }), cancelado: por('Vídeo cancelado', 'cancelado', { canceladoDe: 'editando' }), slides: por('Carrossel sem estilo', 'esperando-estilo', { tipo: 'carrossel', bruto: null }),
+  legenda: por('Post pra aprovar', 'aprovacao-pacote', { postagem }), postar: por('Falta só postar', 'pronto-pra-postar', { postagem: { ...postagem, horario: '2020-01-01T18:00:00-03:00' } }), agendado: por('Post agendado', 'agendado', { postagem, publicacao: publicacao({ spc_yt: conta('esperando') }) }),
+  rede: por('Rede que falhou', 'aguardando-numeros', { postagem, analise: { proxima: null, leituras: [] }, publicacao: publicacao({ spc_yt: conta('falhou', { erro: 'Vídeo curto' }), spc_ig: conta('publicado', { plataforma: 'instagram', link: 'https://example.com/ig' }) }, { publicadoEm: new Date().toISOString() }) }),
+  numeros: por('Post com relatório', 'concluido', { postagem, analise: { proxima: null, leituras: [leitura('48h'), leitura('7d', { aprendizado: 'Comece com um número.', decisao: null })] } }), pronto: por('Vídeo pronto', 'concluido', { postagem }),
+};
+const banco = app.pesquisador.banco, pastaId = banco.pastas()[0].id, nova = titulo => ({ pastaId, titulo, abertura: 'Você ainda faz isso?', porQueDeuCerto: 'Fala de um erro comum.', porQueServe: 'O seu público vive isso.', referencia: { titulo: 'Referência', url: 'https://example.com/a', criador: '@a', views: 170000, vezesAMedia: 8.5 } });
+const [ideia, recusada, comErro, feita] = banco.entregar(banco.criarPedido({ tipo: 'ideias', pastaId, texto: 'x' }).id, ['Ideia nova', 'Ideia recusada', 'Ideia com erro', 'Ideia aprovada'].map(nova));
+banco.mudarIdeia(recusada.id, { status: 'recusada' }); banco.mudarIdeia(comErro.id, { erro: { trabalho: 'roteiro', mensagem: 'O roteiro não saiu.' } }); banco.mudarIdeia(feita.id, { status: 'aprovada', destinos: { video: V.pronto, carrossel: null } }); banco.mudarIdeia(ideia.id, { roteiro });
+banco.mudarPedido(banco.criarPedido({ tipo: 'ideias', pastaId: null, texto: 'pesquisa quebrada' }).id, { estado: 'erro', erro: 'A internet caiu.' });
+const modelo = banco.guardarModelo({ roteiro });
+{ const p = app.estilista.banco.criarPedido({ link: 'https://www.instagram.com/reel/XYZ/', nome: 'Estilo quebrado' }); app.estilista.banco.mudarPedido(p.id, { estado: 'erro', erro: 'Não deu pra baixar.' }); }
+{ const pasta = path.join(dados, 'cerebro', 'resumos'); fs.mkdirSync(pasta, { recursive: true }); fs.writeFileSync(path.join(pasta, '2026-12-14.md'), '# Resumo da semana\n\nGanchos com número foram melhor.\n\n- Um\n- Dois'); fs.writeFileSync(path.join(pasta, 'ultimo.json'), '{"semana":"2026-12-14"}'); }
+const estilo = estiloPronto(app, 'Caderno'), slides = (await chamar('api/carrosseis', { de: 'tema', texto: 'Organizar a semana', objetivo: 'ensinar', chamada: { para: 'seguir' } })).id;
+{ const arq = path.join(dados, 'foto.png'); fs.writeFileSync(arq, escreverPNG(400, 500, () => [250, 250, 250])); for (const n of ['foto', 'mesa']) await fetch(`${url}api/fotos`, { method: 'POST', headers: { 'x-oficina': '1', 'content-type': 'application/octet-stream', 'x-nome-arquivo': `${n}.png` }, body: fs.readFileSync(arq) }); }
+for (let i = 0; i < 200 && store.carregar(slides)?.etapa !== 'aprovacao-pacote'; i++) await new Promise(r => setTimeout(r, 100));
+// What only lasts while a room works, put in the readings of the page.
+const PASSOS = ['Transcrição', 'Cortes', 'Gráficos', 'Legendas', 'Som', 'Conferência'].map((nome, i) => ({ nome, situacao: i < 3 ? 'feito' : i === 3 ? 'agora' : 'falta' }));
+const TRABALHANDO = [{ id: 'j1', tema: '3 automações pra loja', etapa: 'editando', primeiraMedida: true, andamento: { progresso: 0.4, mensagem: 'Colocando as legendas', passos: PASSOS }, tempo: { texto: 'Faltam uns 9 min' } }, { id: 'j2', tipo: 'carrossel', tema: 'Como organizar a semana', etapa: 'montando-carrossel', andamento: { progresso: null, mensagem: 'Conferindo os slides' }, tempo: null }, { id: 'j3', tema: 'Espera a vez', etapa: 'editando', naFila: true, andamento: null, tempo: null }];
+
+// ---- the pages ----
+async function pagina([width, height] = TAMANHOS[0], { calma = false, cena = false } = {}) {
+  const p = await novaPagina(); p.mexer = () => {}; await p.setViewportSize({ width, height }); await p.addInitScript(olho);
+  await p.addInitScript(() => { const era = Storage.prototype.getItem; Storage.prototype.getItem = function (k) { return k === 'ofc-onboarding' ? null : era.call(this, k); }; }); // the pages share the storage, and one would go on from where the other stopped
+  if (calma) { // the sign of the focus is read in the moment it comes; the notices are of what the other pages do, and one would be over what is looked at
+    await p.emulateMedia({ reducedMotion: 'reduce' }); await p.addInitScript(() => addEventListener('DOMContentLoaded', () => document.head.insertAdjacentHTML('beforeend', '<style>* { transition: none !important; } #aviso { display: none !important; }</style>')));
+  }
+  await trocar(p, '**/api/estado', j => { j.videos.push(...TRABALHANDO.map(v => ({ pular: [], historico: [], criadaEm: 1, erro: null, trabalhando: true, ...v }))); Object.assign(j.inicio, { convite: false, novidade: false }); p.mexer(j); });
+  await p.goto(url); await p.waitForFunction(() => !!window.ESC?.ultimoEstado); await quieta(p); if (!cena) await p.evaluate(() => { window.ESC.cena.visible = false; }); return p; // nothing is drawn in 3D where only the windows are looked at
+}
+// The same answer of the server with something changed.
+// The computer busy, a connection may drop: the page asks again by itself.
+const trocar = (p, rota, fn) => p.route(rota, async x => { try { const j = await (await x.fetch()).json(); fn(j); await x.fulfill({ json: j }); } catch { await x.abort().catch(() => {}); } });
+const quieta = p => p.waitForFunction(() => window.ESC.parada()), lerDeNovo = p => p.evaluate(() => window.ESC.lerEstado());
+const tema = (p, modo) => p.evaluate(m => window.ESC.tema(m === 'claro'), modo);
+let medidos = 0, sobreFoto = 0;
+// One screen in the two modes: only what is on top is read.
+async function tela(p, nome, ...raizes) {
+  const { width, height } = p.viewportSize();
+  for (const modo of MODOS) {
+    await tema(p, modo); const r = await p.evaluate(l => window.__olho.medir(l), raizes); medidos += r.quantos; sobreFoto += r.sobreFigura;
+    ok(r.quantos > 0 && !r.ruins.length, `${nome}, ${modo}, ${width}x${height}: ${r.quantos} textos${r.ruins.map(x => `\n    ${x.regra}: ${x.onde} “${x.texto}” tem ${x.medida}, pede ${x.pede}`).join('')}`);
+  }
+}
+const sala = async (p, s, item, nome = `${s}: ${item || 'lista'}`) => { await abrirNaSala(p, s, item); await p.waitForTimeout(80); await tela(p, nome, '#sala', '#aviso'); };
+const clicar = async (p, s, chegou) => { await p.click(s); await p.waitForSelector(chegou, { state: 'visible' }); await p.waitForTimeout(60); };
+const PLACAS = '.badge, .pill, #convite', PAGINA = ['#hud', '#painel', '#ajuda', '#zoomCtl', '#overviewBtn'];
+
+const LEITURAS = {
+  async cena(p) {
+    const placas = async onde => { const { width } = p.viewportSize(), n = await p.evaluate(s => window.__olho.batem(s), PLACAS); ok(!n.length, `${onde}, ${width}: placas, nomes e botões da cena não se cobrem (${n})`); };
+    const chefe = async onde => ok(await p.evaluate(() => { const c = document.querySelector('.do-chefe'), r = c.getBoundingClientRect(); return c.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && r.left >= 0 && r.right <= document.querySelector('#painel').getBoundingClientRect().left && r.bottom <= innerHeight; }), `${onde}: “Falar com o chefe ›” à vista`);
+    await tela(p, 'cena e coluna', ...PAGINA); await placas('cena'); await chefe('cena');
+    const { width, height } = p.viewportSize(); for (const [w, h] of width > 1300 ? [[1024, 700], [960, 800]] : [[1366, 650], [800, 700], [899, 600]]) { await p.setViewportSize({ width: w, height: h }); await p.waitForTimeout(120); await quieta(p); await placas(`cena em ${w}x${h}`); await chefe(`cena em ${w}x${h}`); const n = await p.evaluate(() => [...document.querySelectorAll('.badge')].filter(b => b.checkVisibility({ visibilityProperty: true, opacityProperty: true })).length); ok(n === 5, `cena em ${w}x${h}: as cinco placas à vista (${n})`); } await p.setViewportSize({ width, height }); await p.waitForTimeout(120); await quieta(p);
+    // Everything a card can ask for, in the three sizes of a card: in one line, with the ›.
+    const quebram = await p.evaluate(textos => { const b = document.querySelector('.badge[data-sala="postagem"]'), botao = b.querySelector('.b-abrir'), era = [b.className, botao.textContent], l = []; for (const t of ['', 'resumida', 'resumida minima']) for (const x of textos) { b.className = `badge da-sala ${t}`; botao.textContent = `${x} ›`; const r = document.createRange(); r.selectNodeContents(botao); if (new Set([...r.getClientRects()].map(c => Math.round(c.top))).size > 1 || botao.scrollWidth > botao.clientWidth) l.push(`${x} (${t || 'inteira'})`); } [b.className, botao.textContent] = era; return l; }, [...Object.values(CHAMADAS), 'Abrir', 'Como instalar']);
+    ok(!quebram.length, `o botão da placa cabe numa linha (${quebram.join(', ')})`);
+    p.mexer = j => { j.inicio.convite = j.inicio.novidade = true; j.avisos = { postForMe: 'reconectar' }; j.conexoes = { ...j.conexoes, postForMe: true }; j.checagem = { ok: false, mensagem: 'Instale o FFmpeg.', itens: [{ nome: 'FFmpeg', ok: false }] }; };
+    await lerDeNovo(p); await p.waitForSelector('#convite', { state: 'visible' }); await p.waitForTimeout(80); await tela(p, 'convite, novidade e avisos nas placas', ...PAGINA); await placas('convite');
+    await p.keyboard.press('3'); await p.waitForSelector('#sala-reparo', { state: 'visible' }); await tela(p, 'aviso no topo da sala', '#sala'); await fecharASala(p); p.mexer = () => {}; await lerDeNovo(p); await quieta(p);
+    // Close, the cards are on the floor of their rooms and the names of the robots show up.
+    const inicio = await p.evaluate(() => window.ESC.view.zoom);
+    for (const z of [inicio, 1.1, 1.3, 1.8, 2.5]) for (const k of ['edicao', 'pesquisa', 'analise']) {
+      await p.evaluate(([s, v]) => { const { view, salas } = window.ESC, c = salas[s].centro; view.zoom = v; view.target.set(c.x + 4, 0, c.z - 4); }, [k, z]); await p.waitForTimeout(60); const onde = `${k}, zoom ${z.toFixed(1)}`; await placas(onde);
+      if (z === 1.3 || z === 2.5) { await tela(p, onde, '#hud', '#overviewBtn'); ok(await p.evaluate(s => document.querySelector(`.pill[data-sala="${s}"]`).checkVisibility({ visibilityProperty: true }), k), `${onde}: o nome do robô aparece`); }
+    }
+    await p.evaluate(() => window.ESC.visaoGeral()); await p.waitForTimeout(100); await quieta(p);
+    p.mexer = j => { j.videos = []; j.ideias = { ...j.ideias, novas: {}, erros: {}, ideiasComErro: {} }; }; await lerDeNovo(p); await tela(p, 'coluna vazia', '#painel');
+  },
+  async ideias(p) {
+    // What only lasts while a room works: here, in what the server answers.
+    await trocar(p, '**/api/ideias', j => { const [a, b] = j.ideias.filter(i => i.status === 'nova'); a.trabalho = 'modificar'; b.trabalho = 'roteiro'; j.pedidos.push(...[['ideias', pastaId], ['estilo', null]].map(([tipo, de]) => ({ id: tipo, tipo, pastaId: de, modeloId: modelo.id, texto: '', estado: 'fila', erro: null, aviso: null }))); });
+    await p.reload(); await p.waitForFunction(() => !!window.ESC?.ultimoEstado); await quieta(p); await sala(p, 'pesquisa', `pasta:${pastaId}`, 'pesquisa: trabalhando'); await sala(p, 'roteiro', `modelo:${modelo.id}`, 'roteiro: trabalhando');
+    await p.unroute('**/api/ideias'); await p.reload(); await p.waitForFunction(() => !!window.ESC?.ultimoEstado); await quieta(p);
+    await sala(p, 'pesquisa'); await sala(p, 'pesquisa', `pasta:${pastaId}`); await p.click('#sec-pesquisa summary'); await clicar(p, `#sec-pesquisa .ideia[data-id="${ideia.id}"] [data-ideia="modificar"]`, '#sec-pesquisa [data-rascunho^="modificar-"]'); await tela(p, 'pesquisa: mudando uma ideia e as recusadas', '#sala');
+    await sala(p, 'pesquisa', V.referencia); await sala(p, 'pesquisa', V.semPesquisa);
+    await sala(p, 'roteiro', V.roteiro); await sala(p, 'roteiro', V.gravar); await sala(p, 'roteiro', `modelo:${modelo.id}`);
+    await clicar(p, '#sec-roteiro [data-modelo="ler"]', '#leitura.aberta'); await tela(p, 'leitura', '#leitura'); await p.keyboard.press('Escape');
+    await sala(p, 'analise', V.numeros); await sala(p, 'analise', 'resumos');
+  },
+  async edicao(p) {
+    await trocar(p, '**/api/estilos', j => { j.pedidos.push({ id: 'x', nome: 'Aprendendo um', link: null, estado: 'fila', passo: 'Baixando o vídeo', erro: null }); });
+    await sala(p, 'edicao'); await sala(p, 'edicao', V.escolher); await clicar(p, '#sec-edicao .lado-detalhe .estilo', '#ver-estilo.aberta'); await tela(p, 'estilo', '#ver-estilo'); await p.keyboard.press('Escape');
+    await sala(p, 'edicao', V.assistir); await p.click('#sec-edicao [data-modificar]'); await tela(p, 'edicao: pedindo uma mudança', '#sala'); await p.click('#sec-edicao [data-desistir]'); await clicar(p, '#sec-edicao [data-acao="previa"]', '#previa.aberta'); await tela(p, 'prévia', '#previa'); await p.keyboard.press('Escape');
+    await sala(p, 'edicao', V.quebrou); await sala(p, 'edicao', 'cancelados'); await sala(p, 'edicao', 'estilos'); await sala(p, 'edicao', 'carrossel'); await sala(p, 'edicao', V.slides); await clicar(p, '#sala-topo [data-sala="roteiro"]', '#sec-roteiro');
+    await abrirNaSala(p, 'edicao', 'carrossel'); await clicar(p, `#sec-edicao [data-pasta="carrossel:${estilo}"]`, '#sec-edicao .slide-exemplo'); await tela(p, 'edicao: um estilo de carrossel', '#sala'); await p.click('#sec-edicao .voltar.dentro');
+    // The photos without a description, one of them open; and the top of the panel of the engine.
+    await trocar(p, '**/api/estilos-de-carrossel', j => { for (const f of j.fotos) f.descricao = ''; j.fotos[0].erro = 'Não consegui olhar.'; }); p.mexer = j => { j.estilosDeCarrossel.rev += 'x'; }; await lerDeNovo(p);
+    await p.waitForSelector('#sec-edicao .grade-de-fotos i'); await p.click('#sec-edicao .grade-de-fotos button'); await tela(p, 'edicao: fotos', '#sala'); await p.evaluate(() => document.querySelector('#modal').classList.add('aberto')); await tela(p, 'topo do painel do motor', '#modal');
+  },
+  async postagem(p) {
+    await p.route('**/api/postforme/contas', x => x.fulfill({ json: { contas: [{ id: 'a', plataforma: 'youtube', usuario: 'Teste' }, { id: 'b', plataforma: 'instagram', usuario: 'teste' }] } })); await sala(p, 'postagem', V.legenda); p.mexer = j => { j.conexoes = { ...j.conexoes, postForMe: true }; }; await p.reload(); await p.waitForFunction(() => !!window.ESC?.ultimoEstado); await quieta(p);
+    for (const i of [V.legenda, V.postar, V.agendado, V.rede, slides]) await sala(p, 'postagem', i);
+    await fecharASala(p); await quieta(p); await clicar(p, '[data-acao-lista="historico"]', '#historico.aberta'); await tela(p, 'Prontos', '#historico'); await clicar(p, `#hist-lista [data-ver="${V.numeros}"]`, '#hist-dados .placar'); await tela(p, 'Prontos: com números', '#historico');
+    await clicar(p, '#hist-dados [data-acao="salvar-estilo"]', '#guardar-estilo.aberta'); await tela(p, 'guardar estilo', '#guardar-estilo'); await p.keyboard.press('Escape'); await clicar(p, '#hist-dados [data-acao="editar-de-novo"]', '#outra-versao.aberta'); await tela(p, 'editar de novo', '#outra-versao');
+  },
+  async janelas(p) {
+    await clicar(p, '.do-chefe', '#cerebro.aberta'); const blocos = await p.locator('#cerebro-blocos button').count(); for (let i = 0; i < blocos; i++) { await p.click(`#cerebro-blocos [data-bloco="${i}"]`); await tela(p, `chefe: perfil ${i + 1}`, '#cerebro'); }
+    await clicar(p, '#cerebro [data-aba="pastas"]', '#pastas-form'); await tela(p, 'chefe: pastas', '#cerebro'); await clicar(p, '#cerebro [data-aba="conexoes"]', '#conexoes'); await tela(p, 'chefe: conexões', '#cerebro'); await p.keyboard.press('Escape'); await quieta(p);
+    await clicar(p, '#ver-duvidas', '#duvidas.aberta'); for (let i = 0, n = await p.locator('#duvidas summary').count(); i < n; i++) await p.evaluate(k => { const d = document.querySelectorAll('#duvidas details')[k]; d.removeAttribute('name'); d.open = true; }, i); await tela(p, 'Dúvidas', '#duvidas'); await p.keyboard.press('Escape');
+    await clicar(p, '#tenho-ideia', '#ideia.aberta'); await tela(p, 'tenho uma ideia', '#ideia'); await p.keyboard.press('Escape'); await clicar(p, '#novo-carrossel', '#pedir-carrossel.aberta'); await p.click('[data-chamada="comentar"]'); await p.click('#nc-criar'); await tela(p, 'novo carrossel', '#pedir-carrossel'); await p.keyboard.press('Escape');
+    await p.evaluate(() => { document.querySelector('#aviso').innerHTML = '<span>Um aviso.</span><button type="button">Ver</button>'; for (const [s, t] of [['#aviso'], ['#envio', 'Enviando gravação.mp4…'], ['#fechado']]) { const el = document.querySelector(s); el.hidden = false; if (t) el.textContent = t; } document.body.classList.add('soltando'); });
+    await tela(p, 'avisos soltos', '#aviso', '#envio', '#fechado', '#soltar'); await p.evaluate(() => { for (const s of ['#aviso', '#envio', '#fechado']) document.querySelector(s).hidden = true; document.body.classList.remove('soltando'); });
+    await clicar(p, '#ver-guia', '#guia'); for (let i = 0; i < 7; i++) { await quieta(p); await tela(p, `guia ${i + 1}`, '#guia'); if (i < 6) await p.click('#guia-seguir'); }
+    await p.keyboard.press('Escape'); p.mexer = j => { j.inicio.onboarding = j.cerebro.completo = false; }; await p.reload(); await p.waitForSelector('#onboarding:not([hidden])'); await p.waitForTimeout(150);
+    for (let i = 0; i < 10; i++) { await tela(p, `onboarding ${i + 1}`, '#onboarding'); await p.click('#onb-seguir'); await p.waitForTimeout(40); }
+    await p.waitForSelector('#onb-pastas .pasta-linha'); await tela(p, 'onboarding: pastas', '#onboarding');
+  },
+};
+
+// ---- the keyboard ----
+// Opens with Enter, goes around with Tab and closes with Esc. `abre`: the button, which has the focus back in the end. In between everything
+// under the window is drawn again, as a reading of the state does: the button is not the same element any more.
+const redesenhar = p => p.evaluate(() => { for (const el of document.querySelectorAll('.b-corpo, #lista, #sala .duas > *, #sala .busca, #hist-dados, #previa-dados')) if (!el.contains(document.activeElement)) el.innerHTML = el.innerHTML.replace(/(data-(?:acao|ideia)="[^"]*"[^>]*?) disabled=""/g, '$1'); });
+async function volta(p, nome, raiz) {
+  await p.waitForFunction(() => [...document.querySelectorAll('video')].every(v => !v.checkVisibility() || v.readyState || v.error)); // until then a player has no size
+  const n = await p.evaluate(s => window.__olho.seguir(s), raiz); let toques = 0;
+  while (toques++ < n * 2 + 24 && await p.evaluate(() => window.__olho.faltam())) await p.keyboard.press('Tab');
+  for (let i = 0; i < 2; i++) await p.keyboard.press('Tab');
+  const r = await p.evaluate(() => window.__olho.chegou());
+  ok(r.comeco, `${nome}: abre com o foco dentro`); ok(r.total > 0 && !r.perdidos.length, `${nome}: Tab chega nos ${r.total} lugares${r.perdidos.map(x => `\n    não chegou: ${x}`).join('')}`);
+  ok(!r.fora.length, `${nome}: e não sai da janela (${r.fora})`); ok(!r.apagados.length, `${nome}: o foco sempre aparece${r.apagados.map(x => `\n    ${x}`).join('')}`);
+}
+async function porTeclado(p, nome, abre, raiz, { dentro = null, fechar = 'Escape', gira = true } = {}) {
+  // In the gallery, a key right after the screen changed by itself does not count (telaQueMuda in src/acoes.js), and then the person presses again.
+  for (let i = 0; i < 12; i++) { await p.focus(abre); await p.keyboard.press('Enter'); if (raiz !== '#ver-estilo' || await p.waitForSelector(raiz, { state: 'visible', timeout: 1200 }).then(() => true, () => false)) break; }
+  await p.waitForSelector(raiz, { state: 'visible' }); await p.waitForTimeout(80); if (gira) await volta(p, nome, raiz);
+  await dentro?.(); await redesenhar(p); if (fechar === 'Escape') await p.keyboard.press('Escape'); else { await p.focus(fechar); await p.keyboard.press('Enter'); } await p.waitForSelector(raiz, { state: 'hidden' });
+  await ate(foco(p, abre), `${nome}: fechar devolve o foco pra quem abriu`);
+}
+const TECLADO = {
+  async salas(p) {
+    for (const s of ['pesquisa', 'roteiro', 'edicao', 'postagem', 'analise']) await porTeclado(p, s, `.badge[data-sala="${s}"] .b-abrir`, '#sala');
+    for (const [s, i] of [['edicao', V.assistir], ['edicao', V.escolher], ['roteiro', V.gravar], ['postagem', slides]]) await porTeclado(p, `${s} pela coluna`, `#lista [data-item="${i}"]`, '#sala', { fechar: '#sala-fechar' });
+    await abrirNaSala(p, 'edicao', 'carrossel'); await p.focus('#sala-fechar'); await volta(p, 'edicao: a marca e as fotos', '#sala'); await fecharASala(p); await quieta(p); await p.waitForTimeout(60);
+    await porTeclado(p, 'placa que manda conectar', '[data-foco="placa-analise"]', '#cerebro', { gira: false });
+    await abrirNaSala(p, 'pesquisa', `pasta:${pastaId}`); await porTeclado(p, 'ligar o Apify', '#sec-pesquisa [data-ligar="apify"]', '#cerebro', { gira: false }); await porTeclado(p, 'mudar pastas', '#sec-pesquisa [data-editar-pastas]', '#cerebro');
+    await porTeclado(p, 'ler o roteiro de uma ideia', `#sec-pesquisa .ideia[data-id="${ideia.id}"] [data-ideia="ler"]`, '#leitura', { gira: false }); await porTeclado(p, 'ideia que vira carrossel', `#sec-pesquisa .ideia[data-id="${ideia.id}"] [data-ideia="carrossel"]`, '#pedir-carrossel');
+    await abrirNaSala(p, 'roteiro', `modelo:${modelo.id}`); await porTeclado(p, 'ler um modelo', '#sec-roteiro [data-modelo="ler"]', '#leitura');
+    // Closed the reading, the card changes by itself: the focus stays on the same button, and it opens again.
+    await abrirNaSala(p, 'roteiro', V.roteiro); await porTeclado(p, 'ler um roteiro', '#sec-roteiro [data-acao="ler"]', '#leitura', { gira: false }); store.salvar({ ...store.carregar(V.roteiro), tema: 'Roteiro com outro nome' });
+    await p.waitForFunction(() => document.querySelector('#sec-roteiro .nome-pasta').textContent === 'Roteiro com outro nome'); await ate(foco(p, '#sec-roteiro [data-acao="ler"]'), 'o cartão mudou depois de fechar: o foco continua no mesmo botão');
+  },
+  async porCima(p) {
+    await porTeclado(p, 'Prontos', '[data-acao-lista="historico"]', '#historico', { async dentro() {
+      await p.focus(`#hist-lista [data-ver="${V.pronto}"]`); await p.keyboard.press('Enter'); await p.waitForSelector(`#hist-dados[data-id="${V.pronto}"]`, { state: 'attached' }); await ate(foco(p, `#hist-lista [data-ver="${V.pronto}"]`), 'Prontos: escolher um mantém o foco nele');
+      for (const [acao, janela] of [['salvar-estilo', '#guardar-estilo'], ['editar-de-novo', '#outra-versao']]) await porTeclado(p, `Prontos, ${acao}`, `#hist-dados [data-acao="${acao}"]`, janela);
+      store.salvar({ ...store.carregar(V.pronto), tema: 'Vídeo com outro nome' }); await p.waitForFunction(() => document.querySelector('#hist-dados h2').textContent === 'Vídeo com outro nome'); await ate(foco(p, '#hist-dados [data-acao="editar-de-novo"]'), 'Prontos: o vídeo mudou e o foco continua no mesmo botão');
+      await p.focus('#hist-dados [data-acao="copiar"]'); await p.keyboard.press('Enter'); await p.waitForTimeout(300); await ate(foco(p, '#hist-dados [data-acao="copiar"]'), 'Prontos: copiar a legenda não perde o foco');
+    } });
+    // Asked for another version from there: Prontos leaves, the Edição opens and the keyboard goes along.
+    await p.focus('[data-acao-lista="historico"]'); await p.keyboard.press('Enter'); await p.focus(`#hist-lista [data-ver="${V.numeros}"]`); await p.keyboard.press('Enter'); await p.focus('#hist-dados [data-acao="editar-de-novo"]'); await p.keyboard.press('Enter'); await p.focus('#versao-refazer'); await p.keyboard.press('Enter');
+    await p.waitForSelector('#sala.aberta'); await p.waitForTimeout(400); await ate(foco(p, '#sala *'), 'Editar de novo: a sala abre com o foco dentro'); await fecharASala(p); await quieta(p);
+    await abrirNaSala(p, 'edicao', V.assistir); await porTeclado(p, 'prévia', '#sec-edicao [data-acao="previa"]', '#previa'); await abrirNaSala(p, 'edicao', V.escolher); await porTeclado(p, 'estilo', '#sec-edicao .lado-detalhe .estilo', '#ver-estilo'); await fecharASala(p); await quieta(p);
+    await porTeclado(p, 'chefe', '.do-chefe', '#cerebro', { async dentro() { for (const [aba, nome] of [['conexoes', 'chefe: conexões'], ['pastas', 'chefe: pastas']]) { await p.focus(`#cerebro [data-aba="${aba}"]`); await p.keyboard.press('Enter'); await p.waitForSelector(`#cerebro [data-painel="${aba}"]`, { state: 'visible' }); await p.waitForTimeout(80); await volta(p, nome, '#cerebro'); } } });
+    for (const [nome, abre, raiz, fechar] of [['Dúvidas', '#ver-duvidas', '#duvidas'], ['tenho uma ideia', '#tenho-ideia', '#ideia'], ['novo carrossel', '#novo-carrossel', '#pedir-carrossel'], ['guia', '#ver-guia', '#guia', '#guia-fechar']]) await porTeclado(p, nome, abre, raiz, { fechar });
+    p.mexer = j => { j.inicio.onboarding = j.cerebro.completo = false; }; await p.reload(); await p.waitForSelector('#onboarding:not([hidden])'); await p.waitForTimeout(150); await volta(p, 'onboarding', '#onboarding');
+  },
+};
+
+// ---- does it catch? ---- one planted defect of each kind, in a page of its own
+async function provas(p) {
+  await p.click('#ver-duvidas'); await p.waitForSelector('#duvidas.aberta'); const alvo = '#duvidas-lista summary';
+  const medir = estilo => p.evaluate(([css, s]) => { const e = document.createElement('style'); e.textContent = css; document.head.append(e); const r = window.__olho.medir(['#duvidas']); e.remove(); return r.ruins.filter(x => x.onde.endsWith('summary')).map(x => `${x.regra} ${x.medida}`).join(); }, [estilo, alvo]);
+  ok(await medir('') === '', 'prova: sem defeito, nada é acusado');
+  for (const [nome, css, espera] of [['letra pequena', `${alvo} { font-size: 11px; }`, /^letra 11 px$/], ['letra encolhida pela escala', '#duvidas .caixa { transform: scale(.8); }', /^letra 11\.2 px$/], ['cor fraca', `${alvo} { color: var(--linha-campo); }`, /^contraste/], ['texto meio transparente', '#duvidas-lista { opacity: .3; }', /^contraste/],
+    ['camada meio transparente atrás do texto', `${alvo} { background: color-mix(in srgb, var(--ink) 70%, transparent); }`, /^contraste/], ['fundo de quem não é pai do texto', '#duvidas details { position: relative; z-index: 0; } #duvidas details::before { display: none; } #duvidas-topo { position: absolute; inset: 0; z-index: 0; background: var(--ink); } #duvidas-lista { position: relative; }', /^contraste/]]) { const r = await medir(css); ok(espera.test(r), `prova: acusa ${nome} (${r})`); }
+  ok((await p.evaluate(() => { const c = document.querySelector('.badge[data-sala="edicao"]'), r = document.querySelector('.badge[data-sala="roteiro"]').getBoundingClientRect(), o = c.getBoundingClientRect(); c.style.margin = `${r.top - o.top + 10}px 0 0 ${r.left - o.left + 10}px`; const n = window.__olho.batem('.badge'); c.style.margin = ''; return n; })).length > 0, 'prova: acusa uma placa em cima da outra');
+  // The keyboard: a button Tab does not reach, one that takes the focus out, one with no sign of the focus and one under something.
+  const girar = async (html, css = '') => { await p.evaluate(([h, c]) => { document.querySelector('#duvidas-topo').insertAdjacentHTML('beforeend', `<span id="plantado">${h}<style>${c}</style></span>`); document.querySelector('#duvidas-fechar').focus(); window.__olho.seguir('#duvidas'); }, [html, css]); for (let i = 0; i < 4; i++) await p.keyboard.press('Tab'); const r = await p.evaluate(() => { const x = window.__olho.chegou(); document.querySelector('#plantado').remove(); return x; }); return r; };
+  ok((await girar('<div style="display:contents" inert><button>Fora do alcance</button></div>')).perdidos.some(x => /Fora do alcance/.test(x)), 'prova: acusa o botão que o Tab não alcança');
+  ok((await girar('<button onfocus="document.querySelector(\'#ver-guia\').focus()">Foge</button>')).fora.length > 0, 'prova: acusa o foco que sai da janela');
+  ok((await girar('<button id="apagado">Sem sinal</button>', '#apagado:focus-visible { outline: none; }')).apagados.some(x => /destaque/.test(x)), 'prova: acusa o foco que não aparece');
+  ok((await girar('<span style="position:relative"><button>Debaixo</button><i style="position:absolute;inset:0;background:var(--ink)"></i></span>')).apagados.some(x => /coberto/.test(x)), 'prova: acusa o foco coberto');
+  await p.keyboard.press('Escape'); await p.evaluate(() => document.activeElement.blur()); ok(!await foco(p, '#ver-duvidas').then(() => true, () => false), 'prova: acusa o foco que não voltou');
+}
+
+const pedidas = process.argv.find(a => a.startsWith('--partes='))?.slice(9).split(','), quer = n => !pedidas || pedidas.includes(n);
+const parte = async (nome, fn, ...com) => { let p; try { p = await pagina(...com); await fn(p); } catch (e) { ok(false, `parou em "${nome}": ${String(e.message || e).split(/\r?\n/).slice(0, 3).join(' ')}`); if (p) await captar(p, `erro-${nome}`).catch(() => {}); } await p?.unrouteAll({ behavior: 'ignoreErrors' }); await p?.close(); };
+const t0 = Date.now(); await page.close();
+await Promise.all([...Object.entries(LEITURAS).filter(([n]) => quer(n)).flatMap(([n, fn]) => TAMANHOS.map(t => parte(n, fn, t, { cena: n === 'cena' }))), ...(quer('provas') ? [parte('provas', provas)] : [])]);
+console.log(`${medidos} textos medidos (${sobreFoto} direto sobre imagem, só no tamanho) em ${Math.round((Date.now() - t0) / 1000)} s`);
+// Apart from the others: here some videos change of name.
+await Promise.all(Object.entries(TECLADO).filter(([n]) => quer(n)).map(([n, fn], i) => parte(n, async p => { await tema(p, MODOS[i % 2]); await fn(p); }, TAMANHOS[i % 2], { calma: true })));
+console.log(`tudo em ${Math.round((Date.now() - t0) / 1000)} s`);
+await terminar();
