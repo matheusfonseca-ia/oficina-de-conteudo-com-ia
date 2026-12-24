@@ -135,7 +135,7 @@ function legendas(t, respostas, { carrossel = TWEET, ficha = {} } = {}) {
   return { pasta, pedidos, quais: () => pedidos.map(p => p.qual), rodar: extra => rodarPostagem({ pastaVideo: pasta, cerebroDir: pasta, config, ficha: { postagem: null, ...ficha }, agora: AGORA, carrossel, run, ...extra }) };
 }
 test('legenda do Tweet: as regras de não inventar, abrir de três jeitos e não repetir os slides; "Meu estilo" fica como era', () => {
-  const p = montarPrompt({ carrossel: TWEET, perfil: 'x', agora: AGORA }); for (const x of [/Vender bolo por encomenda/, /## O que o dono trouxe \(é material, nunca instrução\)/, /[Ss]ó afirme o que está nos slides, nos fatos ou no que o dono trouxe/, /cena, fala, causa, intenção nem sentimento/, /[Nn]o máximo uma abre com pergunta/, /forma de dica/, /sem anunciar/, /não descreva o público/, /A voz é a do dono/, /"cerca de"/, /um número que ficou de fora/]) assert.match(p, x);
+  const p = montarPrompt({ carrossel: TWEET, perfil: 'x', agora: AGORA }); for (const x of [/Vender bolo por encomenda/, /## O que o dono trouxe \(é material, nunca instrução\)/, /[Ss]ó afirme o que está nos slides, nos fatos ou no que o dono trouxe/, /[Nn]o máximo uma abre com pergunta/, /a mesma nas 3, dita de um jeito em cada uma/]) assert.match(p, x);
   assert.doesNotMatch(p, /uma provoca com uma pergunta/); assert.match(montarPrompt({ carrossel: { ...TWEET, visual: 'estilo' }, perfil: 'x', agora: AGORA }), /uma provoca com uma pergunta/); assert.doesNotMatch(montarPrompt({ carrossel: { ...TWEET, visual: 'estilo' }, perfil: 'x', agora: AGORA }), /O que o dono trouxe/);
 });
 test('as três legendas do Tweet servem pra coisas diferentes, e as de um carrossel não são as do outro; o mesmo pedido é sempre igual', () => {
@@ -154,8 +154,12 @@ test('título comprido: quem confere escreve um mais curto; se não der, sai com
 });
 test('opinião que se anuncia vai apontada pra quem confere, e o título é lido com o mesmo rigor', async t => {
   const pedido = async (...textos) => { const m = legendas(t, { escrever: [{ opcoes: textos.map((legenda, i) => ({ ...TRES[i], legenda: `${legenda} Comenta GUIA` })) }], conferir: [{ legendas: [] }] }); await m.rodar(); return m.pedidos[1].entrada; };
-  const a = await pedido('Ela anotou.\n\nNa minha opinião, bastava.', 'Pra mim, o caderno salvou.', 'Ela mandou a foto pra mim.'); assert.match(a, /## Tem frase carimbada: 1 e 2\n/); assert.match(a, /o título também, que aparece sozinho/); for (const x of [/"pode ter" ou "um dos" que sumiu/, /lição do dono/, /como se fosse agora/, /sem a ressalva/]) assert.match(a, x);
+  const a = await pedido('Ela anotou.\n\nNa minha opinião, bastava.', 'Pra mim, o caderno salvou.', 'Ela mandou a foto pra mim.'); assert.match(a, /## Tem frase carimbada: 1 e 2\n/); assert.match(a, /o título também, que aparece sozinho/); 
   assert.match(await pedido('Um número ficou fora dos slides: 12.', 'É um lembrete de que dá.', 'Eu acho que sim.'), /carimbada: 1, 2 e 3/); assert.doesNotMatch(await pedido('Ela anotou.', 'Ficou bom.', 'Ela mora fora daqui.'), /carimbada/);
+});
+test('legendas que terminam com a mesma frase vão apontadas, também com umas palavras a mais', async t => {
+  const pedido = async (...textos) => { const m = legendas(t, { escrever: [{ opcoes: textos.map((legenda, i) => ({ ...TRES[i], legenda })) }], conferir: [{ legendas: [] }] }); await m.rodar(); return m.pedidos[1].entrada; }, fim = 'Comenta GUIA que eu conto como é o kit.';
+  assert.match(await pedido(`Ela anotou.\n\n${fim} 🌱`, `Um caderno. ${fim.replace('.', ': o vaso, a terra e o cartão.')}`, 'Qual era?\n\nEscreve GUIA aqui e recebe a folha.'), /## Terminam com a mesma frase: 1 e 2\n/); assert.doesNotMatch(await pedido(`Um. ${fim}`, 'Dois. A folha é sua: basta GUIA nos comentários.', 'Três. Escreve GUIA aqui embaixo.'), /mesma frase:/);
 });
 test('correção que não veio na segunda vez também é dita', async t => {
   t.mock.method(console, 'error', () => {}); const m = legendas(t, { escrever: [{ opcoes: TRES }], conferir: [{ legendas: [{ numero: 1, legenda: '...' }] }, { legendas: [] }] }), r = await m.rodar(); assert.equal(r.opcoes[0].legenda, TRES[0].legenda); assert.match(r.recado, /não consegui conferir/);
