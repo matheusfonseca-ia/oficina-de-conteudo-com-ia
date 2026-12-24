@@ -15,6 +15,14 @@ const pasta = t => { const d = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdi
 test('cada pessoa tem quatro temas, com objetivos e chamadas variados; os dois novos só existem no --so-texto', () => {
   for (const [nome, p] of Object.entries(pessoas())) { const temas = [...p.tweets, ...p.soTexto].filter(x => x.de === 'tema'); assert.equal(temas.length, 4, nome); assert.equal(new Set(temas.map(x => x.texto)).size, 4); assert.equal(p.soTexto.length, 2); assert.ok(new Set(temas.map(x => x.objetivo)).size === 3, nome); assert.ok(new Set(temas.map(x => x.chamada.para)).size >= 3, nome); }
 });
+test('os temas novos: quatro por pessoa, só por tema, sem repetir nenhum, com objetivos, chamadas e entrega variados', () => {
+  const todas = Object.values(pessoas()), novos = todas.flatMap(p => p.temasNovos); assert.equal(novos.length, 12); assert.equal(novos.filter(x => x.chamada.entrega).length, 6); assert.equal(new Set([...novos, ...todas.flatMap(p => [...p.tweets, ...p.soTexto, ...p.estilo])].map(x => x.texto)).size, 12 + 24);
+  for (const { temasNovos: l } of todas) { assert.equal(l.length, 4); assert.ok(l.every(x => x.de === 'tema')); assert.equal(new Set(l.map(x => x.objetivo)).size, 3); assert.equal(new Set(l.map(x => x.chamada.para)).size, 4); }
+});
+test('--temas-novos pede só os quatro novos, e só com --so-texto', t => {
+  const base = pasta(t), r = rodar('--pasta', base, '--tweets', '--so-texto', '--temas-novos', '--so', 'plantas'); assert.equal(r.status, 0, r.stdout + r.stderr); const dir = path.join(base, 'prontos', 'plantas'), pastas = fs.readdirSync(dir).sort(); assert.equal(pastas.length, 4); assert.match(fs.readFileSync(path.join(dir, pastas[2], 'texto.md'), 'utf8'), /^# Como uma varanda pequena virou horta/); assert.deepEqual(lerJSON(path.join(base, 'plantas', 'aceite.json')).carrosseis.map(c => c.chave), [1, 2, 3, 4].map(n => `novos-${n}`));
+  const x = rodar('--pasta', pasta(t), '--tweets', '--temas-novos'); assert.equal(x.status, 2); assert.match(x.stderr, /--so-texto/);
+});
 test('metade das chamadas dos Tweets tem entrega', () => { const l = Object.values(pessoas()).flatMap(p => [...p.tweets, ...p.soTexto]).map(x => !!x.chamada.entrega); assert.ok(Math.abs(l.filter(Boolean).length - l.length / 2) <= 1, `${l.filter(Boolean).length} de ${l.length}`); });
 test('--so-texto para no roteiro, escreve o texto com a história, as candidatas e os links, e o mesmo comando não paga de novo', t => {
   const base = pasta(t), comando = ['--pasta', base, '--tweets', '--so-texto', '--so', 'plantas'], r = rodar(...comando); assert.equal(r.status, 0, r.stdout + r.stderr);
