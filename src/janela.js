@@ -32,7 +32,7 @@ export function mostrarSala(sala) {
   $('#sala-nome').textContent = NOMES[sala];
   for (const b of el.querySelectorAll('#sala-topo [data-sala]')) b.hidden = b.dataset.sala === sala;
   for (const s of ORDEM) $(`#sec-${s}`).hidden = s !== sala;
-  mostrarFalta();
+  mostrarReparo();
   if (abriu) { abertaEm = performance.now(); el.classList.add('aberta'); aoAbrir('sala'); }
   ESC.entrar(sala); ouvintes.forEach(f => f(sala));
   faltavam = Math.max(mesma ? faltavam : 0, quantosFaltam()); contar(); // what was solved a moment ago is only taken out by the next reading
@@ -49,13 +49,21 @@ export function fecharSala() {
   return true;
 }
 
-// A program is missing: what to do about it, whole, on top of the Edição, whatever is open in it.
-export function mostrarFalta() {
-  const c = ESC.ultimoEstado?.checagem, el = $('#sala-falta'), falta = atual === 'edicao' && !!c && !c.ok;
-  const tinhaFoco = el.contains(document.activeElement); el.hidden = !falta;
-  if (falta) {
-    if (pintar($('#sala-falta-texto'), `<h3>Falta uma coisa pra Edição funcionar</h3><p>${esc(c.mensagem).replace(/https:\/\/[^\s)]*[^\s).,]/g, u => `<a href="${u}" target="_blank" rel="noopener">${u}</a>`)}</p>`)) $('#sala-falta-ainda').textContent = '';
-  } else { $('#sala-falta-ainda').textContent = ''; if (tinhaFoco && atual) $('#sala-topo [data-sala]:not([hidden])').focus({ preventScroll: true }); }
+// What keeps a room from working and only the student can put right: said whole on top of it, whatever is open there, with the button for it
+// (src/painel.js answers both).
+const REPARO = { postagem: 'publicar nem agendar por aqui', analise: 'ler os números dos seus posts' };
+function reparoDa(sala, e) {
+  if (sala === 'edicao' && e?.checagem?.ok === false) return { titulo: 'Falta uma coisa pra Edição funcionar', texto: e.checagem.mensagem, botao: '<button type="button" class="forte" data-acao="checar" data-foco="reparo">Conferir de novo</button>' };
+  if (REPARO[sala] && precisaReconectar(e)) return { titulo: 'Reconecte o Post for Me', texto: `O Post for Me não aceitou mais a sua chave. Até você colar a chave de novo, não dá pra ${REPARO[sala]}.`, botao: '<button type="button" class="forte" data-acao="conectar" data-servico="postForMe" data-foco="reparo">Reconectar</button>' };
+  return null;
+}
+export const precisaReconectar = e => !!e?.conexoes?.postForMe && e.avisos?.postForMe === 'reconectar';
+export function mostrarReparo() {
+  const el = $('#sala-reparo'), dela = reparoDa(atual, ESC.ultimoEstado), tinhaFoco = el.contains(document.activeElement); el.hidden = !dela;
+  const mudou = pintar($('#sala-reparo-texto'), dela ? `<h3>${esc(dela.titulo)}</h3><p>${esc(dela.texto).replace(/https:\/\/[^\s)]*[^\s).,]/g, u => `<a href="${u}" target="_blank" rel="noopener">${u}</a>`)}</p>` : '');
+  if (dela) pintar($('#sala-reparo-botao'), dela.botao);
+  if (mudou || !dela) $('#sala-reparo-ainda').textContent = '';
+  if (!dela && tinhaFoco && atual) $('#sala-topo [data-sala]:not([hidden])').focus({ preventScroll: true });
 }
 
 // How much waits in each room, at every reading of the state. The last one solved with the window open: it stays there and says

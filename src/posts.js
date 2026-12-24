@@ -2,7 +2,7 @@
 // approve, change or refuse. What is on screen is the chosen one. Where and when to post comes right below.
 import { api } from './api.js';
 import { avisosDosSlides, cliqueNoCarrossel, doCarrossel, guardarDigitado, imagensFalharam, iniciarCarrossel, pintarCarrossel } from './carrossel.js';
-import { esperaNaPostagem, mudandoSlides, naHora, temFalha } from '../lib/esperando.mjs';
+import { CHAMADAS, esperaNaPostagem, mudandoSlides, naHora, temFalha } from '../lib/esperando.mjs';
 import { comoEditarDeNovo, ehCarrossel, salaDaEtapa, textoDaEspera } from '../lib/ficha.mjs';
 import { escolhidaDaPostagem, opcoesDaPostagem } from '../lib/postagem.mjs';
 import { agir } from './acoes.js';
@@ -21,7 +21,7 @@ function resumoDoPost(v) {
   if (v.etapa === 'aprovacao-pacote' && ehCarrossel(v)) return 'Veja os slides e escolha a legenda';
   if (v.etapa === 'postagem') return v.refazerOpcao === undefined ? 'Escrevendo as legendas…' : 'Refazendo a legenda…';
   if (v.etapa === 'aprovacao-pacote') { const n = opcoesDaPostagem(v.postagem).filter(o => !o.recusada).length; return n ? `${plural(n, 'legenda', 'legendas')} pra escolher` : 'Todas as legendas recusadas'; }
-  if (v.etapa === 'pronto-pra-postar') return naHora(v) ? 'Hora de postar!' : `Falta postar · sugestão: ${horaTexto(v.postagem.horario)}`;
+  if (v.etapa === 'pronto-pra-postar') return naHora(v) ? CHAMADAS['hora-de-postar'] : `Falta postar · sugestão: ${horaTexto(v.postagem.horario)}`;
   if (v.etapa === 'publicando') return 'Enviando pro Post for Me…';
   if (temFalha(v)) return 'Uma rede não deu certo';
   if (v.etapa === 'agendado') return quandoSai(v.publicacao);
@@ -92,7 +92,7 @@ function doPost(s, v, pfm) {
     + (pfm ? '' : '<button class="link" data-acao="conectar-pfm">Conectar o Post for Me pra publicar daqui</button>');
   // The bar at the bottom: the one thing to do now, always in view. While a change is being written, that is the thing to do.
   const mudandoAqui = s.modificando.has(`${v.id}/${vista}`) || s.modificando.has(`slides-${v.id}`), legenda = `<b>Legenda ${todas[Number(vista)]?.numero}</b>`, daBarra = (recado, botao) => `<span>${recado}</span>${botao}`;
-  const barra = v.etapa === 'pronto-pra-postar' && parado(v) ? daBarra(naHora(v) ? '<b class="hora">Hora de postar!</b>' : 'Postou? Avise aqui.', '<button class="forte" data-acao="postado">Já postei</button>')
+  const barra = v.etapa === 'pronto-pra-postar' && parado(v) ? daBarra(naHora(v) ? `<b class="hora">${CHAMADAS['hora-de-postar']}</b>` : 'Postou? Avise aqui.', '<button class="forte" data-acao="postado">Já postei</button>')
     : !mexer || mudandoAqui || (carrossel && imagensFalharam(v)) ? '' : !cartoes.length ? daBarra('Falta uma legenda pra aprovar.', '<button class="forte" data-post="ir-pras-outras">Pedir outras legendas</button>')
     : daBarra(carrossel ? `Os slides e a ${legenda}` : `Vai com a ${legenda}`, pfm ? barraPublicar(v) : `<button class="forte" data-acao="aprovar"${carrossel ? ' data-trava' : ''}>Aprovar</button>`);
   // Pieces, each redrawn on its own: a new caption does not touch the video. data-opcao: which caption the approval is about.

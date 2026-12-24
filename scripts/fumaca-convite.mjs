@@ -81,15 +81,10 @@ async function cliques(p) {
 }
 async function placas(p) {
   await p.click('.badge[data-sala="roteiro"] .b-abrir'); ok(await visivel(p, '#sec-roteiro [data-id="roteiro-novo"] [data-acao="aprovar"]'), 'com dois esperando, a placa abre no primeiro, o que ela diz'); await fecharASala(p); await quieta(p);
-  // A card over another room: the scene is dragged until the Análise is almost out, with its card held at the edge, over the Pesquisa.
-  const [fim] = await p.evaluate(() => window.ESC.toScreen(window.ESC.salas.analise.centro)); await p.mouse.move(700, 800); await p.mouse.down(); await p.mouse.move(700 - fim + 14, 800, { steps: 6 }); await p.mouse.up(); await p.waitForTimeout(150);
-  const sobre = await p.evaluate(() => {
-    const E = window.ESC, V = E.salas.edicao.centro.constructor, { L } = E.ilhas.pesquisa;
-    for (let i = -11; i <= 11; i += 0.5) for (let j = -11; j <= 11; j += 0.5) { const [x, y] = E.toScreen(new V(L.pos[0] + i, 0.2, L.pos[1] + j)); if (document.elementFromPoint(x, y)?.closest('.badge[data-sala="analise"]')) return [x, y]; }
-    return null;
-  });
-  if (sobre) { await p.mouse.click(...sobre); ok(await aberta(p) === 'analise', 'clicar numa placa que está por cima de outra sala abre a sala da placa'); } else ok(false, 'não deu pra pôr a placa por cima de outra sala');
-  await fecharASala(p); await quieta(p);
+  // A card in front of another room: there is no such place from where the office opens, so the card is moved there for the click.
+  const alvo = await lugar(p, 'pesquisa', 'piso'); await p.evaluate(([x, y]) => { const el = document.querySelector('.badge[data-sala="analise"]'), t = document.querySelector('.badge[data-sala="analise"] .b-title').getBoundingClientRect(); el.style.margin = `${y - t.top - 5}px 0 0 ${x - t.left - 20}px`; }, alvo);
+  await p.waitForTimeout(80); ok(await p.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest('.badge')?.dataset.sala, alvo) === 'analise', 'a placa da Análise está na frente do piso da Pesquisa'); await p.mouse.click(...alvo); ok(await aberta(p) === 'analise', 'clicar numa placa que está por cima de outra sala abre a sala da placa');
+  await p.evaluate(() => { document.querySelector('.badge[data-sala="analise"]').style.margin = ''; }); await fecharASala(p); await quieta(p);
   // More than 4 px between pressing and letting go is a drag, also on a card, on a name and on the boss's button.
   const JANELA = '#sala.aberta, #cerebro.aberta';
   for (const [nome, s] of [['título da placa', '.badge[data-sala="edicao"] .b-title'], ['botão da placa', '.badge[data-sala="edicao"] .b-abrir'], ['nome do robô', '.pill[data-sala="edicao"]'], ['botão do chefe', '.pill[data-sala="cerebro"]']]) {
@@ -146,21 +141,56 @@ async function tamanhos(p) {
     const bateEm = (a, c) => a.left < c.right && a.right > c.left && a.top < c.bottom && a.bottom > c.top;
     for (const x of placas) for (const o of placas) if (o.sala > x.sala && bateEm(x.r, o.r)) bate.push(`${x.sala} e ${o.sala}`);
     const chefe = document.querySelector('.do-chefe'), nomes = [...document.querySelectorAll('.pill:not(.do-chefe)')].filter(n => n.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && bateEm(n.getBoundingClientRect(), chefe.getBoundingClientRect())).map(n => n.dataset.sala);
-    return { letra: Math.min(...placas.map(x => x.letra)), chefe: parseFloat(getComputedStyle(chefe).fontSize), corta: placas.some(x => x.corta), quantas: placas.length, cobre, bate, nomes };
+    // A room whose middle is on the screen has its way in, with its name, next to it (or on it).
+    const semEntrada = Object.entries(E.ilhas).filter(([k]) => k !== 'cerebro').filter(([k, { L }]) => {
+      const [x, y] = E.toScreen(new V(L.pos[0], 0, L.pos[1])); if (x < 0 || y < 0 || x > innerWidth - 346 || y > innerHeight) return false;
+      const minha = placas.find(q => q.sala === k); if (!minha || !(+getComputedStyle(E.placas[k]).opacity > 0.9)) return true;
+      const cantos = [-1, 1].flatMap(i => [-1, 1].map(j => E.toScreen(new V(L.pos[0] + i * L.w / 2, 0, L.pos[1] + j * L.d / 2)))), xs = cantos.map(c => c[0]), ys = cantos.map(c => c[1]), { r } = minha;
+      return Math.max(Math.min(...xs) - r.right, r.left - Math.max(...xs), Math.min(...ys) - r.bottom, r.top - Math.max(...ys)) > 60 || !E.placas[k].querySelector('.b-title').innerText.trim();
+    }).map(([k]) => k);
+    return { semEntrada, noChao: innerWidth < 900 ? 0 : document.querySelectorAll('.badge.minima').length, letra: Math.min(...placas.map(x => x.letra)), chefe: parseFloat(getComputedStyle(chefe).fontSize), corta: placas.some(x => x.corta), quantas: placas.length, cobre, bate, nomes };
   });
   const pior = x => Math.max(0, ...Object.values(x.cobre));
   for (const [width, height] of [...TELAS, [1366, 650], [1440, 789], [960, 800], [800, 700]]) {
     await p.setViewportSize({ width, height }); await p.waitForTimeout(150); await quieta(p);
-    const longe = await olhar(); ok(longe.quantas === 5 && longe.letra > 11.99 && longe.chefe >= 12 && !longe.corta && pior(longe) === 0 && !longe.bate.length && !longe.nomes.length, `${width}x${height}: cinco placas, botão com 12 px ou mais, sem cobrir outra sala, outra placa nem um nome (${JSON.stringify(longe)})`); await captar(p, `tamanho-${width}x${height}`);
+    const longe = await olhar(); ok(longe.quantas === 5 && !longe.noChao && longe.letra > 11.99 && longe.chefe >= 12 && !longe.corta && pior(longe) === 0 && !longe.bate.length && !longe.nomes.length, `${width}x${height}: cinco placas, botão com 12 px ou mais, sem cobrir outra sala, outra placa nem um nome (${JSON.stringify(longe)})`); await captar(p, `tamanho-${width}x${height}`);
     // Close, a card is held at the edge of the screen: it may take a corner of what is there. From the middle, over each room and halfway
     // there, where two cards share the screen.
-    const meio = await p.evaluate(() => window.ESC.view.target.toArray());
-    for (const z of [1.4, 1.8, 2.5]) {
+    // The first one is the zoom of the whole office, only dragged.
+    const [meio, inteiro] = await p.evaluate(() => [window.ESC.view.target.toArray(), window.ESC.view.zoom]);
+    for (const z of [inteiro, 1.2, 1.4, 1.8, 2.5]) {
       const vistos = []; for (const [sala, quanto] of [['pesquisa', 0], ...['pesquisa', 'roteiro', 'edicao', 'postagem', 'analise'].flatMap(k => [[k, 0.5], [k, 1]])]) { await p.evaluate(([v, k, t, m]) => { const { view, salas: { [k]: { centro: c } } } = window.ESC; view.zoom = v; view.target.set(m[0] + (c.x + 4 - m[0]) * t, 0, m[2] + (c.z - 4 - m[2]) * t); }, [z, sala, quanto, meio]); await p.waitForTimeout(60); vistos.push([`${sala} ${quanto}`, await olhar()]); }
-      const n = Math.max(...vistos.map(([, v]) => pior(v))); ok(n <= 2 && vistos.every(([, v]) => v.letra > 11.99 && !v.bate.length), `${width}x${height}, zoom ${z}: o botão continua legível, as placas não se cobrem e tomam no máximo 2% de outra sala (${n}%: ${JSON.stringify(vistos.filter(([, v]) => pior(v) || v.bate.length).map(([k, v]) => [k, v.cobre, v.bate]))})`);
+      const n = Math.max(...vistos.map(([, v]) => pior(v))), limite = z !== inteiro ? 2 : width < 900 ? 10 : 5; // from afar a card is as big as a room
+      ok(n <= limite && vistos.every(([, v]) => v.letra > 11.99 && !v.corta && !v.bate.length && (z === inteiro || !v.semEntrada.length)), `${width}x${height}, zoom ${+z.toFixed(2)}: ${z === inteiro ? 'só arrastando' : 'toda sala à vista tem nome e botão, legíveis, e'} as placas não se cobrem e tomam no máximo ${limite}% de outra sala (${n}%: ${JSON.stringify(vistos.filter(([, v]) => pior(v) || v.bate.length || v.semEntrada.length || v.corta).map(([k, v]) => [k, v.cobre, v.bate, v.semEntrada, v.corta]))})`);
     }
     await p.click('#zHome'); await p.waitForTimeout(100); await quieta(p);
+    // The "+" of the page, as a person presses it. While it flies, no card of a room that is out of the view shows up.
+    await p.evaluate(() => { window.__piscou = new Set(); if (window.__olha) return; window.__olha = true; window.ESC.aoTick(() => { if (window.ESC.focada()) return; for (const [k, b] of Object.entries(window.ESC.placas)) { const [x, y] = window.ESC.toScreen(window.ESC.salas[k].centro); if ((x < -1 || y < -1 || x > innerWidth - 345 || y > innerHeight + 1) && b.checkVisibility({ visibilityProperty: true, opacityProperty: true })) window.__piscou.add(k); } }); });
+    const mais = []; for (let i = 0; i < 4; i++) { await p.click('#zIn'); await p.waitForTimeout(60); await quieta(p); await p.waitForTimeout(40); const v = await olhar(); mais.push([v.quantas, v.semEntrada, v.bate, pior(v)]); }
+    ok(mais.every(m => !m[1].length && !m[2].length && m[3] <= 2) && mais[1][0] > 0, `${width}x${height}: apertar + quatro vezes não deixa sala à vista sem placa (${JSON.stringify(mais)})`);
+    await p.click('#zHome'); await p.waitForTimeout(100); await quieta(p); const piscou = await p.evaluate(() => [...window.__piscou]); ok(!piscou.length, `${width}x${height}: no zoom, nenhuma placa de sala fora da tela pisca (${piscou})`);
   }
+}
+// The key of Post for Me was refused: the rooms that need it say so, at every size.
+async function reconectar(p) {
+  let recusada = true; await p.route('**/api/estado', async x => { const j = await (await x.fetch()).json(); j.conexoes = { ...j.conexoes, postForMe: true }; j.avisos = { postForMe: recusada ? 'reconectar' : null }; await x.fulfill({ json: j }); });
+  for (const [width, height] of [[1440, 900], [800, 700]]) {
+    recusada = true; await p.setViewportSize({ width, height }); await pronta(p);
+    for (const [sala, tecla] of [['postagem', '4'], ['analise', '5']]) {
+      const sinal = await p.evaluate(s => { const el = document.querySelector(`.badge[data-sala="${s}"]`); return [...el.querySelectorAll('.b-aviso, .aviso-sala')].filter(c => c.checkVisibility()).map(c => c.title || c.innerText).join(' | '); }, sala);
+      ok(/Reconecte o Post for Me/.test(sinal), `${width}: a placa (${sala}) dá sinal de que é pra reconectar (${sinal})`);
+      await p.keyboard.press(tecla); await ate(p.waitForSelector('#sala-reparo:has-text("Reconecte o Post for Me")', { state: 'visible', timeout: 4000 }), `${width}: a janela (${sala}) pede pra reconectar o Post for Me`); await captar(p, `reconectar-${sala}-${width}`);
+      if (await visivel(p, '#sala-reparo button')) await p.click('#sala-reparo button'); await ate(p.waitForSelector('#cerebro.aberta #conexoes:not([hidden])', { timeout: 4000 }), 'e o botão leva pras Conexões'); await p.keyboard.press('Escape'); await fecharASala(p); await quieta(p);
+    }
+    await p.keyboard.press('3'); ok(!(await visivel(p, '#sala-reparo')), 'na Edição ele não aparece'); await p.keyboard.press('4'); recusada = false; await ate(p.waitForSelector('#sala-reparo', { state: 'hidden' }), 'chave nova aceita, o aviso some');
+  }
+  await p.unrouteAll({ behavior: 'wait' });
+}
+// A reading of the state asked for before the last one may arrive after it: the screen does not go back.
+async function leituraAtrasada(p) {
+  let soltar = null, presas = 0; await p.route('**/api/estado', async x => { const r = await x.fetch(), j = await r.json(), minha = presas++; j.videos = j.videos.map(v => (v.id === 'editado-pra-ver' ? { ...v, tema: minha ? 'Nome novo' : 'Nome velho' } : v)); if (!minha) await new Promise(k => { soltar = k; }); await x.fulfill({ json: j }); });
+  while (!soltar) await p.waitForTimeout(20); await p.evaluate(() => window.ESC.lerEstado()); const antes = await p.innerText('#lista'); soltar(); await p.waitForTimeout(250); const depois = await p.innerText('#lista');
+  ok(antes.includes('Nome novo') && depois.includes('Nome novo') && !depois.includes('Nome velho'), 'uma leitura atrasada do estado não traz de volta o que já mudou'); await p.unrouteAll({ behavior: 'wait' });
 }
 // The window changes size while the camera is still on its way back.
 async function noMeioDoVoo(p) {
@@ -177,10 +207,10 @@ async function programaFaltando(p) {
   const todas = [['claude'], ['ffmpeg'], ['ffprobe'], ['python3', 'python'], ['hyperframes'], []].map(tudo), maior = todas.reduce((a, b) => (b.mensagem.length > a.mensagem.length ? b : a)), doMotor = { ok: false, mensagem: 'Rode de novo o instalador da Oficina (instalar.ps1 no Windows, instalar.sh no Mac).', itens: [{ nome: 'Motor da Oficina', ok: false }] };
   let falta = maior, instalado = null; await p.route('**/api/estado', async x => { const j = await (await x.fetch()).json(); j.checagem = falta; if (!falta.ok) Object.assign(j.salas.find(s => s.chave === 'edicao'), { estado: 'problema', texto: falta.mensagem, fazendo: resumoDasSalas(carregarSalas(), [], falta).find(s => s.chave === 'edicao').fazendo }); await x.fulfill({ json: j }); });
   await p.route('**/api/checagem', x => { falta = instalado || falta; return x.fulfill({ json: falta }); }); // only looking again finds what was installed
-  const claude = todas[0], placa = '.badge[data-sala="edicao"]', bloco = '#sala-falta';
+  const claude = todas[0], placa = '.badge[data-sala="edicao"]', bloco = '#sala-reparo';
   ok(claude.mensagem === maior.mensagem || maior.mensagem.length >= claude.mensagem.length, `a mensagem mais comprida tem ${maior.mensagem.length} letras`);
   for (const [width, height] of [[1440, 900], [1280, 720], [800, 700]]) for (const c of new Set([maior, claude, todas[4], todas[5], doMotor])) {
-    falta = c; const nome = c.itens.find(i => !i.ok).nome; await p.setViewportSize({ width, height }); await p.waitForFunction(() => document.querySelector('.badge').classList.contains('minima') === innerWidth < 900); await p.evaluate(() => window.ESC.lerEstado()); await quieta(p); // the cards follow the window at the next frame
+    falta = c; const nome = c.itens.find(i => !i.ok).nome; await p.setViewportSize({ width, height }); await p.waitForFunction(() => document.querySelector('.badge[data-sala="edicao"]').classList.contains('minima') === innerWidth < 900); await p.evaluate(() => window.ESC.lerEstado()); await quieta(p); // the cards follow the window at the next frame
     const b = await p.evaluate(s => { const el = document.querySelector(`${s} .b-status`); return { texto: el.innerText, corta: el.scrollHeight > el.clientHeight + 1, mostra: el.checkVisibility(), botao: document.querySelector(`${s} .b-abrir`).innerText }; }, placa);
     ok((width < 900 ? !b.mostra : b.mostra && b.texto === `Falta: ${nome}` && !b.corta), `${width}: a placa diz só qual é (${JSON.stringify(b)})`);
     await p.click(`${placa} .b-abrir`); await p.waitForSelector(bloco, { state: 'visible' });
@@ -196,7 +226,8 @@ async function programaFaltando(p) {
 // The scene and the cards follow the list of what waits, not the step.
 async function deAcordo(p) {
   store.salvar({ ...store.carregar('post-pra-escolher'), etapa: 'pronto-pra-postar', postagem: { ...postagem, horario: '2020-01-01T18:00:00-03:00' } }); await p.waitForFunction(() => /Hora de postar/.test(document.querySelector('#lista').innerText));
-  { const c = (await p.innerText('#lista [data-item="post-pra-escolher"] .falta')).trim(), b = await p.innerText('.badge[data-sala="postagem"] .b-abrir'); ok(b === `${c} ›`, `na hora de postar, a coluna e a placa dizem o mesmo ("${c}", "${b}")`); }
+  { const c = (await p.innerText('#lista [data-item="post-pra-escolher"] .falta')).trim(), b = await p.innerText('.badge[data-sala="postagem"] .b-abrir'); ok(b === `${c} ›`, `na hora de postar, a coluna e a placa dizem o mesmo ("${c}", "${b}")`);
+    await p.keyboard.press('4'); const naSala = (await p.innerText('#sec-postagem')).match(/Hora de postar.?/g) || []; ok(naSala.length > 0 && naSala.every(t => t.trim() === c), `e a janela também (${JSON.stringify(naSala)})`); await fecharASala(p); await quieta(p); }
   const id = por('Slides que falharam', 'montando-carrossel', { tipo: 'carrossel', bruto: null, postagem, erro: falha('edicao') }); store.salvar({ ...store.carregar('post-pra-escolher'), etapa: 'concluido' }); store.salvar({ ...store.carregar('editado-pra-ver'), etapa: 'concluido' });
   const placa = '.badge[data-sala="postagem"] .b-abrir'; await ate(p.waitForFunction(s => document.querySelector(s).textContent === 'Resolver ›', placa), 'carrossel que falhou mudando os slides chama na Postagem');
   const r = await p.evaluate(() => Object.fromEntries(Object.entries(window.ESC.salas).map(([k, s]) => [k, [s.estado, !!document.querySelector(`.badge[data-sala="${k}"] .b-aviso`)].join()])));
@@ -206,6 +237,6 @@ async function deAcordo(p) {
 
 const parte = async (nome, fn, p) => { try { await pronta(p); await fn(p); } catch (e) { ok(false, `parou em "${nome}": ${String(e.message || e).split(/\r?\n/)[0]}`); await captar(p, `erro-${nome}`).catch(() => {}); } };
 await parte('convite', convite, page);
-await Promise.all([['cliques', cliques], ['placas', placas], ['mouse', mouse], ['menosMovimento', menosMovimento], ['tamanhos', tamanhos], ['noMeioDoVoo', noMeioDoVoo], ['programaFaltando', programaFaltando]].map(async ([nome, fn]) => { const p = await novaPagina(); await parte(nome, fn, p); await p.close(); }));
+await Promise.all([['cliques', cliques], ['placas', placas], ['mouse', mouse], ['menosMovimento', menosMovimento], ['tamanhos', tamanhos], ['reconectar', reconectar], ['noMeioDoVoo', noMeioDoVoo], ['leituraAtrasada', leituraAtrasada], ['programaFaltando', programaFaltando]].map(async ([nome, fn]) => { const p = await novaPagina(); await parte(nome, fn, p); await p.close(); }));
 await parte('deAcordo', deAcordo, page);
 await terminar();

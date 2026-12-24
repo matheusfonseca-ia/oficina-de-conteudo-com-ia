@@ -298,7 +298,7 @@ for (const k of ORDEM) {
   hud.appendChild(b);
   const L = LAYOUT[k];
   placas[k] = {
-    el: b, lado: LADO_PLACA[k],
+    el: b, lado: LADO_PLACA[k], caso: null,
     cantos: [-1, 1].flatMap(x => [-1, 1].map(z => new THREE.Vector3(L.pos[0] + x * L.w / 2, PLINTH_H, L.pos[1] + z * L.d / 2))),
   };
 }
@@ -564,50 +564,72 @@ function toScreen(p) {
   return [(v3.x * 0.5 + 0.5) * innerWidth, (-v3.y * 0.5 + 0.5) * innerHeight];
 }
 function smooth(a, b, x) { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
+function vestir(d, resumida, minima) {
+  if (d.resumida !== resumida) d.el.classList.toggle('resumida', d.resumida = resumida);
+  if (d.minima !== minima) d.el.classList.toggle('minima', d.minima = minima);
+}
+// The size a card has next to its room, also while it is the small one on the floor. Measured again only when what it says or the
+// window changes.
+function tamanhoAoLado(d, resumida, minima) {
+  const caso = `${resumida} ${minima}`;
+  if (d.caso !== caso) { const antes = [d.resumida, d.minima]; vestir(d, resumida, minima); d.tamanho = { w: d.el.offsetWidth, h: d.el.offsetHeight }; d.caso = caso; if (antes[0] !== undefined) vestir(d, ...antes); }
+  return d.tamanho;
+}
 function tickLOD() {
   const z = view.zoom;
   const limpo = document.body.classList.contains('limpo') || noPalco();
   const rightEdge = innerWidth - (limpo ? 0 : LARGURA_COLUNA + 26);
-  // Cards are drawn at their real size at any zoom, so what they say can always be read. In a small window, or close to a room, they keep
-  // only the name, what the room is doing and the buttons (.resumida).
-  const resumida = cartoesResumidos() || z > 1.25, minima = cartoesMinimos(), topo = 12 + 46 * smooth(1.2, 1.45, z), gap = minima ? 8 : resumida ? 12 : 22;
-  for (const k of ORDEM) {
-    const d = placas[k];
-    if (d.resumida !== resumida) d.el.classList.toggle('resumida', d.resumida = resumida);
-    if (d.minima !== minima) d.el.classList.toggle('minima', d.minima = minima);
-    if (limpo || focused === k) { d.el.style.opacity = limpo ? 0 : 1; if (limpo) continue; }
-    const corners = d.cantos.map(toScreen);
+  // Cards are drawn at their real size at any zoom, so what they say can always be read. Next to their rooms while the whole office is in
+  // view, shorter in a small window (.resumida). Close, or when the edge of the screen would push one away from its room, it becomes the
+  // smallest one (.minima: name, mark and the way in) and goes on the floor of its own room, where it covers no other.
+  const resumida = cartoesResumidos(), minima = cartoesMinimos(), perto = z > 1.25, topo = 12 + 46 * smooth(1.2, 1.45, z), gap = minima ? 8 : resumida ? 12 : 22;
+  // The corners belong to the buttons of the page: the way back, the help and the zoom.
+  const segura = (l, t, w, h, embaixo) => [clamp(l, 8, Math.max(8, rightEdge - w)), clamp(t, topo, Math.max(topo, innerHeight - h - embaixo))];
+  const lugares = limpo ? [] : ORDEM.map(k => {
+    const d = placas[k], corners = d.cantos.map(toScreen);
     const xs = corners.map(p => p[0]), ys = corners.map(p => p[1]);
     const minX = Math.min(...xs), maxX = Math.max(...xs);
     const minY = Math.min(...ys), maxY = Math.max(...ys);
     // Each card stays on its room's assigned side, including during pan and zoom.
-    const bh = d.el.offsetHeight, bw = d.el.offsetWidth, fora = resumida ? 0.64 : 0.38; // how much of a corner card is past its room
+    const { w, h } = tamanhoAoLado(d, resumida, minima), fora = resumida ? 0.64 : 0.38; // how much of a corner card is past its room
     let left, top;
     if (d.lado.startsWith('top')) {
-      left = (minX + maxX - bw) / 2;
-      if (d.lado === 'top-left') left = minX - bw * fora;
-      if (d.lado === 'top-right') left = maxX - bw * (1 - fora);
-      top = minY - bh - gap;
-    } else if (d.lado === 'bottom') {
-      left = (minX + maxX - bw) / 2;
-      top = maxY + gap;
+      left = (minX + maxX - w) / 2;
+      if (d.lado === 'top-left') left = minX - w * fora;
+      if (d.lado === 'top-right') left = maxX - w * (1 - fora);
+      top = minY - h - gap;
     } else {
-      left = d.lado === 'left' ? minX - bw - gap : maxX + gap;
+      left = d.lado === 'left' ? minX - w - gap : maxX + gap;
       top = minY + (maxY - minY) * 0.3 - (minima ? 14 : 50); // from the title down: a taller card never climbs over the room behind
     }
     // Stop at the viewport edge continuously; never jump to another free slot.
-    // The corners belong to the buttons of the page: the way back, the help and the zoom.
-    const x = clamp(left, 8, Math.max(8, rightEdge - bw));
-    const y = clamp(top, topo, Math.max(topo, innerHeight - bh - (d.lado.endsWith('right') ? 170 : 62)));
+    const [x, y] = segura(left, top, w, h, d.lado.endsWith('right') ? 170 : 62);
+    return { k, d, minX, maxX, minY, maxY, x, y, w, h, noChao: perto || Math.abs(x - left) > w * 0.35 || Math.abs(y - top) > h * 0.25 };
+  });
+  const bate = (a, b) => a.x < b.x + b.w + 4 && a.x + a.w + 4 > b.x && a.y < b.y + b.h + 4 && a.y + a.h + 4 > b.y;
+  for (const [i, l] of lugares.entries()) if (!l.noChao) l.noChao = lugares.slice(0, i).some(o => !o.noChao && bate(o, l)); // pushed against another at the edge
+  const postas = []; // the ones next to their rooms choose first
+  for (const l of lugares.sort((a, b) => a.noChao - b.noChao)) {
+    const { k, d, noChao } = l, [cx, cy] = toScreen(salas[k].centro);
+    vestir(d, resumida || noChao, minima || noChao);
+    const w = d.el.offsetWidth, h = d.el.offsetHeight;
+    // A room out of the view has no card: it would only cover another one.
+    let { x, y } = l, aVista = cx >= 0 && cx <= rightEdge && cy >= 0 && cy <= innerHeight;
+    if (noChao) { // the front half of the floor: the robot and its name are at the back
+      [x, y] = segura(cx - w / 2, cy + (l.maxY - l.minY) * 0.12 - h / 2, w, h, 62);
+      if (y + h > innerHeight - 165) x = Math.min(x, rightEdge - 72 - w);
+      // From afar a card is bigger than a room: one that left its own, or that would cover another card, helps nobody.
+      const mx = x + w / 2, my = y + h / 2, alto = l.maxY - l.minY;
+      aVista &&= mx >= l.minX && mx <= l.maxX && my >= l.minY - alto && my <= l.maxY + h && !postas.some(p => bate(p, { x, y, w, h }));
+    }
+    if (aVista) postas.push({ x, y, w, h });
+    // During the way back from a room, the card is there without being seen: the focus returns to the one that opened the room.
+    const volta = !!focused || !!tween?.praCasa;
     d.el.style.transform = `translate(${x}px,${y}px)`;
-    d.el.style.opacity = focused === k ? 1 : 1 - 0.75 * focusDim; // unfocused cards recede with the scene
-    // Looking around, the card of a room that went out of the view, or one held at the edge further from its place than its own size, would
-    // only cover another room. Not on the way back from a room: the focus
-    // returns to the card that opened it.
-    const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
-    const aVista = !!focused || !!tween || (cx >= 0 && cx <= rightEdge && cy >= 0 && cy <= innerHeight && Math.abs(x - left) <= bw && Math.abs(y - top) <= bh);
-    d.el.style.visibility = aVista ? '' : 'hidden';
-    d.caixa = { x, y, w: bw, h: bh, noAlto: d.lado.startsWith('top'), direita: rightEdge, aVista };
+    d.el.style.visibility = aVista || volta ? '' : 'hidden';
+    d.el.style.pointerEvents = aVista ? '' : 'none';
+    d.el.style.opacity = !aVista ? 0 : focused === k ? 1 : 1 - 0.75 * focusDim; // unfocused cards recede with the scene
+    d.caixa = { x, y, w, h, noAlto: noChao || d.lado.startsWith('top'), direita: rightEdge, aVista };
   }
   // name pills stay on at EVERY zoom — smaller when far, full-size when near
   const pillScale = 0.62 + 0.38 * smooth(1.2, 2.4, z);
@@ -631,7 +653,7 @@ function tickLOD() {
 
 const ticks = [];
 window.ESC = { salas, cena: scene, camera, toScreen, portas, ilhas, placas: Object.fromEntries(ORDEM.map(k => [k, placas[k].el])),
-  aoClicarSala: f => ouvintesClique.push(f), clicarNaPlaca, caixaDaPlaca: k => placas[k].caixa, convidar: k => { convidada = k; }, aoTick: f => ticks.push(f), enquadrar, entrar: enterFocus, visaoGeral: zoomOut,
+  aoClicarSala: f => ouvintesClique.push(f), clicarNaPlaca, placaMudou: k => { placas[k].caso = null; }, caixaDaPlaca: k => placas[k].caixa, convidar: k => { convidada = k; }, aoTick: f => ticks.push(f), enquadrar, entrar: enterFocus, visaoGeral: zoomOut,
   focada: () => focused, parada: () => !tween, view,
   // For the onboarding and the guide: lock the camera, show a room (null = the whole Oficina) and make its robot wave.
   travar: sim => { travada = sim; drag = null; },
@@ -648,6 +670,7 @@ function resize() {
 }
 addEventListener('resize', resize);
 resize();
+document.fonts?.ready.then(() => { for (const k of ORDEM) placas[k].caso = null; }); // the cards were measured with another letter
 { // deterministic view hooks for headless screenshots: #view=edicao | #zoom=2.2
   const h = new URLSearchParams(location.hash.slice(1));
   if (h.get('zoom')) view.zoom = parseFloat(h.get('zoom')) || 1;

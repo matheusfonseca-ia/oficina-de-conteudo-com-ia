@@ -43,7 +43,8 @@
   #zoomCtl button:hover { background: var(--ink); color: #15161A; }
   body.limpo #zoomCtl { right: 24px; }
 
-  /* room cards, always at their real size (src/main.js places them, src/painel.js writes them). `.resumida`: small windows. */
+  /* room cards, always at their real size (src/main.js places them, src/painel.js writes them). `.resumida`: small windows; `.minima`: the
+     smallest ones, or close to a room. */
   .badge {
     position: absolute; left: 0; top: 0; width: 200px; padding: 11px 12px 12px; pointer-events: auto; cursor: pointer; user-select: none;
     background: var(--surface); color: var(--ink); border: 1px solid var(--hairline); border-radius: 11px;
@@ -66,7 +67,7 @@
   .badge .b-abrir:hover, .badge.sobre .b-abrir { background: color-mix(in srgb, var(--sw) 34%, var(--surface)); }
   .badge .b-abrir.cheio, .badge.sobre .b-abrir.cheio { background: var(--sw); color: var(--cream); } .badge .b-abrir.cheio:hover { background: color-mix(in srgb, var(--sw) 80%, var(--ink)); }
   .badge.resumida { width: 154px; padding: 7px 9px 9px; } .resumida :is(.b-conta, .b-feitos, .extra) { display: none; } .resumida .b-status { -webkit-line-clamp: 1; } .resumida:is([data-estado="esperando"], [data-estado="problema"]) .b-status { -webkit-line-clamp: 2; } .badge.resumida button { margin-top: 6px; padding: 5px 1px; } .resumida .b-abrir { font-size: 12px; }
-  .badge.minima { width: 124px; padding: 4px 7px 7px; } .minima .b-corpo > :not(.b-topo) { display: none; } .minima .b-title { letter-spacing: 0; } .minima .b-title i { margin-right: 5px; } .minima .b-aviso { padding: 0 4px; } .badge.minima .b-abrir { margin-top: 3px; padding: 4px 0; }
+  .badge.minima { width: 124px; padding: 4px 7px 7px; } .minima .b-corpo > :not(.b-topo) { display: none; } .minima .b-title { letter-spacing: 0; } .minima .b-title i { margin-right: 5px; } .minima .b-aviso { padding: 0 4px; } .badge:not(.minima) .so-no-chao { display: none; } .badge.minima .b-abrir { margin-top: 3px; padding: 4px 0; }
   /* one card at a time calls: the first thing that waits (src/convite.js) */
   .badge.chama { border-color: var(--sw); animation: chama 2.4s ease-in-out infinite; } @keyframes chama { 50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--sw) 38%, transparent); } }
   /* the invitation, until the first room opens; its tip points to the card */
@@ -202,8 +203,8 @@
   #sala-atalhos i { width: 8px; height: 8px; border-radius: 50%; background: var(--sala); } #sala-atalhos .conta { margin: 0; }
   #sala-fechar { flex-shrink: 0; width: 38px; height: 38px; padding: 0; border-radius: 50%; font-size: 20px; line-height: 1; }
   #sala-agora { padding: 11px 18px; font-size: 14px; line-height: 1.45; background: var(--surface-soft); border-bottom: 1px solid var(--hairline); }
-  #sala-falta { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 24px; padding: 14px 18px; background: color-mix(in srgb, var(--sala) 14%, var(--surface)); border-bottom: 1px solid var(--sala); }
-  #sala-falta-texto { flex: 1 1 340px; min-width: 0; } #sala-falta h3 { margin: 0 0 4px; font-size: 16px; } #sala-falta p { margin: 0; font-size: 15px; line-height: 1.5; overflow-wrap: anywhere; user-select: text; } #sala-falta a { color: var(--ink); } .conferir { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; font-size: 14px; }
+  #sala-reparo { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 24px; padding: 14px 18px; background: color-mix(in srgb, var(--sala) 14%, var(--surface)); border-bottom: 1px solid var(--sala); }
+  #sala-reparo-texto { flex: 1 1 340px; min-width: 0; } #sala-reparo h3 { margin: 0 0 4px; font-size: 16px; } #sala-reparo p { margin: 0; font-size: 15px; line-height: 1.5; overflow-wrap: anywhere; user-select: text; } #sala-reparo a { color: var(--ink); } .conferir { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; font-size: 14px; }
   #sala-corpo { flex: 1; min-height: 0; overflow: auto; padding: 18px; }
   #sala-corpo > section { max-width: 680px; margin: 0 auto; } #sala-corpo > section > :first-child, #sala-corpo > section > .grupo:first-child { margin-top: 0; }
   /* two columns (duas() in src/cartoes.js), each with its own scroll; under 900 px (largo() there) one at a time, in the scroll of the window */
@@ -474,7 +475,7 @@
 <div id="sala" role="dialog" aria-modal="true" aria-labelledby="sala-nome"><div class="sala-caixa">
   <div id="sala-topo"><h2 id="sala-nome"></h2><nav id="sala-atalhos" aria-label="Outras salas"></nav><button type="button" id="sala-fechar" aria-label="Fechar">×</button></div>
   <div id="sala-agora" role="status" hidden></div>
-  <div id="sala-falta" hidden><div id="sala-falta-texto"></div><div class="conferir"><button type="button" class="forte" data-acao="checar">Conferir de novo</button><span id="sala-falta-ainda" role="status"></span></div></div>
+  <div id="sala-reparo" hidden><div id="sala-reparo-texto"></div><div class="conferir"><span id="sala-reparo-botao"></span><span id="sala-reparo-ainda" role="status"></span></div></div>
   <div id="sala-corpo"><section id="sec-pesquisa" hidden></section><section id="sec-roteiro" hidden></section><section id="sec-edicao" hidden></section><section id="sec-postagem" hidden></section><section id="sec-analise" hidden></section></div>
 </div></div>
 <div id="ajuda"><button id="ver-guia" type="button">Ver o guia</button><button id="ver-duvidas" type="button">Dúvidas</button></div>
