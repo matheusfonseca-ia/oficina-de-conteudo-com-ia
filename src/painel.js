@@ -2,6 +2,7 @@
 import { api } from './api.js';
 import { ehCarrossel, salaDaEtapa, textoDaEspera } from '../lib/ficha.mjs';
 import { contarPorSala, fazendoNaEdicao, naHora, salaDoVideo, salasComoEstao } from '../lib/esperando.mjs';
+import { campoDeArquivo } from './arquivo.js';
 import { camadaDeCima } from './camadas.js';
 import { criarPacotes } from './pacote.js';
 import { calcularMovimentos } from './movimentos.js';
@@ -222,8 +223,7 @@ export function iniciarPainel(ESC) {
     if (!await perguntarCarrossel({ comTexto: true, sobre: 'O Roteiro escreve, a Edição monta com o seu estilo e você aprova tudo no fim.', enviar: pedido => api.post('/api/carrosseis', pedido) })) return;
     await ESC.lerEstado(); // the column shows it
   });
-  $('#ja-gravei').addEventListener('click', () => $('#arquivo').click());
-  $('#arquivo').addEventListener('change', async e => { const arqs = [...e.target.files]; e.target.value = ''; if (arqs.length) await enviarArquivos(arqs); });
+  campoDeArquivo('video', { aceita: 'video/*', enviar: enviarArquivos }); // "Já gravei" and, in the Edição, "Mandar gravação"
   const arquivos = e => [...(e.dataTransfer?.types || [])].includes('Files');
   const noPalco = () => document.body.classList.contains('palco'); // first visit: a dropped file is ignored (and never opened by the browser)
   addEventListener('dragover', e => { if (!arquivos(e)) return; e.preventDefault(); if (!noPalco()) document.body.classList.add('soltando'); });

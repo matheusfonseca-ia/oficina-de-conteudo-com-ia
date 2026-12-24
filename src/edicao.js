@@ -12,7 +12,7 @@ import { agir, cliqueSemQuerer, telaQueMuda } from './acoes.js';
 import { barra, blocoDeErro, comBarra, comecarPor, criarSecao, cuidarDosPlayers, duas, leitura, nadaAberto, pastaDoVideo, pastas, pularPostagem, selo, seloDoTipo, trilha, voltar, grupo, decisao, campo } from './cartoes.js';
 import { cliqueNosEstilosDeCarrossel, dosEstilosDeCarrossel, estiloAndando, estiloQuePede, htmlDosEstilosDeCarrossel, iniciarEstilosDeCarrossel, pastaDosEstilosDeCarrossel, PASTA as CARROSSEL } from './estilos-de-carrossel.js';
 import { aoAbrirItem, salaAberta } from './janela.js';
-import { $, comAviso, esc, avisar, plural, rascunho, esquecer, preencherRascunho } from './util.js';
+import { comAviso, esc, avisar, plural, rascunho, esquecer, preencherRascunho } from './util.js';
 import { abrirEstilo, amostra, atualizarEstilo, comoFica, iniciarVerEstilo, nomeDoEstilo, videoDo } from './ver-estilo.js';
 
 const TRABALHO = ['bruto-recebido', 'editando', 'exportando', 'montando-carrossel'];
@@ -62,7 +62,7 @@ const oQueFaz = (v, s) => umTrabalho({ nome: v.tema || v.id, tipo: ehCarrossel(v
 function doAgora(s, e, fazendo, { espera, livre, aoLado }) {
   const estilo = banco.pedidos.find(p => p.estado !== 'erro' && p.passo), slides = estiloAndando();
   const lista = [...fazendo.map(v => oQueFaz(v, s)), ...(estilo ? [umTrabalho({ ir: irPara(ESTILOS), nome: nomeDoPedido(estilo), tipo: 'Estilo de vídeo', fazendo: estilo.passo, aqui: s.aberta === ESTILOS })] : []), ...(slides ? [umTrabalho({ ir: irPara(slides.id), nome: slides.nome, tipo: 'Estilo de carrossel', fazendo: slides.passo, aqui: s.aberta === slides.id })] : [])];
-  const mandar = `<button${livre ? ' class="forte"' : ''} data-acao-lista="mandar-gravacao" data-foco="mandar-gravacao">Mandar gravação</button>`;
+  const mandar = `<button${livre ? ' class="forte"' : ''} data-arquivo="video" data-foco="mandar-gravacao">Mandar gravação</button>`;
   const parado = `<div class="parado"><div><b>${espera ? 'Nada em edição agora' : 'Mande uma gravação'}</b><span>${espera ? 'O próximo passo é seu: veja o que está esperando você.' : 'Você escolhe o estilo e aprova no fim. O resto é com a Edição.'}</span></div>${mandar}</div>`;
   const { noMes, naFila, mediaMs } = e.edicao, media = textoDaMedia(mediaMs), numero = (n, texto) => `<p><b>${n || '–'}</b> ${texto}</p>`;
   return `<div class="agora-na-sala${lista.length ? '' : ' sem-nada'}${aoLado ? ' ao-lado' : ''}" data-parte="agora"><div class="trabalhos" data-parte="trabalhos">${lista.join('') || parado}</div><div class="tres-numeros" data-parte="numeros">${numero(noMes, noMes === 1 ? 'editado no mês' : 'editados no mês')}${numero(naFila, 'na fila')}${numero(media, media ? 'por vídeo' : 'min por vídeo')}</div></div>`;
@@ -219,7 +219,6 @@ export function iniciarEdicao() {
     },
     clique(d, b) {
       if (cliqueNosEstilosDeCarrossel(d, b)) return;
-      if (d.acaoLista === 'mandar-gravacao') return $('#arquivo').click();
       if (d.acaoLista === 'estilo-pra-todos') return void (tela.cedo() || s.abrir(ESTILOS));
       if (d.verEstilo) {
         const video = queEscolhe(), c = galeriaDe(video || GERAL)?.cartoes.find(x => x.id === d.verEstilo);

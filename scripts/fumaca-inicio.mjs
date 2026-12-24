@@ -2,7 +2,7 @@
 // keep the others → a script as a model. Fake Claude, temp data folder, real Chrome/Edge.
 import fs from 'node:fs';
 import path from 'node:path';
-import { abrir, abrirNaSala, captura, pastaTemporaria } from './comum.mjs';
+import { abrir, abrirNaSala, captura, escolherArquivo, fecharASala, pastaTemporaria } from './comum.mjs';
 
 const dados = pastaTemporaria('inicio');
 const { app, page, ok, ate, url, terminar } = await abrir({ dados, jaEntrou: false });
@@ -120,7 +120,7 @@ try {
     .then(() => ok(true, 'roteiro novo aprovado já espera a gravação'), () => ok(false, 'roteiro novo aprovado já espera a gravação'));
   // The question of which video a recording belongs to waits for an answer: Esc does nothing.
   passo = 'de qual vídeo é';
-  await page.setInputFiles('#arquivo', { name: 'gravei.mp4', mimeType: 'video/mp4', buffer: Buffer.from('x') });
+  await fecharASala(page); await escolherArquivo(page, '#ja-gravei', { name: 'gravei.mp4', mimeType: 'video/mp4', buffer: Buffer.from('x') });
   await page.waitForSelector('#destino.aberta'); await page.keyboard.press('Escape');
   ok(await visivel('#destino'), 'Esc não fecha a pergunta de qual vídeo é a gravação');
   await page.click('#destino button:text-is("Cancelar")'); ok(!(await visivel('#destino')), 'Cancelar fecha');

@@ -333,11 +333,11 @@ function dimTwin(m) {
 }
 function coresDoGemeo(m, d) {
   const u = d.userData, l = (m.color.r + m.color.g + m.color.b) / 3;
-  u.baseColor.copy(m.color); if (m.emissive) u.dimGlow.copy(m.emissive); u.dimOpacity = m.opacity;
+  u.baseColor.copy(m.color); if (m.emissive) u.dimGlow.copy(m.emissive); u.dimOpacity = m.opacity; u.nevoa = 0;
   if (!temaClaro) return void u.dimColor.setRGB(l * 0.40 + 0.10, l * 0.40 + 0.10, l * 0.38 + 0.09);
   if (m.map) { u.dimColor.copy(m.color); u.dimOpacity = m.opacity * (1 - NEVOA); return; }
   u.dimColor.setScalar(l * (1 - NEVOA));
-  if (m.emissive) u.dimGlow.multiplyScalar(1 - NEVOA).add(nevoa.copy(PAGINA).multiplyScalar(NEVOA / m.emissiveIntensity)); else u.dimColor.add(nevoa.copy(PAGINA).multiplyScalar(NEVOA));
+  if (m.emissive) { u.dimGlow.multiplyScalar(1 - NEVOA); u.nevoa = NEVOA; } else u.dimColor.add(nevoa.copy(PAGINA).multiplyScalar(NEVOA));
 }
 function applySceneDim(deptKey) {
   restoreSceneDim();
@@ -359,6 +359,7 @@ function tickDim(dt) {
   for (const [m, d] of dimCache) {
     const u = d.userData; d.color.copy(u.baseColor).lerp(u.dimColor, focusDim);
     d.emissive?.copy(m.emissive).lerp(u.dimGlow, focusDim);
+    if (u.nevoa) d.emissive.add(nevoa.copy(PAGINA).multiplyScalar(u.nevoa * focusDim / d.emissiveIntensity)); // its own intensity, now: the antenna changes it (src/painel.js)
     d.opacity = m.opacity + (u.dimOpacity - m.opacity) * focusDim;
   }
 }

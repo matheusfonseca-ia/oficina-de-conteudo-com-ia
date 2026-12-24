@@ -36,6 +36,9 @@ try {
   await p.evaluate(() => window.ESC.entrar('edicao')); await quieta(p); await apagada(p); const noFoco = await cena(p), criados = await gl(p);
   await trocar(p); await apagada(p); const focoClaro = await cena(p); ok(!igual(focoClaro, noFoco) && await p.evaluate(() => window.ESC.focada()) === 'edicao' && await p.locator('#vignette.on').count() === 1, 'com uma sala em foco, troca sem sair dela');
   ok(focoClaro.partes.floor.filter((c, i) => c === clara.partes.floor[i]).length === 1, 'só ela fica com a cor inteira: as outras continuam apagadas'); await captar(p, 'foco-claro');
+  // The antenna of the Postagem changes its own glow (src/painel.js), also while it is out of focus: the mist over it stays the same.
+  const antena = await p.evaluate(async () => { const a = window.ESC.salas.postagem.decor.getObjectByName('antena'), l = []; for (const n of [0.2, 1.6, 2.4]) { a.material.emissiveIntensity = n; await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame); l.push(a.material.emissive.g * a.material.emissiveIntensity); } a.material.emissiveIntensity = 0.2; return l; });
+  ok(antena.every(x => Math.abs(x - 0.74) < 0.06), `a antena muda de brilho fora de foco e a névoa não (${antena.map(x => x.toFixed(2))})`);
   for (let i = 0; i < 19; i++) { await trocar(p); await p.waitForTimeout(25); } await apagada(p);
   ok(igual(await cena(p), noFoco), 'vinte trocas depois, os mesmos materiais com as mesmas cores'); ok(await gl(p) === criados, `e nada novo na placa de vídeo (${criados})`);
   await trocar(p); await p.evaluate(() => window.ESC.visaoGeral()); await quieta(p); await apagada(p); ok(igual(await cena(p), clara), 'trocou com a sala em foco e saiu: a cena clara fica inteira, sem cor do outro modo');

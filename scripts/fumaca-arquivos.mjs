@@ -11,7 +11,7 @@ import { abrir, abrirNaSala, escolherArquivo, estiloPronto, ferramentas, fichasD
 const dados = pastaTemporaria('arquivos'), MP4 = videoDeTeste(path.join(dados, 'teste.mp4')); process.env.OFC_TEST_MP4 = MP4;
 const { app, novaPagina, ok, ate, url, terminar } = await abrir({ dados });
 app.carrosseis.renderizar = app.desenhista.runners.renderizar = renderFalso();
-const { store, por, roteiro } = fichasDeTeste(app, dados, MP4, '{}'), { chamar, captar } = ferramentas({ nome: 'arquivos', store, ok, ate, url });
+const { store, por, roteiro } = fichasDeTeste(app, dados, MP4, '{}'), { chamar, captar, clicarDuasVezes } = ferramentas({ nome: 'arquivos', store, ok, ate, url });
 const imagem = path.join(dados, 'mesa.png'); fs.writeFileSync(imagem, escreverPNG(1200, 1500, (x, y) => [40 + (x >> 4), 90 + (y >> 5), 120]));
 const gravacao = nome => ({ name: nome, mimeType: 'video/mp4', buffer: Buffer.from('x') }), E = '#sec-edicao', P = '#sec-postagem', R = '#sec-roteiro';
 const campo = (sala, texto) => `${sala} :is(button, label):text-is("${texto}")`; // what the person sees and clicks
@@ -23,7 +23,7 @@ async function comRedesenho(p, onde, mexer, arquivos) {
 const ate2 = async (cond, msg) => { for (let i = 0; i < 60; i++) { if (await cond()) return ok(true, msg); await new Promise(r => setTimeout(r, 100)); } ok(false, msg); };
 const parte = async (nome, fn) => { const p = await novaPagina(); try { await p.goto(url); await p.waitForFunction(() => !!window.ESC?.ultimoEstado); await fn(p); } catch (e) { ok(false, `parou em "${nome}": ${String(e.message).split(/\r?\n/)[0]}`); await captar(p, `erro-${nome}`).catch(() => {}); } };
 
-const G = Object.fromEntries(['um', 'dois', 'tres', 'quatro', 'cinco'].map(n => [n, por(`Pra gravar ${n}`, 'aguardando-gravacao', { roteiro })]));
+const G = Object.fromEntries(['um', 'dois', 'tres', 'quatro', 'cinco', 'duplo'].map(n => [n, por(`Pra gravar ${n}`, 'aguardando-gravacao', { roteiro })]));
 const brutoDe = id => { const f = store.carregar(id); return f.etapa !== 'aguardando-gravacao' || f.trabalhando ? fs.readdirSync(store.pasta(id)).join() : ''; }, mudarRoteiro = id => store.salvar({ ...store.carregar(id), roteiro: { ...roteiro, titulo: `Outro título ${Date.now()}` } });
 estiloPronto(app, 'Caderno');
 
@@ -59,5 +59,19 @@ async function slide(p) {
   const quantas = app.fotos.lista().length; await irPro(4); await escolherArquivo(p, texto, async () => { await chamar(`api/carrosseis/${id}/mudar`, { tipo: 'tirar', slide: ids[3] }); await p.waitForFunction(() => document.querySelectorAll('#sec-postagem .tira [data-slide]').length === 5, null, { timeout: 8000 }); return imagem; });
   await ate(aviso(p, 'slide.*não foi enviad'), 'o slide saiu do carrossel: a pessoa fica sabendo'); const fotos = await Promise.all([1, 3, 5].map(foto)); await p.waitForTimeout(500); ok(app.fotos.lista().length === quantas && JSON.stringify(await Promise.all([1, 3, 5].map(foto))) === JSON.stringify(fotos), 'e nenhum outro fica com a foto');
 }
-await Promise.all([parte('marca', marca), parte('estilo', estilo), parte('gravar', gravar), parte('slide', slide)]);
+// Two clicks of a hurried hand ask for one window; each key, for one.
+async function cliques(p) {
+  const abertas = []; p.on('filechooser', f => abertas.push(f)); const quantas = async fn => { abertas.length = 0; await fn(); await p.waitForTimeout(500); return abertas.length; };
+  const conferir = async (nome, s) => { await p.waitForSelector(s);
+    for (const ms of [40, 300]) { const n = await quantas(() => clicarDuasVezes(p, s, ms)); ok(n === 1, `${nome}: dois cliques (${ms} ms) abrem uma escolha só (${n})`); }
+    for (const tecla of ['Enter', 'Space']) { const n = await quantas(async () => { await p.focus(s); await p.keyboard.press(tecla); }); ok(n === 1, `${nome}: ${tecla} abre uma (${n})`); } };
+  await conferir('Já gravei', '#ja-gravei');
+  await abrirNaSala(p, 'edicao'); await conferir('Mandar gravação, na Edição', `${E} [data-foco="mandar-gravacao"]`);
+  await abrirNaSala(p, 'edicao', 'carrossel'); await conferir('Mandar fotos', campo(E, 'Mandar fotos')); await conferir('Mandar o logo', `${E} [data-arquivo="logo"]`);
+  await abrirNaSala(p, 'roteiro', G.duplo); const enviar = campo(R, 'Enviar gravação'); await conferir('Enviar gravação', enviar);
+  // Two windows at once should not happen; if it does, the first one still has who listens.
+  await quantas(async () => { await p.click(enviar); await p.waitForTimeout(700); await p.click(enviar); }); ok(abertas.length === 2 && await abertas[0].element().evaluate(i => i.isConnected), 'uma escolha nova não tira da página a que ainda pode estar aberta');
+  await abertas[0].setFiles(gravacao('duplo.mp4')); await ate2(() => !!brutoDe(G.duplo), 'e o arquivo escolhido nela chega'); ok(await p.evaluate(() => document.querySelectorAll('body > input[type=file]:not([id])').length) > 0, 'as outras seguem esperando');
+}
+await Promise.all([parte('marca', marca), parte('cliques', cliques), parte('estilo', estilo), parte('gravar', gravar), parte('slide', slide)]);
 await terminar();

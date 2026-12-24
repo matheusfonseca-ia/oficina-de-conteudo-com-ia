@@ -9,11 +9,13 @@ const campos = {};
 export const campoDeArquivo = (nome, { aceita, varios = false, alvo = () => null, sumiu = () => null, enviar }) => { campos[nome] = { aceita, varios, alvo, sumiu, enviar }; };
 export const botaoDeArquivo = (nome, texto, { classe = '', ocupado = false } = {}) => `<button type="button" class="${classe}${ocupado ? ' ocupado' : ''}" data-arquivo="${nome}" data-foco="arquivo-${nome}"${ocupado ? ' aria-disabled="true"' : ''}>${esc(texto)}</button>`;
 
-let escolha = null; // Safari may not tell when the window is closed without a file: the next click takes the old one away
 addEventListener('click', e => {
   const b = e.target.closest?.('[data-arquivo]'); if (!b || b.disabled || b.ariaDisabled === 'true') return;
+  if (e.detail > 1) return; // the second click of a hurried hand (the keyboard has 0): one window is enough
   const c = campos[b.dataset.arquivo], alvo = c.alvo(b), input = document.createElement('input');
-  escolha?.remove(); escolha = input; Object.assign(input, { type: 'file', accept: c.aceita, multiple: c.varios, hidden: true });
+  Object.assign(input, { type: 'file', accept: c.aceita, multiple: c.varios, hidden: true });
+  // It leaves the page only when its own window is over. Where nobody tells that it was closed (older Safari) it stays, hidden and empty: taking
+  // it away could lose the file of a window that is still open.
   input.addEventListener('cancel', () => input.remove());
   input.addEventListener('change', () => {
     const arquivos = [...input.files], sumiu = arquivos.length ? c.sumiu(alvo) : null; input.remove(); if (!arquivos.length) return;
