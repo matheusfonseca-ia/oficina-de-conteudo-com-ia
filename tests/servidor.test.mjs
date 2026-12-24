@@ -859,12 +859,14 @@ test('/api/estado: tempo de cada vídeo e os números da Edição', { timeout: 2
   assert.deepEqual([e.edicao.naFila, e.edicao.medidas, ...e.videos.map(v => v.tempo)], [0, 3, null, null]);
 });
 
-test('/api/estado: diz quantos estilos e quais pedidos de ideias deram errado', async t => {
-  const { estado, app } = await subir(t), ver = async () => { const e = await estado(); return [e.estilos.comErro, e.estilosDeCarrossel.comErro, e.ideias.erros]; };
-  assert.deepEqual(await ver(), [0, 0, { pesquisa: null, roteiro: null }]);
+test('/api/estado: diz quantos estilos, pedidos de ideias e ideias deram errado', async t => {
+  const { estado, app } = await subir(t), ver = async () => { const e = await estado(); return [e.estilos.comErro, e.estilosDeCarrossel.comErro, e.ideias.erros, e.ideias.ideiasComErro]; }, nada = { pesquisa: 0, roteiro: 0 };
+  assert.deepEqual(await ver(), [0, 0, nada, nada]);
   for (const erro of ['a', 'b']) { const p = app.estilista.banco.criarPedido({ link: `https://youtu.be/${erro}` }); app.estilista.banco.mudarPedido(p.id, { estado: 'erro', erro }); }
   app.desenhista.banco.novo({ nome: 'Quebrou', versao: null, rascunho: { versao: 1, estado: 'erro', erro: 'c' } }); app.desenhista.banco.novo({ nome: 'Pra ver', versao: null, rascunho: { versao: 1, estado: 'pra-ver', erro: null } });
-  const p = app.pesquisador.banco.criarPedido({ tipo: 'ideias', texto: 'ia' }); app.pesquisador.banco.mudarPedido(p.id, { estado: 'erro', erro: 'Sem internet' });
-  assert.deepEqual(await ver(), [2, 1, { pesquisa: 'Sem internet', roteiro: null }]);
-  const e = await estado(); assert.deepEqual(contarPorSala(itensEsperando(e)), { pesquisa: 1, roteiro: 0, edicao: 4, postagem: 0, analise: 0 });
+  const { banco } = app.pesquisador; banco.salvarPastas([{ nome: 'Vendas' }]); for (const texto of ['ia', 'vendas']) banco.mudarPedido(banco.criarPedido({ tipo: 'ideias', texto }).id, { estado: 'erro', erro: 'Sem internet' });
+  // One in a folder, one written from a model and one refused, all three with the script that failed.
+  const p = banco.criarPedido({ tipo: 'ideias' }), erro = { trabalho: 'roteiro', mensagem: 'x' }; banco.entregar(p.id, [{ titulo: 'A', pastaId: 'pasta', vista: true, erro }, { titulo: 'B', pastaId: null, vista: true, erro }, { titulo: 'C', pastaId: 'pasta', vista: true, status: 'recusada', erro }]);
+  assert.deepEqual(await ver(), [2, 1, { pesquisa: 2, roteiro: 0 }, { pesquisa: 1, roteiro: 1 }]);
+  const e = await estado(); assert.deepEqual(contarPorSala(itensEsperando(e)), { pesquisa: 3, roteiro: 1, edicao: 4, postagem: 0, analise: 0 });
 });

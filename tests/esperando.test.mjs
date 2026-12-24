@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { CHAMADAS, contarPorSala, itensEsperando, salaDoVideo } from '../lib/esperando.mjs';
+import { CHAMADAS, contarPorSala, esperandoVoce, itensEsperando, salaDoVideo } from '../lib/esperando.mjs';
 import { ETAPAS, criarCarrossel, criarFicha } from '../lib/ficha.mjs';
 
 const video = (etapa, extra = {}) => ({ ...criarFicha({ id: etapa, porta: 'ideia', tema: `Tema ${etapa}`, agora: 1 }), etapa, ...extra });
 const carrossel = (etapa, extra = {}) => ({ ...criarCarrossel({ id: `c-${etapa}`, tema: 'Slides', agora: 1 }), etapa, ...extra });
-const estado = (videos = [], extra = {}) => ({ videos, resumo: null, ideias: { novas: { pesquisa: 0, roteiro: 0 }, erros: { pesquisa: null, roteiro: null } }, estilos: { comErro: 0 }, estilosDeCarrossel: { total: 0, desenhando: 0, praVer: 0, comErro: 0 }, ...extra });
+const estado = (videos = [], extra = {}) => ({ videos, resumo: null, ideias: { novas: { pesquisa: 0, roteiro: 0 }, erros: { pesquisa: 0, roteiro: 0 }, ideiasComErro: { pesquisa: 0, roteiro: 0 } }, estilos: { comErro: 0 }, estilosDeCarrossel: { total: 0, desenhando: 0, praVer: 0, comErro: 0 }, ...extra });
 const erro = { sala: 'x', mensagem: 'Não deu', em: 1 }, falhou = { contas: { a: { status: 'publicado' }, b: { status: 'falhou' } } };
 const licao = (decisao = null) => ({ proxima: null, leituras: [{ marco: '48h', aprendizado: 'Gancho com número', decisao }] });
 const linhas = itens => itens.map(i => [i.sala, i.item, i.falta]);
@@ -76,11 +76,11 @@ test('estilo de carrossel: sendo desenhado não chama; pronto pra ver ou com err
 });
 
 test('o que espera sem ser um vídeo entra sem item, cada um com a sua chave', () => {
-  const tudo = estado([], { resumo: '2026-12-21', ideias: { novas: { pesquisa: 3, roteiro: 1 }, erros: { pesquisa: 'Caiu', roteiro: 'Caiu' } }, estilos: { comErro: 1 }, estilosDeCarrossel: { total: 3, desenhando: 0, praVer: 2, comErro: 1 } });
+  const tudo = estado([], { resumo: '2026-12-21', ideias: { novas: { pesquisa: 3, roteiro: 1 }, erros: { pesquisa: 2, roteiro: 1 }, ideiasComErro: { pesquisa: 1, roteiro: 2 } }, estilos: { comErro: 1 }, estilosDeCarrossel: { total: 3, desenhando: 0, praVer: 2, comErro: 1 } });
   const itens = itensEsperando(tudo);
   assert.deepEqual(itens.map(i => [i.sala, i.nome, i.falta, i.erro, i.quantos]), [
-    ['pesquisa', 'Pesquisa de ideias', 'Resolver', true, 1], ['pesquisa', '3 ideias novas', 'Ver ideias', false, 3],
-    ['roteiro', 'Pedido de roteiros', 'Resolver', true, 1], ['roteiro', '1 roteiro novo', 'Ver roteiros', false, 1],
+    ['pesquisa', '2 pesquisas de ideias', 'Resolver', true, 2], ['pesquisa', '1 ideia que deu errado', 'Resolver', true, 1], ['pesquisa', '3 ideias novas', 'Ver ideias', false, 3],
+    ['roteiro', 'Pedido de roteiros', 'Resolver', true, 1], ['roteiro', '2 roteiros que deram errado', 'Resolver', true, 2], ['roteiro', '1 roteiro novo', 'Ver roteiros', false, 1],
     ['edicao', 'Estilo de vídeo', 'Resolver', true, 1], ['edicao', 'Estilo de carrossel', 'Resolver', true, 1], ['edicao', '2 estilos de carrossel', 'Aprovar estilo', false, 2],
     ['analise', 'Resumo da semana', 'Ler resumo', false, 1]]);
   for (const i of itens) assert.deepEqual([i.item, i.tipo], [null, null]);
@@ -101,6 +101,11 @@ test('a soma por sala bate com as contas que as abas mostravam', () => {
   // Ideias 3; Roteiros 2 (+ the script to approve, which only Conteúdos counted); Edição 4 + 2 + 2; Postagem 6; Análise 1 + the summary.
   assert.deepEqual(contarPorSala(itensEsperando(e)), { pesquisa: 3, roteiro: 2 + 1, edicao: 4 + 2 + 2, postagem: 6, analise: 2 });
   assert.deepEqual(contarPorSala([]), { pesquisa: 0, roteiro: 0, edicao: 0, postagem: 0, analise: 0 });
+});
+
+test('texto curto novo em CHAMADAS não faz uma etapa esperar', t => {
+  t.after(() => { delete CHAMADAS.editando; }); CHAMADAS.editando = 'Acompanhar';
+  assert.deepEqual(itensEsperando(estado([video('editando')])), []); assert.equal(esperandoVoce(video('editando'), estado()), false);
 });
 
 test('a página pode importar: nada de node:* nem de tela', () => {

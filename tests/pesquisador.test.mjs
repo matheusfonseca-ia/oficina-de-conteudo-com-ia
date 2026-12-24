@@ -124,7 +124,7 @@ test('a failure keeps the idea and says what happened; the search can be tried a
   let quebra = true;
   const { p, banco, ideias } = await comIdeias(t, { escrever: async () => { throw new Error('usage limit reached'); }, ideias: async ({ pastas, texto }) => { if (texto === 'x' && quebra) throw new Error('não achou'); return { ideias: [ideia('N', pastas[0].id)], aviso: null }; } });
   p.pedirRoteiro(ideias()[0].id); await p.esperarOcioso();
-  assert.equal(ideias()[0].erro.trabalho, 'roteiro'); assert.match(ideias()[0].erro.mensagem, /limite de uso/);
+  assert.equal(ideias()[0].erro.trabalho, 'roteiro'); assert.match(ideias()[0].erro.mensagem, /limite de uso/); assert.deepEqual(p.resumo().ideiasComErro, { pesquisa: 1, roteiro: 0 });
   const pedido = p.pesquisar({ texto: 'x' }); await p.esperarOcioso();
   assert.equal(banco.pedido(pedido.id).erro, 'não achou'); assert.equal(p.resumo().erros.pesquisa, 'não achou');
   quebra = false; p.tentar(pedido.id); await p.esperarOcioso();
