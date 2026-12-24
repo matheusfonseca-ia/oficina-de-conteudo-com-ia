@@ -127,7 +127,7 @@ export async function atualizarEstilosDeCarrossel(estado) {
 const fazer = (fn, b = null) => s.fazer(async () => { await fn(); await ler(); }, b);
 function salvarMarca(mudanca) {
   const { cores, fonte } = dados.marca;
-  return fazer(async () => { await api.post('/api/marca', { cores, fonte, ...mudanca }); if (mudanca.cores) { dados.marca.cores = mudanca.cores; novaCor = false; for (let i = 0; i < MAX_CORES; i++) esquecer(`cor-${i}`); } });
+  return fazer(async () => { await api.post('/api/marca', { cores, fonte, ...mudanca }); if (mudanca.cores) { dados.marca.cores = mudanca.cores; novaCor = false; for (let i = 0; i < MAX_CORES; i++) esquecer(`cor-${i}`); s.desenhar(); } });
 }
 function mudarCor(i, valor) { const cores = [...dados.marca.cores]; if (valor === (cores[i] || '')) return; cores[i] = valor; return salvarMarca({ cores }); }
 async function mandarFotos(arquivos) {

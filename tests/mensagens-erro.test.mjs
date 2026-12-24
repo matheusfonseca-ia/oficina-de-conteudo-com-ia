@@ -16,6 +16,22 @@ test('limite de uso e serviço instável têm texto próprio', () => {
   assert.match(mensagemAmigavel('API Error: 529 {"type":"error","error":{"type":"overloaded_error"}}'), /instável/);
 });
 
+const SEM_HORA = 'O limite de uso do seu plano acabou por enquanto. Espere liberar e clique em Tentar de novo.';
+test('limite do plano com a hora em que libera: em pt-BR, em 24 horas, sem nada em inglês', () => {
+  const libera = m => { const r = mensagemAmigavel(m); assert.equal(mensagemAmigavel(r), r, 'read again from the disk, it stays the same'); return /^O limite de uso do seu plano acabou por enquanto\. Ele libera (.+)\. Depois disso, clique em Tentar de novo\.$/.exec(r)?.[1] ?? r; };
+  for (const [ingles, quando] of [
+    ["You've hit your 5-hour limit · resets 7:50pm (America/Sao_Paulo)", 'às 19h50'], ['You’ve hit your weekly limit · resets 7pm', 'às 19h'], ["You've hit your session limit · resets 9:05am (America/Sao_Paulo)", 'às 9h05'],
+    ["You've hit your Opus limit · resets 12am (America/Sao_Paulo)", 'à 0h'], ["You've hit your Sonnet limit · resets 12:30pm", 'às 12h30'], ["You've hit your limit · resets 1am", 'à 1h'], ["You've reached your weekly limit · resets 11 PM", 'às 23h'],
+    ["You've hit your weekly limit · resets Dec 29, 3pm (America/Sao_Paulo)", 'em 29/12, às 15h'], ["You've hit your weekly limit · resets Jan 2 at 12:15am", 'em 02/01, à 0h15'], ["You've hit your weekly limit · resets on December 29, 2026, 10am.", 'em 29/12, às 10h'],
+    ['5-hour limit reached ∙ resets 7pm', 'às 19h'], ['Claude usage limit reached. Your limit will reset at 7pm (America/Sao_Paulo).', 'às 19h'], ["You've hit your 5-hour limit · resets 7:50pm (America/Sao_Paulo)\n/upgrade to keep going", 'às 19h50'],
+  ]) assert.equal(libera(ingles), quando, ingles);
+});
+test('limite do plano sem hora, ou com uma que não dá pra entender: a frase de sempre', () => {
+  for (const m of ["You've hit your 5-hour limit", "You've hit your weekly limit · resets Monday 3pm", "You've hit your limit · resets in 3 hours", "You've hit your limit · resets 19:50", "You've hit your limit · resets 13pm", "You've hit your limit · resets 7:75pm", "You've hit your limit · resets Dec 45, 3pm", "You've hit your limit · resets tomorrow at 3pm", 'Claude AI usage limit reached|1796140000'])
+    assert.equal(mensagemAmigavel(m), SEM_HORA, m);
+  assert.equal(mensagemAmigavel('O corte passou do limite de 60 s.'), 'O corte passou do limite de 60 s.');
+});
+
 test('modelo grátis do OpenCode: não manda esperar, manda conectar um provedor', () => {
   const m = mensagemAmigavel('Free usage limit reached. Connect a provider or subscribe to OpenCode Go to keep going, or switch models.');
   assert.match(m, /modelos grátis do OpenCode/); assert.match(m, /provedor/); assert.doesNotMatch(m, /Espere/);

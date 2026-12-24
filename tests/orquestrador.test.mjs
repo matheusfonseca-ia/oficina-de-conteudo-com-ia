@@ -435,9 +435,9 @@ test('andamento de uma edição completa diz os passos, e o que já foi marcado 
   sala.diz({}); assert.deepEqual(o.andamento('a'), { progresso: 0.5, mensagem: 'Cortando' });
   for (const passo of ['transcricao', 'cortes', 'graficos', 'legendas']) { sala.diz({ passo, passos: ['transcricao', 'cortes', 'graficos', 'legendas'] }); o.andamento('a'); }
   assert.deepEqual(marcas(o.andamento('a')), ['Transcrição:feito', 'Cortes:feito', 'Gráficos:feito', 'Legendas:agora']);
-  // Back to fix a cut, and the list changes halfway: what was marked stays.
+  // Back to the cuts, and the list changes halfway: what was marked stays in it.
   sala.diz({ passo: 'cortes', passos: ['transcricao', 'cortes', 'som'], mensagem: 'Ajustando um corte' });
-  assert.deepEqual(marcas(o.andamento('a')), ['Transcrição:feito', 'Cortes:feito', 'Gráficos:feito', 'Legendas:agora', 'Som:falta']);
+  assert.deepEqual(marcas(o.andamento('a')), ['Transcrição:feito', 'Cortes:agora', 'Gráficos:feito', 'Legendas:feito', 'Som:falta']);
   assert.equal(o.andamento('a').mensagem, 'Ajustando um corte');
   sala.soltar('quebrou'); await o.esperarOcioso();
   // Tried again: a new edit starts with nothing marked.
@@ -586,9 +586,9 @@ test('tempo: segue a barra, só anda pra frente, e fechar no meio não perde nem
   const sala = motorNaMao(), m = comTempo({ edicao: sala.edicao }), diz = (progresso, passo) => { sala.diz({ progresso, passo }); return [marcas(o.andamento('v')).filter(x => !x.endsWith('falta')).join(' '), o.tempo('v').texto]; };
   let o = m.abrir(); m.nova('v'); o.cronometro.feitas.edicao = [{ ms: 40 * MIN, gravacaoSeg: 60 }]; o.evento('v', { tipo: 'escolhas-prontas' }); await respiro();
   assert.equal(o.tempo('v').texto, 'Faltam uns 40 min'); assert.deepEqual(diz(0.25, 'cortes'), ['Cortes:agora', 'Faltam uns 30 min']); m.anda(5); assert.deepEqual(diz(0.25, 'cortes'), ['Cortes:agora', 'Faltam uns 25 min']);
-  assert.deepEqual(diz(0.5, 'som'), ['Cortes:feito Som:agora', 'Faltam uns 20 min']); assert.deepEqual(diz(0.1, 'graficos'), ['Cortes:feito Gráficos:agora Som:feito', 'Faltam uns 20 min']); m.anda(10); // the bar went back: what it had reached counts
+  assert.deepEqual(diz(0.5, 'som'), ['Cortes:feito Som:agora', 'Faltam uns 20 min']); assert.deepEqual(diz(0.1, 'graficos'), ['Cortes:feito Gráficos:agora Som:feito', 'Faltam uns 20 min']); assert.deepEqual(diz(0.1, 'som'), ['Cortes:feito Gráficos:feito Som:agora', 'Faltam uns 20 min']); assert.equal(diz(0.1, 'graficos')[0], 'Cortes:feito Gráficos:agora Som:feito'); m.anda(10); // the bar went back: what it had reached counts
   const parar = o.pararTudo(); sala.soltar('fechada'); await parar; m.anda(600);
-  o = m.abrir(); o.retomar(); await respiro(); assert.equal(o.tempo('v').texto, 'Faltam uns 10 min', 'before the engine says anything'); m.anda(2); assert.deepEqual(diz(0.4, 'graficos'), ['Cortes:feito Gráficos:agora Som:feito', 'Faltam uns 8 min']);
+  o = m.abrir(); o.retomar(); await respiro(); assert.equal(o.tempo('v').texto, 'Faltam uns 10 min', 'before the engine says anything'); sala.diz({ progresso: 0.4 }); assert.deepEqual(marcas(o.andamento('v')).filter(x => !x.endsWith('falta')), ['Cortes:feito', 'Gráficos:agora', 'Som:feito'], 'which one is the current is remembered too'); m.anda(2); assert.deepEqual(diz(0.4, 'graficos'), ['Cortes:feito Gráficos:agora Som:feito', 'Faltam uns 8 min']);
   assert.equal(o.andamento('v').progresso, 0.5, 'the bar shows the furthest point too'); assert.deepEqual(diz(0.75, 'conferencia')[1], 'Faltam uns 10 min'); sala.diz({ progresso: 40 }); o.andamento('v'); assert.equal(o.tempo('v').texto, 'Faltam uns 10 min', 'a progress that is not one'); sala.soltar(); await o.esperarOcioso();
 });
 

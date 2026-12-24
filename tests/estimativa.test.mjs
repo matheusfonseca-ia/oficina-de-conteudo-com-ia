@@ -56,6 +56,14 @@ test('as edições de verdade: com a primeira como amostra, a segunda nunca prom
   for (const x of rever(edicao1, [{ ms: edicao1.ms, gravacaoSeg: edicao1.gravacaoSeg }])) assert.ok(!/demorando/.test(x.texto) && x.falta <= 2 * x.real + 5, `edição 1 aos ${x.s} s: ${x.falta.toFixed(1)}, e faltavam ${x.real.toFixed(1)}`);
 });
 
+test('a edição 4 de verdade, com as outras duas como amostra: começa perto de 25 min e só desce', () => {
+  const { edicao1, edicao2, edicao4 } = EDICOES, r = rever(edicao4, [edicao2, edicao1].map(({ ms, gravacaoSeg }) => ({ ms, gravacaoSeg })));
+  assert.equal(r[0].texto, 'Faltam uns 25 min');
+  // What the screen says: under the words, the number goes up by 17 s once (at 8:00, the bar moved after a slow scene).
+  const naTela = x => Number(/uns (\d+) min/.exec(x.texto)?.[1] ?? 1); r.slice(1).forEach((x, i) => assert.ok(naTela(x) <= naTela(r[i]), `aos ${x.s} s passou de "${r[i].texto}" pra "${x.texto}"`));
+  for (const x of r) assert.ok(!/demorando/.test(x.texto) && x.falta <= 2 * x.real + 5, `aos ${x.s} s: ${x.falta.toFixed(1)}, e faltavam ${x.real.toFixed(1)}`);
+});
+
 test('textoDoTempo', () => {
   assert.equal(textoDoTempo({ restanteMs: 0 }), 'Falta menos de 1 min');
   assert.equal(textoDoTempo({ restanteMs: 30e3 }), 'Falta menos de 1 min');
