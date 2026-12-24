@@ -17,7 +17,7 @@ import { arqPrevia, previaEm } from './lib/previa.mjs';
 import { PaineisMaquina } from './lib/painel-maquina.mjs';
 import { checarFerramentas } from './lib/checagem.mjs';
 import { agenteDaChecagem } from './lib/agente-runner.mjs';
-import { criarFicha, aplicar, podeCancelar, jaEditado } from './lib/ficha.mjs';
+import { criarFicha, aplicar, ehCarrossel, podeCancelar, jaEditado } from './lib/ficha.mjs';
 import { conferirLimites, conferirVideo, legendaDoPost } from './lib/publicar.mjs';
 import { lerCerebro, salvarPerfil } from './lib/cerebro.mjs';
 import { perfilParaFormulario } from './lib/perfil.mjs';
@@ -28,6 +28,13 @@ import { criarRotasIdeias } from './lib/rotas-ideias.mjs';
 import { BancoDeEstilos } from './lib/banco-de-estilos.mjs';
 import { Estilista } from './lib/estilista.mjs';
 import { criarRotasEstilos } from './lib/rotas-estilos.mjs';
+import { Marca } from './lib/marca.mjs';
+import { Fotos } from './lib/fotos.mjs';
+import { BancoDeEstilosDeCarrossel } from './lib/banco-de-estilos-de-carrossel.mjs';
+import { Desenhista } from './lib/desenhista.mjs';
+import { criarRotasDeEstilosDeCarrossel } from './lib/rotas-estilos-de-carrossel.mjs';
+import { Carrosseis } from './lib/carrosseis.mjs';
+import { criarRotasCarrossel } from './lib/rotas-carrossel.mjs';
 import { comOpcoes, opcoesDaPostagem } from './lib/postagem.mjs';
 import { Miniaturas, enviarVideo } from './lib/video.mjs';
 import { criarApify } from './lib/apify.mjs';
@@ -43,13 +50,14 @@ import { guardarUltimas, lerUltimas, aplicarMesmas } from './lib/mesmas-escolhas
 // What the page may ask for. The system events (`publicou`, `ler-numeros`, `cancelou-agendamento`) are NOT here:
 // only the clock and the cancel route send them. Cancelling is the route POST /api/videos/:id/cancelar.
 const EVENTOS_DO_DONO = new Set(['aprovou', 'revisar', 'tentar-de-novo', 'postado', 'pular', 'escolheu-referencia', 'republicar', 'postar-na-mao', 'voltar-pra-aprovacao', 'cancelou-edicao', 'voltar-pra-edicao',
-  'escolheu-legenda', 'recusou-legenda', 'recuperou-legenda', 'decidiu-aprendizado']);
+  'escolheu-legenda', 'recusou-legenda', 'recuperou-legenda', 'decidiu-aprendizado', 'recusou-carrossel']);
 // How each connection checks a key before saving it.
 const TESTAR_CHAVE = { postForMe: chave => criarPostForMe({ chave }).testar(), apify: chave => criarApify({ chave }).testar() };
 const SEM_CHAVE_POSTFORME = 'Conecte o Post for Me primeiro.';
 // A Post for Me call that hangs must not hold a page request forever (the client reads a timeout as "no connection").
 const TEMPO_CHAMADA_MS = 30_000;
 const LIMITE_IDEIA = 300;
+const MAIOR_IMAGEM = 20 * 1024 * 1024; // each kind of file has its own limit; this one only stops the absurd before it fills the disk
 const versao = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
 
 // relogio: `false` = the clock never starts (tests); an object = options for criarRelogio (interval, clock, client...).
@@ -67,6 +75,20 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
   const estilos = new BancoDeEstilos(config.dados);
   const estilista = new Estilista({ banco: estilos, store, config, limite: orquestrador.limites.edicao, runners: runners?.estilos });
   const rotasEstilos = criarRotasEstilos({ estilista });
+  // Carousels: the brand, the photos, the styles (drawn on the same queue that assembles the slides) and the slides of each one.
+  const marca = new Marca(config.dados), fotos = new Fotos({ dados: config.dados, config });
+  const desenhista = new Desenhista({ banco: new BancoDeEstilosDeCarrossel(config.dados), marca, fotos, cerebroDir: store.cerebroDir, config, limite: orquestrador.limites.carrossel, runners: { edicao: runners?.estiloDeCarrossel, renderizar: runners?.renderizar }, aoAprovar: () => orquestrador.acordar() });
+  const carrosseis = new Carrosseis({ store, desenhista, fotos, marca, cerebroDir: store.cerebroDir, renderizar: runners?.renderizar });
+  orquestrador.ligarCarrosseis({ carrosseis, desenhista, fotos, marca });
+  const rotasDeEstilosDeCarrossel = criarRotasDeEstilosDeCarrossel({ desenhista, marca, fotos }), rotasCarrossel = criarRotasCarrossel({ store, orquestrador, carrosseis, marca, pular: salasInativas(salas) });
+  // What the page needs to know of a carousel at every lap. One broken folder must not take the whole page down.
+  const doCarrossel = f => {
+    if (!ehCarrossel(f)) return {};
+    try {
+      const c = carrosseis.ler(f.id), capa = c?.slides[0] && carrosseis.imagem(f.id, c.slides[0].id);
+      return { capa: capa ? c.slides[0].id : null, capaEm: capa?.digital || null, imagens: f.etapa === 'aprovacao-pacote' ? { pendente: carrosseis.pendente(f.id, c), erro: carrosseis.erroDasImagens(f.id) } : null };
+    } catch (e) { console.error(`carrossel ${f.id}:`, e.message); return { capa: null, capaEm: null, imagens: null }; }
+  };
   const miniaturas = new Miniaturas();
   const mp4Final = id => path.join(store.pasta(id), 'edit', 'final.mp4');
   // When the video of this ficha was exported (null: there is none yet). The page uses it to ask for the right version of the picture.
@@ -91,6 +113,8 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
     orquestrador.retomar();
     pesquisador.retomar();
     estilista.retomar();
+    desenhista.retomar();
+    fotos.acordar();
     if (relogioOpcoes !== false) relogio.iniciar();
   };
 
@@ -133,14 +157,14 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
     return base ? base.slice(0, 120) + ext : '';
   };
   // Recebe o corpo da requisição num arquivo .parcial-* dentro de `pasta`. Devolve o caminho, ou null se o envio caiu.
-  const receber = async (req, res, pasta, nome) => {
+  const receber = async (req, res, pasta, nome, oQue = 'do vídeo') => {
     const parcial = path.join(pasta, `.parcial-${randomBytes(4).toString('hex')}-${nome}`);
     const w = fs.createWriteStream(parcial);
     try { await pipelineP(req, w); return parcial; }
     catch (e) {
       w.destroy(); fs.rmSync(parcial, { force: true });
       console.error('upload interrompido:', e.message);
-      if (!res.writableEnded && !res.destroyed) json(res, 500, { erro: 'O envio do vídeo foi interrompido. Tente de novo.' });
+      if (!res.writableEnded && !res.destroyed) json(res, 500, { erro: `O envio ${oQue} foi interrompido. Tente de novo.` });
       return null;
     }
   };
@@ -151,10 +175,25 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
     if (!EXTENSOES_VIDEO.includes(path.extname(nome).toLowerCase())) { json(res, 400, { erro: 'Esse arquivo não é um vídeo. Use MP4, MOV, MKV, WEBM ou M4V.' }); return null; }
     return nome;
   };
+  // Photos, logo and font: the kind is checked by the content, in lib/fotos.mjs and lib/marca.mjs.
+  const receberImagem = (req, res) => async pasta => {
+    if (Number(req.headers['content-length']) > MAIOR_IMAGEM) { req.resume(); throw Object.assign(new Error('Esse arquivo é grande demais.'), { status: 400 }); }
+    let nome = ''; try { nome = nomeSeguro(decodeURIComponent(req.headers['x-nome-arquivo'] || '')); } catch {}
+    const arquivo = await receber(req, res, pasta, 'envio', 'do arquivo'); return arquivo && { arquivo, nome };
+  };
   // Só a porta em que este servidor está escutando (outro serviço local não pode se passar por ele).
   const hostOk = req => {
     const porta = server.address()?.port;
     return !!porta && [`127.0.0.1:${porta}`, `localhost:${porta}`].includes(req.headers.host || '');
+  };
+
+  // The routes that may answer with a file. `v`: the version the page asked for; only then the browser may keep it.
+  const responder = (res, r, v) => {
+    if (res.headersSent || res.destroyed) return; // the sending dropped and the answer is already gone
+    if (r.dados) { res.writeHead(200, { 'content-type': r.tipo, 'content-length': r.dados.length, 'content-disposition': `attachment; filename="${r.nome}"`, 'cache-control': 'no-store' }); return res.end(r.dados); }
+    if (!r.arquivo) return json(res, r.status, r.corpo);
+    if (v && r.digital && v !== r.digital) return json(res, 404, { erro: 'Essa imagem já mudou.' });
+    return enviar(res, r.arquivo, { 'content-type': r.tipo, 'cache-control': v ? 'private, max-age=604800' : 'no-store', 'x-content-type-options': 'nosniff' });
   };
 
   const server = http.createServer(async (req, res) => {
@@ -168,15 +207,16 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
         return enviar(res, pagina, { 'content-type': 'text/html; charset=utf-8' });
       }
       if (req.method === 'GET' && url.pathname === '/api/estado') {
-        const fichas = store.listar().map(f => (orquestrador.naFila(f.id) ? { ...f, naFila: true } : f)), cerebro = lerCerebro(store.cerebroDir), ideias = pesquisador.resumo(), dosEstilos = estilista.resumo(), semanas = semanasComResumo(store.cerebroDir);
-        ideias.trabalhos.edicao = dosEstilos.trabalho; ideias.erros.edicao = dosEstilos.erro;
+        const fichas = store.listar().map(f => (orquestrador.naFila(f.id) ? { ...f, naFila: true } : f)), cerebro = lerCerebro(store.cerebroDir), ideias = pesquisador.resumo(), dosEstilos = estilista.resumo(), deCarrossel = desenhista.resumo(), estilosDeCarrossel = desenhista.banco.ler().estilos, semanas = semanasComResumo(store.cerebroDir);
+        ideias.trabalhos.edicao = deCarrossel.trabalho ? 'Desenhando o seu estilo de carrossel' : dosEstilos.trabalho; ideias.erros.edicao = dosEstilos.erro || deCarrossel.erro; ideias.novas.edicao = deCarrossel.novas;
         // notaEdicao: o recado da Edição pro dono (ex.: "a gravação não segue o roteiro"), mostrado enquanto ele assiste.
-        const videos = fichas.map(f => ({ ...f, andamento: orquestrador.andamento(f.id), painelUrl: paineis.aberto(f.id), trabalhando: orquestrador.ocupado(f.id), exportadoEm: exportadoEm(f.id), estiloSalvo: estilos.doVideo(f.id)?.id || null,
+        const videos = fichas.map(f => ({ ...f, andamento: orquestrador.andamento(f.id), painelUrl: paineis.aberto(f.id), trabalhando: orquestrador.ocupado(f.id), exportadoEm: exportadoEm(f.id), estiloSalvo: estilos.doVideo(f.id)?.id || null, ...doCarrossel(f),
           previaEm: f.etapa === 'aprovacao-video' ? previaEm(store.pasta(f.id)) : null,
           notaEdicao: f.etapa === 'aprovacao-video' ? (lerEstado(store.pasta(f.id))?.mensagem || null) : null }));
         return json(res, 200, { versao, salas: resumoDasSalas(salas, fichas.map(f => (orquestrador.previas.has(f.id) ? { ...f, etapa: 'editando' } : f)), ultimaChecagem, { resumos: semanas.length, ideias }), videos, checagem: ultimaChecagem,
           cerebro: { preenchido: cerebro.preenchido, completo: cerebro.completo }, inicio: inicio(cerebro),
-          ideias: { rev: pesquisador.rev, novas: ideias.novas }, estilos: { rev: estilista.rev, total: dosEstilos.total }, conexoes: estadoConexoes(config.dados),
+          ideias: { rev: pesquisador.rev, novas: ideias.novas }, estilos: { rev: estilista.rev, total: dosEstilos.total },
+          estilosDeCarrossel: { rev: desenhista.rev, total: estilosDeCarrossel.length, aprovados: estilosDeCarrossel.filter(e => e.versao).length }, fotos: { rev: fotos.rev }, conexoes: estadoConexoes(config.dados),
           avisos: relogio.avisos(), resumo: ultimoResumo(store.cerebroDir)?.semana || null, semanas,
           ultimasEscolhas: (u => (u ? { resumo: u.resumo } : null))(lerUltimas(config.dados)) });
       }
@@ -369,7 +409,7 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
         if (ev.tipo === 'aprovou' && ev.publicar && ficha.etapa === 'aprovacao-pacote') {
           const contas = Array.isArray(ev.publicar.contas) ? ev.publicar.contas.filter(c => c && typeof c.id === 'string') : [];
           const lista = opcoesDaPostagem(ficha.postagem), postagem = lista[ev.opcao] && !lista[ev.opcao].recusada ? comOpcoes(ficha.postagem, lista, ev.opcao) : ficha.postagem;
-          try { conferirLimites(legendaDoPost(postagem), contas); conferirVideo(pasta); }
+          try { conferirLimites(legendaDoPost(postagem), contas); if (ehCarrossel(ficha)) carrosseis.arquivos(id); else conferirVideo(pasta); }
           catch (e) { return json(res, 409, { erro: e.message }); }
         }
         // "Aprovar e usar como estilo": the script is kept as a model first, so a failure here approves nothing.
@@ -391,6 +431,8 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
       if (deIdeias) return json(res, deIdeias.status, deIdeias.corpo);
       const deEstilos = await rotasEstilos(req.method, url.pathname, () => corpo(req));
       if (deEstilos) return json(res, deEstilos.status, deEstilos.corpo);
+      const deCarrossel = await rotasCarrossel(req.method, url.pathname, () => corpo(req)) || await rotasDeEstilosDeCarrossel(req.method, url.pathname, () => corpo(req), receberImagem(req, res));
+      if (deCarrossel) return responder(res, deCarrossel, url.searchParams.get('v'));
       return json(res, 404, { erro: 'Não encontrado.' });
     } catch (e) { console.error(e); return json(res, 500, { erro: e.message }); }
   });
@@ -399,9 +441,9 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
   const fechar = () => {
     relogio.parar(); // also aborts the lap in progress (and the weekly summary it may be running)
     caixa.parar(); paineis.fecharTodos(); server.close(); server.closeAllConnections?.();
-    return Promise.all([orquestrador.pararTudo(), pesquisador.pararTudo(), estilista.pararTudo(), miniaturas.parar(), resumoEmAndamento]).then(() => {});
+    return Promise.all([orquestrador.pararTudo(), pesquisador.pararTudo(), estilista.pararTudo(), desenhista.pararTudo(), fotos.pararTudo(), carrosseis.pararTudo(), miniaturas.parar(), resumoEmAndamento]).then(() => {});
   };
-  return { server, orquestrador, pesquisador, estilista, caixa, paineis, relogio, iniciar, fechar };
+  return { server, orquestrador, pesquisador, estilista, desenhista, carrosseis, fotos, marca, caixa, paineis, relogio, iniciar, fechar };
 }
 
 function abrirNavegador(url) {

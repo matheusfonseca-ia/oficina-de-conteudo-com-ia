@@ -371,3 +371,44 @@ test('cancelar um vídeo que ainda está na fila da Edição tira ele da fila', 
   await o.esperarOcioso();
   assert.equal(chamadas.length, 1); assert.equal(store.carregar('b').etapa, 'cancelado');
 });
+
+// ---- carousels ----
+import { Carrosseis } from '../lib/carrosseis.mjs';
+import { Marca } from '../lib/marca.mjs';
+import { criarCarrossel } from '../lib/ficha.mjs';
+import { ESTILO_PRONTO, renderFalso } from './fixtures/carrossel.mjs';
+function comCarrosseis({ runners = {}, estilo = true } = {}) {
+  const POST = { opcoes: [{ angulo: 'a', titulo: 't', legenda: 'L', hashtags: [] }], horario: '2099-01-01T21:00:00.000Z', motivoHorario: '' }, m = montar({ postagem: async () => POST, ...runners }, {}), { store, o } = m;
+  let aprovado = estilo ? { id: 'e1', versao: 1, nome: 'Meu', pasta: ESTILO_PRONTO } : null; const desenhista = { padrao: () => aprovado, aprovado: () => aprovado, aprovar() { aprovado = { id: 'e1', versao: 1, nome: 'Meu', pasta: ESTILO_PRONTO }; o.acordar(); } };
+  const cs = new Carrosseis({ store, desenhista, fotos: null, marca: new Marca(store.dados), cerebroDir: store.cerebroDir, renderizar: renderFalso() }), nos = [];
+  o.runners.textoDoCarrossel = runners.textoDoCarrossel || (async ({ ficha }) => { cs.guardar(ficha.id, c => { c.slides = cs.comIds(c, [{ tipo: 'capa', campos: { titulo: `Capa ${c.revisao}` } }, { tipo: 'chamada', campos: { titulo: 'Fim', acao: 'Siga' } }]); }); return { carrossel: cs.resumo(ficha.id), semEstilo: !desenhista.padrao() }; });
+  o.runners.montagem = runners.montagem || (async ({ ficha, signal }) => { nos.push(ficha.id); if (!cs.ler(ficha.id).estilo) cs.usarEstilo(ficha.id, desenhista.padrao()); await cs.atualizar(ficha.id, { signal }); return { carrossel: cs.resumo(ficha.id) }; });
+  o.ligarCarrosseis({ carrosseis: cs, desenhista, fotos: null, marca: new Marca(store.dados) });
+  const novo = id => { fs.mkdirSync(store.pasta(id)); cs.criar(id, { de: 'tema', texto: 'x', objetivo: 'ensinar', chamada: { para: 'seguir', palavra: '' } }); return store.salvar(criarCarrossel({ id, tema: 'x' })); };
+  return { ...m, cs, desenhista, novo, nos, etapa: id => store.carregar(id).etapa };
+}
+test('carrossel anda sozinho do roteiro até a aprovação e só para lá', async () => {
+  const { o, novo, etapa, store } = comCarrosseis(); novo('c'); o.acordar(); await o.esperarOcioso(); assert.equal(etapa('c'), 'aprovacao-pacote'); assert.deepEqual(store.carregar('c').historico.map(h => h.etapa), ['roteiro', 'montando-carrossel', 'postagem', 'aprovacao-pacote']); assert.equal(store.carregar('c').carrossel.legendasVelhas, false);
+});
+test('montar carrossel não espera um vídeo que está editando', async () => {
+  let soltar; const { o, novo, nova, etapa } = comCarrosseis({ runners: { edicao: () => new Promise(r => { soltar = () => r({ sessao: 's' }); }) } }); nova('video', 'editando'); novo('c'); o.acordar(); await o.rodando.get('c'); while (o.rodando.has('c')) await o.rodando.get('c');
+  assert.equal(etapa('video'), 'editando'); assert.equal(etapa('c'), 'aprovacao-pacote'); soltar(); await o.pararTudo();
+});
+test('sem estilo: o texto sai, espera, e aprovar o estilo continua todos os que esperavam', async () => {
+  const { o, novo, etapa, desenhista } = comCarrosseis({ estilo: false }); novo('a'); novo('b'); o.acordar(); await o.esperarOcioso(); assert.deepEqual(['a', 'b'].map(etapa), ['esperando-estilo', 'esperando-estilo']); desenhista.aprovar(); await o.esperarOcioso(); assert.deepEqual(['a', 'b'].map(etapa), ['aprovacao-pacote', 'aprovacao-pacote']);
+});
+test('estilo aprovado enquanto o texto saía não deixa o carrossel parado', async () => {
+  const { o, novo, etapa, desenhista, cs } = comCarrosseis({ estilo: false }); const f = novo('a'), texto = o.runners.textoDoCarrossel; o.runners.textoDoCarrossel = async a => { const r = await texto(a); desenhista.aprovar(); return r; }; o.acordar(); await o.esperarOcioso(); assert.equal(etapa(f.id), 'aprovacao-pacote'); assert.ok(cs.ler('a').estilo);
+});
+test('pedido que falhou: desfazer devolve slides e legendas de antes', async () => {
+  const { o, novo, etapa, store, cs } = comCarrosseis(); novo('c'); o.acordar(); await o.esperarOcioso(); const textos = cs.ler('c').slides.map(s => s.campos), legendas = store.carregar('c').postagem; o.runners.montagem = async () => { throw new Error('usage limit reached'); };
+  o.pedirNosSlides('c', { texto: 'muda tudo' }); await o.esperarOcioso(); assert.ok(store.carregar('c').erro); assert.notDeepEqual(cs.ler('c').slides.map(s => s.campos), textos);
+  o.desfazer('c'); assert.equal(etapa('c'), 'aprovacao-pacote'); assert.equal(store.carregar('c').erro, null); assert.deepEqual(cs.ler('c').slides.map(s => s.campos), textos); assert.deepEqual(store.carregar('c').postagem, legendas); assert.equal(cs.pendente('c'), false);
+});
+test('desfazer com a sala trabalhando, ou pedido recusado, não perde o ponto de volta', async () => {
+  const { o, novo, cs } = comCarrosseis(); novo('c'); o.acordar(); await o.esperarOcioso(); o.pedirNosSlides('c', { texto: 'um' }); assert.throws(() => o.desfazer('c'), /trabalhando/); assert.throws(() => o.pedirNosSlides('c', { texto: 'dois' }), /trabalhando/); await o.esperarOcioso();
+  const antes = cs.json('c', 'antes.json'); assert.throws(() => o.pedirNosSlides('c', { texto: ' ' }), /Escreva/); assert.throws(() => o.trocarObjetivo('c', { objetivo: 'xx' }), /objetivo/); assert.deepEqual(cs.json('c', 'antes.json'), antes);
+});
+test('fechar no meio da montagem não é erro e continua ao abrir', async () => {
+  const { o, novo, etapa, store } = comCarrosseis({ runners: { montagem: ({ signal }) => new Promise((_, r) => signal.addEventListener('abort', () => r(signal.reason))) } }); novo('c'); o.acordar(); while (etapa('c') !== 'montando-carrossel' || !o.naVez.has('c')) await new Promise(r => setTimeout(r, 2)); await o.pararTudo(); assert.equal(etapa('c'), 'montando-carrossel'); assert.equal(store.carregar('c').erro, null);
+});
