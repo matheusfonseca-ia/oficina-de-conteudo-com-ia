@@ -1,6 +1,7 @@
 // The three made-up people of the acceptance (aceite-carrossel.mjs) and what each one asks for. Nobody here exists: what the pasted texts and the
 // video tell are cases in the person's own words, and the themes are open enough for the Oficina to find a real story on the web.
-//   estilo: the three of the 0.8.0, in "Meu estilo" · tweets: two by theme and one by pasted text · video, referencia: only one person has each
+//   estilo: the three of the 0.8.0, in "Meu estilo" · tweets: two by theme and one by pasted text · soTexto: two more by theme, of the person's everyday,
+//   only asked with --so-texto · video, referencia: only one person has each
 export function pessoas() {
   const semReferencias = { formatos: [], pessoas: [], edicao: [], estatico: [], carrossel: [] };
   return {
@@ -41,6 +42,10 @@ No terceiro mês a gente já mexia no fim de semana, que era o que faltava. Ela 
 
 É assim que eu trabalho no acompanhamento: são três meses, uma consulta por mês, e o plano muda conforme a sua semana muda. Se você sai às dez da noite, o plano sai às dez da noite também.` },
       ],
+      soTexto: [
+        { objetivo: 'vender', de: 'tema', texto: 'Por que a dieta que começa na segunda acaba na quarta', chamada: { para: 'direct' } },
+        { objetivo: 'ensinar', de: 'tema', texto: 'O que fazer quando a criança só quer comer a mesma coisa todo dia', chamada: { para: 'seguir' } },
+      ],
     },
     contabilidade: {
       perfil: { nome: 'Rafael Teste', email: 'rafael@example.com', instagram: 'rafael.contador.teste', quem: 'Sou contador e só atendo médicos.', empresa: 'Escritório de contabilidade pra médicos que dão plantão e atendem em clínica. Abro a empresa, cuido dos impostos e aviso antes de vencer.',
@@ -78,6 +83,10 @@ Depois disso eu montei uma folha com quatro colunas: onde foi o plantão, a data
 No ano seguinte ele me mandou a folha em março. Eram nove lugares. Não faltou nenhum papel.
 
 Eu uso essa folha com todo mundo que atendo. Quem quiser, eu mando.` },
+      ],
+      soTexto: [
+        { objetivo: 'contato', de: 'tema', texto: 'Por que médico que não esconde nada também cai na malha fina', chamada: { para: 'comentar', palavra: 'MALHA' } },
+        { objetivo: 'ensinar', de: 'tema', texto: 'O que custa deixar a papelada pra resolver depois', chamada: { para: 'salvar' } },
       ],
       // One carousel in the style made from the prints.
       referencia: { objetivo: 'ensinar', de: 'tema', texto: 'O que conferir no informe de rendimentos antes de mandar pro contador', chamada: { para: 'salvar' } },
@@ -118,6 +127,10 @@ Avisei que ia demorar. Demorou quase dois meses pra aparecer a primeira raiz, e 
 Hoje ela tem quatro vasos daquela mesma planta. Um está aqui na loja, do lado do caixa, com o nome dela na etiqueta.
 
 O que eu aprendi com a Dona Célia: dia de regar não existe. Cada planta tem a semana dela. Antes de molhar, põe o dedo na terra e pergunta.` },
+      ],
+      soTexto: [
+        { objetivo: 'ensinar', de: 'tema', texto: 'Por que tanta planta morre de excesso de cuidado', chamada: { para: 'salvar' } },
+        { objetivo: 'contato', de: 'tema', texto: 'A planta que você herdou de alguém e tem medo de perder', chamada: { para: 'direct' } },
       ],
       // A finished video, already exported: what she says in it (edit/transcricao.md) and the summary (edit/resumo.md).
       video: {

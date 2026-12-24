@@ -11,6 +11,9 @@
 //   node scripts/aceite-carrossel.mjs --pasta ~/aceite-0.9.0 --trocas                (plantas) on her first Tweet: "Buscar outra", "Contar outra história", the look to the style and back,
 //                                                                                    with "Desfazer". Makes the Tweet and the style if they are not there; the look goes twice to the style,
 //                                                                                    because "Desfazer" is one step. Her Tweet ends in "Meu estilo"; prontos/ keeps the one of before
+//   node scripts/aceite-carrossel.mjs --pasta ~/aceite-0.9.0-texto --tweets --so-texto   only the texts, cheap: the Tweets above and two more themes per person, stopped as soon as the
+//                                                                                    slides are written and checked in the pages. No image, assembling nor caption. To read:
+//                                                                                    prontos/<person>/<n>-<kind>/texto.md. Keep this folder for the texts: a run with images refuses it
 // Together with any of them:
 //   --so nutricionista,plantas   only these people (--referencia and --trocas go to the first one when their owner is not here; --video only has plantas)
 //   --teto-dolares 20            asks for nothing new (nor tries again) once the calls in --pasta, the ones of earlier runs included, add up to that at list price.
@@ -71,7 +74,7 @@ if (process.argv[2] === '--contar') {
 async function aceite() {
   const { criarServidor } = await import('../serve.mjs'), { loadConfig } = await import('../config.mjs'), { salvarPerfil } = await import('../lib/cerebro.mjs'), { BancoDeIdeias } = await import('../lib/banco-de-ideias.mjs');
   const { pessoas } = await import('./aceite-pessoas.mjs'), { BUSCA_FALSA, baixarSemInternet, lerPrints, printsFalsos, retrato, videoPronto } = await import('./aceite-materiais.mjs');
-  const { comoEsta, conferirNoDisco, gastoAteAgora, guardarCarrossel, lerJSON, min, montarLeitura, montarResumo, oQueMudou } = await import('./aceite-relatorio.mjs');
+  const { comoEsta, conferirNoDisco, gastoAteAgora, guardarCarrossel, guardarTexto, lerJSON, min, montarLeitura, montarResumo, oQueMudou } = await import('./aceite-relatorio.mjs');
   const tem = nome => process.argv.includes(nome), opcao = nome => { const v = tem(nome) ? process.argv[process.argv.indexOf(nome) + 1] : null; return v && !v.startsWith('--') ? v : null; };
   const desistir = motivo => { console.error(motivo); process.exit(2); };
 
@@ -79,6 +82,8 @@ async function aceite() {
   const teto = tem('--teto-dolares') ? Number(opcao('--teto-dolares')) : null; if (teto !== null && !(teto > 0)) desistir('Escreva o teto em dólares, assim: --teto-dolares 20');
   const refazer = tem('--refazer') ? (opcao('--refazer') || '').split(',').map(Number) : []; if (refazer.some(n => !(Number.isInteger(n) && n > 0))) desistir('Diga qual carrossel refazer, assim: --refazer 2 (ou --refazer 1,2,3)');
   if (tem('--video') && !so.includes('plantas')) desistir('O vídeo pronto é o da plantas: tire o --so ou ponha ela nele.');
+  // Only the texts of the Tweets. A folder of texts would have all of them assembled by the next run, whatever its ceiling: it is refused.
+  const soTexto = tem('--so-texto'); if (soTexto && (!tem('--tweets') || ['--video', '--referencia', '--trocas', '--so-estilos', '--refazer-legendas'].some(tem))) desistir('O --so-texto é só dos Tweets: use com --tweets, e sem --video, --referencia, --trocas, --so-estilos nem --refazer-legendas.');
   // Which group goes to whom. Without any option, the three carousels of the 0.8.0.
   const de = nome => (so.includes(nome) ? nome : so[0]), dono = { video: tem('--video') ? 'plantas' : null, referencia: tem('--referencia') ? de('contabilidade') : null, trocas: tem('--trocas') ? de('plantas') : null };
   const osDeHoje = !['--tweets', '--video', '--referencia', '--trocas', '--so-estilos', '--refazer', '--refazer-legendas'].some(tem), praTodos = osDeHoje || ['--tweets', '--so-estilos', '--refazer', '--refazer-legendas'].some(tem);
@@ -86,6 +91,7 @@ async function aceite() {
 
   let base = path.resolve(opcao('--pasta') || fs.mkdtempSync(path.join(os.tmpdir(), 'ofc-aceite-')));
   if (['.oficina-de-conteudo', '.maquina-de-edicao', '.claude'].some(d => `${base}${path.sep}`.startsWith(path.join(os.homedir(), d) + path.sep))) desistir('Escolha outra --pasta: essa é a dos dados de verdade.');
+  if (!soTexto && nomes.some(n => lerJSON(path.join(base, n, 'aceite.json'), null)?.carrosseis?.some(c => c.texto && !c.ms))) desistir('Essa pasta é de uma rodada só de texto (--so-texto). Escolha outra --pasta pra rodada com imagens.');
   fs.mkdirSync(base, { recursive: true }); base = fs.realpathSync(base); console.log(`Resultados em ${base}`); // the real path: the counter compares it with the folder of each call
   const skills = path.join(base, 'skills'); fs.rmSync(path.join(skills, MOTOR), { recursive: true, force: true }); fs.cpSync(path.join(RAIZ, 'motor', MOTOR), path.join(skills, MOTOR), { recursive: true });
   if (falso) { Object.assign(process.env, { OFC_TEST_CARROSSEL: BUSCA_FALSA, OFC_TEST_DOLARES: '0.05' }); if (dono.referencia) prints ||= lerPrints(printsFalsos(path.join(base, 'prints-falsos'))); }
@@ -103,13 +109,16 @@ async function aceite() {
   const apps = new Set(); let saindo = false;
   for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => { if (saindo) return; saindo = true; console.log('\nParando. O mesmo comando continua de onde parou.'); Promise.allSettled([...apps].map(a => a.fechar())).finally(() => { relatar(); process.exit(130); }); });
 
+  // In place of the assembling and of the captions: whoever got there has the text ready. It ends when the Oficina closes, and the ficha stays where it is.
+  const naoFazer = ({ signal }) => new Promise((_, nao) => { const sair = () => nao(signal.reason); if (signal.aborted) sair(); else signal.addEventListener('abort', sair, { once: true }); });
+
   async function umaPessoa(nome) {
     const pessoa = todas[nome], dados = path.join(base, nome), registro = path.join(dados, 'chamadas.jsonl'), arqAndamento = path.join(dados, 'aceite.json'), prontos = path.join(base, 'prontos', nome), maquina = path.join(dados, 'maquina');
     fs.mkdirSync(maquina, { recursive: true });
     const claude = falso ? { comando: process.execPath, antes: [path.join(RAIZ, 'tests/fixtures/claude-falso.mjs')] } : { comando: 'claude', antes: [] };
     const config = loadConfig({ OFC_DATA: dados, OFC_SKILLS: skills, OFC_MAQUINA: maquina, OFC_CLAUDE_COMMAND: process.execPath, OFC_CLAUDE_PREFIX_ARGS: JSON.stringify([AQUI, '--contar', registro, claude.comando, JSON.stringify(claude.antes), skills]) });
     salvarPerfil(path.join(dados, 'cerebro'), pessoa.perfil); new BancoDeIdeias(dados).salvarPastas([{ nome: 'Geral', sobre: '' }]);
-    const app = criarServidor({ config, checagem: () => ({ ok: true, mensagem: null, itens: [] }), intervaloCaixa: 0, relogio: false, runners: falso ? { baixarImagem: baixarSemInternet } : undefined }), { store } = app.orquestrador, { banco } = app.desenhista;
+    const app = criarServidor({ config, checagem: () => ({ ok: true, mensagem: null, itens: [] }), intervaloCaixa: 0, relogio: false, runners: falso || soTexto ? { ...(falso && { baixarImagem: baixarSemInternet }), ...(soTexto && { montagem: naoFazer, postagem: naoFazer }) } : undefined }), { store } = app.orquestrador, { banco } = app.desenhista;
     apps.add(app); await new Promise(r => app.server.listen(0, '127.0.0.1', r));
     const url = `http://127.0.0.1:${app.server.address().port}`, pedir = async (metodo, caminho, corpo, cabecalho = { 'content-type': 'application/json' }) => {
       const r = await fetch(url + caminho, { method: metodo, headers: { 'x-oficina': '1', ...cabecalho }, body: corpo === undefined ? undefined : Buffer.isBuffer(corpo) ? corpo : JSON.stringify(corpo) }), j = await r.json();
@@ -125,11 +134,12 @@ async function aceite() {
     const catalogo = [
       ...pessoa.estilo.map((p, i) => ({ grupo: 'estilo', chave: `estilo-${i + 1}`, tipo: p.objetivo, corpo: () => p })),
       ...pessoa.tweets.map((p, i) => ({ grupo: 'tweets', chave: `tweets-${i + 1}`, tipo: `tweet-${p.objetivo}-${p.de}`, corpo: () => ({ ...p, visual: 'tweet' }) })),
+      ...pessoa.soTexto.map((p, i) => ({ grupo: 'so-texto', chave: `tweets-${pessoa.tweets.length + i + 1}`, tipo: `tweet-${p.objetivo}-${p.de}`, corpo: () => ({ ...p, visual: 'tweet' }) })),
       ...(pessoa.video?.carrosseis || []).map((p, i) => ({ grupo: 'video', chave: `video-${i + 1}`, tipo: `video-${p.visual}`, corpo: () => ({ ...p, videoId: video() }) })),
       { grupo: 'referencia', chave: 'referencia', tipo: 'referencia', corpo: () => pessoa.referencia || pessoa.estilo.find(p => p.de === 'tema') },
     ];
     const refeito = chave => refazer.some(n => andamento.carrosseis[n - 1]?.chave === chave); // --refazer: these are asked for again, in the same place
-    const feito = chave => andamento.carrosseis.find(c => c.chave === chave && c.id), visualDo = item => (['tweets'].includes(item.grupo) || item.tipo === 'video-tweet' ? 'tweet' : 'estilo');
+    const feito = chave => andamento.carrosseis.find(c => c.chave === chave && c.id), visualDo = item => (['tweets', 'so-texto'].includes(item.grupo) || item.tipo === 'video-tweet' ? 'tweet' : 'estilo');
     const vivo = setInterval(() => {}, 1000);
 
     async function guardar(c) {
@@ -168,6 +178,7 @@ async function aceite() {
           if (acabou.has(c.id)) continue;
           const f = store.carregar(c.id); if (!f) { c.erro = 'A pasta deste carrossel não existe mais.'; anotar(); acabou.add(c.id); continue; }
           if (c.passos.at(-1)?.etapa !== f.etapa) { c.passos.push({ etapa: f.etapa, em: Date.now() }); anotar(); dizer(nome, `${c.pasta}: ${f.etapa}`); }
+          if (soTexto && !f.erro && f.etapa !== 'roteiro') { acabou.add(c.id); delete c.erro; c.texto ??= Date.now() - c.inicio; Object.assign(c, guardarTexto({ app, id: c.id, destino: path.join(prontos, c.pasta) })); anotar(); relatar(); continue; }
           if (f.erro) { if (!await tentar(c.pasta, f.erro.mensagem, () => app.orquestrador.evento(c.id, { tipo: 'tentar-de-novo' }))) { c.erro = f.erro.mensagem; anotar(); acabou.add(c.id); } }
           else if (f.etapa === 'aprovacao-pacote') {
             if (app.orquestrador.ocupado(c.id) || (app.carrosseis.pendente(c.id) && !app.carrosseis.erroDasImagens(c.id))) continue;
@@ -184,11 +195,11 @@ async function aceite() {
 
     // ---- the carousels, with the style of the person when some of them needs it ----
     async function osCarrosseis() {
-      const quero = { estilo: osDeHoje, tweets: tem('--tweets'), video: dono.video === nome }, fila = catalogo.filter(x => quero[x.grupo] && !feito(x.chave));
+      const quero = { estilo: osDeHoje, tweets: tem('--tweets'), 'so-texto': soTexto, video: dono.video === nome }, fila = catalogo.filter(x => quero[x.grupo] && !feito(x.chave));
       for (const n of refazer) if (!andamento.carrosseis[n - 1]) dizer(nome, `não tem o carrossel ${n} pra refazer`);
-      fila.push(...catalogo.filter(x => x.grupo !== 'referencia' && refeito(x.chave) && !fila.includes(x)));
+      fila.push(...catalogo.filter(x => x.grupo !== 'referencia' && refeito(x.chave) && !fila.includes(x) && (!soTexto || visualDo(x) === 'tweet')));
       if (dono.trocas === nome && !feito('tweets-1') && !fila.some(x => x.chave === 'tweets-1')) fila.push(catalogo.find(x => x.chave === 'tweets-1'));
-      const deles = () => andamento.carrosseis.filter(c => c.id && c.chave !== 'referencia' && !c.trocas && !fila.some(x => x.chave === c.chave));
+      const deles = () => andamento.carrosseis.filter(c => c.id && c.chave !== 'referencia' && !c.trocas && (!soTexto || c.visual === 'tweet') && !fila.some(x => x.chave === c.chave));
       const precisa = tem('--so-estilos') || (dono.trocas === nome && !app.desenhista.padrao()) || fila.some(x => visualDo(x) === 'estilo') || deles().some(c => c.visual !== 'tweet' && !c.ms);
       await usarPadrao(andamento.estilo);
       // The first carousel is asked right after the style, as whoever is in a hurry does; the others wait their turn.
@@ -197,6 +208,7 @@ async function aceite() {
       if (andamento.estilo && !app.desenhista.aprovado(andamento.estilo.id) && app.desenhista.padrao()) { await acompanhar({ estilo: andamento.estilo }); await usarPadrao(andamento.estilo); }
       if (tem('--refazer-legendas')) for (const c of deles()) if (store.carregar(c.id)?.etapa === 'aprovacao-pacote' && podePedir(nome, `as legendas de ${c.pasta}`)) await pedir('POST', rota(c.id, 'legendas'), {});
       await acompanhar({ fila, deles, estilo: andamento.estilo });
+      if (soTexto) return;
       for (const c of deles()) if (c.ms && !c.erro) await guardar(c);
       if (andamento.estilo) guardarEstilo(andamento.estilo, 'estilo');
     }

@@ -2,7 +2,8 @@
 // leitura.html. The two reports are made from the folders alone, so they always have everything that is in --pasta, also from earlier runs.
 import fs from 'node:fs';
 import path from 'node:path';
-import { ehDaWeb, visualDe } from '../lib/carrossel.mjs';
+import { historiaEmTexto } from '../lib/apuracao.mjs';
+import { ehDaWeb, textoDaChamada, visualDe } from '../lib/carrossel.mjs';
 import { opcoesDaPostagem } from '../lib/postagem.mjs';
 
 export const lerJSON = (arq, senao) => { try { return JSON.parse(fs.readFileSync(arq, 'utf8')); } catch { return senao; } };
@@ -44,6 +45,7 @@ const NOMES = { visual: 'o visual', objetivo: 'o objetivo', chamada: 'a chamada'
 export const oQueMudou = (antes, depois) => Object.keys(NOMES).filter(k => JSON.stringify(antes[k]) !== JSON.stringify(depois[k])).map(k => NOMES[k]);
 
 // ---- one carousel, in its folder ----
+const conferenciaDe = c => c.conferencia && { falhou: c.conferencia.passo === 'falhou', achados: (c.conferencia.achados || []).map(({ slide, ...a }) => ({ slide: c.slides.findIndex(s => s.id === slide) + 1, ...a })) };
 // `v`: what GET /api/carrosseis/:id answers. → the numbers of it, and what is wrong
 export function guardarCarrossel({ app, id, v, destino }) {
   const cs = app.carrosseis, c = cs.exigir(id), ficha = app.orquestrador.store.carregar(id), problemas = conferirNoDisco(app, id), daWeb = [];
@@ -62,13 +64,27 @@ export function guardarCarrossel({ app, id, v, destino }) {
   if (legendas.length < 3) problemas.push(`são ${legendas.length} legendas, e não 3`);
   if (v.visual === 'tweet' && v.historia && !v.fatos.length) problemas.push('conta uma história sem nenhum fato com link');
   // Everything the pages were found not to say, solved or not; what nobody solved is also a warning of its slide.
-  const conferencia = c.conferencia && { falhou: c.conferencia.passo === 'falhou', achados: (c.conferencia.achados || []).map(({ slide, ...a }) => ({ slide: c.slides.findIndex(s => s.id === slide) + 1, ...a })) };
+  const conferencia = conferenciaDe(c);
   gravarJSON(path.join(destino, 'carrossel.json'), { tema: ficha.tema, de: c.de, assunto: c.assunto, pedido: cs.origem(id), visual: v.visual, objetivo: v.objetivo, chamada: v.chamada, estilo: v.estilo?.nome ?? null, historia: v.historia, recado: v.recado, conferencia, jeito: c.jeito ?? null,
     slides: v.slides.map(s => ({ tipo: s.tipo, campos: s.campos, foto: s.foto, segunda: s.segunda?.foto ?? null, fotoSua: s.fotoSua, desenho: s.desenho, avisos: s.avisos })), postagem: ficha.postagem });
   // The words of each page, which the screen never gets, go along: whoever checks the facts starts from them.
   const trechos = new Map((cs.fatos(id)?.fatos || []).map(f => [`${f.fato}\n${f.link}`, f.trecho])); gravarJSON(path.join(destino, 'fatos.json'), v.fatos.map(f => ({ ...f, trecho: trechos.get(`${f.fato}\n${f.link}`) }))); gravarJSON(path.join(destino, 'imagens.json'), daWeb);
   fs.writeFileSync(path.join(destino, 'legendas.md'), legendas.map((o, i) => `## ${i + 1}. ${o.angulo || o.titulo || 'Legenda'}\n\n${o.legenda}\n\n${(o.hashtags || []).join(' ')}\n`).join('\n'));
   return { visual: v.visual, slides: v.slides.length, avisos: v.slides.reduce((n, s) => n + s.avisos.length, 0), fatos: v.fatos.length, achados: conferencia?.achados.length ?? null, lembretes: v.slides.filter(s => s.fotoSua).length, imagens: daWeb.filter(i => i.uso === 'no slide').length, medicao: c.medicao, problemas };
+}
+
+// Only the text, before any image (--so-texto): what there is to read, in one file, and the facts as above. → the numbers of it
+export function guardarTexto({ app, id, destino }) {
+  const cs = app.carrosseis, c = cs.exigir(id), f = cs.fatos(id), ficha = app.orquestrador.store.carregar(id), fatos = f?.fatos || [], conferencia = conferenciaDe(c), partes = [`# ${ficha.tema}`, [c.objetivo, textoDaChamada(c.chamada), `${c.slides.length} slides`, c.jeito?.entrada && `capa pedida: ${c.jeito.entrada}`].filter(Boolean).join(' · ')], por = (titulo, ...l) => partes.push(`## ${titulo}`, ...l);
+  if (c.recado) partes.push(`Recado na tela: ${c.recado}`);
+  por('Slides', ...c.slides.flatMap((s, i) => [`### ${i + 1}`, Object.values(s.campos).flat().filter(Boolean).join('\n\n')]));
+  if (c.de === 'texto') por('O que o dono escreveu', cs.origem(id));
+  if (f?.achou) por('A história', historiaEmTexto(f));
+  if (f?.candidatas?.length) por('Candidatas', f.candidatas.map((x, i) => `${i + 1}. ${x}`).join('\n'));
+  if (fatos.length) por(f.achou ? 'Fatos' : 'Fatos de apoio', fatos.map((x, i) => `${i + 1}. ${x.fato}\n   ${x.link}${x.trecho ? `\n   Na página: ${x.trecho}` : ''}`).join('\n'));
+  if (conferencia) por('Conferência nas páginas', conferencia.falhou ? 'Não deu pra conferir.' : conferencia.achados.map(a => `- Slide ${a.slide || 'que saiu'}, ${a.gravidade}: “${a.frase}” ${a.oQueAPaginaDiz ? `A página diz: ${a.oQueAPaginaDiz}` : 'Nenhuma página fala disso.'}`).join('\n') || 'Nada a corrigir.');
+  fs.mkdirSync(destino, { recursive: true }); fs.writeFileSync(path.join(destino, 'texto.md'), `${partes.join('\n\n')}\n`); gravarJSON(path.join(destino, 'fatos.json'), fatos);
+  return { slides: c.slides.length, fatos: fatos.length, achados: conferencia?.achados.length ?? null };
 }
 
 // ---- the accounts ----
@@ -82,7 +98,8 @@ function linhasDe(base, nome, a) {
   for (const [chave, e] of [['estilo', a.estilo], ['estilo-referencia', a.referencia]]) if (e) por(chave, `${chave === 'estilo' ? 'estilo' : 'estilo a partir dos prints'} ${e.nome || ''}`.trim(), e.ms, da(e.id));
   for (const c of a.carrosseis || []) {
     const dele = da(c.id), trocas = c.trocas || [], daTroca = x => trocas.find(t => Date.parse(x.em) >= t.inicio && Date.parse(x.em) <= (t.fim || Infinity));
-    por(c.chave, `${c.pasta}: ${c.slides || 0} slides, ${c.fatos ?? 0} fato(s)${c.achados != null ? `, ${c.achados} achado(s) na conferência` : ''}, ${c.imagens ?? 0} imagem(ns), ${c.avisos ?? '-'} aviso(s)${c.lembretes ? `, ${c.lembretes} lembrete(s) de foto` : ''}`, c.ms, dele.filter(x => !daTroca(x)));
+    const soTexto = c.texto && !c.ms;
+    por(c.chave, `${c.pasta}: ${c.slides || 0} slides, ${c.fatos ?? 0} fato(s)${c.achados != null ? `, ${c.achados} achado(s) na conferência` : ''}${soTexto ? ', só o texto' : `, ${c.imagens ?? 0} imagem(ns), ${c.avisos ?? '-'} aviso(s)${c.lembretes ? `, ${c.lembretes} lembrete(s) de foto` : ''}`}`, c.ms || c.texto, dele.filter(x => !daTroca(x)));
     for (const t of trocas) por(`${c.chave}/${t.nome}`, `${c.pasta}, ${t.titulo}`, t.levou, dele.filter(x => daTroca(x) === t), !!t.fim && !t.erro);
   }
   const outras = chamadas.filter(x => !contadas.has(x)); if (outras.length) por('resto', 'fotos, refeitos e o resto', null, outras, true);
@@ -143,6 +160,10 @@ ${c.recado ? `<p class="recado">Recado na tela: ${esc(c.recado)}</p>` : ''}${(pr
 <aside><h4>Fatos</h4>${c.historia ? `<p><i>${esc(c.historia)}</i></p>` : ''}${fatos.length ? `<ol>${fatos.map(f => `<li>${esc(f.fato)}<br>${link(f.link, f.pagina || f.link)}<br><small>${esc(f.link)}</small></li>`).join('')}</ol>` : '<p>Sem fatos da internet.</p>'}${conferidos(c.conferencia)}</aside></div>
 <details><summary>Legendas (${legendas.length})</summary>${legendas.map(o => `<article><b>${esc(o.angulo || o.titulo)}</b><p>${emNegrito(o.legenda)}</p><p>${esc((o.hashtags || []).join(' '))}</p></article>`).join('')}</details>${extra}</section>`;
 }
+function soOTexto(base, rel, titulo, contas) {
+  let t; try { t = fs.readFileSync(path.join(base, rel, 'texto.md'), 'utf8'); } catch { return ''; }
+  return `<section class="carrossel"><h3>${esc(titulo)}</h3><p class="dados">Só o texto · ${esc(contas)}</p><p class="texto">${emNegrito(t)}</p></section>`;
+}
 function umEstilo(base, rel, titulo, contas, problemas) {
   const dir = path.join(base, rel); if (!fs.existsSync(dir)) return '';
   const fila = (sub, nome) => { const l = listar(path.join(dir, sub), /\.(png|jpe?g|webp)$/i); return l.length ? `<p>${nome}</p><div class="slides">${l.map(n => { const src = esc(nosPedacos(`${rel}/${sub}/${n}`)); return `<figure><a href="${src}" target="_blank"><img src="${src}" alt="" loading="lazy"></a><figcaption><small>${esc(n)}</small></figcaption></figure>`; }).join('')}</div>` : ''; };
@@ -154,7 +175,7 @@ export function montarLeitura({ base, nomes, pessoas, falso = false }) {
     const contas = new Map(linhasDe(base, nome, a).map(x => [x.chave, x])), dele = `prontos/${nome}`;
     return `<h2>${esc(nome)}</h2><p>${esc(pessoas[nome].perfil.quem)} ${esc(pessoas[nome].perfil.empresa)}</p>
 ${a.estilo ? umEstilo(base, `${dele}/estilo`, `Estilo ${a.estilo.nome || ''}`, contasEm(contas.get('estilo'))) : ''}${a.referencia ? umEstilo(base, `${dele}/estilo-referencia`, `Estilo a partir dos prints ${a.referencia.nome || ''}`, contasEm(contas.get('estilo-referencia')), a.referencia.problemas) : ''}
-${(a.carrosseis || []).map(c => umCarrossel(base, `${dele}/${c.pasta}`, c.pasta, contasEm(contas.get(c.chave)), c.problemas, (c.trocas || []).map(t => `<details class="troca"><summary>${esc(t.titulo)}: ${t.erro ? 'parou com erro' : !t.fim ? 'não terminou' : t.problemas.length ? `${t.problemas.length} problema(s)` : 'certo'}</summary><p>${esc(t.resultado || '')}</p>${umCarrossel(base, `${dele}/${c.pasta}/trocas/${t.pasta}`, t.titulo, contasEm(contas.get(`${c.chave}/${t.nome}`)), t.problemas) || t.problemas.map(p => `<p class="erro">${esc(p)}</p>`).join('')}</details>`).join('')) || `<section class="carrossel"><h3>${esc(c.pasta)}</h3><p class="erro">Não ficou pronto. ${esc(c.erro || '')}</p></section>`).join('\n')}`;
+${(a.carrosseis || []).map(c => umCarrossel(base, `${dele}/${c.pasta}`, c.pasta, contasEm(contas.get(c.chave)), c.problemas, (c.trocas || []).map(t => `<details class="troca"><summary>${esc(t.titulo)}: ${t.erro ? 'parou com erro' : !t.fim ? 'não terminou' : t.problemas.length ? `${t.problemas.length} problema(s)` : 'certo'}</summary><p>${esc(t.resultado || '')}</p>${umCarrossel(base, `${dele}/${c.pasta}/trocas/${t.pasta}`, t.titulo, contasEm(contas.get(`${c.chave}/${t.nome}`)), t.problemas) || t.problemas.map(p => `<p class="erro">${esc(p)}</p>`).join('')}</details>`).join('')) || (c.texto && soOTexto(base, `${dele}/${c.pasta}`, c.pasta, contasEm(contas.get(c.chave)))) || `<section class="carrossel"><h3>${esc(c.pasta)}</h3><p class="erro">Não ficou pronto. ${esc(c.erro || '')}</p></section>`).join('\n')}`;
   }).join('\n');
   fs.writeFileSync(path.join(base, 'leitura.html'), `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Leitura do aceite</title><style>
 body{font:16px/1.5 system-ui,sans-serif;margin:0;padding:24px;background:#f4f4f2;color:#1b1b1b}h2{margin:48px 0 4px;font-size:28px}h3{margin:0;font-size:20px}h4{margin:0 0 8px}a{color:#0b57a4}
@@ -162,6 +183,6 @@ body{font:16px/1.5 system-ui,sans-serif;margin:0;padding:24px;background:#f4f4f2
 .slides{display:flex;gap:16px;overflow-x:auto;padding-bottom:12px;align-items:flex-start}figure{margin:0;flex:0 0 300px}figure>a>img,.sem{width:300px;aspect-ratio:4/5;object-fit:contain;border:1px solid #ddd;border-radius:6px;background:#eee;display:block}
 figcaption p{margin:8px 0;overflow-wrap:anywhere}.origem{display:flex;gap:8px;font-size:13px}.origem img{width:64px;height:64px;object-fit:cover;border-radius:4px}.origem span{min-width:0;overflow-wrap:anywhere}
 aside{border-left:3px solid #ddd;padding-left:16px;font-size:14px;overflow-wrap:anywhere}aside ol{padding-left:20px}aside li{margin-bottom:10px}.aviso,.recado{background:#fff3d6;padding:6px 10px;border-radius:6px;font-size:14px}.lembrete{background:#e4eefb;padding:6px 10px;border-radius:6px;font-size:14px}.erro{background:#ffdfdb;padding:6px 10px;border-radius:6px}
-details{margin:10px 0}summary{cursor:pointer;font-weight:600}article{border-top:1px solid #eee;padding:10px 0;max-width:720px}.troca{border-top:1px solid #ddd;padding-top:10px}@media(max-width:900px){.corpo{grid-template-columns:1fr}}
+details{margin:10px 0}summary{cursor:pointer;font-weight:600}article{border-top:1px solid #eee;padding:10px 0;max-width:720px}.texto{max-width:720px;overflow-wrap:anywhere}.troca{border-top:1px solid #ddd;padding-top:10px}@media(max-width:900px){.corpo{grid-template-columns:1fr}}
 </style></head><body><h1>Leitura do aceite</h1>${falso ? '<p class="erro">Rodada com o Claude falso: serve só pra testar o roteiro.</p>' : ''}<p>Confira cada fato no link, veja se a imagem tem a ver com o texto e leia tudo em voz alta. Clique num slide pra ver grande.</p>${partes}</body></html>\n`);
 }
