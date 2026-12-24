@@ -73,7 +73,7 @@ test('aprovado pra postar na mão ainda volta, até marcar "Já postei"', () => 
 });
 test('vídeo não ganha os eventos do carrossel, carrossel não ganha os do vídeo', () => {
   assert.throws(() => aplicar(video('aprovacao-pacote'), { tipo: 'recusou-carrossel' }));
-  for (const tipo of ['pedir-nos-slides', 'buscar-imagem', 'trocou-objetivo', 'refazer-legendas', 'mudou-slides', 'desfez', 'estilo-aprovado']) assert.throws(() => aplicar(video('aprovacao-pacote'), { tipo, texto: 'x', carrossel: r }), /carrossel/);
+  for (const tipo of ['pedir-nos-slides', 'buscar-imagem', 'trocou-objetivo', 'refazer-legendas', 'mudou-slides', 'desfez', 'estilo-aprovado', 'virou-tweet']) assert.throws(() => aplicar(video('aprovacao-pacote'), { tipo, texto: 'x', carrossel: r }), /carrossel/);
   assert.throws(() => aplicar(video('pronto-pra-postar'), { tipo: 'voltar-pra-aprovacao' }));
   assert.throws(() => aplicar(emRoteiro, { tipo: 'pular', sala: 'postagem' }), /única aprovação/);
   assert.throws(() => aplicar(emRoteiro, { tipo: 'pular', sala: 'roteiro' }));
@@ -92,4 +92,8 @@ test('buscar outra imagem: vai direto pra montagem e volta pra aprovação com a
   const volta = concluir(f, { carrossel: r }); assert.equal(volta.etapa, 'aprovacao-pacote'); assert.equal(volta.buscaDeImagem, null); assert.deepEqual(volta.postagem, aprovando.postagem);
   const caiu = aplicar(f, { tipo: 'falhou', mensagem: 'limite' }); assert.deepEqual(aplicar(caiu, { tipo: 'tentar-de-novo' }).buscaDeImagem, f.buscaDeImagem); assert.equal(aplicar(caiu, { tipo: 'desfez', carrossel: r, postagem: aprovando.postagem }).buscaDeImagem, null);
   assert.throws(() => aplicar(aprovando, { tipo: 'buscar-imagem', slide: 's3', texto: ' ' }), /Escreva o que/); assert.throws(() => aplicar(emRoteiro, { tipo: 'buscar-imagem', slide: 's3', texto: 'x' }), /tela de aprovação/);
+});
+test('quem espera um estilo pode virar Tweet: volta pro Roteiro, e só dali', () => {
+  const espera = concluir(emRoteiro, { carrossel: r, semEstilo: true }), f = aplicar(espera, { tipo: 'virou-tweet' }); assert.equal(f.etapa, 'roteiro'); assert.equal(f.carrossel, null, 'o resumo era dos slides de antes'); assert.ok(emTrabalho(f));
+  for (const x of [emRoteiro, aprovando, aplicar(espera, { tipo: 'estilo-aprovado' })]) assert.throws(() => aplicar(x, { tipo: 'virou-tweet' }), /não está esperando o estilo/);
 });

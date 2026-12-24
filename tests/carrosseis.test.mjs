@@ -226,3 +226,13 @@ test('carrossel da 0.8.0, sem o campo visual, continua no estilo dele', async t 
   const { cs, pasta } = await montar(t), arq = path.join(pasta, 'carrossel.json'), { visual, ...velho } = cs.ler(id); assert.equal(visual, 'estilo'); velho.fixos = { arroba: velho.fixos.arroba, logo: null }; fs.writeFileSync(arq, JSON.stringify(velho));
   assert.equal(cs.pendente(id), false, 'nenhuma imagem é refeita'); await cs.mudar(id, troca()); assert.equal(cs.ler(id).slides[1].campos.titulo, 'Outro'); await assert.rejects(cs.mudar(id, { tipo: 'mover', slide: 's1', para: 2 }), /capa/);
 });
+test('virar Tweet recomeça do zero: sem slides, fatos nem passos feitos, com o pedido e o retrato de agora', async t => {
+  const { cs, dir, renderizar } = await montar(t), p = path.join(dir, 'retrato'), antes = cs.ler(id), vezes = renderizar.vezes.length; fs.writeFileSync(p, RETRATO([1, 2, 3])); cs.marca.guardarFoto(p); cs.guardarFatos(id, { achou: false, fatos: [], historia: '', motivo: 'nao-achou' }); cs.guardar(id, c => { c.feito = ['encurtar', 'arte']; c.recado = 'x'; });
+  const c = cs.virarTweet(id); assert.deepEqual([c.visual, c.estilo, c.slides, c.feito, c.recado, c.proximo], ['tweet', null, [], [], null, antes.proximo]); assert.deepEqual([c.de, c.objetivo, c.chamada, cs.origem(id)], [antes.de, antes.objetivo, antes.chamada, 'Organizar a semana']); assert.equal(cs.fatos(id), null); assert.ok(c.revisao > antes.revisao);
+  assert.match(c.fixos.foto, /^retrato-/); assert.equal(c.fixos.nome, PERFIL.nome); assert.equal(c.fixos.logo, null); assert.equal(renderizar.vezes.length, vezes); cs.guardar(id, x => { x.slides = cs.comIds(x, [{ tipo: 'tweet', campos: { texto: 'Um' } }]); }); await cs.atualizar(id); assert.equal(cs.ler(id).slides[0].id, 's6');
+});
+test('o visual do pedido só é lembrado depois do carrossel criado, e não conseguir lembrar não perde o carrossel', async t => {
+  t.mock.method(console, 'error', () => {}); const { cs, store } = await montar(t), pedido = { de: 'tema', texto: 'x', tema: 'x', objetivo: 'ensinar', chamada: { para: 'seguir', palavra: '' } }; assert.equal(cs.marca.ler().ultimoVisual, null); assert.equal(cs.ler(cs.novo(pedido).id).visual, 'estilo'); assert.equal(cs.marca.ler().ultimoVisual, 'estilo');
+  t.mock.method(store, 'salvar', () => { throw new Error('disco cheio'); }, { times: 1 }); assert.throws(() => cs.novo({ ...pedido, visual: 'tweet' }), /disco/); assert.equal(cs.marca.ler().ultimoVisual, 'estilo');
+  cs.marca.guardarVisual = () => { throw new Error('preso'); }; assert.equal(cs.ler(cs.novo({ ...pedido, visual: 'tweet' }).id).visual, 'tweet');
+});

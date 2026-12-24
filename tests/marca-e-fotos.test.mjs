@@ -26,7 +26,7 @@ const heic = Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypheic'),
 // ---- marca
 test('até 4 cores, em hexadecimal; vazio é permitido', t => {
   const marca = new Marca(tmp(t));
-  assert.deepEqual(marca.ler(), { cores: [], fonte: null, minhaFonte: false, logo: false, palavra: '', foto: null, nomeNoTweet: '' });
+  assert.deepEqual(marca.ler(), { cores: [], fonte: null, minhaFonte: false, logo: false, palavra: '', foto: null, nomeNoTweet: '', ultimoVisual: null });
   assert.throws(() => marca.salvar({ cores: Array(5).fill('#112233') }), /até 4 cores/);
   assert.throws(() => marca.salvar({ cores: ['azul'] }), /cor/); assert.deepEqual(marca.salvar({}).cores, []);
   assert.deepEqual(marca.salvar({ cores: ['#AABBCC', '#abc', '#aabbcc'] }).cores, ['#aabbcc']); // short form and repeated ones
@@ -124,4 +124,8 @@ test('resposta fora do formato: uma nova tentativa, depois erro', async () => {
   assert.deepEqual(r, { valor: { a: 1 }, chamadas: 2 }); assert.match(run.prompts[1], /^P[\s\S]*não pôde ser usada/);
   assert.equal((await pedirJSON({ ler: JSON.parse, prompt: 'P', config, run: respostas('{}') })).chamadas, 1);
   await assert.rejects(pedirJSON({ ler: JSON.parse, prompt: 'P', config, run: respostas('oi', 'oi') }));
+});
+test('o último visual fica guardado com a marca, sem mexer no resto; o que não existe vale como nenhum', t => {
+  const dir = tmp(t), marca = new Marca(dir); marca.salvar({ cores: ['#112233'] }); assert.equal(marca.guardarVisual('tweet').ultimoVisual, 'tweet'); assert.deepEqual(marca.salvar({ nomeNoTweet: 'Ana', ultimoVisual: 'estilo' }).ultimoVisual, 'tweet'); assert.deepEqual(marca.ler().cores, ['#112233']);
+  fs.writeFileSync(path.join(dir, 'marca', 'marca.json'), JSON.stringify({ ultimoVisual: 'constructor' })); assert.equal(marca.ler().ultimoVisual, null);
 });

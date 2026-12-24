@@ -68,7 +68,7 @@ test('comentar uma palavra exige a palavra; tema e texto têm tamanho máximo', 
   assert.throws(() => lerPedidoDeCarrossel({ de: 'video', texto: 'x', objetivo: 'ensinar', chamada: { para: 'seguir' } }), /tema|texto/);
 });
 test('pedido limpo: texto colado mantém os parágrafos e a palavra só vai com "comentar"', () => {
-  assert.deepEqual(lerPedidoDeCarrossel({ de: 'texto', texto: ' a\n\nb ', objetivo: 'vender', chamada: { para: 'bio', palavra: 'X' } }), { de: 'texto', texto: 'a\n\nb', objetivo: 'vender', chamada: { para: 'bio', palavra: '' } });
+  assert.deepEqual(lerPedidoDeCarrossel({ de: 'texto', texto: ' a\n\nb ', objetivo: 'vender', chamada: { para: 'bio', palavra: 'X' } }), { de: 'texto', texto: 'a\n\nb', objetivo: 'vender', chamada: { para: 'bio', palavra: '' }, visual: 'estilo' });
   assert.equal(textoDaChamada({ para: 'comentar', palavra: 'GUIA' }), 'comentar a palavra GUIA');
   assert.deepEqual(['vender', 'contato', 'ensinar'].map(chamadaPadrao), ['bio', 'comentar', 'seguir']);
 });

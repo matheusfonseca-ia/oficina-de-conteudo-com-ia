@@ -85,6 +85,12 @@ test('Apify connected: the numbers show up; the token never does', { timeout: 30
   for (const p of ['/api/estado', '/api/ideias']) assert.ok(!(await (await fetch(base + p)).text()).includes(TOKEN_APIFY));
 });
 
+test('ideia vira Tweet, sem nenhum estilo; visual que não existe é recusado e a ideia continua aberta', { timeout: 30000 }, async t => {
+  const { post, estado, ideias, ate, app } = await subir(t); await post('/api/cerebro', PERFIL); await post('/api/pastas', { pastas: [{ nome: 'Vendas' }] }); await post('/api/pesquisas', { texto: 'ia' }); const { ideias: [a, b] } = await ate(ideias, x => x.ideias.length === 3), pedido = { tipo: 'carrossel', objetivo: 'ensinar', chamada: { para: 'seguir' } };
+  const ruim = await post(`/api/ideias/${a.id}/aprovar`, { ...pedido, visual: 'xx' }); assert.equal(ruim.status, 400); assert.match(ruim.corpo.erro, /visual/); assert.equal((await ideias()).ideias[0].status, 'nova'); assert.equal((await estado()).videos.length, 0);
+  const r = await post(`/api/ideias/${a.id}/aprovar`, { ...pedido, visual: 'tweet' }); assert.equal(r.status, 200); assert.equal(app.carrosseis.ler(r.corpo.id).visual, 'tweet'); assert.equal((await post(`/api/ideias/${a.id}/aprovar`, { ...pedido, visual: 'tweet' })).corpo.id, r.corpo.id); assert.equal(app.marca.ler().ultimoVisual, 'tweet');
+  const s = await post(`/api/ideias/${b.id}/aprovar`, pedido); assert.equal(app.carrosseis.ler(s.corpo.id).visual, 'estilo'); await ate(estado, e => e.videos.find(v => v.id === r.corpo.id).etapa !== 'roteiro' && e.videos.find(v => v.id === s.corpo.id).etapa === 'esperando-estilo'); assert.ok(app.carrosseis.ler(r.corpo.id).slides.every(x => x.tipo === 'tweet'));
+});
 test('unknown routes, ideas and folders are refused; POST needs the header', async t => {
   const { post, base, chamar } = await subir(t);
   for (const p of ['/api/ideias/x/aprovar', '/api/pesquisas/x/tentar', '/api/modelos/x/gerar', '/api/ideias/x/constructor', '/api/ideias/%E0/aprovar']) assert.equal((await post(p, { texto: 'a' })).status, 404, p);
