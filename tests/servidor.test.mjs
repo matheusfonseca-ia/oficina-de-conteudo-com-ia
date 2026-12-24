@@ -8,6 +8,7 @@ import { FichasStore } from '../lib/fichas-store.mjs';
 import { criarServidor } from '../serve.mjs';
 import { loadConfig } from '../config.mjs';
 import { criarFicha } from '../lib/ficha.mjs';
+import { guardarUltimas } from '../lib/mesmas-escolhas.mjs';
 import { PERFIL } from './fixtures/perfil.mjs';
 import { iniciarPostForMeFalso, CHAVE_PFM } from './fixtures/postforme-falso.mjs';
 
@@ -781,6 +782,20 @@ test('galeria: usar em vídeos escolhidos, um que falha não para os outros, e p
   const { corpo } = await usarCartao(s, { cartao, videos: [a, b, b, id, 'sumiu', '../x'] }); assert.deepEqual(corpo.aplicados, [b]);
   assert.deepEqual(corpo.pulados.map(p => p.id), [a, id, 'sumiu', '../x']); assert.match(corpo.pulados[0].motivo, /Não consegui usar o estilo/); assert.match(corpo.pulados[1].motivo, /não está esperando/); assert.match(corpo.pulados[2].motivo, /não existe mais/);
   assert.equal((await fetch(`${s.base}/api/galeria?video=sumiu`)).status, 404); await s.app.orquestrador.esperarOcioso();
+});
+
+test('galeria: "Último" em todos leva a exportação e os ajustes fixos da última escolha', async t => {
+  const s = await subir(t); pronto(s.app, s.dados); const de = (id, etapa) => pronto(s.app, s.dados, { id, etapa }).id, b = de('b', 'escolhas-edicao'), c = de('c', 'escolhas-edicao'), a = de('a', 'aprovacao-video'), exportacao = { resolucao: '2160p', nome: '4K', largura: 2160, altura: 3840, fps: 30 };
+  const arq = path.join(s.dados, 'videos', a, 'edit', 'escolhas.json'), e = JSON.parse(fs.readFileSync(arq, 'utf8')); fs.writeFileSync(arq, JSON.stringify({ ...e, respostas: { ...e.respostas, aplicarAjustesFixos: true }, exportacao })); guardarUltimas(s.dados, path.join(s.dados, 'videos', a));
+  const [cartao] = (await (await fetch(`${s.base}/api/galeria?video=${b}`)).json()).cartoes; assert.deepEqual([cartao.tipo, cartao.ultimo], ['video', true]);
+  assert.deepEqual((await usarCartao(s, { cartao: cartao.id, videos: 'todos' })).corpo.aplicados.sort(), [b, c]); for (const v of [b, c]) { const x = escolhasDe(s, v); assert.deepEqual(x.exportacao, exportacao); assert.equal(x.respostas.aplicarAjustesFixos, true); assert.match(x.observacoes, /Legenda maior/); }
+  await s.app.orquestrador.esperarOcioso();
+});
+
+test('galeria: evento que falha não conta o uso nem troca a última escolha', async t => {
+  const s = await subir(t), { id } = pronto(s.app, s.dados), b = pronto(s.app, s.dados, { id: 'b', etapa: 'escolhas-edicao' }).id, estilo = await (await s.post(`/api/videos/${id}/salvar-estilo`, { nome: 'Meu jeito' })).json(), { evento } = s.app.orquestrador;
+  s.app.orquestrador.evento = () => { throw new Error('ENOSPC'); }; const r = await usarCartao(s, { cartao: `guardado:${estilo.id}`, videos: [b] }); s.app.orquestrador.evento = evento;
+  assert.deepEqual(r.corpo.aplicados, []); assert.match(r.corpo.pulados[0].motivo, /Não consegui usar o estilo/); assert.equal(fs.existsSync(path.join(s.dados, 'ultimas-escolhas.json')), false); assert.equal((await (await fetch(`${s.base}/api/estilos`)).json()).estilos[0].usos, 0);
 });
 
 test('galeria: guardado conta o uso; esconder muda o rev e some da lista', async t => {

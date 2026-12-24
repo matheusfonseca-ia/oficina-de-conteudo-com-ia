@@ -114,6 +114,46 @@ test('última escolha igual à de um vídeo exportado: um cartão só, o do víd
   assert.deepEqual(m.galeria.listar().map(c => [c.id, c.ultimo]), [['video:m', true], ['video:novo', false], ['video:a', false]]);
 });
 
+const EXP4K = { resolucao: '2160p', nome: '4K', largura: 2160, altura: 3840, fps: 30 }, BROLL = { formato: { id: 'reels-com-broll', nome: 'Reels com B-roll' } };
+const DE_AGORA = { exportacao: EXP4K, respostas: { aplicarAjustesFixos: true, broll: 'Sem B-roll' }, ...BROLL }, comBroll = o => ({ ...reels(o), resumo: [...reels(o).resumo, ['B-roll', o.respostas.broll], ...(o.respostas.aplicarAjustesFixos ? [['Ajustes fixos', 'Aplicar']] : []), ['Exportação', 'x']] });
+const formatos = { formatos: ['reels-de-negocio', 'reels-com-broll'] };
+
+test('cartão com o selo "Último": leva a exportação, o B-roll e os ajustes fixos da última escolha, e o resto do vídeo', async () => {
+  const m = montar(), antiga = comBroll({ ...BROLL, respostas: { broll: 'Buscar clipes na internet' } }); m.video('velho', { gosto: 'legenda maior', escolhas: antiga });
+  m.video('a', { etapa: 'editando', dia: null, escolhas: comBroll(DE_AGORA) }); m.ultima('a'); const b = m.esperando('b', 'vertical', formatos);
+  assert.deepEqual(m.galeria.listar('b').map(c => [c.id, c.ultimo]), [['video:velho', true]]);
+  const conferir = id => { const e = m.ler(id, 'escolhas.json'); assert.deepEqual([e.exportacao, e.respostas.aplicarAjustesFixos, e.respostas.broll], [EXP4K, true, 'Sem B-roll']); assert.match(e.observacoes, /legenda maior/); assert.ok(fs.existsSync(m.edit(id, 'plano-do-estilo.md')));
+    const r = Object.fromEntries(e.resumo); assert.deepEqual([r['Ajustes fixos'], r['B-roll'], r['Exportação']], ['Aplicar', 'Sem B-roll', '4K 2160p (2160 × 3840), 30 fps']); assert.equal(e.resumo.length, Object.keys(r).length); };
+  m.galeria.usar('video:velho', b); conferir('b');
+  // The saved style with the badge does the same; without it, a style takes what it has.
+  const s = await m.estilista.salvarDoVideo('velho', 'Meu jeito'); m.galeria.usar(`guardado:${s.id}`, m.esperando('c', 'vertical', formatos)); conferir('c'); assert.equal(m.banco.estilo(s.id).escolhas.exportacao.fps, 60);
+  m.video('d', { etapa: 'editando', dia: null, escolhas: reels(NEON) }); m.ultima('d'); m.galeria.usar(`guardado:${s.id}`, m.esperando('e', 'vertical', formatos)); assert.deepEqual([m.ler('e', 'escolhas.json').exportacao, m.ler('e', 'escolhas.json').respostas.broll], [EXP, 'Buscar clipes na internet']);
+});
+
+test('estilo guardado com o resumo em outra forma, com o selo "Último", não derruba a galeria', () => {
+  const m = montar(); m.video('a', { etapa: 'editando', dia: null }); m.ultima('a');
+  for (const resumo of ['x', [null, 7], {}]) { m.banco.guardar({ id: 's', nome: 'S', origem: 'video', videoId: null, orientacao: 'vertical', escolhas: reels({ resumo }) }); assert.deepEqual(m.galeria.listar(m.esperando('b').id).map(c => [c.id, c.ultimo]), [['guardado:s', true]]); }
+});
+
+test('do zero com o selo "Último": a conferência das fontes também é a da última escolha', () => {
+  const m = montar(); m.video('velho', { escolhas: doZero({ verificarFontes: 'Não' }) }); m.video('a', { etapa: 'editando', dia: null, escolhas: doZero({ verificarFontes: 'Sim' }) }); m.ultima('a');
+  m.galeria.usar('video:velho', m.esperando('b')); assert.equal(m.ler('b', 'escolhas.json').respostas.verificarFontes, 'Sim');
+});
+
+test('última escolha com música ou clipes da pasta do vídeo dela não se junta ao cartão de outro vídeo', async () => {
+  const daPasta = [reels({ audios: [{ arquivo: 't.mp3', uso: 'musica' }], respostas: { musica: 'Usar a música que está na pasta' } }), reels({ respostas: { broll: 'Usar os clipes da pasta broll/' } })];
+  for (const [i, escolhas] of daPasta.entries()) {
+    const m = montar(); m.video('velho', { dia: 1 }); m.video('a', { etapa: 'editando', dia: null, escolhas }); m.ultima('a'); const b = m.esperando('b'), lista = m.galeria.listar('b');
+    assert.deepEqual(lista.map(c => [c.id, c.ultimo]), [['video:velho', false], ['ultima', true]]); assert.equal(lista[0].motivo, null); assert.match(lista[1].motivo, i ? /clipes da pasta/ : /música da pasta/);
+    assert.throws(() => m.galeria.usar('ultima', b), /da pasta dele/);
+    const s = await m.estilista.salvarDoVideo('velho', 'Meu jeito'); assert.deepEqual(m.galeria.listar('b').map(c => [c.id, c.ultimo]), [[`guardado:${s.id}`, false], ['ultima', true]]);
+    m.estilista.excluir(s.id); m.banco.mostrar(m.banco.escondidos()[0]); m.galeria.esconder('video:velho'); assert.deepEqual(m.ids('b'), ['ultima'], 'sem o selo, dá pra esconder');
+    // Its own video, once exported: one card, and nothing that points at that folder goes to the next one.
+    m.store.salvar({ ...m.store.carregar('a'), etapa: 'concluido' }); m.banco.mostrar(m.banco.escondidos()[0]); fs.rmSync(m.store.pasta('velho'), { recursive: true });
+    assert.deepEqual(m.galeria.listar('b').map(c => [c.id, c.ultimo, c.motivo]), [['video:a', true, null]]); m.galeria.usar('video:a', b); const r = m.ler('b', 'escolhas.json').respostas; assert.ok(!/pasta/.test(`${r.musica} ${r.broll}`));
+  }
+});
+
 test('"repetir o último" escolhido no painel vira o que ele repetiu', () => {
   const m = montar(), repetir = { versao: 1, caminho: 'repetir-ultimo', video: 'bruto.mp4', audios: [], respostas: { musica: null }, resumo: [['Caminho', 'Repetir o último vídeo']], exportacao: EXP };
   m.video('a', { etapa: 'editando', dia: null, escolhas: repetir, ctx: contexto('vertical', { preferencias: { formato: 'reels-de-negocio', estiloVisual: 'pixelado', resumo: [['Estilo visual', 'Pixelado']] } }) }); m.ultima('a');
@@ -196,6 +236,13 @@ test('usar um cartão vira a última escolha', () => {
   assert.equal(lerUltimas(m.dados).resumo, 'Reels de Negócio + Pixelado'); assert.deepEqual(m.galeria.listar().map(c => [c.id, c.ultimo]), [['video:a', true], ['video:b', false]]);
 });
 
+test('se o vídeo não segue, o uso não conta e a última escolha continua a de antes', async () => {
+  const m = montar(); m.video('a', { dia: 1 }); m.video('b', { dia: 2, escolhas: reels(NEON) }); const s = await m.estilista.salvarDoVideo('a', 'Meu jeito'); m.ultima('b'); const antes = lerUltimas(m.dados), c = m.esperando('c'), quebra = () => { throw new Error('disco cheio'); };
+  for (const id of [`guardado:${s.id}`, 'video:b', 'ultima']) { if (id === 'ultima') { fs.rmSync(m.store.pasta('b'), { recursive: true }); } assert.throws(() => m.galeria.usar(id, c, quebra), /disco cheio/); assert.deepEqual(lerUltimas(m.dados), antes, id); }
+  assert.equal(m.banco.estilo(s.id).usos, 0);
+  const visto = []; m.galeria.usar(`guardado:${s.id}`, c, e => visto.push(e, m.banco.estilo(s.id).usos)); assert.deepEqual(visto, [{ id: s.id, nome: 'Meu jeito' }, 0]); assert.equal(m.banco.estilo(s.id).usos, 1); assert.equal(lerUltimas(m.dados).resumo, 'Reels de Negócio + Pixelado');
+});
+
 test('preparar: o cartão quer dizer a mesma coisa pra todos os vídeos do pedido', () => {
   const m = montar(); m.video('a', { etapa: 'editando', dia: null, escolhas: doZero() }); m.ultima('a'); const usar = m.galeria.preparar('ultima');
   m.video('outro', { dia: 5, escolhas: reels(NEON) }); usar(m.esperando('b', 'horizontal')); m.ultima('outro'); // whatever happens to the last choice in between
@@ -214,4 +261,15 @@ test('rev: não lê pastas, fica igual parado e muda com o banco, a última esco
   m.esperando('c'); assert.equal(ver(), antes, 'vídeo que ainda não foi exportado não muda a lista');
   const { readdirSync, readFileSync } = fs; let leu = 0; fs.readdirSync = (...a) => { leu++; return readdirSync(...a); }; fs.readFileSync = (...a) => { leu++; return readFileSync(...a); };
   try { m.galeria.ver([]); void m.galeria.rev; } finally { Object.assign(fs, { readdirSync, readFileSync }); } assert.equal(leu, 0);
+});
+
+test('rev: MP4 apagado, exportado de novo, e visual tirado e devolvido', async () => {
+  const m = montar(); m.visual('estilo-r'); m.video('a', { escolhas: reels({ visual: { id: 'estilo-r', nome: 'R' } }) }); m.video('b', { dia: 2, escolhas: reels({ visual: { id: 'estilo-r', nome: 'R' }, respostas: { musica: 'Sem música' } }) });
+  m.banco.guardar({ id: 'estilo-r', nome: 'R', origem: 'referencia', videoId: null, estiloVisual: { id: 'estilo-r', nome: 'R' }, regras: '', orientacao: 'vertical', escolhas: reels({ visual: { id: 'estilo-r', nome: 'R' } }) });
+  const ver = () => { m.galeria.ver(m.store.listar().map(f => ({ ...f, exportadoEm: m.galeria.exportadoEm(f.id) }))); return m.galeria.rev; }, foto = () => JSON.stringify(m.galeria.listar());
+  let rev = ver(), lista = foto(); const mudou = (oQue) => { const r = ver(), l = foto(); assert.notEqual(l, lista, `${oQue}: a lista mudou`); assert.notEqual(r, rev, oQue); assert.equal(ver(), r); rev = r; lista = l; };
+  const mp4 = m.edit('b', 'final.mp4'), arq = path.join(m.config.maquinaDir, 'estilos-visuais', 'estilo-r.md');
+  fs.rmSync(mp4); mudou('MP4 apagado'); fs.writeFileSync(mp4, 'novo'); mudou('MP4 de volta'); fs.utimesSync(mp4, new Date(), new Date(Date.UTC(2026, 10, 20))); mudou('exportado de novo');
+  fs.renameSync(arq, `${arq}.fora`); mudou('arquivo do visual tirado à mão'); fs.renameSync(`${arq}.fora`, arq); mudou('arquivo devolvido');
+  m.estilista.excluir('estilo-r'); assert.match(m.cartao('video:b').motivo, /foi excluído/); mudou('estilo excluído'); await m.estilista.salvarDoVideo('a', 'De volta'); assert.equal(m.cartao('video:b').motivo, null); mudou('visual devolvido');
 });

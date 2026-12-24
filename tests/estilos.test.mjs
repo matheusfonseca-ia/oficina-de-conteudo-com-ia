@@ -199,3 +199,13 @@ test('banco de estilos de antes da galeria, ou com os escondidos em outra forma,
     b.mostrar('k'); b.mostrar('k'); b.tirar('a', 'z'); assert.deepEqual([b.rev, new BancoDeEstilos(dados).escondidos()], [6, ['z']]);
   }
 });
+
+test('excluir um estilo que herdou o visual espera o vídeo que está sendo editado com esse visual', async () => {
+  const m = montar(); m.e.aprenderDoLink({ link: 'https://youtu.be/abc' }); await m.e.esperarOcioso(); const ref = m.banco.estilos()[0], arq = path.join(m.maquinaDir, 'estilos-visuais', `${ref.id}.md`);
+  const x = video(m, 'x', 'escolhas-edicao', { escolhas: null, plano: null }); m.e.usar(ref.id, x); m.store.salvar({ ...x, etapa: 'concluido' }); m.e.excluir(ref.id); const s = await m.e.salvarDoVideo('x', 'S'); assert.equal(s.visualHerdado, true);
+  const z = video(m, 'z', 'editando', { escolhas: { ...ESCOLHAS, estiloVisual: { id: ref.id, nome: 'R' } } }); m.store.salvar({ ...z, estiloUsado: { id: 'video:x', nome: 'o de "x"' } });
+  assert.throws(() => m.e.excluir(s.id), /"z" está sendo editado com esse estilo/); assert.equal(fs.existsSync(arq), true);
+  m.store.salvar({ ...z, etapa: 'concluido' }); m.e.excluir(s.id); assert.equal(fs.existsSync(arq), false);
+  // A look of the Máquina is nobody's: a video edited with it holds no style.
+  video(m, 'p', 'concluido'); const p = await m.e.salvarDoVideo('p', 'P'); video(m, 'q', 'editando'); m.e.excluir(p.id); assert.equal(m.banco.estilo(p.id), null);
+});
