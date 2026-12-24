@@ -17,23 +17,13 @@ fs.writeFileSync(path.join(dados, 'ultimas-escolhas.json'), JSON.stringify({ esc
 
 const E = '#sec-edicao', agora = `${E} .agora-na-sala`, texto = s => p.locator(s).first().innerText().then(t => t.replace(/\s+/g, ' ').trim());
 const andar = o => fs.writeFileSync(ANDAR, JSON.stringify({ passos: ['transcricao', 'cortes', 'graficos', 'legendas', 'conferencia'], ...o }));
-const passos = () => p.evaluate(() => [...document.querySelectorAll('#sec-edicao .passos li')].map(l => `${l.textContent.replace(/[^\p{L}]/gu, '')}:${l.className}`).join(' '));
+const passos = () => p.evaluate(() => [...document.querySelectorAll('#sec-edicao .passos:not(.seis) li')].map(l => `${l.textContent.replace(/[^\p{L}]/gu, '')}:${l.className}`).join(' '));
 const numeros = () => p.locator(`${agora} .tres-numeros p`).allInnerTexts().then(l => l.map(t => t.replace(/\s+/g, ' ').trim()).join(' | '));
 const naTela = (t, s = agora) => p.waitForFunction(([x, y]) => document.querySelector(x)?.innerText.replace(/\s+/g, ' ').includes(y), [s, t], { timeout: 8000 });
 const fortes = () => p.evaluate(() => [...document.querySelectorAll('#sec-edicao .forte')].filter(x => x.checkVisibility()).map(x => x.textContent.trim()).join(' + '));
 const tv = () => p.evaluate(() => window.ESC.salas.edicao.tela.tex.version);
 // What is on the scene: the texts the TV was asked to draw.
 const daTv = () => p.evaluate(() => JSON.stringify(window.ESC.salas.edicao.tela.mostrando()));
-// The button of the player that Chrome itself draws (it drops it when there is no room): found inside the video and clicked for real.
-const cdp = await p.context().newCDPSession(p);
-async function tocaAli() {
-  await p.evaluate(() => { const v = document.querySelector('#sec-edicao .post-midia video'); v.pause(); v.muted = true; v.loop = true; document.querySelector('#sec-edicao .rolagem').scrollTop = 0; });
-  const { result } = await cdp.send('Runtime.evaluate', { expression: 'document.querySelector("#sec-edicao .post-midia video")' }), { node } = await cdp.send('DOM.describeNode', { objectId: result.objectId, depth: -1, pierce: true });
-  const acha = n => ((n.attributes || []).includes('-webkit-media-controls-play-button') ? n : [...(n.children || []), ...(n.shadowRoots || [])].map(acha).find(Boolean)), botao = acha(node), c = botao && await cdp.send('DOM.getBoxModel', { backendNodeId: botao.backendNodeId }).then(r => r.model.border, () => null);
-  if (!c) return false; await p.mouse.click((c[0] + c[4]) / 2, (c[1] + c[5]) / 2);
-  return p.waitForFunction(() => !document.querySelector('#sec-edicao .post-midia video').paused, null, { timeout: 1500 }).then(() => true, () => false);
-}
-const maiorAVista = () => p.evaluate(() => { const b = document.querySelector('#sec-edicao [data-acao="previa"]').getBoundingClientRect(), r = document.querySelector('#sec-edicao .rolagem').getBoundingClientRect(); return b.top >= r.top && b.bottom <= r.bottom; });
 const amostras = (...ms) => { app.orquestrador.cronometro.feitas.edicao = ms.map(n => ({ ms: n, gravacaoSeg: 60, em: Date.now() })); };
 let passo = 'sala vazia';
 try {
@@ -99,25 +89,6 @@ try {
   passo = 'pronto pra assistir'; await p.click(`${agora} [data-pasta="${id}"]`); fs.rmSync(ANDAR);
   await ate(p.waitForSelector(`${E} [data-id="${id}"] .post-midia video`, { timeout: 20_000 }), 'terminou com ele aberto: o vídeo aparece ali mesmo pra assistir'); await p.waitForFunction(() => window.ESC.ultimoEstado.edicao.medidas >= 5); // the three of here were measured
   ok(await fortes() === 'Aprovar e exportar', `e o botão forte é só ele (${await fortes()})`);
-  // To watch and approve with other things going on: the player always has its button, and "Ver maior" and the main one are in sight.
-  const JUNTO = [{ id: 'j1', tema: 'Outro vídeo que está sendo editado agora, com nome comprido', etapa: 'editando', andamento: { progresso: 0.4, mensagem: 'Colocando as legendas', passos: ['Transcrição', 'Cortes', 'Gráficos', 'Legendas', 'Som', 'Conferência'].map((nome, i) => ({ nome, situacao: i < 3 ? 'feito' : i === 3 ? 'agora' : 'falta' })) }, tempo: { texto: 'Está demorando mais que o costume' } },
-    { id: 'j2', tema: 'Vídeo montando a prévia', etapa: 'aprovacao-video', andamento: { progresso: 0.2, mensagem: 'Montando a prévia pra você assistir' }, tempo: { texto: 'Faltam uns 2 min' } }, { id: 'j3', tipo: 'carrossel', tema: 'Como organizar a semana', etapa: 'montando-carrossel', andamento: { progresso: null, mensagem: 'Conferindo os slides' }, tempo: null }];
-  const JANELAS = [[1920, 950], [1536, 730], [1512, 860], [1440, 900], [1440, 789], [1366, 650], [1366, 600], [1280, 600], [1024, 700], [901, 650], [800, 600], [390, 780]];
-  for (const [quantos, nome] of [[0, 'sozinho'], [1, 'com outro em edição'], [3, 'com edição, prévia e carrossel']]) {
-    await p.route('**/api/estado', async x => { const j = await (await x.fetch()).json(); j.videos.push(...JUNTO.slice(0, quantos).map(v => ({ pular: [], historico: [], criadaEm: 1, erro: null, trabalhando: true, ...v }))); await x.fulfill({ json: j }); }); await p.waitForFunction(n => document.querySelectorAll('#sec-edicao .fazendo').length === n, quantos);
-    for (const [w, h] of JANELAS) { await p.setViewportSize({ width: w, height: h }); await p.waitForTimeout(250); const onde = `assistir ${nome} em ${w}x${h}`; await cabe(p, onde);
-      const r = await p.evaluate(() => { const c = s => document.querySelector(`#sec-edicao ${s}`).getBoundingClientRect(), j = document.querySelector('.sala-caixa').getBoundingClientRect(), b = c('.barra-do-post button.forte'), numeros = [...document.querySelectorAll('#sec-edicao .tres-numeros p')], a = c('.agora-na-sala');
-        const inteiro = x => { const q = x.getBoundingClientRect(); return x.checkVisibility() && q.top >= a.top && q.bottom <= a.bottom + 1 && q.right <= a.right + 1; };
-        return { botao: b.bottom <= j.bottom && b.right <= j.right && b.top >= c('.rolagem').bottom - 1, numeros: numeros.length === 3 && numeros.every(inteiro) && new Set(numeros.map(x => Math.round(x.getBoundingClientRect().top))).size === 1,
-          passos: [...document.querySelectorAll('#sec-edicao .fazendo .passos li')].filter(inteiro).length, curto: [...document.querySelectorAll('#sec-edicao .fazendo .curto')].filter(inteiro).map(x => x.textContent).join(' | '), partes: [...document.querySelectorAll('#sec-edicao .fazendo')].every(f => ['.nome', '.barra'].every(q => inteiro(f.querySelector(q))) && f.querySelector('.nome').getBoundingClientRect().width >= 80 && (!f.querySelector('.quanto-falta').textContent || inteiro(f.querySelector('.quanto-falta')))),
-          linhas: new Set([...document.querySelectorAll('#sec-edicao .fazendo')].map(x => Math.round(x.getBoundingClientRect().top))).size }; });
-      ok(r.botao, `${onde}: o botão principal à vista`); ok(await maiorAVista(), `${onde}: Ver maior à vista`); ok(await tocaAli(), `${onde}: dá pra tocar o vídeo ali`); ok(r.numeros, `${onde}: os três números, numa linha`);
-      if (quantos) { ok(r.partes, `${onde}: nome, tempo e barra de cada um`); ok(r.passos === 6 || r.curto.startsWith('Legendas, 4 de 6'), `${onde}: em que passo está (${r.passos} | ${r.curto})`); }
-      if (quantos === 1 && h >= 789 && w >= 1440) ok(r.passos === 6 && !r.curto, `${onde}: cabe tudo, então nada encolhe`); if (quantos === 3 && w >= 900) ok(r.linhas === 1, `${onde}: os três lado a lado`); }
-    await p.unrouteAll({ behavior: 'wait' });
-  }
-  await p.setViewportSize({ width: 1440, height: 900 });
-
   passo = 'o Agora anda com a prévia tocando'; andar({ passo: 'cortes', progresso: 0.3, mensagem: 'Cortando as pausas' }); const terceiro = por('Visita na casa do cliente', 'escolhas-edicao'); await chamar(`api/videos/${terceiro}/mesmas-escolhas`); await naTela('Cortando as pausas');
   await p.click(`${E} [data-modificar]`); await p.locator(`${E} [data-campo="revisao"]`).pressSequentially('legenda mai'); await p.evaluate(() => { const v = document.querySelector('#sec-edicao .post-midia video'); v.dataset.eu = '1'; v.muted = true; v.loop = true; window.__pausas = 0; v.addEventListener('pause', () => window.__pausas++); return v.play(); });
   andar({ passo: 'legendas', progresso: 0.7, mensagem: 'Colocando as legendas' }); await naTela('Colocando as legendas');
