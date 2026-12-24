@@ -188,7 +188,7 @@ test('rodarAnalise: o Claude roda sem ferramentas e recebe os números, a média
   assert.equal(visto.args[visto.args.indexOf('--tools') + 1], '');
   assert.ok(!visto.args.includes('--allowedTools'));
   assert.equal(visto.timeout, 5 * 60 * 1000);
-  const prompt = visto.args[visto.args.indexOf('-p') + 1];
+  const prompt = visto.entrada;
   for (const s of ['1400', '700', 'Você perde venda todo dia', LEGENDA.split('\n')[0]]) assert.ok(prompt.includes(s), s);
 });
 
@@ -279,7 +279,7 @@ test('a Análise do carrossel lê os slides e não fala de vídeo; a do vídeo c
 test('rodarAnalise de carrossel usa o texto dos slides e compara só com carrosséis', async t => {
   let prompt; const c = await cenario(t);
   const outro = (id, tipo, curtidas) => ({ id, tipo, analise: { leituras: [{ marco: '48h', em: '2026-11-03T00:00:00Z', numeros: { total: { ...NADA, curtidas } } }] } });
-  await assert.rejects(rodarAnalise({ pastaVideo: c.pastaVideo, cerebroDir: c.cerebroDir, config: { claude: { command: 'x', prefixArgs: [] } }, ficha: { ...ficha(), tipo: 'carrossel', roteiro: null }, texto: 'TEXTO-DOS-SLIDES', run: async a => { prompt = JSON.stringify(a.args ?? a); throw new Error('parei aqui'); },
+  await assert.rejects(rodarAnalise({ pastaVideo: c.pastaVideo, cerebroDir: c.cerebroDir, config: { claude: { command: 'x', prefixArgs: [] } }, ficha: { ...ficha(), tipo: 'carrossel', roteiro: null }, texto: 'TEXTO-DOS-SLIDES', run: async a => { prompt = a.entrada; throw new Error('parei aqui'); },
     deps: { cliente: c.cliente, fichas: () => [outro('a', 'carrossel', 77), outro('b', undefined, 999)] } }));
   assert.match(prompt, /TEXTO-DOS-SLIDES/); assert.match(prompt, /curtidas: 77/); assert.doesNotMatch(prompt, /999/);
 });

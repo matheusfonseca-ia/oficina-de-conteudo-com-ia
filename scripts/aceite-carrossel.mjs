@@ -17,7 +17,9 @@ if (process.argv[2] === '--contar') {
   // As if the student had opened a terminal: nothing of the session that started this script goes along.
   const env = Object.fromEntries(['HOME', 'USER', 'LOGNAME', 'SHELL', 'LANG', 'TMPDIR', 'PATH', 'SystemRoot', 'APPDATA', 'LOCALAPPDATA', 'USERPROFILE', 'TEMP'].filter(k => process.env[k]).map(k => [k, process.env[k]]));
   for (const [k, v] of Object.entries(process.env)) if (k.startsWith('OFC_TEST_')) env[k] = v;
-  const filho = spawn(comando, [...JSON.parse(antes), ...args], { env, stdio: ['ignore', 'pipe', 'inherit'] });
+  let pedido = ''; for await (const parte of process.stdin.setEncoding('utf8')) pedido += parte;
+  const filho = spawn(comando, [...JSON.parse(antes), ...args], { env, stdio: ['pipe', 'pipe', 'inherit'] });
+  filho.stdin.on('error', () => {}); filho.stdin.end(pedido);
   let resto = '', fim = null;
   filho.stdout.on('data', d => {
     process.stdout.write(d); resto += d; let i;
@@ -26,7 +28,7 @@ if (process.argv[2] === '--contar') {
   filho.on('error', e => { console.error(e.message); process.exit(1); });
   filho.on('close', codigo => {
     try { const e = JSON.parse(resto); if (e.type === 'result') fim = e; } catch {}
-    const u = fim?.usage || {}, pedido = args[args.indexOf('-p') + 1] || '';
+    const u = fim?.usage || {};
     fs.appendFileSync(registro, JSON.stringify({ em: new Date(inicio).toISOString(), onde: path.relative(path.dirname(registro), process.cwd()), pedido: pedido.replace(/\s+/g, ' ').slice(0, 60), segundos: Math.round((Date.now() - inicio) / 1000), codigo, erro: fim?.is_error ? String(fim.result || fim.subtype).slice(0, 200) : null,
       turnos: fim?.num_turns ?? null, modelo: Object.keys(fim?.modelUsage || {}), entrada: (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0), doCache: u.cache_read_input_tokens || 0, saida: u.output_tokens || 0, dolares: fim?.total_cost_usd ?? null }) + '\n');
     // The whole question and answer, to find out later why something was left out.

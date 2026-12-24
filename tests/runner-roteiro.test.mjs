@@ -56,7 +56,7 @@ test('rodarRoteiro lê cerebro/o-que-funcionou.md e manda no prompt (o mesmo tex
   const cerebro = tmp();
   fs.writeFileSync(path.join(cerebro, 'o-que-funcionou.md'), '# O que funcionou nos seus posts\n\n- 2026-11-20: Final com pergunta (https://x/2)\n');
   let prompt;
-  const run = async o => { prompt = o.args[o.args.indexOf('-p') + 1]; return { text: JSON.stringify(ROT) }; };
+  const run = async o => { prompt = o.entrada; return { text: JSON.stringify(ROT) }; };
   await rodarRoteiro({ pastaVideo: tmp(), ficha: { tema: 'IA', referencia: null, revisao: null, roteiro: null }, cerebroDir: cerebro, config, run });
   assert.ok(prompt.includes('## O que já funcionou pra este perfil\n# O que funcionou nos seus posts\n\n- 2026-11-20: Final com pergunta (https://x/2)'));
   // sem o arquivo, a seção não aparece
@@ -81,7 +81,7 @@ test('"mais nesse estilo": prompt with the model, the theme and what already exi
 
 test('an adjustment on the script does not hold on to the approved opening', async () => {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'ofc-rot-')); let prompt;
-  const run = async ({ args }) => { prompt = args[1]; return { text: JSON.stringify(MODELO('A').roteiro) }; };
+  const run = async ({ entrada }) => { prompt = entrada; return { text: JSON.stringify(MODELO('A').roteiro) }; };
   const chamar = revisao => rodarRoteiro({ pastaVideo: d, ficha: { tema: 'x', abertura: 'Abre', revisao, roteiro: MODELO('V').roteiro }, cerebroDir: d, config: { claude: { command: 'x', prefixArgs: [] } }, run });
   await chamar(null); assert.match(prompt, /Abertura já escolhida/);
   await chamar('muda o começo'); assert.ok(!prompt.includes('Abertura já escolhida'));

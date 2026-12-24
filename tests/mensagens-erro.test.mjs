@@ -32,3 +32,7 @@ test('demora demais (ou o computador dormiu no meio) diz o que fazer', () => {
     assert.match(m, /demorou demais/); assert.match(m, /dormiu/); assert.match(m, /Tentar de novo/); assert.doesNotMatch(m, /\d+ s\b/);
   }
 });
+
+test('texto grande demais pra IA diz como resolver e que nada se perdeu', () => {
+  assert.equal(mensagemAmigavel('Prompt is too long'), 'Esse texto passou do que a IA consegue ler de uma vez. Divida em partes ou deixe só o essencial. O que você escreveu continua guardado.');
+});

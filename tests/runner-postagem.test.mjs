@@ -10,7 +10,7 @@ const config = { claude: { command: process.execPath, prefixArgs: [FAKE] } };
 const AGORA = new Date('2026-11-05T12:00:00-03:00');
 
 test('argsPostagem: no tools, no MCP, no skills, no session', () => {
-  const a = argsPostagem('oi');
+  const a = argsPostagem();
   assert.equal(a[a.indexOf('--tools') + 1], '');
   for (const f of ['--strict-mcp-config', '--disable-slash-commands', '--no-session-persistence']) assert.ok(a.includes(f), f);
   assert.equal(a[a.indexOf('--max-turns') + 1], '2');
@@ -49,7 +49,7 @@ test('rodarPostagem reads edit/resumo.md and cerebro/perfil.md and returns the p
   try {
     const r = await rodarPostagem({ pastaVideo: pasta, ficha: { revisao: null }, cerebroDir: path.join(dados, 'cerebro'), config, agora: AGORA });
     assert.equal(r.opcoes.length, 3); assert.equal(r.opcoes[0].legenda, 'Legenda de teste');
-    const prompt = JSON.parse(fs.readFileSync(log, 'utf8').trim()).args[1];
+    const prompt = JSON.parse(fs.readFileSync(log, 'utf8').trim()).entrada;
     assert.ok(prompt.includes('Tema: teste') && prompt.includes('Tom: direto'));
   } finally { delete process.env.OFC_TEST_LOG; }
 });
@@ -60,7 +60,7 @@ test('rodarPostagem without resumo.md fails clearly', async () => {
 });
 
 test('argsPostagem: student hooks are off', () => {
-  const a = argsPostagem('oi');
+  const a = argsPostagem();
   assert.deepEqual(JSON.parse(a[a.indexOf('--settings') + 1]), { disableAllHooks: true });
 });
 
@@ -82,7 +82,7 @@ test('rodarPostagem sends the previous post when the owner asked for a change, w
   try {
     await rodarPostagem({ pastaVideo: pasta, ficha: { revisao: 'mais curta', refazerOpcao: 0, postagem: { legenda: 'Antiga', hashtags: ['#a'] } }, cerebroDir: pasta, config, run, agora: AGORA });
   } finally { if (antes === undefined) delete process.env.CLAUDECODE; else process.env.CLAUDECODE = antes; }
-  const prompt = visto.args[1];
+  const prompt = visto.entrada;
   assert.ok(prompt.includes('## Versão anterior') && prompt.includes('Antiga') && prompt.includes('#a'));
   assert.ok(!('CLAUDECODE' in visto.env));
 });
@@ -95,13 +95,13 @@ test('montarPrompt carries past adjustments of the Postagem', () => {
 test('a legenda lê o texto dos slides e fecha com a mesma chamada', async () => {
   const pastaVideo = fs.mkdtempSync(path.join(os.tmpdir(), 'ofc-leg-')); let prompt;
   const r = await rodarPostagem({ pastaVideo, cerebroDir: pastaVideo, config, ficha: { tipo: 'carrossel', postagem: null }, agora: AGORA, carrossel: { texto: 'Slide 2 (Ideia)\nTítulo: Título do slide 2', chamada: 'comentar a palavra GUIA' },
-    run: async a => { prompt = JSON.stringify(a.args ?? a); return { code: 0, stdout: JSON.stringify({ type: 'result', result: '{"legenda":"Oi","hashtags":[]}' }), stderr: '' }; } }).catch(e => e);
+    run: async a => { prompt = a.entrada; return { code: 0, stdout: JSON.stringify({ type: 'result', result: '{"legenda":"Oi","hashtags":[]}' }), stderr: '' }; } }).catch(e => e);
   assert.ok(prompt, String(r?.stack || r)); assert.match(prompt, /Título do slide 2/); assert.match(prompt, /comentar a palavra GUIA/); assert.doesNotMatch(prompt, /vídeo|YouTube/i);
 });
 test('legenda do carrossel fora do formato: pede de novo uma vez, sozinha; no vídeo segue como era', async () => {
   const pastaVideo = fs.mkdtempSync(path.join(os.tmpdir(), 'ofc-leg-')); fs.mkdirSync(path.join(pastaVideo, 'edit')); fs.writeFileSync(path.join(pastaVideo, 'edit', 'resumo.md'), 'Tema: IA');
   const pedir = async carrossel => { const pedidos = []; const r = await rodarPostagem({ pastaVideo, cerebroDir: pastaVideo, config, ficha: { postagem: null }, agora: AGORA, carrossel,
-    run: async a => { pedidos.push(a.args[1]); return { text: pedidos.length === 1 ? '{"opcoes": [{"legenda": "Ela disse "oi" e' : '{"legenda":"Oi","hashtags":[]}' }; } }).catch(e => e); return { r, pedidos }; };
+    run: async a => { pedidos.push(a.entrada); return { text: pedidos.length === 1 ? '{"opcoes": [{"legenda": "Ela disse "oi" e' : '{"legenda":"Oi","hashtags":[]}' }; } }).catch(e => e); return { r, pedidos }; };
   const c = await pedir({ texto: 'Slide 1', chamada: 'seguir o perfil' }); assert.equal(c.r.opcoes?.[0].legenda, 'Oi'); assert.equal(c.pedidos.length, 2); assert.match(c.pedidos[1], /não pôde ser usada/);
   const v = await pedir(null); assert.match(v.r.message, /não devolveu a legenda/); assert.equal(v.pedidos.length, 1);
 });

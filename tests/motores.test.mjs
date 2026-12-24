@@ -37,27 +37,27 @@ test('config: claude by default; OFC_MOTOR and config.json choose another agent;
 });
 
 test('codex args: rooms are read-only and ephemeral, web only when asked; edição resumes by session id', () => {
-  const s = MOTORES.codex.argsSala({ prompt: 'oi' });
+  const s = MOTORES.codex.argsSala();
   assert.deepEqual(s.slice(0, 2), ['exec', '--json']);
   assert.equal(s[s.indexOf('-s') + 1], 'read-only');
   for (const f of ['--ephemeral', '--ignore-user-config', '--skip-git-repo-check']) assert.ok(s.includes(f), f);
   assert.ok(!s.includes('--dangerously-bypass-approvals-and-sandbox'));
   assert.ok(!s.some(a => a.startsWith('web_search')));
-  assert.equal(s.at(-1), 'oi');
-  assert.ok(MOTORES.codex.argsSala({ prompt: 'oi', web: true }).includes('web_search="live"'));
-  const e = MOTORES.codex.argsEdicao({ prompt: 'p', modelo: 'm1' });
-  assert.equal(e[1], '--json'); assert.equal(e[e.indexOf('-m') + 1], 'm1'); assert.equal(e.at(-1), 'p');
-  const r = MOTORES.codex.argsEdicao({ prompt: 'p', sessao: 'abc' });
+  assert.equal(s.at(-1), '-'); // "-": the request comes through stdin
+  assert.ok(MOTORES.codex.argsSala({ web: true }).includes('web_search="live"'));
+  const e = MOTORES.codex.argsEdicao({ modelo: 'm1' });
+  assert.equal(e[1], '--json'); assert.equal(e[e.indexOf('-m') + 1], 'm1'); assert.equal(e.at(-1), '-');
+  const r = MOTORES.codex.argsEdicao({ sessao: 'abc' });
   assert.deepEqual(r.slice(0, 2), ['exec', 'resume']);
-  assert.deepEqual(r.slice(-2), ['abc', 'p']);
+  assert.deepEqual(r.slice(-2), ['abc', '-']);
 });
 
 test('opencode args: rooms use the Oficina agent and never --auto; edição uses --auto and --session; both run standalone', () => {
-  const s = MOTORES.opencode.argsSala({ prompt: 'oi', web: true });
+  const s = MOTORES.opencode.argsSala({ web: true });
   assert.equal(s[s.indexOf('--agent') + 1], 'oficina-sala');
   assert.ok(!s.includes('--auto')); assert.ok(s.includes('--standalone'));
-  assert.ok(MOTORES.opencode.argsEdicao({ prompt: 'p' }).includes('--standalone'));
-  const e = MOTORES.opencode.argsEdicao({ prompt: 'p', sessao: 'ses_1', modelo: 'a/b' });
+  assert.ok(MOTORES.opencode.argsEdicao().includes('--standalone'));
+  const e = MOTORES.opencode.argsEdicao({ sessao: 'ses_1', modelo: 'a/b' });
   assert.ok(e.includes('--auto'));
   assert.equal(e[e.indexOf('--session') + 1], 'ses_1');
   assert.equal(e[e.indexOf('--model') + 1], 'a/b');
@@ -83,9 +83,24 @@ test('opencode: a room gets only the tools it names, and nothing else', async ()
 
 for (const tipo of ['codex', 'opencode']) {
   test(`${tipo}: a room gets the final text and the session id`, () => com({ OFC_TEST_AGENTE: tipo, OFC_TEST_RESPOSTA: '{"titulo":"x"}' }, async () => {
-    const r = await rodarAgente({ config: cfg(tipo), args: MOTORES[tipo].argsSala({ prompt: 'sala de ROTEIRO' }), cwd: pasta() });
+    const r = await rodarAgente({ config: cfg(tipo), args: MOTORES[tipo].argsSala(), entrada: 'sala de ROTEIRO', cwd: pasta() });
     assert.equal(r.text, '{"titulo":"x"}'); assert.ok(r.sessao);
     assert.equal(await rodarSala({ prompt: 'sala de ROTEIRO', pastaVideo: pasta(), config: cfg(tipo) }), '{"titulo":"x"}');
+  }));
+
+  test(`${tipo}: o pedido inteiro chega pela entrada, na sala e na Edição, e nunca nos argumentos`, async () => {
+    const p = pasta(), log = path.join(p, 'log.jsonl'), grande = 'á"\\\n'.repeat(60_000);
+    await com({ OFC_TEST_AGENTE: tipo, OFC_TEST_LOG: log }, async () => {
+      await rodarSala({ prompt: grande, pastaVideo: p, config: cfg(tipo) });
+      await rodarEdicao({ pastaVideo: p, ficha: { id: 'v1', edicao: { sessao: 's' } }, comando: `REVISAR: ${grande}`, config: cfg(tipo) });
+    });
+    const [sala, edicao] = fs.readFileSync(log, 'utf8').trim().split('\n').map(l => JSON.parse(l));
+    assert.ok(sala.entrada === grande); assert.ok(edicao.entrada.includes(`REVISAR: ${grande}`));
+    for (const x of [...sala.args, ...edicao.args]) assert.ok(x.length < 2000);
+  });
+
+  test(`${tipo}: sai sem ler a entrada: erro normal, e a Oficina continua`, () => com({ OFC_TEST_AGENTE: tipo, OFC_TEST_MODO: 'sem-ler' }, async () => {
+    await assert.rejects(rodarSala({ prompt: 'x'.repeat(5_000_000), pastaVideo: pasta(), config: cfg(tipo) }), /saiu com código 1/);
   }));
 
   test(`${tipo}: the provider's error reaches the student as a sentence`, () => com({ OFC_TEST_AGENTE: tipo, OFC_TEST_MODO: 'erro-do-provedor' }, async () => {
@@ -105,8 +120,8 @@ for (const tipo of ['codex', 'opencode']) {
       const r2 = await rodarEdicao({ pastaVideo: p, ficha: { id: 'v1', edicao: { sessao: r.sessao } }, comando: COMANDOS.exportar, config: cfg(tipo) });
       assert.equal(r2.estado.etapa, 'exportado'); assert.equal(r2.sessao, r.sessao);
       const [a, b] = fs.readFileSync(log, 'utf8').trim().split('\n').map(l => JSON.parse(l));
-      assert.match(a.args.at(-1), /oficina-de-conteudo-motor[\\/]SKILL\.md/);
-      assert.match(a.args.at(-1), /^\/oficina-de-conteudo-motor PREPARAR$/m);
+      assert.match(a.entrada, /oficina-de-conteudo-motor[\\/]SKILL\.md/);
+      assert.match(a.entrada, /^\/oficina-de-conteudo-motor PREPARAR$/m);
       assert.ok(!a.args.includes(r.sessao)); assert.ok(b.args.includes(r.sessao));
       if (tipo === 'opencode') assert.deepEqual(JSON.parse(a.opencode), { websearch: false, permissions: [{ action: 'question', resource: '*', effect: 'deny' }] });
     });

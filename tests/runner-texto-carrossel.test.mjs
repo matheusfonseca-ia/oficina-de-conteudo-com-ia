@@ -19,8 +19,8 @@ const slides = SEIS.map((x, i) => limparSlide(x, `s${i + 1}`)), ids = l => l.map
 // `por`: { ESCREVER: [answers in order], … }; the last one repeats. What each call asked stays in `pedidos`.
 function falso(por) {
   const pedidos = [];
-  const run = async ({ args }) => {
-    const prompt = args[args.indexOf('-p') + 1], marca = /^CARROSSEL: (\w+)/.exec(prompt)[1], n = pedidos.filter(p => p.marca === marca).length; pedidos.push({ marca, prompt, args });
+  const run = async ({ args, entrada: prompt }) => {
+    const marca = /^CARROSSEL: (\w+)/.exec(prompt)[1], n = pedidos.filter(p => p.marca === marca).length; pedidos.push({ marca, prompt, args });
     const l = por[marca] || [{ slides: [] }], r = l[Math.min(n, l.length - 1)]; return { text: typeof r === 'string' ? r : JSON.stringify(r) };
   };
   return { run, pedidos };
@@ -105,12 +105,13 @@ test('pedido por escrito guarda as notas de arte, quem mudou e o recado do estil
 test('com o Claude falso de verdade', async t => {
   const { ctx } = montar(t), r = await escreverSlides({ ...ctx, run: undefined, config: { claude: { command: process.execPath, prefixArgs: [FAKE] } } }); assert.equal(r.slides[0].campos.titulo, 'Título revisado'); assert.equal(r.slides.length, 6);
 });
-test('texto colado no tamanho máximo: o pedido cabe na linha de comando do Windows, e o que sai é o que menos importa', async t => {
+test('texto colado no tamanho máximo: vai inteiro, e nada do que ajuda fica de fora', async t => {
   const texto = 'Quem disse "não dá"? '.repeat(580).slice(0, 12_000), modelo = { roteiro: { titulo: 'M', gancho: 'Gancho do modelo', desenvolvimento: Array(7).fill('d'.repeat(400)), cta: 'c' } };
   const { ctx, pedidos, dir } = montar(t, { ESCREVER: [{ slides: SEIS }], MUDAR: [{ slides: [{ id: 's2', campos: { titulo: 'Novo' } }] }] }, { de: 'texto', texto, modelos: [modelo, modelo, modelo] });
   for (let i = 0; i < 15; i++) registrarAprendizado(path.join(dir, 'cerebro'), 'carrossel', 'a'.repeat(490)); fs.writeFileSync(path.join(dir, 'cerebro', 'o-que-funcionou.md'), 'o'.repeat(5000));
   await escreverSlides(ctx); await mudarSlides(ctx, { pedido: 'mais direto' }); assert.equal(pedidos.length, 4);
-  for (const { marca, prompt } of pedidos) { const naLinha = prompt.length + prompt.match(/"/g).length; assert.ok(naLinha < 28_000, `${marca}: ${naLinha}`); assert.ok(prompt.includes(texto)); assert.match(prompt, /## Quem fala/); }
+  for (const { marca, prompt } of pedidos) { assert.ok(prompt.includes(texto), marca); assert.match(prompt, /## Quem fala/); assert.equal(prompt.match(/a{490}/g).length, lerAprendizados(path.join(dir, 'cerebro'), 'carrossel').match(/a{490}/g).length, marca); }
+  assert.ok(pedidos[0].prompt.includes('o'.repeat(5000))); for (const i of [1, 3]) assert.equal(pedidos[i].prompt.match(/Gancho do modelo/g).length, 3);
 });
 test('pedido comum leva tudo: modelos, o que funcionou e os ajustes', async t => {
   const { ctx, pedidos, dir } = montar(t, { ESCREVER: [{ slides: SEIS }] }, { modelos: [{ roteiro: { titulo: 'M', gancho: 'Gancho do modelo', desenvolvimento: ['d'], cta: '' } }] }); registrarAprendizado(path.join(dir, 'cerebro'), 'carrossel', 'menos texto'); fs.writeFileSync(path.join(dir, 'cerebro', 'o-que-funcionou.md'), 'Bastidor funciona');

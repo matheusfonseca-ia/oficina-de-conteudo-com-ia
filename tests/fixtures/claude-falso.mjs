@@ -1,4 +1,5 @@
 // Test fixture: stands in for `claude`. Never touches the network.
+// The request comes through stdin, like in the real one.
 // Edição: reads the /oficina-de-conteudo-motor command and writes edit/estado.json in cwd.
 // Postagem, Pesquisa, Roteiro, Análise e Resumo da semana: answer by the room named in the prompt (OFC_TEST_POSTAGEM / _PESQUISA / _ROTEIRO / _ANALISE / _RESUMO override).
 // O ramo do resumo vem antes do da Análise: o prompt do resumo também diz "sala de ANÁLISE".
@@ -6,8 +7,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 const args = process.argv.slice(2);
 const val = f => { const i = args.indexOf(f); return i < 0 ? null : args[i + 1]; };
-const prompt = val('-p') || '';
-if (process.env.OFC_TEST_LOG) fs.appendFileSync(process.env.OFC_TEST_LOG, JSON.stringify({ args, cwd: process.cwd() }) + '\n');
+// sem-ler: gone before reading what it was asked.
+if (process.env.OFC_TEST_MODO === 'sem-ler') process.exit(1);
+let prompt = ''; for await (const parte of process.stdin.setEncoding('utf8')) prompt += parte;
+if (process.env.OFC_TEST_LOG) fs.appendFileSync(process.env.OFC_TEST_LOG, JSON.stringify({ args, entrada: prompt, cwd: process.cwd() }) + '\n');
 const emit = e => process.stdout.write(JSON.stringify(e) + '\n');
 emit({ type: 'system', subtype: 'init', session_id: val('--session-id') || val('--resume') || 'x' });
 const modo = process.env.OFC_TEST_MODO || 'ok';

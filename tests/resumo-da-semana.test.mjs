@@ -131,8 +131,7 @@ test('escreverResumo: o prompt chega ao Claude sem ferramentas, com os temas da 
   process.env.OFC_TEST_LOG = log;
   t.after(() => { if (antes === undefined) delete process.env.OFC_TEST_LOG; else process.env.OFC_TEST_LOG = antes; });
   await escreverResumo({ cerebroDir: c.cerebroDir, fichas: c.fichas, semana: SEMANA, config: c.config });
-  const { args } = JSON.parse(fs.readFileSync(log, 'utf8').trim().split('\n')[0]);
-  const prompt = args[args.indexOf('-p') + 1];
+  const { args, entrada: prompt } = JSON.parse(fs.readFileSync(log, 'utf8').trim().split('\n')[0]);
   assert.match(prompt, /Post A/);
   assert.match(prompt, /Post B/);
   assert.match(prompt, /Perfil do Matheus de teste/);

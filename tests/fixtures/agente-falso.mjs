@@ -1,13 +1,14 @@
 // Test fixture: stands in for `codex` and `opencode`. Never touches the network.
-// Speaks each agent's JSONL (OFC_TEST_AGENTE = codex | opencode). Edição: reads the "/oficina-de-conteudo-motor CMD" line of the prompt
+// Speaks each agent's JSONL (OFC_TEST_AGENTE = codex | opencode). Edição: reads the "/oficina-de-conteudo-motor CMD" line of the prompt (stdin)
 // and writes edit/estado.json in cwd, like the real engine does. Other rooms: answers OFC_TEST_RESPOSTA (default {"ok":true}).
 import fs from 'node:fs';
 import path from 'node:path';
 const args = process.argv.slice(2);
 const tipo = process.env.OFC_TEST_AGENTE || 'codex';
 const modo = process.env.OFC_TEST_MODO || 'ok';
-const prompt = args.at(-1) || '';
-if (process.env.OFC_TEST_LOG) fs.appendFileSync(process.env.OFC_TEST_LOG, JSON.stringify({ args, cwd: process.cwd(), opencode: process.env.OPENCODE_CONFIG_CONTENT }) + '\n');
+if (modo === 'sem-ler') process.exit(1); // gone before reading what it was asked
+let prompt = ''; for await (const parte of process.stdin.setEncoding('utf8')) prompt += parte;
+if (process.env.OFC_TEST_LOG) fs.appendFileSync(process.env.OFC_TEST_LOG, JSON.stringify({ args, entrada: prompt, cwd: process.cwd(), opencode: process.env.OPENCODE_CONFIG_CONTENT }) + '\n');
 const emit = e => process.stdout.write(JSON.stringify(e) + '\n');
 const sessao = tipo === 'codex' ? '01a1fa35-0237-7ac1-a4fb-93baec49eb20' : 'ses_e05cab23cffeGJMWZUMQ7bvyQn';
 function falar(texto) {

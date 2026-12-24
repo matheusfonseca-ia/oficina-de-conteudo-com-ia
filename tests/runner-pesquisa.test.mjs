@@ -48,7 +48,7 @@ test('rodarPesquisa runs Claude with web search only, in the video folder, with 
   assert.equal(r.referencias[0].titulo, 'A'); assert.equal(visto.cwd, pasta); assert.equal(visto.timeout, 300000);
   assert.equal(visto.args[visto.args.indexOf('--tools') + 1], FERRAMENTAS_PESQUISA.join(','));
   assert.equal(visto.args[visto.args.indexOf('--max-turns') + 1], '30');
-  assert.ok(visto.args[visto.args.indexOf('-p') + 1].includes('Nicho: lojas'));
+  assert.ok(visto.entrada.includes('Nicho: lojas'));
 });
 
 test('rodarPesquisa with the fake Claude returns references', async () => {

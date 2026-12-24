@@ -58,7 +58,7 @@ test('tipo e medidas saem do conteúdo, com a foto já em pé', () => {
   assert.deepEqual(medidasDaImagem(fazerPNG(8, 6, () => [0, 0, 0])), { largura: 8, altura: 6 }); assert.deepEqual(medidasDaImagem(webp(900, 700)), { largura: 900, altura: 700 });
   assert.equal(medidasDaImagem(Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 4])), null);
 });
-const claude = extra => { const pedidos = []; const run = async ({ args }) => { const prompt = args[1]; pedidos.push(args); const ids = [...prompt.matchAll(/^- (f\d+): /gm)].map(m => m[1]); return { text: JSON.stringify({ fotos: ids.map(id => ({ id, descricao: `foto ${id}` })) }), ...extra }; }; return { run, pedidos }; };
+const claude = extra => { const pedidos = []; const run = async ({ args, entrada: prompt }) => { pedidos.push(args); const ids = [...prompt.matchAll(/^- (f\d+): /gm)].map(m => m[1]); return { text: JSON.stringify({ fotos: ids.map(id => ({ id, descricao: `foto ${id}` })) }), ...extra }; }; return { run, pedidos }; };
 const montar = (t, { run = claude().run, motor = 'claude', dir = tmp(t) } = {}) => ({ dir, fotos: new Fotos({ dados: dir, config: { motor, claude: { command: 'x', prefixArgs: [] } }, run }) });
 test('foto é conferida pelo conteúdo, não pelo nome', t => {
   const { fotos, dir } = montar(t);
@@ -103,7 +103,7 @@ test('esperar pelas descrições pode ser interrompido', async t => {
 });
 
 // ---- pedirJSON
-const respostas = (...l) => { const r = async ({ args }) => { r.prompts.push(args[1]); return { text: l.shift() }; }; r.prompts = []; return r; };
+const respostas = (...l) => { const r = async ({ entrada }) => { r.prompts.push(entrada); return { text: l.shift() }; }; r.prompts = []; return r; };
 const config = { claude: { command: 'x', prefixArgs: [] } };
 test('resposta fora do formato: uma nova tentativa, depois erro', async () => {
   const run = respostas('oi', '{"a":1}'), r = await pedirJSON({ ler: JSON.parse, prompt: 'P', config, run });

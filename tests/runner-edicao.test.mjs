@@ -10,8 +10,8 @@ const config = { claude: { command: process.execPath, prefixArgs: [FAKE] }, skil
 const pasta = () => { const p = fs.mkdtempSync(path.join(os.tmpdir(), 'esc-ed-')); prepararPasta(p, 'v1'); return p; };
 
 test('argsEdicao: first run creates the session, later runs resume it; terminal on, MCP off', () => {
-  const a = argsEdicao({ comando: 'PREPARAR', sessao: 'u-1', retomar: false, skillsDir: '/s', maquinaDir: '/m' });
-  assert.equal(a[0], '-p'); assert.match(a[1], /^\/oficina-de-conteudo-motor PREPARAR\n\n\(Recado da Oficina: não abra o Studio/);
+  const a = argsEdicao({ sessao: 'u-1', retomar: false, skillsDir: '/s', maquinaDir: '/m' });
+  assert.deepEqual(a.slice(0, 2), ['-p', '--output-format']); // -p has no value: the request comes through stdin
   assert.ok(a.includes('--session-id') && a[a.indexOf('--session-id') + 1] === 'u-1');
   assert.ok(!a.includes('--resume'));
   assert.equal(a[a.indexOf('--permission-mode') + 1], 'dontAsk');
@@ -20,7 +20,7 @@ test('argsEdicao: first run creates the session, later runs resume it; terminal 
   assert.ok(a.includes('--strict-mcp-config'));
   assert.deepEqual(a.slice(a.indexOf('--add-dir') + 1, a.indexOf('--add-dir') + 3), ['/s', '/m']);
   assert.ok(!a.includes('--no-session-persistence') && !a.includes('--disable-slash-commands'));
-  const b = argsEdicao({ comando: 'REVISAR: legenda maior', sessao: 'u-1', retomar: true, skillsDir: '/s', maquinaDir: '/m', modelo: 'opus' });
+  const b = argsEdicao({ sessao: 'u-1', retomar: true, skillsDir: '/s', maquinaDir: '/m', modelo: 'opus' });
   assert.equal(b[b.indexOf('--resume') + 1], 'u-1'); assert.ok(!b.includes('--session-id'));
   assert.equal(b[b.indexOf('--model') + 1], 'opus');
 });
@@ -85,6 +85,15 @@ test('rodarEdicao REVISAR: keeps the prefix and reaches revisao', async () => {
   assert.equal(r.estado.etapa, 'revisao');
 });
 
+test('o ajuste pedido chega inteiro pela entrada, por maior que seja', async t => {
+  const p = pasta(), log = path.join(p, 'log.jsonl'), grande = 'á"\\\n'.repeat(15_000); // 60 mil letras
+  process.env.OFC_TEST_LOG = log; t.after(() => { delete process.env.OFC_TEST_LOG; });
+  await rodarEdicao({ pastaVideo: p, ficha: { id: 'v1', edicao: { sessao: 's' } }, comando: `REVISAR: ${grande}`, config });
+  const visto = JSON.parse(fs.readFileSync(log, 'utf8').trim());
+  assert.ok(visto.entrada.startsWith(`/oficina-de-conteudo-motor REVISAR: ${grande}\n\n(Recado da Oficina: não abra o Studio`));
+  assert.ok(visto.args.every(a => a.length < 2000));
+});
+
 test('rodarEdicao rejects an unknown comando before running Claude', async () => {
   const p = pasta();
   await assert.rejects(rodarEdicao({ pastaVideo: p, ficha: { id: 'v1', edicao: { sessao: 's' } }, comando: 'FOO', config }), /Comando desconhecido para a Máquina: FOO/);
@@ -97,8 +106,8 @@ test('rodarEdicao refuses a run that stops in the wrong etapa', async () => {
 });
 
 test('argsEdicao: --tools carries the same list as --allowedTools, PowerShell only on Windows, hooks off', () => {
-  const win = argsEdicao({ comando: 'PREPARAR', sessao: 'u', retomar: false, skillsDir: '/s', maquinaDir: '/m', plataforma: 'win32' });
-  const mac = argsEdicao({ comando: 'PREPARAR', sessao: 'u', retomar: false, skillsDir: '/s', maquinaDir: '/m', plataforma: 'darwin' });
+  const win = argsEdicao({ sessao: 'u', retomar: false, skillsDir: '/s', maquinaDir: '/m', plataforma: 'win32' });
+  const mac = argsEdicao({ sessao: 'u', retomar: false, skillsDir: '/s', maquinaDir: '/m', plataforma: 'darwin' });
   for (const a of [win, mac]) {
     assert.equal(a[a.indexOf('--tools') + 1], a[a.indexOf('--allowedTools') + 1]);
     assert.deepEqual(JSON.parse(a[a.indexOf('--settings') + 1]), { disableAllHooks: true });
@@ -148,7 +157,8 @@ test('a run that ends without a result and a stale or wrong estado.json still fa
 });
 
 test('conversa antiga que o Claude Code já apagou: continua do projeto numa conversa nova', async t => {
-  process.env.OFC_TEST_MODO = 'sem-conversa'; t.after(() => { delete process.env.OFC_TEST_MODO; });
-  const p = pasta(), r = await rodarEdicao({ pastaVideo: p, ficha: { id: 'v1', edicao: { sessao: 'velha' } }, comando: 'REVISAR: legenda maior', config });
+  process.env.OFC_TEST_MODO = 'sem-conversa'; const p = pasta(), log = path.join(p, 'log.jsonl'); process.env.OFC_TEST_LOG = log; t.after(() => { delete process.env.OFC_TEST_MODO; delete process.env.OFC_TEST_LOG; });
+  const r = await rodarEdicao({ pastaVideo: p, ficha: { id: 'v1', edicao: { sessao: 'velha' } }, comando: 'REVISAR: legenda maior', config });
   assert.equal(r.estado.etapa, 'revisao'); assert.match(r.sessao, /^[0-9a-f-]{36}$/);
+  const [velha, nova] = fs.readFileSync(log, 'utf8').trim().split('\n').map(l => JSON.parse(l)); assert.match(nova.entrada, /REVISAR: legenda maior/); assert.equal(nova.entrada, velha.entrada);
 });

@@ -25,8 +25,8 @@ function montar(t, { por = {}, slides = SLIDES, defeitos = () => [], motor = 'cl
   const estilo = path.join(dir, 'estilo'); fs.cpSync(PRONTO, estilo, { recursive: true }); if (limites) { const a = path.join(estilo, 'estilo.json'); fs.writeFileSync(a, JSON.stringify({ ...JSON.parse(fs.readFileSync(a, 'utf8')), limites })); }
   const config = { motor, claude: { command: 'x', prefixArgs: [] } }, fotos = new Fotos({ dados: dir, config: { ...config, motor: 'codex' } });
   for (let i = 1; i <= 3; i++) { const p = path.join(dir, 'x.png'); fs.writeFileSync(p, fazerPNG(20, 20, () => [i, 9, 9])); fotos.guardar(p, `${i}.png`); fotos.descrever(`f${i}`, `Foto número ${i}`); }
-  const pedidos = [], run = async ({ args }) => {
-    const prompt = args[args.indexOf('-p') + 1], marca = /^CARROSSEL: (\w+)/.exec(prompt)[1], n = pedidos.filter(p => p.marca === marca).length; pedidos.push({ marca, prompt, args });
+  const pedidos = [], run = async ({ args, entrada: prompt }) => {
+    const marca = /^CARROSSEL: (\w+)/.exec(prompt)[1], n = pedidos.filter(p => p.marca === marca).length; pedidos.push({ marca, prompt, args });
     const l = por[marca] || [{ slides: [], problemas: [] }], r = l[Math.min(n, l.length - 1)]; if (r instanceof Error) throw r; return { text: typeof r === 'string' ? r : JSON.stringify(r) };
   };
   const renderizar = async ({ estilo: e, slides: l, fixos, posicoes, total, pastaSaida, signal }) => { naImagem?.(); signal?.throwIfAborted(); fs.mkdirSync(pastaSaida, { recursive: true }); return l.map((x, i) => { const d = digital(x, { estilo: e, fixos, posicao: posicoes[i], total }); fs.writeFileSync(path.join(pastaSaida, `${d}.png`), 'x'); fs.writeFileSync(path.join(pastaSaida, `${d}.json`), JSON.stringify({ defeitos: defeitos(x) })); }); };
@@ -89,9 +89,9 @@ test('foto pequena e @ que não coube não encurtam o texto de ninguém', async 
   const m = montar(t, { defeitos: x => (achado[x.id] ? [achado[x.id]] : []) }); await m.rodar();
   assert.deepEqual(m.marcas(), ['ARTE', 'OLHAR']); assert.match(m.pedidos[1].prompt, /sem nitidez/); assert.deepEqual(Object.keys(m.cs.avisos(id)), ['s1', 's2']);
 });
-test('coleção enorme de fotos: vão as mais novas que cabem no pedido', async t => {
+test('coleção enorme de fotos: todas vão no pedido', async t => {
   const m = montar(t); m.args.fotos.lista = () => Array.from({ length: 200 }, (_, i) => ({ id: `f${i + 1}`, largura: 10, altura: 10, descricao: `Foto ${i + 1} `.padEnd(200, 'x') })); await m.rodar();
-  assert.ok(m.pedidos[0].prompt.length < 24_000, String(m.pedidos[0].prompt.length)); assert.match(m.pedidos[0].prompt, /- f200 /); assert.doesNotMatch(m.pedidos[0].prompt, /- f1 /);
+  assert.equal(m.pedidos[0].prompt.match(/^- f\d+ \(/gm).length, 200);
 });
 test('escolher e conferir imagens pode levar mais que os 5 minutos das outras salas', async t => {
   const m = montar(t), tempos = []; await m.rodar({ run: async a => { tempos.push(a.timeout); return m.args.run(a); } });
