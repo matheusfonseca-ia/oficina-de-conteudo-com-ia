@@ -201,3 +201,9 @@ test('ultimoResumo: ultimo.json ilegível ou sem o .md vira null', t => {
   fs.writeFileSync(path.join(c.resumos, 'ultimo.json'), JSON.stringify({ semana: SEMANA }));
   assert.equal(ultimoResumo(c.cerebroDir), null);
 });
+
+test('o resumo da semana diz quais posts eram carrossel', () => {
+  const f = (id, tipo) => ({ id, tema: id, ...(tipo ? { tipo } : {}), analise: { leituras: [{ marco: '48h', em: '2026-11-18T12:00:00', numeros: { porRede: {}, total: {} }, resumo: 'r', nota: 3 }] } });
+  const leituras = leiturasDaSemana([f('a', 'carrossel'), f('b')], '2026-11-16'), p = montarPromptResumo({ semana: '2026-11-16', leituras, perfil: '' });
+  assert.match(p, /### Post 1: a \(carrossel\)\n/); assert.match(p, /### Post 2: b\n/);
+});

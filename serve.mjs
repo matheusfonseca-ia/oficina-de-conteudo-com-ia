@@ -18,7 +18,7 @@ import { PaineisMaquina } from './lib/painel-maquina.mjs';
 import { checarFerramentas } from './lib/checagem.mjs';
 import { agenteDaChecagem } from './lib/agente-runner.mjs';
 import { criarFicha, aplicar, ehCarrossel, podeCancelar, jaEditado } from './lib/ficha.mjs';
-import { conferirLimites, conferirVideo, legendaDoPost } from './lib/publicar.mjs';
+import { conferirLimites, conferirMidia, legendaDoPost } from './lib/publicar.mjs';
 import { lerCerebro, salvarPerfil } from './lib/cerebro.mjs';
 import { perfilParaFormulario } from './lib/perfil.mjs';
 import { lerInicio } from './lib/inicio.mjs';
@@ -409,7 +409,7 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
         if (ev.tipo === 'aprovou' && ev.publicar && ficha.etapa === 'aprovacao-pacote') {
           const contas = Array.isArray(ev.publicar.contas) ? ev.publicar.contas.filter(c => c && typeof c.id === 'string') : [];
           const lista = opcoesDaPostagem(ficha.postagem), postagem = lista[ev.opcao] && !lista[ev.opcao].recusada ? comOpcoes(ficha.postagem, lista, ev.opcao) : ficha.postagem;
-          try { conferirLimites(legendaDoPost(postagem), contas); if (ehCarrossel(ficha)) carrosseis.arquivos(id); else conferirVideo(pasta); }
+          try { conferirLimites(legendaDoPost(postagem), contas); conferirMidia({ ficha, pastaVideo: pasta, carrosseis }); }
           catch (e) { return json(res, 409, { erro: e.message }); }
         }
         // "Aprovar e usar como estilo": the script is kept as a model first, so a failure here approves nothing.

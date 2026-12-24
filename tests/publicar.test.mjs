@@ -267,3 +267,45 @@ test('chave guardada no config vira o cliente padrão; chave recusada vira "não
   const pub = await rodarPublicacao({ pastaVideo, ficha, config: { dados } });
   assert.equal(pub.contas.spc_tt.postId, 'sp_1'); assert.equal(pfm.posts.length, 1);
 });
+
+// ---- carousels ----
+import { conferirMidia } from '../lib/publicar.mjs';
+import { criarCarrossel } from '../lib/ficha.mjs';
+const FB = { id: 'spc_fb', plataforma: 'facebook', usuario: 'Teste' };
+function carrosselPublicando(contas = [IG, TT]) {
+  let f = criarCarrossel({ id: 'c1', tema: 'Organizar a semana', agora: AGORA });
+  f = { ...f, etapa: 'aprovacao-pacote', carrossel: { slides: 3, revisao: 1, avisos: 0 }, postagem: { ...POST, titulo: TITULO } };
+  return aplicar(f, { tipo: 'aprovou', publicar: { contas, quando: null } }, AGORA);
+}
+function slidesNoDisco(t, nomes = ['c', 'a', 'b']) { // out of alphabetical order on purpose: what counts is the order of the list
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ofc-slides-')); t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  return nomes.map(n => { const a = path.join(dir, `${n}.png`); fs.writeFileSync(a, `slide-${n}`); return a; });
+}
+test('carrossel vai pro feed, com os slides na ordem', () => {
+  const c = montarCorpo({ ficha: carrosselPublicando(), contas: [IG, FB, TT], mediaUrls: ['a', 'b', 'c'], quando: null, externalId: 'x:1' });
+  assert.deepEqual(c.media, [{ url: 'a' }, { url: 'b' }, { url: 'c' }]);
+  assert.deepEqual(c.platform_configurations.instagram, { placement: 'timeline' }); assert.deepEqual(c.platform_configurations.facebook, { placement: 'timeline' }); assert.equal(c.platform_configurations.tiktok.is_draft, true);
+});
+test('título de foto no TikTok tem limite menor', () => {
+  const f = { ...carrosselPublicando(), postagem: { legenda: 'x'.repeat(200), hashtags: [] } }; assert.equal(montarCorpo({ ficha: f, contas: [TT], mediaUrls: ['a'], quando: null, externalId: 'x:1' }).platform_configurations.tiktok.title.length, 90);
+});
+test('vídeo continua com o mesmo corpo de antes', () => {
+  const c = montarCorpo({ ficha: fichaPublicando(), contas: [IG], mediaUrl: 'a', quando: null, externalId: 'x:1' });
+  assert.deepEqual(c.media, [{ url: 'a' }]); assert.deepEqual(c.platform_configurations.instagram, { placement: 'reels', share_to_feed: true });
+});
+test('carrossel sobe todos os slides, um PNG por vez, e cria um post só', async t => {
+  const { pfm, rodar } = await cenario(t, { videoNoDisco: false }), arquivos = slidesNoDisco(t);
+  const r = await rodar(carrosselPublicando(), { carrosseis: { arquivos: () => arquivos } });
+  assert.deepEqual(uploads(pfm).map(u => [u.corpo, u.cabecalhos['content-type'], u.comAutorizacao]), [['slide-c', 'image/png', false], ['slide-a', 'image/png', false], ['slide-b', 'image/png', false]]);
+  assert.equal(criacoes(pfm).length, 1); assert.equal(pfm.posts[0].external_id, 'c1:1'); assert.deepEqual(pfm.posts[0].media.map(m => m.url.split('/').pop()), ['1', '2', '3']); assert.deepEqual(r.postIds, ['sp_1']);
+});
+test('caiu depois de criar o post: reaproveita e não sobe os slides de novo', async t => {
+  const { pfm, cliente, rodar } = await cenario(t, { videoNoDisco: false }); await cliente.criarPost({ caption: 'x', social_accounts: ['spc_ig'], external_id: 'c1:1' });
+  const r = await rodar(carrosselPublicando(), { carrosseis: { arquivos: () => { throw new Error('não era pra olhar os slides'); } } });
+  assert.equal(uploads(pfm).length, 0); assert.equal(criacoes(pfm).length, 1); assert.deepEqual(r.postIds, ['sp_1']);
+});
+test('conferirMidia: no vídeo é o MP4, no carrossel são os slides prontos', async t => {
+  const { pastaVideo } = await cenario(t), arquivos = slidesNoDisco(t); assert.deepEqual(conferirMidia({ ficha: fichaPublicando(), pastaVideo }), [path.join(pastaVideo, 'edit', 'final.mp4')]);
+  assert.deepEqual(conferirMidia({ ficha: carrosselPublicando(), pastaVideo, carrosseis: { arquivos: () => arquivos } }), arquivos);
+  assert.throws(() => conferirMidia({ ficha: carrosselPublicando(), pastaVideo, carrosseis: { arquivos: () => { throw new Error('Espere a imagem nova'); } } }), /Espere a imagem/);
+});

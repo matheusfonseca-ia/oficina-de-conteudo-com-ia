@@ -247,7 +247,7 @@ test('aprendizado da Análise: só vai pro Cérebro quando o dono aprova, com o 
   o.evento('n', { tipo: 'decidiu-aprendizado', marco: '48h', decisao: 'recusar' }); assert.equal(fs.existsSync(arq), false);
   const f = o.evento('n', { tipo: 'decidiu-aprendizado', marco: '7d', decisao: 'aprovar', texto: 'Comece com um número grande.' });
   assert.deepEqual(f.analise.leituras.map(l => l.decisao), ['recusado', 'aprovado']); assert.equal(f.etapa, 'concluido');
-  assert.match(fs.readFileSync(arq, 'utf8'), /: Comece com um número grande\. \(https:\/\/exemplo\.com\/p\)/);
+  assert.match(fs.readFileSync(arq, 'utf8'), /\[vídeo\]: Comece com um número grande\. \(https:\/\/exemplo\.com\/p\)/);
   assert.throws(() => o.evento('n', { tipo: 'decidiu-aprendizado', marco: '7d', decisao: 'aprovar' }), /já foi aprovado/);
   assert.equal(o.evento('n', { tipo: 'decidiu-aprendizado', marco: '48h', decisao: 'recuperar' }).analise.leituras[0].decisao, null);
 });

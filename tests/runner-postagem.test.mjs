@@ -91,3 +91,13 @@ test('montarPrompt carries past adjustments of the Postagem', () => {
   const p = montarPrompt({ resumo: 'r', perfil: null, revisao: null, aprendizados: '- 2026-11-01: sem emoji', agora: AGORA });
   assert.ok(p.includes('sem emoji'));
 });
+
+test('a legenda lê o texto dos slides e fecha com a mesma chamada', async () => {
+  const pastaVideo = fs.mkdtempSync(path.join(os.tmpdir(), 'ofc-leg-')); let prompt;
+  const r = await rodarPostagem({ pastaVideo, cerebroDir: pastaVideo, config, ficha: { tipo: 'carrossel', postagem: null }, agora: AGORA, carrossel: { texto: 'Slide 2 (Ideia)\nTítulo: Título do slide 2', chamada: 'comentar a palavra GUIA' },
+    run: async a => { prompt = JSON.stringify(a.args ?? a); return { code: 0, stdout: JSON.stringify({ type: 'result', result: '{"legenda":"Oi","hashtags":[]}' }), stderr: '' }; } }).catch(e => e);
+  assert.ok(prompt, String(r?.stack || r)); assert.match(prompt, /Título do slide 2/); assert.match(prompt, /comentar a palavra GUIA/); assert.doesNotMatch(prompt, /vídeo|YouTube/i);
+});
+test('o pedido da legenda do vídeo não mudou', () => {
+  const p = montarPrompt({ resumo: 'Tema: IA', perfil: 'x', agora: AGORA }); assert.match(p, /de um vídeo curto pro Instagram e TikTok\./); assert.match(p, /## O vídeo\nTema: IA/); assert.match(p, /pro YouTube e pro TikTok/); assert.doesNotMatch(p, /carrossel|slide/i);
+});

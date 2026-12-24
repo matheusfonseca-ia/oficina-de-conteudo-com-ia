@@ -94,3 +94,15 @@ test('um vídeo não aceita as rotas de carrossel, nem o contrário', async t =>
   const { post, pronto, estado, get } = await subir(t), id = await pronto(); await post('/api/ideia', { tema: 'Um vídeo' }); const v = (await estado()).videos.find(x => !x.tipo).id;
   assert.equal((await get(`/api/carrosseis/${v}`)).status, 404); assert.equal((await post(`/api/videos/${id}/salvar-estilo`, {})).status, 409); assert.equal((await post(`/api/videos/${id}/editar-de-novo`, {})).status, 409); assert.equal((await post(`/api/videos/${id}/evento`, { tipo: 'pular', sala: 'postagem' })).status, 409);
 });
+test('publicar depois de reordenar e tirar: as redes e o arquivo recebem a ordem da tela', async t => {
+  const recebidos = []; const { post, ler, ate, get, pronto, app } = await subir(t, { runners: { publicar: async ({ ficha, carrosseis }) => { recebidos.push(...carrosseis.arquivos(ficha.id).map(a => path.basename(a, '.png'))); throw new Error('parei aqui'); } } }), id = await pronto(), u = `/api/carrosseis/${id}`;
+  await post(`${u}/mudar`, { tipo: 'mover', slide: 's3', para: 1 }); await post(`${u}/mudar`, { tipo: 'tirar', slide: 's4' }); await ate(e => !e.videos[0].imagens.pendente);
+  const c = await ler(u); assert.deepEqual(c.slides.map(s => s.id), ['s1', 's3', 's2', 's5', 's6']);
+  const zip = Buffer.from(await (await get(`${u}/baixar.zip`)).arrayBuffer()); assert.ok(zip.includes('slide-05.png')); assert.ok(!zip.includes('slide-06.png'));
+  const contas = [{ id: 'spc_ig', plataforma: 'instagram', usuario: '@t' }]; assert.equal((await post(`/api/videos/${id}/evento`, { tipo: 'aprovou', opcao: 0, publicar: { contas, quando: null } })).status, 200);
+  await app.orquestrador.esperarOcioso(); assert.deepEqual(recebidos, c.slides.map(s => s.digital));
+});
+test('YouTube marcado num carrossel é recusado na hora, com o motivo', async t => {
+  const { post, pronto } = await subir(t), id = await pronto(), r = await post(`/api/videos/${id}/evento`, { tipo: 'aprovou', opcao: 0, publicar: { contas: [{ id: 'spc_yt', plataforma: 'youtube', usuario: 'T' }], quando: null } });
+  assert.equal(r.status, 409); assert.match(r.corpo.erro, /YouTube não recebe carrossel/);
+});

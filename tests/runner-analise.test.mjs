@@ -105,7 +105,7 @@ test('registrarOQueFuncionou: cria com cabeçalho e guarda só as 20 linhas mais
     registrarOQueFuncionou(dir, ['Primeiro item'], 'https://x/1', new Date('2026-11-01T10:00:00Z'));
     const um = fs.readFileSync(arq, 'utf8');
     assert.ok(um.startsWith('# O que funcionou nos seus posts'));
-    assert.ok(um.includes('- 2026-11-01: Primeiro item (https://x/1)'));
+    assert.ok(um.includes('- 2026-11-01 [vídeo]: Primeiro item (https://x/1)'));
     for (let i = 2; i <= 25; i++) registrarOQueFuncionou(dir, [`Item ${i}`], `https://x/${i}`, new Date('2026-11-02T10:00:00Z'));
     const texto = fs.readFileSync(arq, 'utf8');
     const linhas = texto.split('\n').filter(l => l.startsWith('- '));
@@ -117,7 +117,7 @@ test('registrarOQueFuncionou: cria com cabeçalho e guarda só as 20 linhas mais
     // vários itens de uma leitura (vazio fica de fora; sem link, sem parênteses)
     registrarOQueFuncionou(dir, ['A', '', 'B'], null, new Date('2026-11-03T10:00:00Z'));
     const fim = fs.readFileSync(arq, 'utf8').split('\n').filter(l => l.startsWith('- '));
-    assert.deepEqual(fim.slice(-2), ['- 2026-11-03: A', '- 2026-11-03: B']);
+    assert.deepEqual(fim.slice(-2), ['- 2026-11-03 [vídeo]: A', '- 2026-11-03 [vídeo]: B']);
     // nada a gravar: o arquivo nem nasce
     registrarOQueFuncionou(vazio, [], 'https://x', new Date());
     assert.ok(!fs.existsSync(path.join(vazio, 'o-que-funcionou.md')));
@@ -263,4 +263,29 @@ test('rodarAnalise: resposta do Claude sem resumo é erro e nada vai pro Cérebr
   const c = await cenario(t, { run });
   await assert.rejects(c.rodar(ficha({ marco: '7d' })), /não devolveu o resumo/);
   assert.ok(!fs.existsSync(arqCerebro(c)));
+});
+
+// ---- carousels ----
+test('média do carrossel só conta carrossel, e a do vídeo só conta vídeo', () => {
+  const f = (id, curtidas, tipo) => ({ id, ...(tipo ? { tipo } : {}), analise: { leituras: [{ marco: '48h', em: '2026-11-03T00:00:00Z', numeros: { total: { ...NADA, curtidas } } }] } });
+  const fichas = [f('a', 50, 'carrossel'), f('b', 200)];
+  assert.equal(mediaDasLeituras(fichas, '48h', 'x', 10, 'carrossel').curtidas, 50); assert.equal(mediaDasLeituras(fichas, '48h', 'x').curtidas, 200);
+});
+test('a Análise do carrossel lê os slides e não fala de vídeo; a do vídeo continua igual', () => {
+  const base = { marco: '48h', numeros: { porRede: {}, total: NADA }, media: null, roteiro: 'Slide 1 (Capa)', legenda: 'L', horario: null, perfil: 'P' };
+  const c = montarPromptAnalise({ ...base, tipo: 'carrossel' }); assert.match(c, /carrossel que já foi postado/); assert.match(c, /## Texto dos slides\n?/); assert.match(c, /próximos carrosséis/); assert.doesNotMatch(c, /vídeo/i);
+  const v = montarPromptAnalise(base); assert.match(v, /de um vídeo curto que já foi postado/); assert.match(v, /## Roteiro ou resumo do vídeo/); assert.doesNotMatch(v, /carross/i);
+});
+test('rodarAnalise de carrossel usa o texto dos slides e compara só com carrosséis', async t => {
+  let prompt; const c = await cenario(t);
+  const outro = (id, tipo, curtidas) => ({ id, tipo, analise: { leituras: [{ marco: '48h', em: '2026-11-03T00:00:00Z', numeros: { total: { ...NADA, curtidas } } }] } });
+  await assert.rejects(rodarAnalise({ pastaVideo: c.pastaVideo, cerebroDir: c.cerebroDir, config: { claude: { command: 'x', prefixArgs: [] } }, ficha: { ...ficha(), tipo: 'carrossel', roteiro: null }, texto: 'TEXTO-DOS-SLIDES', run: async a => { prompt = JSON.stringify(a.args ?? a); throw new Error('parei aqui'); },
+    deps: { cliente: c.cliente, fichas: () => [outro('a', 'carrossel', 77), outro('b', undefined, 999)] } }));
+  assert.match(prompt, /TEXTO-DOS-SLIDES/); assert.match(prompt, /curtidas: 77/); assert.doesNotMatch(prompt, /999/);
+});
+test('o aprendizado diz de que tipo de post veio', () => {
+  const dir = tmp(), quando = new Date('2026-12-23T10:00:00Z'); fs.writeFileSync(path.join(dir, 'o-que-funcionou.md'), '# O que funcionou nos seus posts\n\n- 2026-11-01: Linha antiga\n');
+  registrarOQueFuncionou(dir, ['Capa com número'], null, quando, 'carrossel'); registrarOQueFuncionou(dir, ['Gancho curto'], null, quando);
+  assert.deepEqual(fs.readFileSync(path.join(dir, 'o-que-funcionou.md'), 'utf8').split('\n').filter(l => l.startsWith('- ')), ['- 2026-11-01: Linha antiga', '- 2026-12-23 [carrossel]: Capa com número', '- 2026-12-23 [vídeo]: Gancho curto']);
+  fs.rmSync(dir, { recursive: true, force: true });
 });
