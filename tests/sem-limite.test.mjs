@@ -8,15 +8,17 @@ import os from 'node:os';
 import path from 'node:path';
 import { criarServidor } from '../serve.mjs';
 import { loadConfig, MOTOR } from '../config.mjs';
-import { lerAprendizados, registrarAprendizado } from '../lib/aprendizados.mjs';
+import { lerAprendizados, lerOQueFuncionou, registrarAprendizado } from '../lib/aprendizados.mjs';
 import { lerLink } from '../lib/baixar-referencia.mjs';
 import { BancoDeEstilos } from '../lib/banco-de-estilos.mjs';
 import { lerPedidoDeCarrossel, limitesDoEstilo, limparSlide, naoCabe, TIPOS } from '../lib/carrossel.mjs';
 import { lerCerebro, salvarPerfil } from '../lib/cerebro.mjs';
 import { estiloDoVideo, gostosDoPlano, limparRegras } from '../lib/estilos-de-edicao.mjs';
-import { aplicar, criarFicha } from '../lib/ficha.mjs';
+import { aplicar, criarFicha, nomeDaVersao } from '../lib/ficha.mjs';
 import { itensEsperando, salasComoEstao } from '../lib/esperando.mjs';
 import { Fotos } from '../lib/fotos.mjs';
+import { rodarAgente } from '../lib/agente-runner.mjs';
+import { runClaude } from '../lib/claude-runner.mjs';
 import { Marca } from '../lib/marca.mjs';
 import { registrarOQueFuncionou } from '../lib/runner-analise.mjs';
 import { comeco } from '../src/util.js';
@@ -39,6 +41,14 @@ test('comeco: a primeira linha, com "…" só quando ficou coisa de fora', () =>
   assert.equal(comeco('Organizar a semana'), 'Organizar a semana'); assert.equal(comeco('  Um\n\ndois '), 'Um…'); assert.equal(comeco(null), ''); assert.equal(comeco('\n\n Só isto\n'), 'Só isto');
   const c = comeco(LONGO); assert.ok(c.length <= 91 && c.endsWith('palavra…'), c); assert.equal(comeco('a'.repeat(90)), 'a'.repeat(90)); assert.equal(comeco('a'.repeat(91)), `${'a'.repeat(90)}…`);
   assert.equal(comeco('👩‍👩‍👧'.repeat(3), 2), '👩‍👩‍👧👩‍👩‍👧…', 'um emoji nunca sai pela metade');
+});
+
+test('comeco: o que diferencia dois nomes compridos fica no fim, à vista', t => {
+  const titulo = 'Como uma dona de salão de bairro parou de perder cliente só porque passou a confirmar o horário na véspera'; assert.ok(titulo.length > 90);
+  const [v2, v3] = [nomeDaVersao(titulo, [titulo]), nomeDaVersao(titulo, [titulo, `${titulo} (versão 2)`])].map(n => comeco(n)); assert.match(v2, /^Como uma dona de salão.*[^\s]… \(versão 2\)$/); assert.match(v3, /… \(versão 3\)$/); assert.ok(v2.length <= 91, v2);
+  const banco = new BancoDeEstilos(tmp(t)); banco.guardar({ id: 'a', nome: titulo, regras: '' }); assert.match(comeco(banco.nomeLivre(titulo)), /… 2$/); assert.notEqual(comeco(banco.nomeLivre(titulo)), comeco(titulo));
+  assert.equal(comeco('Meu vídeo (versão 2)'), 'Meu vídeo (versão 2)'); assert.match(comeco(`${titulo} em 2026`), /[^\d]…$/, 'um ano no fim da frase não é versão'); assert.match(comeco(`${titulo}\n\nitem 2`), /…$/, 'nem o fim de outro parágrafo');
+  assert.match(comeco(`${'a'.repeat(200)} (versão 2)`), /^a+… \(versão 2\)$/);
 });
 
 test('perfil: toda resposta é guardada inteira e chega no que a IA lê', t => {
@@ -85,8 +95,23 @@ test('aprendizados: o editado à mão e o que veio de um ajuste', t => {
   // Read again in every request from then on: many long ones together would leave the room unable to work, with nothing the student could do about it.
   for (let i = 0; i < 8; i++) registrarAprendizado(cerebro, 'roteiro', `${i} ${LONGO}`); const lido = lerAprendizados(cerebro, 'roteiro');
   assert.ok(lido.length < 250_000); assert.ok(lido.endsWith(`: 7 ${LONGO}`)); assert.ok(lido.split('\n').every(l => l.endsWith(LONGO)), 'cada um inteiro: só os mais velhos ficam de fora');
-  for (let i = 0; i < 8; i++) registrarOQueFuncionou(cerebro, [`${i} ${LONGO}`], null); const guardado = fs.readFileSync(path.join(cerebro, 'o-que-funcionou.md'), 'utf8').trim().split('\n').filter(l => l.startsWith('- '));
-  assert.deepEqual(guardado.map(l => l.replace(/^.*?: /, '')), ['5', '6', '7'].map(n => `${n} ${LONGO}`));
+  assert.equal(lerOQueFuncionou(cerebro), null); for (let i = 0; i < 8; i++) registrarOQueFuncionou(cerebro, [`${i} ${LONGO}`], null);
+  const itens = texto => texto.trim().split('\n').filter(l => l.startsWith('- ')).map(l => l.replace(/^.*?: /, '')), n = l => l.map(x => `${x} ${LONGO}`), lidas = lerOQueFuncionou(cerebro);
+  assert.deepEqual(itens(fs.readFileSync(path.join(cerebro, 'o-que-funcionou.md'), 'utf8')), n([0, 1, 2, 3, 4, 5, 6, 7]), 'no disco ficam todos'); assert.deepEqual(itens(lidas), n([5, 6, 7])); assert.match(lidas, /^# O que funcionou/);
+});
+test('um aprendizado que sozinho passa do que a IA lê: inteiro no disco, e só o começo nos pedidos', t => {
+  const cerebro = tmp(t), enorme = `começo ${LONGO.repeat(5)}`, disco = nome => fs.readFileSync(path.join(cerebro, nome), 'utf8'); assert.ok(enorme.length > 290_000);
+  registrarAprendizado(cerebro, 'roteiro', 'mais curto'); registrarAprendizado(cerebro, 'roteiro', enorme); registrarOQueFuncionou(cerebro, [enorme], null); assert.ok(disco('aprendizados/roteiro.md').includes(enorme) && disco('o-que-funcionou.md').includes(enorme));
+  for (const lido of [lerAprendizados(cerebro, 'roteiro'), lerOQueFuncionou(cerebro)]) { assert.ok(lido.length <= 200_100, String(lido.length)); assert.match(lido, /: começo palavra/); assert.ok(lido.endsWith('…')); }
+  registrarAprendizado(cerebro, 'roteiro', 'mais leve'); assert.match(lerAprendizados(cerebro, 'roteiro'), /: mais leve$/);
+  assert.equal(lerAprendizados(cerebro, 'roteiro', 15, { menos: 'mais leve' }).includes('mais leve'), false); registrarAprendizado(cerebro, 'pesquisa', 'com humor'); registrarAprendizado(cerebro, 'pesquisa', enorme); assert.match(lerAprendizados(cerebro, 'pesquisa', 15, { menos: enorme }), /^- \S+: com humor$/, 'o pedido de hoje sai antes da conta');
+});
+test('resposta do agente partida no meio de uma letra com acento é lida inteira', async t => {
+  const dir = tmp(t), agente = path.join(dir, 'agente.mjs'), fala = tipo => (tipo === 'claude' ? [{ type: 'result', subtype: 'success', result: 'ação' }] : [{ type: 'item.completed', item: { id: 'i', type: 'agent_message', text: 'ação' } }, { type: 'turn.completed', usage: {} }]);
+  fs.writeFileSync(agente, "const b = Buffer.from(process.argv[2]), meio = b.indexOf(Buffer.from('ç')) + 1; process.stdout.write(b.subarray(0, meio)); setTimeout(() => process.stdout.write(b.subarray(meio)), 150);");
+  const linhas = tipo => fala(tipo).map(e => JSON.stringify(e) + '\n').join(''), comum = { cwd: dir, env: process.env };
+  assert.equal((await runClaude({ command: process.execPath, prefixArgs: [agente], args: [linhas('claude')], ...comum })).text, 'ação');
+  const config = { motor: 'codex', agente: { command: process.execPath, prefixArgs: [agente] } }; assert.equal((await rodarAgente({ config, args: [linhas('codex')], ...comum })).text, 'ação');
 });
 test('link de referência comprido vale, e o que não é link continua recusado', () => { const l = `https://www.instagram.com/reel/abc/?igsh=${'a'.repeat(3000)}`; assert.equal(lerLink(l), l); assert.throws(() => lerLink(LONGO), /não parece certo/); });
 test('listas e placas mostram só o começo do nome', () => {

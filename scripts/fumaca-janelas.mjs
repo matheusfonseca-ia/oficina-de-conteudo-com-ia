@@ -1,6 +1,7 @@
 // Smoke test of how the windows are laid out: the two columns of the rooms at every size, the main button of the Postagem always in
 // view, the player, what a failure leaves on the screen and publishing through Post for Me. Fake Claude, Post for Me and renderer, temp
 // data folder, real Chrome/Edge. What each room does is in scripts/fumaca-lugares.mjs.
+import fs from 'node:fs';
 import path from 'node:path';
 import { renderFalso } from '../tests/fixtures/carrossel.mjs';
 import { CHAVE_PFM, iniciarPostForMeFalso } from '../tests/fixtures/postforme-falso.mjs';
@@ -134,6 +135,24 @@ async function compridos(p) {
       ok(r.titulo <= 201 && r.inteiro === nome.length && r.alto <= 150, `${sala}, ${id.slice(0, 26)} em ${w}x${h}: o título tem o começo e a caixa tem tudo (${JSON.stringify(r)})`);
     }
     await captar(p, `comprido-${w}`); await fecharASala(p);
+  }
+  // Low window: the title is in one line and the whole name in a small box, without taking the player or the button out of sight.
+  const [, editado] = itens[4];
+  for (const [w, h] of [[1366, 600], [800, 600]]) {
+    await p.setViewportSize({ width: w, height: h }); await abrirNaSala(p, 'edicao', editado); await p.waitForTimeout(400); await cabe(p, `edicao em ${w}x${h}`);
+    const r = await p.evaluate(() => { const c = s => document.querySelector(`#sec-edicao ${s}`), q = s => c(s).getBoundingClientRect(), rola = q('.rolagem'), i = c('.nome-inteiro'), v = q('.nome-inteiro'), dentro = x => x.top >= rola.top - 1 && x.bottom <= rola.bottom + 1;
+      return { baixa: document.querySelector('#sec-edicao').classList.contains('pouca-altura'), caixa: Math.round(v.height), rola: i.scrollHeight > i.clientHeight, caixaAVista: dentro(v), verMaior: dentro(q('[data-acao="previa"]')), botao: q('.barra-do-post button.forte').bottom <= document.querySelector('.sala-caixa').getBoundingClientRect().bottom }; });
+    ok(r.baixa && r.caixa >= 30 && r.caixa <= 60 && r.rola && r.caixaAVista && r.verMaior && r.botao, `edicao em ${w}x${h}: o nome inteiro cabe numa caixa menor, com Ver maior e o botão à vista (${JSON.stringify(r)})`); await captar(p, `comprido-baixa-${w}`); await fecharASala(p);
+  }
+  // Two versions of the same long title: what tells them apart is on the screen wherever a list shows them.
+  const titulo = 'Como uma dona de salão de bairro parou de perder cliente só porque passou a confirmar o horário na véspera', versoes = [titulo, `${titulo} (versão 2)`];
+  versoes.forEach((tema, i) => { for (const [etapa, mais, opcoes] of [['aprovacao-video', {}, { previa: true }], ['concluido', { postagem }]]) { const id = por(`Versão ${i} ${etapa}`, etapa, mais, opcoes); store.salvar({ ...store.carregar(id), tema }); } });
+  { const e = JSON.parse(fs.readFileSync(path.join(store.pasta('versao-1-concluido'), 'edit', 'escolhas.json'), 'utf8')); fs.writeFileSync(path.join(store.pasta('versao-1-concluido'), 'edit', 'escolhas.json'), JSON.stringify({ ...e, respostas: { ...e.respostas, musica: 'Sem música' } })); } // another style, so that both have a card
+  await p.reload(); await p.waitForSelector('#lista [data-abrir]:has-text("(versão 2)")');
+  const oFimAparece = async (onde, s) => { await p.locator(s, { hasText: '(versão 2)' }).first().scrollIntoViewIfNeeded(); const r = await p.evaluate(sel => [...document.querySelectorAll(sel)].filter(b => b.checkVisibility() && b.textContent.includes('(versão 2)')).map(b => { const t = b.firstChild, f = document.createRange(); f.setStart(t, t.data.lastIndexOf('(versão 2)')); f.setEnd(t, t.data.length); const a = f.getBoundingClientRect(), c = b.getBoundingClientRect(); return a.height > 0 && a.bottom <= c.bottom + 2 && a.right <= c.right + 1; }), s); ok(r.length > 0 && r.every(Boolean), `${onde}: dá pra ver qual é a versão 2 (${r})`); };
+  for (const [w, h] of [[1440, 900], [960, 800], [800, 700]]) {
+    await p.setViewportSize({ width: w, height: h }); await oFimAparece(`coluna em ${w}x${h}`, '#lista b'); await abrirNaSala(p, 'edicao'); if (await visivel(p, '#sec-edicao .voltar')) await p.click('#sec-edicao .voltar'); await oFimAparece(`lista da Edição em ${w}x${h}`, '#sec-edicao .pasta b'); await abrirNaSala(p, 'edicao', itens[3][1]); await oFimAparece(`galeria em ${w}x${h}`, '#sec-edicao .estilo b'); await captar(p, `versoes-${w}`); await fecharASala(p);
+    await p.click('[data-acao-lista="historico"]'); await oFimAparece(`Prontos em ${w}x${h}`, '#hist-lista b'); await p.click('#hist-fechar');
   }
 }
 

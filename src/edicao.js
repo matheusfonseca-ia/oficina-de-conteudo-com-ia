@@ -39,7 +39,7 @@ async function lerGaleria(id, rev = null) {
 function cartaoDaGaleria(c) {
   const id = esc(c.id), figura = c.imagem ? `<img src="${esc(c.imagem)}" alt="" loading="lazy">` : c.cores ? amostra(c.cores) : `<span class="sem-imagem">${c.tipo === 'ultima' ? 'Ainda sem vídeo pronto' : 'Sem imagem'}</span>`;
   const sobre = c.tipo === 'ultima' ? 'A sua última escolha' : c.origem === 'referencia' ? 'Aprendido de um vídeo que você mandou' : comoFica(c);
-  return `<button class="estilo${c.motivo ? ' apagado' : ''}" data-ver-estilo="${id}" data-foco="estilo-${id}"><span class="capa${videoDo(c)?.exportadoEm ? ' tocar' : ''}">${figura}${c.ultimo ? '<span class="ultimo">Último</span>' : ''}</span><b>${esc(nomeDoEstilo(c))}</b><small>${esc(sobre)}</small>${c.usos > 1 ? `<small>Usado em ${c.usos} vídeos</small>` : ''}${c.motivo ? `<small class="motivo">${esc(c.motivo)}</small>` : ''}</button>`;
+  return `<button class="estilo${c.motivo ? ' apagado' : ''}" data-ver-estilo="${id}" data-foco="estilo-${id}"><span class="capa${videoDo(c)?.exportadoEm ? ' tocar' : ''}">${figura}${c.ultimo ? '<span class="ultimo">Último</span>' : ''}</span><b>${esc(comeco(nomeDoEstilo(c), 45))}</b><small>${esc(sobre)}</small>${c.usos > 1 ? `<small>Usado em ${c.usos} vídeos</small>` : ''}${c.motivo ? `<small class="motivo">${esc(c.motivo)}</small>` : ''}</button>`;
 }
 const grade = g => `<div class="galeria" data-parte="galeria">${g.cartoes.map(cartaoDaGaleria).join('')}</div>`;
 
