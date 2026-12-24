@@ -49,7 +49,8 @@ if (modo === 'lento') { /* sem resposta */ } else if (cmd) {
     { tipo: 'frase', campos: { frase: 'Agenda cheia não quer dizer semana boa.', autor: '' } }, { tipo: 'chamada', campos: { titulo: 'Quer o modelo que eu uso?', texto: '', acao: palavra ? `Comente ${palavra}` : 'Siga o perfil' } }];
   const alvo = /^Slides pra mexer: (.*)$/m.exec(prompt)?.[1].split(', '), dele = lista.filter(x => !alvo || alvo.includes(x.id)), mexer = (x, texto) => ({ id: x.id, campos: { ...x.campos, [x.tipo === 'frase' ? 'frase' : 'titulo']: texto } });
   const r = { ESCREVER: { slides: novos }, REVISAR: { slides: lista.filter(x => x.tipo === 'capa' && x.campos.titulo === 'Título escrito').map(x => mexer(x, 'Título revisado')) },
-    MUDAR: { slides: dele.slice(0, 1).map(x => mexer(x, 'Texto mudado')), arte: [], doEstilo: null }, ENCURTAR: { slides: dele.map(x => mexer(x, 'Curto')) }, CORRIGIR: { slides: dele.map(x => mexer(x, 'Corrigido')) } }[marca];
+    MUDAR: { slides: dele.slice(0, 1).map(x => mexer(x, 'Texto mudado')), arte: [], doEstilo: null }, ENCURTAR: { slides: dele.map(x => mexer(x, 'Curto')) }, CORRIGIR: { slides: dele.map(x => mexer(x, 'Corrigido')) },
+    ARTE: { slides: [{ id: lista[0]?.id, opcoes: [...prompt.matchAll(/^- (f\d+) \(/gm)].slice(0, 3).map(x => x[1]), ajustes: {} }] }, OLHAR: { problemas: [] } }[marca];
   emit({ type: 'result', subtype: 'success', result: JSON.stringify(JSON.parse(process.env.OFC_TEST_CARROSSEL || '{}')[marca] ?? r) });
 } else if (/RESUMO DA SEMANA/.test(prompt)) {
   const texto = process.env.OFC_TEST_RESUMO ?? JSON.stringify({ melhor: 'Post A', pior: 'Post B', padrao: 'Ganchos com número', sugestao: 'Fale de preços' });
