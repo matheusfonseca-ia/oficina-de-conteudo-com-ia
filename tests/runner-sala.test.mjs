@@ -6,7 +6,7 @@ import path from 'node:path';
 import childProcess from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import { syncBuiltinESMExports } from 'node:module';
-import { argsSala, extrairJSON, montarPedido, rodarSala, secaoAprendizados } from '../lib/runner-sala.mjs';
+import { argsSala, extrairJSON, montarPedido, pedirJSON, rodarSala, secaoAprendizados } from '../lib/runner-sala.mjs';
 import { runClaude } from '../lib/claude-runner.mjs';
 import { rodarAgente } from '../lib/agente-runner.mjs';
 
@@ -78,4 +78,12 @@ test('extrairJSON finds the object inside text and returns null on garbage', () 
 test('secaoAprendizados is empty without lines and labelled as taste with them', () => {
   assert.equal(secaoAprendizados(''), '');
   assert.match(secaoAprendizados('- 2026-11-01: x'), /Ajustes que o dono já pediu em outros vídeos/);
+});
+
+test('pedirJSON entrega o que foi usado nas duas tentativas; rodarSala continua devolvendo só o texto', async () => {
+  const usos = [[{ tool: 'WebFetch', input: { url: 'a' } }], [{ tool: 'WebFetch', input: { url: 'b' } }]], visto = []; let n = 0;
+  const base = { prompt: 'x', config: { claude: { command: 'x' } } }, run = async () => ({ text: 'oi', toolResults: usos[n++] });
+  await pedirJSON({ ...base, run, ler: (texto, usadas) => { visto.push(usadas); if (visto.length < 2) throw new Error('ruim'); return texto; } });
+  assert.deepEqual(visto, [usos[0], usos.flat()]); n = 0; assert.equal(await rodarSala({ ...base, run }), 'oi');
+  await pedirJSON({ ...base, run: async () => ({ text: 'oi' }), ler: (_, usadas) => assert.deepEqual(usadas, [], 'o Claude sempre diz: sem lista é nada usado') });
 });

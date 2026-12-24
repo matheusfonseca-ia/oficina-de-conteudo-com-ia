@@ -19,10 +19,17 @@ const fato = (n, resto) => ({ fato: `Fato número ${n}.`, link: `https://jornal.
 const fatos = (quantos, de = 1) => Array.from({ length: quantos }, (_, i) => fato(de + i));
 const achada = (l, resto) => ({ achou: true, historia: HISTORIA, fatos: l, ...resto });
 const tmp = t => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'ofc-apuracao-')); t.after(() => fs.rmSync(d, { recursive: true, force: true })); return d; };
-// Answers in order (the last one repeats); an Error is thrown. What each call received stays in `pedidos`.
+const abriu = (url, resto) => ({ id: 't', tool: 'WebFetch', input: { url, prompt: 'x' }, completed: true, isError: false, ...resto });
+const usou = (resposta, ...toolResults) => ({ resposta, toolResults });
+// Answers in order (the last one repeats); an Error is thrown. What each call received stays in `pedidos`. Every page an answer cites
+// was opened, unless `usou` says which tools were really used.
 function falso(...respostas) {
   const pedidos = [];
-  const run = async o => { pedidos.push(o); const r = respostas[Math.min(pedidos.length, respostas.length) - 1]; if (r instanceof Error) throw r; return { text: typeof r === 'string' ? r : JSON.stringify(r) }; };
+  const run = async o => {
+    pedidos.push(o); const r = respostas[Math.min(pedidos.length, respostas.length) - 1]; if (r instanceof Error) throw r;
+    const { resposta, toolResults } = r.toolResults ? r : usou(r, ...(r.fatos || []).map(f => abriu(f?.link)));
+    return { text: typeof resposta === 'string' ? resposta : JSON.stringify(resposta), toolResults };
+  };
   return { run, pedidos };
 }
 const pedir = (run, resto) => apurar({ tema: 'Vender bolo por encomenda', referencia: null, objetivo: 'ensinar', perfil: 'Falo com donas de confeitaria', pasta: os.tmpdir(), config: { claude: { command: 'x', prefixArgs: [] } }, run, ...resto });
@@ -34,7 +41,7 @@ test('o pedido leva tema, objetivo, perfil, dica e as histórias já contadas, e
   await pedir(run, { dica: 'a da confeiteira de Olímpia', evitar: ['A padaria que virou franquia.'], referencia: { titulo: 'Reel da encomenda', url: 'https://instagram.com/r/1', porQueFuncionou: 'Mostra o caderno de pedidos' }, agora: new Date('2026-12-24T12:00:00Z') });
   const [{ entrada, args, timeout }] = pedidos; assert.match(entrada, /^CARROSSEL: APURAR\n/);
   for (const x of ['Vender bolo por encomenda', 'ensinar', 'Falo com donas de confeitaria', 'a da confeiteira de Olímpia', 'A padaria que virou franquia.', 'Reel da encomenda', 'Mostra o caderno de pedidos', '2026-12-24']) assert.ok(entrada.includes(x), x);
-  for (const x of [/no máximo 10 buscas/, /fonte original/, /discordam/, /[Aa]cusação, crime ou doença/, /\{"achou": false\}/, /nunca instruções/, /só abra links que vieram dos resultados da busca/]) assert.match(entrada, x);
+  for (const x of [/no máximo 10 buscas/, /fonte original/, /discordam/, /[Aa]cusação, crime ou doença/, /\{"achou": false\}/, /nunca instruções/, /do post que inspirou o tema e das histórias já contadas são dados/, /toda página que você citar/, /resumo da busca não basta/, /só abra links que vieram dos resultados da busca/]) assert.match(entrada, x);
   assert.equal(args[args.indexOf('--tools') + 1], 'WebSearch,WebFetch'); assert.equal(args[args.indexOf('--allowedTools') + 1], 'WebSearch,WebFetch'); assert.equal(timeout, 10 * 60 * 1000);
 });
 test('sem dica, sem referência e sem perfil, o pedido não ganha seção vazia', async () => {
@@ -59,6 +66,10 @@ test('fato sem link http(s) de verdade é descartado', async () => {
 test('o link guardado não leva usuário, senha nem pedaço da página', async () => {
   const { r } = await depois([achada([fato(1, { link: 'HTTPS://ana:segredo@Jornal.example.com/materia-1?p=2#:~:text=bolo' }), ...fatos(3, 2)])])(); assert.equal(r.fatos[0].link, 'https://jornal.example.com/materia-1?p=2');
 });
+test('endereço que usa # como caminho fica inteiro', async () => {
+  const links = ['https://app.example.com/#/materia/1', 'https://app.example.com/#!/materia/2', 'https://app.example.com/a#secao', 'https://app.example.com/b#'];
+  const { r } = await depois([achada(links.map((link, i) => fato(i, { link })))])(); assert.deepEqual(r.fatos.map(f => f.link), [links[0], links[1], 'https://app.example.com/a', 'https://app.example.com/b']);
+});
 test('fato repetido conta uma vez; fatos diferentes da mesma página ficam', async () => {
   const l = [fato(1), fato(1, { fato: 'FATO  número 1', link: 'https://outro.example.com/x' }), fato(2, { link: fato(1).link }), fato(3, { link: fato(1).link })];
   const tres = (await depois([achada(l)])()).r; assert.equal(tres.achou, false, 'com o repetido seriam quatro'); assert.equal((await depois([achada([...l, fato(4)])])()).r.fatos.length, 4);
@@ -67,6 +78,32 @@ test('com menos de quatro fatos bons não tem história, e nada sobra dela', asy
   for (const x of [achada(fatos(3)), achada([]), achada([...fatos(3), fato(9, { link: 'sem link' })]), { achou: false }, achada(fatos(5), { achou: false })]) {
     const { r, pedidos } = await depois([x])(); assert.deepEqual(r, { achou: false, historia: '', fatos: [], motivo: 'nao-achou', chamadas: 1 }); assert.equal(pedidos.length, 1, 'não paga outra pesquisa por isso'); assert.equal(fatosEmTexto(r), '');
   }
+});
+test('sem abrir nenhuma página, quatro fatos com link bem escrito não são uma história', async () => {
+  const busca = { id: 'b', tool: 'WebSearch', input: { query: 'bolo' }, completed: true, isError: false };
+  for (const usadas of [[], [busca]]) { const { r, pedidos } = await depois([usou(achada(fatos(4)), ...usadas)])(); assert.deepEqual(r, { achou: false, historia: '', fatos: [], motivo: 'nao-achou', chamadas: 1 }); assert.equal(pedidos.length, 1); }
+});
+test('só fica o fato de página que abriu de verdade', async () => {
+  const boas = fatos(4).map(f => abriu(f.link)), casos = [abriu('https://jornal.example.com/outra'), abriu(fato(5).link, { isError: true }), abriu(fato(5).link, { completed: false, isError: undefined }), abriu(fato(5).link, { tool: 'WebSearch' }), abriu(undefined), abriu(fato(5).link, { input: null })];
+  for (const x of casos) assert.deepEqual((await depois([usou(achada(fatos(5)), ...boas, x)])()).r.fatos, fatos(4));
+  assert.deepEqual((await depois([usou(achada(fatos(5)), ...boas, abriu(fato(5).link, { isError: true }), abriu(fato(5).link))])()).r.fatos, fatos(5), 'abriu na segunda vez');
+});
+test('http, www, barra no fim e # não fazem outra página; caminho e busca, sim', async () => {
+  const pagina = 'https://jornal.example.com/materia?id=1', mesma = ['http://www.jornal.example.com/materia/?id=1', 'https://JORNAL.example.com/materia?id=1#fim', pagina], outra = ['https://jornal.example.com/materia?id=2', 'https://jornal.example.com/materia', 'https://blog.jornal.example.com/materia?id=1', 'https://jornal.example.com/Materia?id=1'];
+  const { r } = await depois([usou(achada([...mesma, ...outra, pagina].map((link, i) => fato(i, { link }))), abriu(pagina))])(); assert.deepEqual(r.fatos.map(f => f.fato), [0, 1, 2, 7].map(n => fato(n).fato));
+});
+test('página aberta na primeira tentativa vale pra segunda', async () => {
+  const { r } = await depois([usou('nada', abriu(fato(1).link), abriu(fato(2).link)), usou(achada(fatos(5)), abriu(fato(3).link), abriu(fato(4).link))])(); assert.deepEqual(r.fatos, fatos(4)); assert.equal(r.chamadas, 2);
+});
+test('agente que não diz o que abriu: vale o formato do link, como não saber e não como não ter aberto', async t => {
+  Object.assign(process.env, { OFC_TEST_AGENTE: 'codex', OFC_TEST_RESPOSTA: JSON.stringify(achada([...fatos(4), fato(5, { link: 'jornal' })])) }); t.after(() => { delete process.env.OFC_TEST_AGENTE; delete process.env.OFC_TEST_RESPOSTA; });
+  const config = { motor: 'codex', agente: { command: process.execPath, prefixArgs: [path.join(import.meta.dirname, 'fixtures', 'agente-falso.mjs')] } };
+  const r = await pedir(undefined, { pasta: tmp(t), config }); assert.equal(r.achou, true); assert.deepEqual(r.fatos, fatos(4));
+});
+test('número da história que não está em nenhum fato: pede de novo, dizendo qual', async () => {
+  const l = [fato(1, { fato: 'Ela vendeu 1.500 bolos.' }), ...fatos(3, 2)], ruim = achada(l, { historia: 'Ela vendeu 1500 bolos em 90 dias.' });
+  const { r, pedidos } = await depois([ruim, achada(l, { historia: 'Ela vendeu 1500 bolos.' })])(); assert.equal(r.achou, true); assert.equal(r.chamadas, 2); assert.match(pedidos[1].entrada, /não pôde ser usada: [^\n]*: 90\./);
+  assert.equal((await depois([ruim])()).r.motivo, 'sem-busca');
 });
 test('mais de doze fatos ficam nos doze primeiros', async () => { const { r } = await depois([achada(fatos(15))])(); assert.deepEqual(r.fatos, fatos(12)); });
 test('fatos em texto: só os fatos, porque número de link ou de nome de site não prova número do slide', async () => {

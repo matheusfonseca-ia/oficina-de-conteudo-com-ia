@@ -56,7 +56,10 @@ if (modo === 'lento') { /* sem resposta */ } else if (cmd) {
   const r = { APURAR: { achou: true, historia: 'Uma confeiteira trocou o balcão pela encomenda e vendeu mais.', fatos: apurados }, ESCREVER: { slides: novos }, REVISAR: { slides: lista.filter(x => x.tipo === 'capa' && x.campos.titulo === 'Título escrito').map(x => mexer(x, 'Título revisado')) },
     MUDAR: { slides: dele.slice(0, 1).map(x => mexer(x, 'Texto mudado')), arte: [], doEstilo: null }, ENCURTAR: { slides: dele.map(x => mexer(x, 'Curto')) }, CORRIGIR: { slides: dele.map(x => mexer(x, 'Corrigido')) },
     ARTE: { slides: [{ id: lista[0]?.id, opcoes: [...prompt.matchAll(/^- (f\d+) \(/gm)].slice(0, 3).map(x => x[1]), ajustes: {} }] }, OLHAR: { problemas: [] } }[marca];
-  emit({ type: 'result', subtype: 'success', result: JSON.stringify(JSON.parse(process.env.OFC_TEST_CARROSSEL || '{}')[marca] ?? r) });
+  const resposta = JSON.parse(process.env.OFC_TEST_CARROSSEL || '{}')[marca] ?? r;
+  // A fact only counts when its page was opened.
+  if (marca === 'APURAR') (resposta.fatos || []).forEach((f, i) => { emit({ type: 'assistant', message: { content: [{ type: 'tool_use', id: `t${i}`, name: 'WebFetch', input: { url: f.link } }] } }); emit({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: `t${i}`, content: 'ok' }] } }); });
+  emit({ type: 'result', subtype: 'success', result: JSON.stringify(resposta) });
 } else if (/^Você cuida das fotos/.test(prompt)) {
   emit({ type: 'result', subtype: 'success', result: JSON.stringify({ fotos: [...prompt.matchAll(/^- (f\d+): /gm)].map(x => ({ id: x[1], descricao: 'Mesa de madeira vista de cima, com luz da janela.' })) }) });
 } else if (/RESUMO DA SEMANA/.test(prompt)) {
