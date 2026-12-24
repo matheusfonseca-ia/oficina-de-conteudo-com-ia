@@ -16,8 +16,10 @@ if (typeof document !== 'undefined') document.addEventListener('click', e => {
 }, true);
 // The wheel in between brought the other button there on purpose.
 if (typeof document !== 'undefined') document.addEventListener('wheel', () => { rajada = null; }, { capture: true, passive: true });
+// The click being handled comes right after another one on the same point.
+export const segueNoMesmoPonto = () => !!rajada?.segue;
 // `b`: the button under the second click, or null.
-export const cliqueSemQuerer = b => !!rajada?.segue && rajada.em !== oQueDecide(b);
+export const cliqueSemQuerer = b => segueNoMesmoPonto() && rajada.em !== oQueDecide(b);
 // Holds, in all of `el`, the second click that got to another button. The arrows, the numbers and any button clicked fast go on answering.
 export const segurarSegundoClique = el => el.addEventListener('click', e => { const b = e.target.closest('button'); if (b && cliqueSemQuerer(b)) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
 // A reading of the state may change what is under the mouse right before the click gets there: for a moment after that, what was

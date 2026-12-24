@@ -4,6 +4,7 @@ import { api } from './api.js';
 import { botaoDeArquivo, campoDeArquivo } from './arquivo.js';
 import { TIPOS } from '../lib/carrossel.mjs';
 import { campo, comBarra, decisao, grupo, leitor, pastas, voltar } from './cartoes.js';
+import { segueNoMesmoPonto } from './cliques.js';
 import { avisar, esc, esquecer, preencherRascunho, rascunho } from './util.js';
 
 export const PASTA = 'carrossel';
@@ -116,7 +117,7 @@ export async function atualizarEstilosDeCarrossel(estado) {
 const fazer = (fn, b = null) => s.fazer(async () => { await fn(); await ler(); }, b);
 function salvarMarca(mudanca) {
   const { cores, fonte } = dados.marca;
-  return fazer(async () => { await api.post('/api/marca', { cores, fonte, ...mudanca }); if (mudanca.cores) { novaCor = false; for (let i = 0; i < MAX_CORES; i++) esquecer(`cor-${i}`); } });
+  return fazer(async () => { await api.post('/api/marca', { cores, fonte, ...mudanca }); if (mudanca.cores) { dados.marca.cores = mudanca.cores; novaCor = false; for (let i = 0; i < MAX_CORES; i++) esquecer(`cor-${i}`); } });
 }
 function mudarCor(i, valor) { const cores = [...dados.marca.cores]; if (valor === (cores[i] || '')) return; cores[i] = valor; return salvarMarca({ cores }); }
 async function mandarFotos(arquivos) {
@@ -145,6 +146,7 @@ const CLIQUES = {
 export function cliqueNosEstilosDeCarrossel(d, b) {
   if (d.foto) { fotoAberta = fotoAberta === d.foto ? null : d.foto; s.desenhar(); }
   else if (d.tirarCor !== undefined) {
+    if (segueNoMesmoPonto()) return true; // the second click of a double click: the × there is already the one of the next colour
     // The next colour takes this place, and its × too: the same key again would take it away. So the focus waits in the field, or in "Mais uma cor".
     const i = Number(d.tirarCor), campo = () => s.el.querySelector(`[data-cor-texto="${i}"]`), seguir = () => { if (!campo()) s.el.querySelector('[data-carrossel="nova-cor"]')?.focus({ preventScroll: true }); }; campo().focus({ preventScroll: true });
     if (i < dados.marca.cores.length) salvarMarca({ cores: dados.marca.cores.filter((_, n) => n !== i) }).then(seguir); else { novaCor = false; esquecer(`cor-${i}`); s.desenhar(); seguir(); }
