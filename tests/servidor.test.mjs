@@ -771,3 +771,21 @@ test('editar de novo pela página: ajuste continua do projeto, outro jeito volta
   r = await post(`/api/videos/${id}/editar-de-novo`, { modo: 'refazer' }); assert.equal(r.status, 200); const nova = await r.json(); await app.orquestrador.esperarOcioso();
   e = await estado(); assert.equal(e.videos.find(v => v.id === id).etapa, 'cancelado'); assert.equal(e.videos.find(v => v.id === nova.id).etapa, 'escolhas-edicao'); assert.equal(nova.tema, 'Vídeo (versão 3)');
 });
+
+test('/api/estado: tempo de cada vídeo e os números da Edição', { timeout: 20000 }, async t => {
+  let soltar = null; const s = await subir(t, { runners: { edicao: async ({ comando }) => { if (comando === 'ESCOLHAS_PRONTAS') await new Promise(r => { soltar = r; }); return { estado: {}, sessao: 'S' }; }, previa: async ({ pastaVideo }) => fs.writeFileSync(path.join(pastaVideo, 'edit', 'previa.mp4'), 'v') } });
+  assert.deepEqual((await s.estado()).edicao, { noMes: 0, mediaMs: null, naFila: 0, medidas: 0 });
+  const { store, cronometro } = s.app.orquestrador;
+  for (const id of ['a', 'b']) {
+    fs.mkdirSync(path.join(store.pasta(id), 'edit'), { recursive: true }); fs.writeFileSync(path.join(store.pasta(id), 'edit', 'painel-contexto.json'), JSON.stringify({ videos: [{ duracao: 60 }] }));
+    store.salvar({ ...criarFicha({ id, porta: 'bruto', bruto: 'bruto.mp4' }), etapa: 'escolhas-edicao' });
+  }
+  cronometro.agora = () => 0; cronometro.comecar('velho', 'edicao'); cronometro.agora = () => 600e3; cronometro.terminar('velho', { gravacaoSeg: 60 });
+  for (const id of ['a', 'b']) s.app.orquestrador.evento(id, { tipo: 'escolhas-prontas' });
+  let e = await s.ate(() => soltar && true); const de = (e, id) => e.videos.find(v => v.id === id);
+  e = await s.estado(); const [fazendo, espera] = de(e, 'a').naFila ? ['b', 'a'] : ['a', 'b'];
+  assert.deepEqual(de(e, fazendo).tempo, { texto: 'Faltam uns 10 min' }); assert.equal(de(e, espera).tempo, null);
+  assert.deepEqual(e.edicao, { noMes: 0, mediaMs: 600e3, naFila: 1, medidas: 1 });
+  const um = soltar; um(); await s.ate(() => soltar !== um); soltar(); e = await s.ate(e => e.videos.every(v => v.etapa === 'aprovacao-video' && !v.trabalhando));
+  assert.deepEqual([e.edicao.naFila, e.edicao.medidas, ...e.videos.map(v => v.tempo)], [0, 3, null, null]);
+});

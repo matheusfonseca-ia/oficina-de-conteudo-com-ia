@@ -9,6 +9,7 @@ import { ExecutionLimiter } from '../lib/execution.mjs';
 import { arqPrevia, previaEm } from '../lib/previa.mjs';
 import { criarFicha, aplicar } from '../lib/ficha.mjs';
 import { lerAprendizados } from '../lib/aprendizados.mjs';
+import { Cronometro } from '../lib/cronometro.mjs';
 
 const FAKE = path.resolve('tests/fixtures/claude-falso.mjs');
 
@@ -411,4 +412,100 @@ test('desfazer com a sala trabalhando, ou pedido recusado, não perde o ponto de
 });
 test('fechar no meio da montagem não é erro e continua ao abrir', async () => {
   const { o, novo, etapa, store } = comCarrosseis({ runners: { montagem: ({ signal }) => new Promise((_, r) => signal.addEventListener('abort', () => r(signal.reason))) } }); novo('c'); o.acordar(); while (etapa('c') !== 'montando-carrossel' || !o.naVez.has('c')) await new Promise(r => setTimeout(r, 2)); await o.pararTudo(); assert.equal(etapa('c'), 'montando-carrossel'); assert.equal(store.carregar('c').erro, null);
+});
+
+// ---- how long each edit takes ----
+// A clock that only moves when the test says so: each run of the room and each preview takes a known time.
+const MIN = 60e3;
+function comTempo({ edicao, previa } = {}) {
+  const r = { t: 0 }, anda = min => { r.t += min * MIN; };
+  const runners = { edicao: edicao || (async ({ comando }) => { anda({ PREPARAR: 100, ESCOLHAS_PRONTAS: 10, EXPORTAR: 3 }[comando] ?? 4); return { estado: {}, sessao: 'S' }; }),
+    previa: previa || (async ({ pastaVideo }) => { anda(1); fs.mkdirSync(path.join(pastaVideo, 'edit'), { recursive: true }); fs.writeFileSync(arqPrevia(pastaVideo), 'v'); }), postagem: async () => ({ legenda: 'L' }) };
+  const dados = fs.mkdtempSync(path.join(os.tmpdir(), 'esc-tempo-')), store = new FichasStore(dados); store.garantirPastas();
+  // Opens the Oficina on the same folder: what it knows is what is on the disk.
+  const abrir = (outros = {}) => new Orquestrador({ store, config: {}, cerebroDir: store.cerebroDir, runners: { ...runners, ...outros }, cronometro: new Cronometro(dados, { agora: () => r.t }) });
+  const nova = (id, etapa = 'escolhas-edicao', duracao = 60) => {
+    fs.mkdirSync(path.join(store.pasta(id), 'edit'), { recursive: true });
+    if (duracao) fs.writeFileSync(path.join(store.pasta(id), 'edit', 'painel-contexto.json'), JSON.stringify({ videos: [{ arquivo: 'bruto.mp4', duracao }] }));
+    return store.salvar({ ...criarFicha({ id, porta: 'bruto', bruto: 'bruto.mp4', pular: PULAR, agora: 1 }), etapa });
+  };
+  const tempos = (o, tipo) => o.cronometro.amostras(tipo).map(a => [a.ms / MIN, a.gravacaoSeg]);
+  return { r, anda, store, abrir, nova, tempos };
+}
+const presa = () => new Promise(() => {}); // the computer was turned off here: never ends, never says anything
+const respiro = () => new Promise(r => setTimeout(r, 10));
+
+test('tempo: a edição vai da escolha até a prévia pronta; ajuste e exportação têm a conta deles e preparar não conta', async () => {
+  const { abrir, nova, tempos } = comTempo(), o = abrir();
+  nova('v', 'bruto-recebido'); o.acordar(); await o.esperarOcioso(); assert.equal(o.cronometro.andando('v'), null);
+  fs.writeFileSync(path.join(o.store.pasta('v'), 'edit', 'painel-contexto.json'), JSON.stringify({ videos: [{ duracao: 90.5 }] }));
+  o.evento('v', { tipo: 'escolhas-prontas' }); await o.esperarOcioso(); assert.deepEqual(tempos(o, 'edicao'), [[11, 90.5]]);
+  o.evento('v', { tipo: 'revisar', texto: 'legenda maior' }); await o.esperarOcioso();
+  o.evento('v', { tipo: 'aprovou' }); await o.esperarOcioso();
+  assert.deepEqual([tempos(o, 'edicao'), tempos(o, 'ajuste'), tempos(o, 'exportacao')], [[[11, 90.5]], [[5, 90.5]], [[3, 90.5]]]);
+});
+
+test('tempo: quem espera a vez na fila não conta', async () => {
+  const { abrir, nova, tempos } = comTempo(), o = abrir();
+  nova('a'); nova('b'); o.evento('a', { tipo: 'escolhas-prontas' }); o.evento('b', { tipo: 'escolhas-prontas' });
+  assert.equal(o.tempo('b'), null); await o.esperarOcioso();
+  assert.equal(tempos(o, 'edicao').length, 2); assert.ok(tempos(o, 'edicao').every(([min]) => min <= 12), JSON.stringify(tempos(o, 'edicao')));
+});
+
+test('tempo: computador desligado no meio da edição ou da prévia não vira amostra curta', async () => {
+  for (const onde of ['edicao', 'previa']) {
+    const { r, abrir, nova, tempos, store } = comTempo(), morto = abrir({ [onde]: presa });
+    nova('v'); morto.evento('v', { tipo: 'escolhas-prontas' }); await respiro(); assert.ok(morto.naVez.has('v'), onde);
+    assert.equal(store.carregar('v').etapa, onde === 'edicao' ? 'editando' : 'aprovacao-video'); r.t += 500 * MIN;
+    const o = abrir(); o.retomar(); await o.esperarOcioso();
+    assert.equal(store.carregar('v').etapa, 'aprovacao-video'); assert.ok(previaEm(store.pasta('v'))); assert.deepEqual(tempos(o, 'edicao'), [], onde);
+    nova('w'); o.evento('w', { tipo: 'escolhas-prontas' }); await o.esperarOcioso(); assert.deepEqual(tempos(o, 'edicao'), [[11, 60]], onde); // only that one was lost
+  }
+});
+
+test('tempo: fechar a Oficina do jeito certo guarda o que já andou, e o resto soma ao abrir', async () => {
+  const { r, anda, abrir, nova, tempos } = comTempo(), primeira = abrir({ edicao: a => { anda(6); return ateParar()(a); } });
+  nova('v'); primeira.evento('v', { tipo: 'escolhas-prontas' }); await respiro(); await primeira.pararTudo(); r.t += 500 * MIN;
+  const segunda = abrir({ previa: ({ signal }) => { anda(2); return new Promise((_, falha) => signal.addEventListener('abort', () => falha(signal.reason))); } });
+  segunda.retomar(); await respiro(); await segunda.pararTudo(); r.t += 500 * MIN;
+  const o = abrir(); o.retomar(); await o.esperarOcioso(); assert.deepEqual(tempos(o, 'edicao'), [[6 + 10 + 2 + 1, 60]]);
+});
+
+test('tempo: edição que já estava no meio sem medição (versão antiga da Oficina) não vira amostra; a que só esperava a vez, sim', async () => {
+  const { abrir, nova, tempos, store } = comTempo(), antes = new Date(Date.now() - 60e3);
+  const rodou = (id, quando) => { const arq = path.join(store.pasta(id), 'edit', 'escritorio.json'); fs.writeFileSync(arq, '{}'); fs.utimesSync(arq, quando, quando); };
+  for (const [id, quando] of [['a', new Date(Date.now() + 1000)], ['b', antes]]) { store.salvar(aplicar(nova(id), { tipo: 'escolhas-prontas' })); rodou(id, quando); }
+  const o = abrir(); o.retomar(); await o.esperarOcioso(); assert.equal(tempos(o, 'edicao').length, 1);
+});
+
+test('tempo: erro, cancelamento e prévia que falha não viram amostra, nem depois de tentar de novo', async () => {
+  let quebra = true; const m = comTempo({ edicao: async () => { m.anda(5); if (quebra) throw new Error('Falta o FFmpeg'); return { estado: {}, sessao: 'S' }; } }), o = m.abrir();
+  m.nova('erro'); o.evento('erro', { tipo: 'escolhas-prontas' }); await o.esperarOcioso(); quebra = false;
+  o.evento('erro', { tipo: 'tentar-de-novo' }); await o.esperarOcioso(); assert.equal(m.store.carregar('erro').etapa, 'aprovacao-video'); assert.deepEqual(m.tempos(o, 'edicao'), []);
+
+  const boa = o.runners.edicao; o.runners.edicao = ateParar();
+  m.nova('cancelado'); o.evento('cancelado', { tipo: 'escolhas-prontas' }); await respiro(); o.evento('cancelado', { tipo: 'cancelou-edicao' }); await o.esperarOcioso();
+  o.runners.edicao = boa; o.evento('cancelado', { tipo: 'voltar-pra-edicao' }); await o.esperarOcioso(); assert.equal(m.store.carregar('cancelado').etapa, 'aprovacao-video'); assert.deepEqual(m.tempos(o, 'edicao'), []);
+
+  const previa = o.runners.previa; o.runners.previa = async () => { throw new Error('quebrou'); };
+  m.nova('previa'); o.evento('previa', { tipo: 'escolhas-prontas' }); await o.esperarOcioso(); o.runners.previa = previa;
+  o.refazerPrevia('previa'); await o.esperarOcioso(); assert.ok(previaEm(m.store.pasta('previa'))); assert.deepEqual(m.tempos(o, 'edicao'), []);
+  o.evento('previa', { tipo: 'revisar', texto: 'x' }); await o.esperarOcioso(); assert.deepEqual(m.tempos(o, 'ajuste'), [[6, 60]]); // the next change is measured as always
+});
+
+test('tempo: o texto anda durante a edição e a prévia, sem ler o disco a cada consulta', async () => {
+  let soltar; const espera = () => new Promise(r => { soltar = r; }); const m = comTempo(), o = m.abrir();
+  m.nova('v', 'escolhas-edicao', 30); assert.equal(o.tempo('v'), null);
+  m.nova('antes', 'escolhas-edicao', 60); o.evento('antes', { tipo: 'escolhas-prontas' }); await o.esperarOcioso(); // 11 min for a 1-minute recording
+  const previa = o.runners.previa; o.runners.edicao = async () => { await espera(); return { estado: {}, sessao: 'S' }; }; o.runners.previa = async a => { await espera(); return previa(a); };
+  o.evento('v', { tipo: 'escolhas-prontas' }); await respiro();
+  const ler = fs.readFileSync; let leituras = 0; fs.readFileSync = (...a) => { leituras++; return ler(...a); };
+  try { assert.deepEqual(o.tempo('v'), { texto: 'Faltam uns 6 min' }); m.anda(2); assert.deepEqual(o.tempo('v'), { texto: 'Faltam uns 4 min' }); assert.equal(leituras, 0); } finally { fs.readFileSync = ler; }
+  soltar(); await respiro(); m.anda(1); assert.deepEqual(o.tempo('v'), { texto: 'Faltam uns 3 min' });
+  m.anda(9); assert.deepEqual(o.tempo('v'), { texto: 'Está demorando mais que o costume' }); soltar(); await o.esperarOcioso(); assert.equal(o.tempo('v'), null);
+});
+
+test('tempo: carrossel não é medido', async () => {
+  const { o, novo, etapa } = comCarrosseis(), vistos = []; const montagem = o.runners.montagem; o.runners.montagem = a => { vistos.push(o.tempo('c'), o.cronometro.andando('c')); return montagem(a); };
+  novo('c'); o.acordar(); await o.esperarOcioso(); assert.equal(etapa('c'), 'aprovacao-pacote'); assert.deepEqual(vistos, [null, null]);
 });
