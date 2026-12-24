@@ -21,6 +21,7 @@ try {
   fs.mkdirSync(imagens, { recursive: true });
   fs.writeFileSync(path.join(imagens, 'larga.png'), fazerPNG(1400, 1000, (x, y) => [60 + (x >> 4), 90 + (y >> 5), 120]));
   fs.writeFileSync(path.join(imagens, 'pequena.png'), fazerPNG(200, 200, x => [x, 120, 90]));
+  fs.writeFileSync(path.join(imagens, 'estragada.png'), 'isto não é uma imagem');
   // As stored: left half red, right half blue. Turned 90° clockwise: red on top, blue at the bottom.
   const deitada = path.join(raiz, 'deitada.png'); fs.writeFileSync(deitada, fazerPNG(1600, 1200, x => (x < 800 ? [220, 20, 20] : [20, 20, 220])));
   const jpg = path.join(raiz, 'deitada.jpg'); spawnSync('ffmpeg', ['-y', '-v', 'error', '-i', deitada, '-q:v', '2', jpg]);
@@ -53,6 +54,7 @@ try {
     { nome: 'letra clara em fundo claro', espera: 'contraste', slide: { tipo: 'capa', campos: exemplos.capa, ajustes: { cor: 2 } } },
     { nome: 'imagem esticada', espera: 'imagem-esticada', slide: { tipo: 'foto', campos: exemplos.foto, imagem: foto('larga.png', 1400, 1000), ajustes: { alinhamento: 'direita' } } },
     { nome: 'imagem pequena', espera: 'imagem-pequena', slide: { tipo: 'foto', campos: exemplos.foto, imagem: foto('pequena.png', 200, 200) } },
+    { nome: 'imagem com o arquivo estragado', espera: 'imagem-quebrada', slide: { tipo: 'foto', campos: exemplos.foto, imagem: foto('estragada.png', 1400, 1000) } },
     { nome: 'bloco na frente da frase', espera: 'sobreposto', slide: { tipo: 'frase', campos: exemplos.frase, ajustes: { alinhamento: 'esquerda' } } },
     { nome: 'apoio que o estilo não mostra', espera: 'sumiu', slide: { tipo: 'capa', campos: exemplos.capa, ajustes: { alinhamento: 'direita' } } },
     { nome: 'passos com letra de tamanho zero', espera: 'sumiu', slide: { tipo: 'passos', campos: exemplos.passos, ajustes: { alinhamento: 'direita' } } },

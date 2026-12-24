@@ -124,10 +124,15 @@ test('pesquisa que gastou todos os passos segue sem história', async () => {
   const passos = Object.assign(new Error('Reached maximum number of turns (40)'), { code: 'CLAUDE_FAILED', subtype: 'error_max_turns' });
   assert.deepEqual((await depois([passos])()).r, { achou: false, historia: '', fatos: [], motivo: 'sem-busca', chamadas: 1 }); assert.equal((await depois(['nada', passos])()).r.chamadas, 2);
 });
-test('sem login, limite do plano, serviço fora, demora e cancelamento lançam como sempre', async () => {
-  for (const [texto, frase] of [['Not logged in · Please run /login', /sem login/], ['Claude AI usage limit reached|1790000000', /limite de uso/], ['API Error: 529 overloaded', /instável/], ['O Claude demorou mais de 600 s.', /demorou demais/], ['Edição cancelada.', /cancelada/]]) {
+test('sem login, limite do plano, agente não instalado e cancelamento lançam como sempre', async () => {
+  for (const [texto, frase] of [['Not logged in · Please run /login', /sem login/], ['Claude AI usage limit reached|1790000000', /limite de uso/], ['O Claude Code não está instalado (claude não encontrado no PATH).', /não está instalado/]]) {
     const erro = new Error(texto); for (const antes of [[], ['nada']]) await assert.rejects(pedir(falso(...antes, erro).run), e => e === erro && frase.test(mensagemAmigavel(e.message)));
   }
+  const c = new AbortController(), motivo = new Error('Edição cancelada.'); await assert.rejects(pedir(async () => { c.abort(motivo); throw motivo; }, { signal: c.signal }), e => e === motivo);
+});
+test('demora, serviço fora, resposta vazia e falha qualquer não travam o carrossel: segue sem história', async t => {
+  t.mock.method(console, 'error', () => {});
+  for (const texto of ['O Claude demorou mais de 600 s.', 'API Error: 529 overloaded', 'O Claude não devolveu um resultado concluído.', 'O Claude saiu com código 1.']) for (const [antes, chamadas] of [[[], 1], [['nada'], 2]]) assert.deepEqual((await depois([...antes, new Error(texto)])()).r, { achou: false, historia: '', fatos: [], motivo: 'sem-busca', chamadas }, texto);
 });
 test('fechar durante a pesquisa lança, mesmo com a resposta ruim já na mão', async () => {
   const c = new AbortController(), { run } = falso('nada'); await assert.rejects(pedir(async o => { const r = await run(o); c.abort(new Error('A Oficina foi fechada.')); return r; }, { signal: c.signal }));

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mensagemAmigavel } from '../lib/mensagens-erro.mjs';
+import { mensagemAmigavel, soOAlunoResolve, tipoDoErro } from '../lib/mensagens-erro.mjs';
 
 test('login expirado do Claude Code vira pedido de login em pt-BR', () => {
   const m = mensagemAmigavel('Failed to authenticate: OAuth session expired and could not be refreshed');
@@ -35,4 +35,14 @@ test('demora demais (ou o computador dormiu no meio) diz o que fazer', () => {
 
 test('texto grande demais pra IA diz como resolver e que nada se perdeu', () => {
   assert.equal(mensagemAmigavel('Prompt is too long'), 'Esse texto passou do que a IA consegue ler de uma vez. Divida em partes ou deixe só o essencial. O que você escreveu continua guardado.');
+});
+test('o que só o aluno resolve: login, limite do plano, modelo grátis e agente não instalado; o resto não', () => {
+  const de = (m, resto) => Object.assign(new Error(m), resto), INSTALAR = 'O Claude Code não está instalado (claude não encontrado no PATH).';
+  for (const [m, tipo] of [['Not logged in · Please run /login', 'login'], ['Claude AI usage limit reached|1', 'limite'], ['Free usage limit reached.', 'modelo-gratis'], [INSTALAR, 'instalar'], ['O Codex não está instalado (codex não encontrado). Instale com "npm".', 'instalar']]) { assert.equal(tipoDoErro(de(m)), tipo); assert.equal(soOAlunoResolve(de(m)), true, m); }
+  for (const [e, tipo] of [[de('O Claude demorou mais de 600 s.'), 'demora'], [de('API Error: 529 overloaded'), 'instavel'], [de('Prompt is too long'), 'grande'], [de('O Claude não devolveu um resultado concluído.'), null], [de('x', { subtype: 'error_max_turns' }), 'passos'], [undefined, null]]) { assert.equal(tipoDoErro(e), tipo); assert.equal(soOAlunoResolve(e), false); }
+  assert.equal(mensagemAmigavel(INSTALAR), INSTALAR, 'essa frase já é nossa');
+});
+test('pedido grande demais, nas palavras de cada serviço, não vira "instável"', () => {
+  for (const m of ['Request too large (max 32MB). Try with a smaller file.', "This model's maximum context length is 128000 tokens. However, you requested 152900 tokens", 'Input is too long for requested model.']) { assert.equal(tipoDoErro(new Error(m)), 'grande', m); assert.match(mensagemAmigavel(m), /passou do que a IA consegue ler/); }
+  for (const m of ['API Error: 400 messages.3.content.0.image: image exceeds 5 MB maximum', 'API Error: 400 Could not process image']) assert.equal(tipoDoErro(new Error(m)), 'imagem', m);
 });

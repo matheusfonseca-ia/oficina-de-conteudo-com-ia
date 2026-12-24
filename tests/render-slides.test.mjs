@@ -104,6 +104,11 @@ test('cada defeito com a frase que o aluno lê', () => {
   assert.deepEqual(defeitosDe(v({}), liso(0)), []);
   um(v({ esticado: true }), /imagem ficou esticada/, 'imagem-esticada'); um(v({ escala: 2 }), /imagem é pequena/, 'imagem-pequena'); um(v({ caixa: [500, 40] }), /quase não aparece/, 'imagem-pequena');
 });
+test('imagem que não abriu no slide é defeito, com a frase dela', () => {
+  // What the page reports for a damaged file: natural 0, and a scale that JSON cannot write.
+  const quebrada = { de: 'imagem', caixa: [900, 600], natural: [0, 0], escala: null, esticado: false }, boa = { ...quebrada, natural: [900, 600], escala: 1 }, de = m => defeitosDe(medida(m), liso(0)).map(d => [d.codigo, d.campo, d.motivo]);
+  assert.deepEqual(de({ visual: quebrada }), [['imagem-quebrada', 'visual', 'A imagem não abriu: o arquivo parece estragado. Escolha outra.']]); assert.deepEqual(de({ visual: boa, segunda: quebrada }), [['imagem-quebrada', 'segunda', 'A segunda imagem não abriu: o arquivo parece estragado. Escolha outra.']]);
+});
 test('nitidez: a imagem da internet pode crescer 20%, a foto do aluno 2%, cada uma pela sua origem', () => {
   const v = escala => ({ de: 'imagem', caixa: [900, 600], natural: [800, 600], escala, esticado: false }), de = (m, folgas) => defeitosDe(medida(m), liso(0), null, {}, folgas).map(d => d.campo);
   assert.equal(FOLGA_DA_WEB, 1.2); assert.deepEqual(de({ visual: v(1.15) }), ['visual']); assert.deepEqual(de({ visual: v(1.15) }, { folga: FOLGA_DA_WEB }), []); assert.deepEqual(de({ visual: v(1.2) }, { folga: FOLGA_DA_WEB }), []); assert.deepEqual(de({ visual: v(1.21) }, { folga: FOLGA_DA_WEB }), ['visual']);
