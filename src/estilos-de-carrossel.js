@@ -23,7 +23,7 @@ function carregarFontes() {
 }
 function daMarca() {
   const { marca, fontes } = dados, cores = [...marca.cores, ...(novaCor ? [''] : [])];
-  const cor = (c, i) => `<div class="cor"><input type="color" data-cor="${i}" value="${esc(c || '#888888')}" aria-label="Escolher a cor ${i + 1}"><input type="text" data-cor-texto="${i}" data-rascunho="cor-${i}" value="${esc(c)}" placeholder="#1A2B3C" maxlength="7" spellcheck="false" autocomplete="off" aria-label="Código da cor ${i + 1}"><button data-tirar-cor="${i}" aria-label="Tirar a cor ${i + 1}" title="Tirar">×</button></div>`;
+  const cor = (c, i) => `<div class="cor" data-id="cor:${esc(c)}"><input type="color" data-cor="${i}" value="${esc(c || '#888888')}" aria-label="Escolher a cor ${i + 1}"><input type="text" data-cor-texto="${i}" data-rascunho="cor-${i}" value="${esc(c)}" placeholder="#1A2B3C" maxlength="7" spellcheck="false" autocomplete="off" aria-label="Código da cor ${i + 1}"><button data-tirar-cor="${i}" aria-label="Tirar a cor ${i + 1}" title="Tirar">×</button></div>`;
   const fonte = (id, nome) => `<label class="fonte"><input type="radio" name="marca-fonte" data-fonte="${esc(id)}" data-foco="fonte-${esc(id)}"${(marca.fonte || '') === id ? ' checked' : ''}><span${id ? ` style="font-family:'ofc-${esc(id)}'"` : ''}>${esc(nome)}</span></label>`;
   return `<div class="ficha marca"><h3>Sua marca</h3><div class="etapa">Preencha o que tiver. O que faltar, a Edição propõe a partir do seu perfil.</div>
     <div class="titulo-campo">Cores</div>${cores.map(cor).join('')}${cores.length < MAX_CORES ? `<button data-carrossel="nova-cor">${cores.length ? 'Mais uma cor' : 'Escolher uma cor'}</button>` : ''}
@@ -60,13 +60,14 @@ function htmlDoEstilo(e) {
   let topo = voltar(e.nome, e.padrao && e.versao ? 'É o padrão: os carrosséis novos saem com ele.' : '', PASTA), acoes = '';
   if (r?.estado === 'desenhando') topo += `<div class="ficha andando"><div class="trabalho">${esc(situacao(e))}…</div>${pedido}<div class="etapa">A Edição desenha os oito slides, testa cada um com pouco e com muito texto e corrige o que não passar.${e.versao ? ' Enquanto isso, o estilo aprovado continua valendo.' : ' Você pode fechar esta tela: eu aviso quando ficar pronto.'}</div><button class="link" data-carrossel="recusar">Cancelar</button></div>`;
   if (r?.estado === 'erro') topo += `<div class="ficha"><div class="erro">${esc(r.erro)}</div>${pedido}<div class="acoes"><button class="forte" data-carrossel="tentar">Tentar de novo</button><button data-carrossel="recusar">${e.versao ? 'Desistir da mudança' : 'Desistir'}</button></div></div>`;
-  if (!e.exemplos) return topo;
+  const dele = html => `<div data-id="${esc(doEstilo(e.id))}">${html}</div>`; // whose Aprovar and Recusar are: another style may open in this place
+  if (!e.exemplos) return dele(topo);
   if (s.modificando.has(id)) acoes = `<div class="mudanca"><textarea data-rascunho="${esc(id)}" rows="4" maxlength="1000" placeholder="O que mudar no estilo? Ex.: fundo mais escuro, título menor, menos enfeite" aria-label="O que mudar no estilo"></textarea><div class="acoes"><button data-desistir="${esc(id)}">Cancelar</button><button class="forte" data-carrossel="modificar">Pedir a mudança</button></div></div>`;
   else if (novo) acoes = `${pedido}${decisao([`<button data-modificar="${esc(id)}">Pedir mudança</button>`, '<button data-carrossel="recusar">Recusar</button>'])}${e.versao ? '<div class="etapa explica">Até você aprovar, vale o estilo de antes.</div>' : ''}`;
   else if (!r) acoes = decisao([...(e.padrao ? [] : ['<button class="forte" data-carrossel="padrao">Usar como padrão</button>']), `<button data-modificar="${esc(id)}">Pedir mudança</button>`, '<button data-carrossel="excluir">Excluir</button>']);
   const cartoes = Object.entries(TIPOS).map(([tipo, t], i) => ({ id: tipo, numero: i + 1, nome: t.nome, corpo: `<img class="slide-exemplo" src="${esc(imagemDo(e, tipo))}" alt="Exemplo de slide: ${esc(t.nome)}">`, acoes }));
   const corpo = `${topo}${leitor(cartoes, s.naTela.get(doEstilo(e.id)))}<div class="ficha"><dl>${campo('Como é', esc(e.resumo))}${campo('Combinações de cor', combinacoes(e.combinacoes))}</dl></div>`;
-  return novo && !s.modificando.has(id) ? comBarra(null, corpo, '<div><span>Passe pelos oito slides. Gostou?</span><button class="forte" data-carrossel="aprovar">Aprovar</button></div>') : corpo;
+  return novo && !s.modificando.has(id) ? comBarra(doEstilo(e.id), corpo, '<div><span>Passe pelos oito slides. Gostou?</span><button class="forte" data-carrossel="aprovar">Aprovar</button></div>') : dele(corpo);
 }
 
 // ---- the folder ----

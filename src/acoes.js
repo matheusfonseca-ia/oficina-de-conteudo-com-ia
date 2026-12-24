@@ -4,7 +4,7 @@ import { api } from './api.js';
 import { abrirLeitura, nomearEstilo, pedirOutraVersao } from './formularios.js';
 import { desfazerCarrossel, guardarDigitado, travado } from './carrossel.js';
 import { abrirSala } from './janela.js';
-import { registrarCamada, aoAbrir, aoFechar, cuidarDoFoco } from './camadas.js';
+import { registrarCamada, aoAbrir, aoFechar, cuidarDoFoco, lembrar } from './camadas.js';
 import { ehCarrossel } from '../lib/ficha.mjs';
 import { pedidoDePublicacao } from './publicar.js';
 import { escolhidaDaPostagem, legendaInteira, opcoesDaPostagem } from '../lib/postagem.mjs';
@@ -47,7 +47,7 @@ const LIMPAM = ['revisar', 'aprovar', 'aprovar-estilo', 'publicar', 'referencia'
 export async function agir(btn) {
   if (semQuerer(btn)) return;
   const el = btn.parentElement.closest('[data-id]'), id = el.dataset.id, base = `/api/videos/${encodeURIComponent(id)}`;
-  const v = window.ESC.ultimoEstado.videos.find(x => x.id === id), acao = btn.dataset.acao;
+  const v = window.ESC.ultimoEstado.videos.find(x => x.id === id), acao = btn.dataset.acao, quem = lembrar(btn);
   const evento = ev => api.post(base + '/evento', ev), daTela = btn.closest('[data-opcao]')?.dataset.opcao, opcao = daTela === undefined ? {} : { opcao: Number(daTela) }; // the caption on screen
   // What only opens something never waits for the server.
   if (acao === 'assistir') return ir.historico(id);
@@ -62,7 +62,7 @@ export async function agir(btn) {
   try {
     if (acao !== 'desfazer-carrossel') await guardarDigitado(id);
     if (EVENTOS[acao]) await evento({ tipo: EVENTOS[acao] });
-    else if (acao === 'painel') { const { url } = await api.post(base + '/painel'); abrirModal(url, id, btn); }
+    else if (acao === 'painel') { const { url } = await api.post(base + '/painel'); abrirModal(url, id, quem); }
     else if (acao === 'refazer-imagens') await api.post(`/api/carrosseis/${encodeURIComponent(id)}/imagens`);
     else if (acao === 'desfazer-carrossel') await desfazerCarrossel(id);
     else if (acao === 'refazer-legendas') await api.post(`/api/carrosseis/${encodeURIComponent(id)}/legendas`);
@@ -89,12 +89,12 @@ export async function agir(btn) {
     else if (acao === 'pular-pesquisa') await evento({ tipo: 'pular', sala: 'pesquisa' });
     else if (acao === 'copiar') await copiarLegenda(btn, opcoesDaPostagem(v.postagem)[opcao.opcao ?? escolhidaDaPostagem(v.postagem)]);
     else if (acao === 'salvar-estilo') {
-      const nome = await nomearEstilo(v, btn); if (nome === undefined) return;
+      const nome = await nomearEstilo(v, quem); if (nome === undefined) return;
       const e = await api.post(base + '/salvar-estilo', { nome });
       avisar(`Estilo “${e.nome}” guardado. Dá pra usar nos próximos vídeos.`, 'Ver', () => ir.estilo(e.id));
     }
     else if (acao === 'editar-de-novo') {
-      const pedido = await pedirOutraVersao(v, btn); if (!pedido) return;
+      const pedido = await pedirOutraVersao(v, quem); if (!pedido) return;
       const nova = await api.post(base + '/editar-de-novo', pedido);
       await window.ESC.lerEstado(); abrirSala('edicao', { item: nova.id });
       avisar(pedido.modo === 'ajuste' ? 'A Edição já está mudando. A versão atual continua em Prontos.' : 'Preparando a gravação de novo. Já já dá pra escolher outro formato e estilo.');

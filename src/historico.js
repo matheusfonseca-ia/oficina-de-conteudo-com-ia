@@ -84,5 +84,5 @@ export function iniciarHistorico() {
     else if (b.dataset.passar) { naTela += Number(b.dataset.passar); mostrarSlide(window.ESC.ultimoEstado.videos.find(x => x.id === aberto)); $(`#hist-video [data-passar="${b.dataset.passar}"]:not(:disabled)`)?.focus({ preventScroll: true }); }
     else if (b.dataset.acao) agir(b);
   });
-  registrarCamada({ id: 'historico', ordem: 60, el: () => $('#historico'), aberta: () => $('#historico').classList.contains('aberta'), fechar: fecharHistorico });
+  registrarCamada({ id: 'historico', ordem: 60, neutro: '#hist-fechar', el: () => $('#historico'), aberta: () => $('#historico').classList.contains('aberta'), fechar: fecharHistorico });
 }

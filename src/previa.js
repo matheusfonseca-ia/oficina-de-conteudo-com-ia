@@ -41,5 +41,5 @@ export function iniciarPrevia() {
     if (e.target === e.currentTarget) return void fecharPrevia();
     const b = e.target.closest('[data-acao]'); if (b && !b.disabled) agir(b);
   });
-  registrarCamada({ id: 'previa', ordem: 60, el: () => $('#previa'), aberta: () => !!aberto, fechar: fecharPrevia });
+  registrarCamada({ id: 'previa', ordem: 60, neutro: '#previa-fechar', el: () => $('#previa'), aberta: () => !!aberto, fechar: fecharPrevia });
 }

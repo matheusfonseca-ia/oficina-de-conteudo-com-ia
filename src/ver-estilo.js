@@ -151,5 +151,5 @@ export function iniciarVerEstilo(daSala) {
   });
   for (const ev of ['loadedmetadata', 'load']) $('#ver-estilo-video').addEventListener(ev, largura, true);
   $('#ver-estilo-video').addEventListener('error', e => { if (e.target.matches('img')) e.target.remove(); }, true);
-  registrarCamada({ id: 'ver-estilo', ordem: 60, el: () => el, aberta: () => !!aberto, fechar: fecharEstilo });
+  registrarCamada({ id: 'ver-estilo', ordem: 60, neutro: '#ver-estilo-fechar', el: () => el, aberta: () => !!aberto, fechar: fecharEstilo });
 }

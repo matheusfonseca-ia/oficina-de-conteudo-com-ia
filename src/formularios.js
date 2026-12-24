@@ -10,7 +10,7 @@ import { $, esc, avisar } from './util.js';
 
 const abrir = (id, quem) => { $(id).classList.add('aberta'); aoAbrir(id.slice(1), quem); };
 const fechar = id => { $(id).classList.remove('aberta'); aoFechar(id.slice(1)); };
-const camada = (id, ordem, aoEsc) => registrarCamada({ id, ordem, el: () => $('#' + id), aberta: () => $('#' + id).classList.contains('aberta'), fechar: aoEsc });
+const camada = (id, ordem, aoEsc, neutro) => registrarCamada({ id, ordem, neutro, el: () => $('#' + id), aberta: () => $('#' + id).classList.contains('aberta'), fechar: aoEsc });
 let desistir = null; // the answer "gave up" of the question that is open
 
 export const textoDoRoteiro = r => r ? [r.gancho, ...r.desenvolvimento, r.cta].filter(Boolean).join('\n\n') : '';
@@ -60,10 +60,10 @@ export function iniciarFormularios() {
   $('#leitura-fechar').addEventListener('click', () => fechar('#leitura'));
   // In the order of the page. The question of the destination waits for an answer: only its buttons close it.
   camada('ideia', 60, () => fechar('#ideia'));
-  camada('cerebro', 60, () => fechar('#cerebro'));
+  camada('cerebro', 60, () => fechar('#cerebro'), '[data-painel]:not([hidden])'); // a tab reads everything again, and closing too: what was typed would be lost
   camada('guardar-estilo', 65, () => desistir?.());
   camada('outra-versao', 65, () => desistir?.());
-  camada('leitura', 65, () => fechar('#leitura'));
+  camada('leitura', 65, () => fechar('#leitura'), '#leitura-fechar');
   camada('destino', 65, null);
 }
 

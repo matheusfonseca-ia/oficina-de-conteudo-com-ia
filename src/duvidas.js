@@ -46,5 +46,5 @@ export function iniciarDuvidas() {
   $('#ver-duvidas').addEventListener('click', abrir);
   $('#duvidas-fechar').addEventListener('click', fechar);
   $('#duvidas').addEventListener('click', e => { if (e.target === e.currentTarget) fechar(); });
-  registrarCamada({ id: 'duvidas', ordem: 60, el: () => $('#duvidas'), aberta: () => $('#duvidas').classList.contains('aberta'), fechar });
+  registrarCamada({ id: 'duvidas', ordem: 60, neutro: '#duvidas-fechar', el: () => $('#duvidas'), aberta: () => $('#duvidas').classList.contains('aberta'), fechar });
 }

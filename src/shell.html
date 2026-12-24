@@ -429,7 +429,7 @@
   body:has(#sala.aberta :is(#sec-postagem, #sec-edicao):not([hidden]) .barra-do-post:not(:empty)) #aviso { bottom: calc(6vh + 84px); } @media (max-width: 899px) { body:has(#sala.aberta :is(#sec-postagem, #sec-edicao):not([hidden]) .barra-do-post:not(:empty)) #aviso { bottom: 84px; } }
   body:has(#ver-estilo.aberta) #aviso#aviso#aviso { bottom: calc(max(5vh, 50vh - 360px) + 84px); } body:has(#ver-estilo.aberta.deitado) #aviso#aviso#aviso { bottom: calc(max(5vh, 50vh - 290px) + 84px); }
   #aviso button { background: var(--cream); color: var(--ink); border: 0; flex-shrink: 0; }
-  :focus-visible { outline: 2px solid var(--realce); outline-offset: 2px; } #leitura-texto:focus-visible { outline-offset: -2px; border-radius: 8px; } :is(.tira, .grade-de-fotos) button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; } /* the one on the screen already has a line around it */
+  :focus-visible { outline: 2px solid var(--realce); outline-offset: 2px; } #leitura-texto:focus-visible { outline-offset: -2px; border-radius: 8px; } #cerebro [data-painel]:focus-visible { outline-offset: 6px; border-radius: 4px; } :is(.tira, .grade-de-fotos) button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; } /* the one on the screen already has a line around it */
   @media (max-height: 760px) { #onb-telas { padding-top: 20px; } #guia-corpo { min-height: 240px; padding-top: 20px; } }
   @media (prefers-reduced-motion: reduce) { .barra.sem-conta b { width: 100%; opacity: .35; animation: none; } *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; } }
   #onb-erro, #cerebro-erro, #pastas-erro, #conexoes-erro { color: var(--vermelho-suave); font-size: 13px; min-height: 18px; margin-top: 8px; }
@@ -533,18 +533,18 @@
 </form></div>
 <div id="cerebro" class="janela"><div class="caixa">
   <div class="abas" role="tablist"><button type="button" class="aba ativa" data-aba="perfil" role="tab">Perfil</button><button type="button" class="aba" data-aba="pastas" role="tab">Pastas</button><button type="button" class="aba" data-aba="conexoes" role="tab">Conexões</button></div>
-  <form id="cerebro-form" data-painel="perfil" novalidate>
+  <form id="cerebro-form" data-painel="perfil" aria-label="Perfil" novalidate>
     <div class="blocos" id="cerebro-blocos"></div>
     <div id="cerebro-perguntas" class="perguntas"></div>
     <div class="pe"><div id="cerebro-erro" role="alert"></div><button type="button" id="cerebro-cancelar">Cancelar</button><button type="submit" id="cerebro-salvar" class="forte">Salvar</button></div>
   </form>
-  <form id="pastas-form" data-painel="pastas" novalidate hidden>
+  <form id="pastas-form" data-painel="pastas" aria-label="Pastas" novalidate hidden>
     <h2>Suas pastas de conteúdo</h2>
     <div class="etapa">Cada ideia da Pesquisa cai numa destas. Se você tirar uma pasta, as ideias dela vão pra primeira da lista.</div>
     <div id="pastas-editor" class="perguntas"></div>
     <div class="pe"><div id="pastas-erro" role="alert"></div><button type="button" id="pastas-cancelar">Cancelar</button><button type="submit" id="pastas-salvar" class="forte">Salvar</button></div>
   </form>
-  <div id="conexoes" data-painel="conexoes" hidden>
+  <div id="conexoes" data-painel="conexoes" role="group" aria-label="Conexões" hidden>
     <h2>Conexões</h2>
     <div class="etapa">Ligue serviços seus pra Oficina fazer mais. As chaves ficam só neste computador.</div>
     <div class="conexao" data-servico="postForMe">

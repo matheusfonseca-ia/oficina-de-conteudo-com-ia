@@ -29,7 +29,7 @@ function trocar(vivo, antes, agora, mudaram = []) {
 // Two that give the same answer cannot be told apart, and an Enter on the wrong one does it to something else: then there is no answer.
 function chaveDe(c) {
   const { foco, rascunho: campo, ...faz } = c.dataset, onde = c.parentElement?.closest('[id]')?.id, dono = c.parentElement?.closest('[data-id], [data-servico]')?.dataset;
-  return [onde, JSON.stringify([dono?.id ?? dono?.servico, c.id || foco || campo || [faz, c.name, c.getAttribute('href'), /^(radio|checkbox)$/.test(c.type) ? c.value : '', Object.keys(faz).length ? '' : c.textContent.replace(/\d+/g, '')]])];
+  return [onde, JSON.stringify([dono?.id ?? dono?.servico, c.id || foco || campo || [faz, c.name, c.getAttribute('href'), /^(radio|checkbox)$/.test(c.type) ? c.value : '', Object.keys(faz).length || !c.matches('button, a, summary') ? '' : c.textContent.replace(/\d+/g, '')]])];
 }
 export function quemE(c) {
   if (!c?.dataset || c === document.body) return null;
