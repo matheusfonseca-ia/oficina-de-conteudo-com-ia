@@ -41,6 +41,16 @@ if (modo === 'lento') { /* sem resposta */ } else if (cmd) {
   if (cmd === 'EXPORTAR' && modo !== 'sem-resumo') fs.writeFileSync(path.join(edit, 'resumo.md'), '# Resumo do vídeo\nTema: teste');
   // sem-resultado-feito: gravou o estado certo e saiu sem a mensagem final.
   if (modo !== 'sem-resultado-feito') emit({ type: 'result', subtype: 'success', result: 'feito' });
+} else if (/^CARROSSEL: /.test(prompt)) {
+  // Each prompt lists its slides as one JSON per line. OFC_TEST_CARROSSEL: { "ESCREVER": answer, … } overrides.
+  const marca = /^CARROSSEL: (\w+)/.exec(prompt)[1], lista = prompt.split('\n').flatMap(l => { try { const x = l.startsWith('{"id":') && JSON.parse(l); return x ? [x] : []; } catch { return []; } });
+  const palavra = /comentar a palavra (\S+)/.exec(prompt)?.[1], novos = [{ tipo: 'capa', campos: { titulo: 'Título escrito', apoio: 'Um jeito simples de começar' } }, { tipo: 'lista', campos: { titulo: 'O que separar antes', itens: ['O que tem data', 'O que só você faz', 'O que pode esperar'] } },
+    { tipo: 'numero', campos: { numero: '1', titulo: 'lista só, no mesmo lugar', texto: 'Papel ou celular, tanto faz.' } }, { tipo: 'passos', campos: { titulo: 'Como fazer', passos: ['Escreva tudo', 'Risque o que não é seu', 'Marque a hora do resto'] } },
+    { tipo: 'frase', campos: { frase: 'Agenda cheia não quer dizer semana boa.', autor: '' } }, { tipo: 'chamada', campos: { titulo: 'Quer o modelo que eu uso?', texto: '', acao: palavra ? `Comente ${palavra}` : 'Siga o perfil' } }];
+  const alvo = /^Slides pra mexer: (.*)$/m.exec(prompt)?.[1].split(', '), dele = lista.filter(x => !alvo || alvo.includes(x.id)), mexer = (x, texto) => ({ id: x.id, campos: { ...x.campos, [x.tipo === 'frase' ? 'frase' : 'titulo']: texto } });
+  const r = { ESCREVER: { slides: novos }, REVISAR: { slides: lista.filter(x => x.tipo === 'capa' && x.campos.titulo === 'Título escrito').map(x => mexer(x, 'Título revisado')) },
+    MUDAR: { slides: dele.slice(0, 1).map(x => mexer(x, 'Texto mudado')), arte: [], doEstilo: null }, ENCURTAR: { slides: dele.map(x => mexer(x, 'Curto')) }, CORRIGIR: { slides: dele.map(x => mexer(x, 'Corrigido')) } }[marca];
+  emit({ type: 'result', subtype: 'success', result: JSON.stringify(JSON.parse(process.env.OFC_TEST_CARROSSEL || '{}')[marca] ?? r) });
 } else if (/RESUMO DA SEMANA/.test(prompt)) {
   const texto = process.env.OFC_TEST_RESUMO ?? JSON.stringify({ melhor: 'Post A', pior: 'Post B', padrao: 'Ganchos com número', sugestao: 'Fale de preços' });
   emit({ type: 'result', subtype: 'success', result: texto });
