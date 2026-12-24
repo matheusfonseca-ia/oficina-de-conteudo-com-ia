@@ -65,6 +65,7 @@ try {
   ];
   const slides = casos.map((c, i) => limparSlide(c.slide, `s${i}`)), t0 = Date.now();
   const r = await renderizar({ estilo, slides, fixos: { arroba: '@ana.teste', logo: null }, posicoes: slides.map((_, i) => i + 1), total: slides.length, pastaSaida, pastaImagens: imagens });
+  ok(r[Object.keys(TIPOS).indexOf('foto')].caixa?.every(n => n > 300) && r[Object.keys(TIPOS).indexOf('capa')].caixa === null, 'a medição diz o espaço da imagem no slide, e nada quando não tem', JSON.stringify(r.map(x => x.caixa)));
   casos.forEach((c, i) => { const codigos = [...new Set(r[i].defeitos.map(d => d.codigo))].join(); ok(codigos === (c.espera || ''), `${c.nome}: ${c.espera || 'nenhum defeito'}`, JSON.stringify(r[i].defeitos)); });
   const png = lerPNG(fs.readFileSync(path.join(pastaSaida, `${r.at(-1).digital}.png`)));
   ok(png.largura === 1080 && png.altura === 1350, 'imagem com 1080 × 1350');
@@ -75,6 +76,8 @@ try {
   // ---- The Tweet. A red frame on each image tells whether it came out whole.
   const VERMELHO = [220, 20, 20], quadro = (nome, l, a, cor) => { fs.writeFileSync(path.join(imagens, nome), fazerPNG(l, a, (x, y) => (Math.min(x, y, l - 1 - x, a - 1 - y) < l * 0.04 ? VERMELHO : cor))); return foto(nome, l, a); };
   const deitadaT = quadro('t-deitada.png', 1840, 1040, [40, 90, 160]), emPe = quadro('t-em-pe.png', 1000, 1800, [40, 130, 90]), quadrada = quadro('t-quadrada.png', 1300, 1300, [200, 150, 60]), faixa = quadro('t-faixa.png', 2000, 500, [90, 60, 140]);
+  // The same 800 px picture twice: only the name says that one came from the internet. And two small ones, side by side.
+  const daWeb = quadro('web-0123456789ab.png', 800, 500, [40, 90, 160]), doAluno = quadro('t-800.png', 800, 500, [40, 90, 160]), daWebNoPar = quadro('web-ba9876543210.png', 500, 480, [40, 130, 90]), doAlunoNoPar = quadro('t-500.png', 500, 480, [40, 130, 90]);
   // Exactly `n` letters in `k` short paragraphs, one word of each in bold.
   const paragrafos = (n, k) => { const cada = Math.floor((n - 2 * (k - 1)) / k); return Array.from({ length: k }, (_, i) => textoDe(i ? cada : n - 2 * (k - 1) - cada * (k - 1), i * 5).replace(/ (\S+)/, ' **$1**')).join('\n\n'); };
   const cheio = paragrafos(LIMITE_SEM_IMAGEM, 5), comImagem = paragrafos(LIMITE_COM_IMAGEM, 3), t = (nome, texto, resto = {}) => ({ nome, ...resto, slide: { tipo: 'tweet', campos: { texto }, imagem: resto.imagem, segunda: resto.segunda } });
@@ -85,6 +88,8 @@ try {
     t('600 letras com imagem', paragrafos(600, 6), { imagem: quadrada, espera: 'O texto não coube com a imagem.' }), t('900 letras sem imagem', paragrafos(900, 9), { espera: 'O texto não coube no slide.' }),
     t('imagem que fica com menos de 320 px de altura', 'Oi', { imagem: faixa, espera: 'A imagem ficou baixa demais no slide. Use uma menos larga.' }), t('negrito que não fechou', 'Isso **não fecha', { espera: 'Tem um negrito que não fechou.' }),
     t('palavra de 80 letras', `Olha: ${'a'.repeat(80)}`, { espera: `O texto tem uma palavra partida no meio: "${'a'.repeat(40)}".` }), t('só emoji', '👩🏽‍🍳 🇧🇷 1️⃣ 🚀'), t('texto com cara de código', '<b>x</b> <script>y</script> & "aspas" **a** **b**\n1️⃣ um\n2️⃣ dois'),
+    t('imagem da internet de 800 px', 'Oi', { imagem: daWeb }), t('foto do aluno de 800 px', 'Oi', { imagem: doAluno, espera: 'A imagem é pequena pra esse espaço e vai sair sem nitidez.' }),
+    t('par com a segunda da internet', 'Oi', { imagem: deitadaT, segunda: daWebNoPar }), t('par com a primeira da internet e a segunda do aluno', 'Oi', { imagem: daWebNoPar, segunda: doAlunoNoPar, espera: 'A segunda imagem é pequena pra esse espaço e vai sair sem nitidez.' }),
   ];
   const doTweet = await renderizar({ estilo: ESTILO_DO_TWEET, slides: tweets.map((c, i) => limparSlide(c.slide, `t${i}`)), fixos: { arroba: '@nome.de.perfil_bem_grande_de30', logo: null, nome: 'Doceria e Confeitaria Artesanal da Ana Teste e Filhas', foto: null, recorte: null }, posicoes: tweets.map((_, i) => i + 1), total: tweets.length, pastaSaida, pastaImagens: imagens });
   tweets.forEach((c, i) => { const motivos = doTweet[i].defeitos.map(d => d.motivo).join(' | '); ok(motivos === (c.espera || ''), `Tweet, ${c.nome}: ${c.espera || 'nenhum defeito'}`, motivos); });

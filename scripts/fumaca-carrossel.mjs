@@ -2,10 +2,19 @@
 // draws and measures every slide), temp data folder, real Chrome/Edge.
 import fs from 'node:fs';
 import path from 'node:path';
+import { RecusaDeImagem } from '../lib/baixar-imagem.mjs';
+import { escreverPNG } from '../lib/png.mjs';
 import { abrir, abrirNaSala, captura, fecharASala, pastaTemporaria } from './comum.mjs';
 
-const dados = pastaTemporaria('carrossel');
-const { app, page, ok, ate, url, terminar } = await abrir({ dados });
+const dados = pastaTemporaria('carrossel'), registro = path.join(dados, 'pedidos.jsonl');
+// The search finds two pages for the cover: one gives a picture, the other refuses. Nothing goes to the internet.
+const WEB = 'web-0123456789ab', PAGINA = 'https://marca.example/agenda';
+Object.assign(process.env, { OFC_TEST_LOG: registro, OFC_TEST_CARROSSEL: JSON.stringify({ BUSCAR: { slides: [{ id: 's1', mostra: 'a agenda', enderecos: ['https://fechado.example/', PAGINA] }] } }) });
+const baixarImagem = async ({ endereco, pasta }) => {
+  if (endereco !== PAGINA) throw new RecusaDeImagem('recusado');
+  fs.writeFileSync(path.join(pasta, `${WEB}.png`), escreverPNG(1200, 1500, (x, y) => [40 + (x >> 4), 90 + (y >> 5), 120])); return { arquivo: `${WEB}.png`, largura: 1200, altura: 1500, pagina: PAGINA, titulo: 'A agenda' };
+};
+const { app, page, ok, ate, url, terminar } = await abrir({ dados, baixarImagem });
 const visivel = s => page.locator(s).first().isVisible(), captar = nome => page.screenshot({ path: captura(`fumaca-carrossel-${nome}`) });
 const chamar = async (caminho, corpo = {}) => { const r = await fetch(url + caminho, { method: 'POST', headers: { 'x-oficina': '1' }, body: JSON.stringify(corpo) }), b = await r.json(); if (!r.ok) throw new Error(b.erro); return b; };
 const etapaDe = (tema, etapa, timeout = 60_000) => page.waitForFunction(([t, e]) => window.ESC.ultimoEstado.videos.find(v => v.tema === t)?.etapa === e, [tema, etapa], { timeout });
@@ -77,6 +86,13 @@ try {
   await etapaDe('Organizar a semana', 'aprovacao-pacote'); await page.click(`${cartao('Organizar a semana')}:has-text("Aprovar carrossel")`);
   await ate(page.waitForSelector('#sec-postagem .slide-atual img'), 'o cartão leva pros slides');
   await ate(page.waitForFunction(() => { const i = document.querySelector('#sec-postagem .pasta .mini img'); return i?.complete && i.naturalWidth === 1080; }), 'na lista, ele mostra a capa');
+  {
+    const c = app.carrosseis.ler(await idDe('Organizar a semana')), pasta = app.carrosseis.pasta(await idDe('Organizar a semana')), pedidos = fs.readFileSync(registro, 'utf8').trim().split('\n').map(l => JSON.parse(l).entrada), pedido = m => pedidos.find(p => p.startsWith(`CARROSSEL: ${m}`)) || '';
+    ok(c.slides[0].imagem?.fotoId === WEB && c.daWeb[WEB]?.pagina === PAGINA, 'a capa ganhou a imagem da internet, com a página de onde veio');
+    ok(/^- s1: \d{3,4} × \d{3,4} px, /m.test(pedido('BUSCAR')) && pedido('ARTE').includes(`./imagens/${WEB}.png`), 'a busca soube o espaço de cada slide e a arte recebeu a imagem pra abrir');
+    ok(!fs.existsSync(path.join(pasta, '.caixas')) && fs.readdirSync(path.join(pasta, 'slides')).length === 12 && !Object.keys(app.carrosseis.avisos(await idDe('Organizar a semana'))).includes('s1'), 'medir o espaço não deixou sobras, e a capa saiu sem defeito');
+    ok(await visivel('#sec-postagem [data-slide-acao="sem-imagem"]') && await page.getAttribute('#sec-postagem [data-slide-acao="sem-imagem"]', 'aria-pressed') === 'false', 'a tela de hoje abre normalmente com ela');
+  }
   await captar('conteudos'); await fecharASala(page);
   passo = 'prontos';
   const id = await idDe('Organizar a semana');

@@ -27,9 +27,9 @@ function renderFalso(espera = 0) {
     fs.mkdirSync(pastaSaida, { recursive: true });
     return slides.map((s, i) => {
       if (s.imagem) assert.ok(fs.existsSync(path.join(pastaImagens, s.imagem.arquivo)), 'a imagem do slide está na pasta dele');
-      const d = digital(s, { estilo, fixos, posicao: posicoes[i], total }), defeitos = r.defeitos?.(s) || [];
+      const d = digital(s, { estilo, fixos, posicao: posicoes[i], total }), defeitos = r.defeitos?.(s) || [], caixa = r.caixa?.(s) ?? null;
       gravarInteiro(path.join(pastaSaida, `${d}.png`), s.tipo === 'capa' ? 'capa' : s.id); gravarInteiro(path.join(pastaSaida, `${d}.json`), JSON.stringify({ defeitos }));
-      return { id: s.id, digital: d, defeitos };
+      return { id: s.id, digital: d, defeitos, caixa };
     });
   };
   r.vezes = []; return r;
@@ -138,6 +138,47 @@ test('no Windows, a pasta do estilo presa por um instante não impede de usar el
   cs.aplicar(id, { tipo: 'estilo', estilo: 'apertado' }); assert.equal(cs.ler(id).estilo.nome, 'Apertado'); assert.equal(presas, -1);
 });
 
+// ---- images from the internet
+const WA = 'web-aaaaaaaaaaaa', WB = 'web-bbbbbbbbbbbb', WC = 'web-cccccccccccc';
+// As `baixarImagem` leaves it: the file in the folder and the answer.
+const baixada = (pasta, ref, resto) => { fs.mkdirSync(path.join(pasta, 'imagens'), { recursive: true }); fs.writeFileSync(path.join(pasta, 'imagens', `${ref}.jpg`), ref); return { arquivo: `${ref}.jpg`, largura: 1600, altura: 900, pagina: `https://x.example/${ref}`, titulo: 'T', ...resto }; };
+const daWebNaPasta = pasta => fs.readdirSync(path.join(pasta, 'imagens')).filter(n => n.startsWith('web-')).map(n => n[4]).join('');
+test('imagem da internet: guardada com a origem, vira a imagem do slide e sai dele', async t => {
+  const { cs, pasta } = await montar(t); assert.equal(cs.guardarDaWeb(id, baixada(pasta, WA)), WA); assert.deepEqual(cs.ler(id).daWeb[WA], { arquivo: `${WA}.jpg`, largura: 1600, altura: 900, pagina: `https://x.example/${WA}`, titulo: 'T' });
+  cs.guardar(id, c => { c.slides[1].opcoes = [WA]; }); await cs.mudar(id, { tipo: 'imagem', slide: 's2', foto: WA }); assert.deepEqual(cs.ler(id).slides[1].imagem, { arquivo: `${WA}.jpg`, fotoId: WA, largura: 1600, altura: 900 }); assert.equal(cs.pendente(id), false);
+  await cs.mudar(id, { tipo: 'imagem', slide: 's2', foto: null }); assert.equal(daWebNaPasta(pasta), 'a', 'ainda é uma opção do slide'); cs.guardar(id, c => { c.slides[1].opcoes = []; }); cs.limpar(id); assert.equal(daWebNaPasta(pasta), ''); assert.deepEqual(cs.ler(id).daWeb, {}, 'nem a referência fica');
+  assert.throws(() => cs.guardarDaWeb(id, { ...baixada(pasta, WA), arquivo: '../../x.jpg' }), /imagem/i);
+});
+test('referência que ninguém guardou, ou com o arquivo apagado na mão, é recusada com a frase', async t => {
+  const { cs, pasta } = await montar(t); await assert.rejects(cs.mudar(id, { tipo: 'imagem', slide: 's2', foto: WA }), /imagem não existe mais/); cs.guardarDaWeb(id, baixada(pasta, WA)); fs.rmSync(path.join(pasta, 'imagens', `${WA}.jpg`)); await assert.rejects(cs.mudar(id, { tipo: 'imagem', slide: 's2', foto: WA }), /imagem não existe mais/);
+  for (const foto of ['web-../x', 'constructor', '__proto__', {}, 3]) await assert.rejects(cs.mudar(id, { tipo: 'imagem', slide: 's2', foto }), /não existe mais/);
+});
+test('imagem do slide apagada na mão: a pronta continua valendo; se precisar refazer, a frase diz qual slide e o que fazer', async t => {
+  const { cs, pasta } = await montar(t); cs.guardarDaWeb(id, baixada(pasta, WA)); await cs.mudar(id, { tipo: 'imagem', slide: 's2', foto: WA }); fs.rmSync(path.join(pasta, 'imagens', `${WA}.jpg`)); assert.equal(cs.arquivos(id).length, 5); await cs.mudar(id, troca('x', 's1'));
+  await assert.rejects(cs.mudar(id, troca()), /slide 2/); assert.match(cs.erroDasImagens(id), /não está mais no computador.*Escolha outra/); await cs.mudar(id, { tipo: 'imagem', slide: 's2', foto: null }); assert.equal(cs.erroDasImagens(id), null); assert.equal(cs.pendente(id), false);
+});
+test('a limpeza mantém o que está na imagem, nas opções e nas candidatas de agora e do Desfazer', async t => {
+  const { cs, pasta } = await montar(t); for (const r of [WA, WB, WC]) cs.guardarDaWeb(id, baixada(pasta, r)); baixada(pasta, 'web-dddddddddddd'); fs.writeFileSync(path.join(pasta, 'imagens', 'web-eeeeeeeeeeee.jpg.parcial'), 'x');
+  cs.guardar(id, c => { c.slides[0].imagem = cs.imagemPraSlide(id, WA); c.slides[1].opcoes = [WB]; c.candidatas = { s3: [WC, 'f1'] }; }); await cs.atualizar(id); assert.equal(daWebNaPasta(pasta), 'abc', 'o que ficou de um download pela metade sai');
+  cs.guardarAntes(id, 'pedido', postagem); cs.guardar(id, c => { c.slides[0].imagem = null; c.slides[1].opcoes = []; c.candidatas = {}; }); await cs.atualizar(id); assert.equal(daWebNaPasta(pasta), 'abc');
+  const vezes = cs.renderizar.vezes.length; cs.desfazer(id); await cs.atualizar(id); assert.equal(cs.renderizar.vezes.length, vezes); assert.equal(cs.ler(id).slides[0].imagem.fotoId, WA); assert.deepEqual(Object.keys(cs.ler(id).daWeb), [WA, WB, WC]); assert.equal(daWebNaPasta(pasta), 'abc');
+});
+test('enquanto as imagens são baixadas a limpeza espera; depois, leva o que ninguém pegou', async t => {
+  const { cs, pasta } = await montar(t); await cs.semLimpar(id, async () => { baixada(pasta, WA); await cs.mudar(id, troca()); assert.equal(daWebNaPasta(pasta), 'a'); }); cs.limpar(id); assert.equal(daWebNaPasta(pasta), '');
+  await assert.rejects(cs.semLimpar(id, async () => { baixada(pasta, WA); throw new Error('parou'); }), /parou/); cs.limpar(id); assert.equal(daWebNaPasta(pasta), '');
+});
+test('o espaço da imagem em cada slide sai de uma rodada só, sem deixar nada que pareça slide pronto', async t => {
+  const { cs, pasta, renderizar } = await montar(t), antes = cs.ler(id), noDisco = () => fs.readdirSync(pasta, { recursive: true }).sort(), arquivos = noDisco(), vezes = renderizar.vezes.length; let vistos;
+  cs.guardar(id, c => { c.slides[2].desenho = '<svg/>'; }); renderizar.caixa = s => { (vistos ||= []).push(s); return s.tipo === 'frase' ? null : [900, s.tipo === 'capa' ? 700 : 500]; };
+  assert.deepEqual(await cs.caixas(id, ['s1', 's2', 's3', 's77']), { s1: [900, 700], s2: [900, 500], s3: null }); assert.equal(renderizar.vezes.length, vezes + 1); assert.deepEqual(renderizar.vezes.at(-1), ['s1', 's2', 's3']);
+  assert.ok(vistos.every(s => s.imagem.arquivo === 'teste.png' && !s.desenho)); assert.deepEqual(noDisco(), arquivos); assert.deepEqual(cs.ler(id).slides.map(s => s.imagem), antes.slides.map(s => s.imagem));
+  renderizar.erro = 'caiu'; await assert.rejects(cs.caixas(id, ['s1']), /caiu/); assert.deepEqual(noDisco(), arquivos); assert.deepEqual(await cs.caixas(id, []), {});
+});
+test('carrossel da 0.8.0, sem imagens da internet nem candidatas, abre, muda e ganha a primeira', async t => {
+  const { cs, pasta } = await montar(t), { daWeb, candidatas, ...velho } = cs.ler(id); assert.deepEqual([daWeb, candidatas], [{}, {}]); fs.writeFileSync(path.join(pasta, 'carrossel.json'), JSON.stringify(velho)); cs.limpar(id); assert.equal(cs.pendente(id), false);
+  await cs.mudar(id, troca()); cs.guardarDaWeb(id, baixada(pasta, WA)); await cs.mudar(id, { tipo: 'imagem', slide: 's2', foto: WA }); assert.equal(cs.ler(id).slides[1].imagem.fotoId, WA);
+});
+
 // ---- the Tweet
 const T = 'tw', RETRATO = cor => fazerPNG(12, 12, () => cor);
 async function comTweet(t) {
@@ -160,9 +201,15 @@ test('Tweet: o primeiro slide se move e sai, o novo nasce Tweet, antes da chamad
 });
 test('Tweet: as duas imagens ficam guardadas enquanto o slide ou o Desfazer usam; sem a primeira, a segunda sobe', async t => {
   const { cs, pastaT, dir, fotos } = await comTweet(t), png = path.join(dir, 'y.png'), naPasta = () => fs.readdirSync(path.join(pastaT, 'imagens')).filter(n => n.startsWith('foto-')).length; fs.writeFileSync(png, fazerPNG(30, 20, () => [7, 7, 7])); fotos.guardar(png, 'b.png');
-  const a = cs.fotoPraSlide(T, 'f1'), b = cs.fotoPraSlide(T, 'f2'); cs.guardar(T, c => { c.slides[0] = limparSlide({ ...c.slides[0], imagem: a, segunda: b, ajustes: { enquadramentoDaSegunda: { x: 80 } } }, 's1'); }); await cs.atualizar(T); assert.equal(naPasta(), 2);
+  const a = cs.imagemPraSlide(T, 'f1'), b = cs.imagemPraSlide(T, 'f2'); cs.guardar(T, c => { c.slides[0] = limparSlide({ ...c.slides[0], imagem: a, segunda: b, ajustes: { enquadramentoDaSegunda: { x: 80 } } }, 's1'); }); await cs.atualizar(T); assert.equal(naPasta(), 2);
   cs.guardarAntes(T, 'pedido', postagem); await cs.mudar(T, { tipo: 'imagem', slide: 's1', foto: null }); const s = cs.ler(T).slides[0]; assert.deepEqual([s.imagem.fotoId, s.segunda, s.ajustes.enquadramento.x], ['f2', null, 80]); assert.equal(naPasta(), 2);
   await cs.mudar(T, { tipo: 'imagem', slide: 's1', foto: null }); assert.equal(cs.ler(T).slides[0].imagem, null); cs.desfazer(T); assert.equal(cs.ler(T).slides[0].segunda.fotoId, 'f2'); assert.equal(cs.pendente(T), false);
+});
+test('Tweet: as duas imagens podem ser da internet, e a limpeza cuida das duas', async t => {
+  const { cs, pastaT, renderizar } = await comTweet(t); for (const r of [WA, WB, WC]) cs.guardarDaWeb(T, baixada(pastaT, r)); const [a, b] = [WA, WB].map(r => cs.imagemPraSlide(T, r));
+  cs.guardar(T, c => { c.slides[0] = limparSlide({ ...c.slides[0], imagem: a, segunda: b }, 's1'); }); await cs.atualizar(T); assert.equal(daWebNaPasta(pastaT), 'ab'); assert.deepEqual(Object.keys(cs.ler(T).daWeb), [WA, WB]);
+  await cs.mudar(T, { tipo: 'imagem', slide: 's1', foto: null }); assert.equal(cs.ler(T).slides[0].imagem.fotoId, WB); assert.equal(daWebNaPasta(pastaT), 'b');
+  cs.guardar(T, c => { c.slides[0].segunda = b; }); renderizar.caixa = s => (s.segunda ? null : [500, 640]); assert.deepEqual(await cs.caixas(T, ['s1']), { s1: [500, 640] });
 });
 test('Tweet: o aviso de tamanho conta letras com e sem imagem, e o estilo próprio não entra', async t => {
   const { cs } = await comTweet(t); await cs.mudar(T, { tipo: 'texto', slide: 's2', campos: { texto: 'a '.repeat(150) } }); assert.equal(cs.avisos(T).s2, undefined);

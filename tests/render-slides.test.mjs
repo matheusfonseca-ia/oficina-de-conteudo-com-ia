@@ -6,7 +6,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { digital, lerEstilo, montarPagina } from '../lib/pagina-de-slides.mjs';
 import { contrasteEm, lerPNG } from '../lib/png.mjs';
-import { defeitosDe } from '../lib/medir-slides.mjs';
+import { defeitosDe, FOLGA_DA_WEB } from '../lib/medir-slides.mjs';
 import { renderizar } from '../lib/render-slides.mjs';
 import { limparSlide, TIPOS } from '../lib/carrossel.mjs';
 import { ESTILO_DO_TWEET } from '../lib/desenho-do-tweet.mjs';
@@ -104,6 +104,11 @@ test('cada defeito com a frase que o aluno lê', () => {
   assert.deepEqual(defeitosDe(v({}), liso(0)), []);
   um(v({ esticado: true }), /imagem ficou esticada/, 'imagem-esticada'); um(v({ escala: 2 }), /imagem é pequena/, 'imagem-pequena'); um(v({ caixa: [500, 40] }), /quase não aparece/, 'imagem-pequena');
 });
+test('nitidez: a imagem da internet pode crescer 20%, a foto do aluno 2%, cada uma pela sua origem', () => {
+  const v = escala => ({ de: 'imagem', caixa: [900, 600], natural: [800, 600], escala, esticado: false }), de = (m, folgas) => defeitosDe(medida(m), liso(0), null, {}, folgas).map(d => d.campo);
+  assert.equal(FOLGA_DA_WEB, 1.2); assert.deepEqual(de({ visual: v(1.15) }), ['visual']); assert.deepEqual(de({ visual: v(1.15) }, { folga: FOLGA_DA_WEB }), []); assert.deepEqual(de({ visual: v(1.2) }, { folga: FOLGA_DA_WEB }), []); assert.deepEqual(de({ visual: v(1.21) }, { folga: FOLGA_DA_WEB }), ['visual']);
+  const par = { visual: v(1.15), segunda: v(1.15) }; assert.deepEqual(de(par), ['visual', 'segunda']); assert.deepEqual(de(par, { folga: FOLGA_DA_WEB }), ['segunda']); assert.deepEqual(de(par, { folgaDaSegunda: FOLGA_DA_WEB }), ['visual']); assert.deepEqual(de(par, { folga: FOLGA_DA_WEB, folgaDaSegunda: FOLGA_DA_WEB }), []);
+});
 test('texto do slide que o estilo não mostra é avisado, campo por campo', () => {
   const de = (campos, textos) => defeitosDe(medida({ textos }), liso(0), null, campos), t = (campo, indice = null, y = 10) => ({ campo, indice, px: 40, cor: [255, 255, 255, 1], linhas: [[10, y, 150, 20]], cortado: false });
   assert.deepEqual(de({ titulo: 'A', apoio: 'B' }, [t('titulo')]), [{ codigo: 'sumiu', campo: 'apoio', motivo: 'O apoio não aparece no slide.' }]);
@@ -116,11 +121,11 @@ test('texto que existe mas não aparece na foto é avisado', () => {
 });
 
 // A fake HyperFrames: writes the pictures it was asked for and answers the measures of the page.
-function hyperframesFalso({ some = () => false, semMedida = () => false } = {}) {
+function hyperframesFalso({ some = () => false, semMedida = () => false, extra = () => ({}) } = {}) {
   const pedidos = []; let vez = 0;
   const chamar = async (args, { cwd }) => {
     const slides = [...fs.readFileSync(path.join(cwd, 'index.html'), 'utf8').matchAll(/data-slide="(\d+)"/g)].map(m => Number(m[1]));
-    if (args[0] === 'check') return { status: 1, stdout: 'nota\n' + JSON.stringify({ ok: false, runtime: { findings: [{ message: 'outra coisa' }, ...slides.filter(n => !semMedida(n, vez)).map(n => ({ severity: 'error', message: 'OFC-MEDIDA ' + JSON.stringify({ ...medida(), slide: n }) }))] } }) };
+    if (args[0] === 'check') return { status: 1, stdout: 'nota\n' + JSON.stringify({ ok: false, runtime: { findings: [{ message: 'outra coisa' }, ...slides.filter(n => !semMedida(n, vez)).map(n => ({ severity: 'error', message: 'OFC-MEDIDA ' + JSON.stringify({ ...medida(), ...extra(n), slide: n }) }))] } }) };
     vez++; const tempos = args[args.indexOf('--at') + 1].split(','); pedidos.push({ slides: slides.length, args });
     const fotos = path.join(cwd, args[args.indexOf('-o') + 1]); fs.mkdirSync(fotos, { recursive: true });
     tempos.forEach((s, i) => { if (!some(i >> 1, vez)) fs.writeFileSync(path.join(fotos, `at-${s}s.png`), fazerPNG(200, 100, (x, y) => (i % 2 === 0 && y > 20 && y < 30 ? [255, 255, 255] : [0, 0, 0]))); });
@@ -137,6 +142,17 @@ test('renderizar grava a imagem e a medida com o nome da digital, e não refaz o
   const opcoes = pedidos[0].args.join(' '); assert.match(opcoes, /^snapshot \. --at 0\.5,1\.5,2\.5,3\.5,4\.5,5\.5 --no-end --keep -o fotos --json$/);
   assert.deepEqual(await renderizar({ ...args(p), chamar }), r); assert.equal(pedidos.length, 1);
   await renderizar({ ...args(p), slides: [tres[0], limparSlide({ tipo: 'capa', campos: { titulo: 'novo' } }, 's1'), tres[2]], chamar }); assert.equal(pedidos[1].slides, 1);
+});
+test('renderizar diz e guarda o espaço que o estilo dá pra imagem; medida guardada pela 0.8.0 não diz', async t => {
+  const p = tmp(t), visual = { de: 'imagem', caixa: [900, 612.5], natural: [900, 900], escala: 1, esticado: false }, { chamar, pedidos } = hyperframesFalso({ extra: n => (n ? {} : { visual }) }), r = await renderizar({ ...args(p), chamar });
+  assert.deepEqual(r.map(x => x.caixa), [[900, 612.5], null, null]); assert.deepEqual(JSON.parse(fs.readFileSync(path.join(p, `${r[0].digital}.json`), 'utf8')), { defeitos: [], caixa: [900, 612.5] }); assert.deepEqual(await renderizar({ ...args(p), chamar }), r);
+  fs.writeFileSync(path.join(p, `${r[0].digital}.json`), '{"defeitos":[]}'); assert.equal((await renderizar({ ...args(p), chamar }))[0].caixa, null); assert.equal(pedidos.length, 1);
+});
+test('cada imagem do slide é conferida pela origem dela: da internet ou do aluno', async t => {
+  const p = tmp(t), escalada = { de: 'imagem', caixa: [920, 600], natural: [800, 600], escala: 1.15, esticado: false }, im = arquivo => ({ arquivo, largura: 800, altura: 600 }), WEB = 'web-0123456789ab.jpg', FOTO = 'foto-0123456789ab.jpg'; for (const n of [WEB, FOTO]) fs.writeFileSync(path.join(p, n), 'x');
+  const de = async (imagem, segunda = null) => { const s = limparSlide({ tipo: segunda ? 'tweet' : 'capa', campos: { titulo: 'a', texto: '' }, imagem: im(imagem), segunda: segunda && im(segunda) }, 's1'), { chamar } = hyperframesFalso({ extra: () => ({ visual: escalada, segunda: segunda && escalada }) });
+    const [r] = await renderizar({ estilo: segunda ? ESTILO_DO_TWEET : estilo, slides: [s], fixos: { ...fixos, nome: 'a' }, posicoes: [1], total: 1, pastaSaida: path.join(p, 's'), pastaImagens: p, chamar }); return r.defeitos.map(d => d.campo); };
+  assert.deepEqual(await de(WEB), []); assert.deepEqual(await de(FOTO), ['visual']); assert.deepEqual(await de(WEB, FOTO), ['segunda']); assert.deepEqual(await de(FOTO, WEB), ['visual']);
 });
 test('slide que não saiu é tentado mais uma vez, sozinho; depois é erro', async t => {
   const p = tmp(t), um = hyperframesFalso({ some: (i, vez) => vez === 1 && i === 1 }), r = await renderizar({ ...args(p), chamar: um.chamar });

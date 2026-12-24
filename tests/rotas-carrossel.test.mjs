@@ -9,6 +9,7 @@ import { loadConfig, MOTOR } from '../config.mjs';
 import { lerAprendizados } from '../lib/aprendizados.mjs';
 import { salvarPerfil } from '../lib/cerebro.mjs';
 import { PERFIL } from './fixtures/perfil.mjs';
+import { baixarFalso } from './fixtures/baixar-falso.mjs';
 import { fazerPNG } from './fixtures/png.mjs';
 import { renderFalso } from './fixtures/carrossel.mjs';
 
@@ -105,4 +106,11 @@ test('publicar depois de reordenar e tirar: as redes e o arquivo recebem a ordem
 test('YouTube marcado num carrossel é recusado na hora, com o motivo', async t => {
   const { post, pronto } = await subir(t), id = await pronto(), r = await post(`/api/videos/${id}/evento`, { tipo: 'aprovou', opcao: 0, publicar: { contas: [{ id: 'spc_yt', plataforma: 'youtube', usuario: 'T' }], quando: null } });
   assert.equal(r.status, 409); assert.match(r.corpo.erro, /YouTube não recebe carrossel/);
+});
+test('imagem da internet: a busca passa pela função de baixar que o servidor recebeu, e a tela recebe só a referência', async t => {
+  const WEB = 'web-aaaaaaaaaaaa', antes = process.env.OFC_TEST_CARROSSEL; process.env.OFC_TEST_CARROSSEL = JSON.stringify({ BUSCAR: { slides: [{ id: 's1', mostra: 'x', enderecos: ['https://a.example/1'] }] } }); t.after(() => { if (antes === undefined) delete process.env.OFC_TEST_CARROSSEL; else process.env.OFC_TEST_CARROSSEL = antes; });
+  const baixarImagem = baixarFalso(), { post, ler, ate, pronto } = await subir(t, { runners: { baixarImagem } }), id = await pronto(), u = `/api/carrosseis/${id}`, c = await ler(u); assert.equal(baixarImagem.pedidos.length, 1);
+  assert.equal(c.slides[0].foto, WEB); assert.equal(c.slides[0].temFoto, true); assert.deepEqual(c.slides[0].opcoes, [WEB]); assert.doesNotMatch(JSON.stringify(c), /imagens\//);
+  assert.equal((await post(`${u}/mudar`, { tipo: 'imagem', slide: 's1', foto: null })).corpo.slides[0].temFoto, false); assert.equal((await post(`${u}/mudar`, { tipo: 'imagem', slide: 's1', foto: WEB })).corpo.slides[0].foto, WEB); await ate(e => !e.videos[0].imagens.pendente);
+  const r = await post(`${u}/mudar`, { tipo: 'imagem', slide: 's1', foto: 'web-ffffffffffff' }); assert.equal(r.status, 404); assert.match(r.corpo.erro, /imagem não existe mais/);
 });
