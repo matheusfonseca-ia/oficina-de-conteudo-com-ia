@@ -1,14 +1,17 @@
 // The measuring of the slides against the real HyperFrames: a good style in the eight kinds (nothing to complain about),
-// slides spoiled on purpose (each one must be caught for its own reason) and the two inputs that usually break things.
+// slides spoiled on purpose (each one must be caught for its own reason) and the two inputs that usually break things. Then the same for the Tweet.
 // node scripts/conferir-medicao.mjs [folder to keep the pictures in]
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { limparSlide, TIPOS } from '../lib/carrossel.mjs';
+import { ESTILO_DO_TWEET } from '../lib/desenho-do-tweet.mjs';
 import { lerEstilo } from '../lib/pagina-de-slides.mjs';
 import { lerPNG } from '../lib/png.mjs';
 import { renderizar } from '../lib/render-slides.mjs';
+import { textoDe } from '../lib/testar-estilo.mjs';
+import { letrasDoTweet, LIMITE_COM_IMAGEM, LIMITE_SEM_IMAGEM } from '../lib/tweet.mjs';
 import { fazerPNG } from '../tests/fixtures/png.mjs';
 
 const raiz = fs.mkdtempSync(path.join(os.tmpdir(), 'ofc-medicao-')), imagens = path.join(raiz, 'imagens'), pastaEstilo = path.join(raiz, 'estilo'), pastaSaida = process.argv[2] ? path.resolve(process.argv[2]) : path.join(raiz, 'slides');
@@ -68,6 +71,28 @@ try {
   const ponto = (x, y) => [...png.dados.subarray((y * png.largura + x) * png.canais, (y * png.largura + x) * png.canais + 3)];
   ok(ponto(100, 110)[0] > 180 && ponto(100, 110)[2] < 80, 'foto deitada pela marcação do celular sai em pé', JSON.stringify(ponto(100, 110)));
   console.log(`${slides.length} slides em ${((Date.now() - t0) / 1000).toFixed(1)} s`);
-  if (process.argv[2]) r.forEach((x, i) => fs.renameSync(path.join(pastaSaida, `${x.digital}.png`), path.join(pastaSaida, `${String(i + 1).padStart(2, '0')}.png`)));
+
+  // ---- The Tweet. A red frame on each image tells whether it came out whole.
+  const VERMELHO = [220, 20, 20], quadro = (nome, l, a, cor) => { fs.writeFileSync(path.join(imagens, nome), fazerPNG(l, a, (x, y) => (Math.min(x, y, l - 1 - x, a - 1 - y) < l * 0.04 ? VERMELHO : cor))); return foto(nome, l, a); };
+  const deitadaT = quadro('t-deitada.png', 1840, 1040, [40, 90, 160]), emPe = quadro('t-em-pe.png', 1000, 1800, [40, 130, 90]), quadrada = quadro('t-quadrada.png', 1300, 1300, [200, 150, 60]), faixa = quadro('t-faixa.png', 2000, 500, [90, 60, 140]);
+  // Exactly `n` letters in `k` short paragraphs, one word of each in bold.
+  const paragrafos = (n, k) => { const cada = Math.floor((n - 2 * (k - 1)) / k); return Array.from({ length: k }, (_, i) => textoDe(i ? cada : n - 2 * (k - 1) - cada * (k - 1), i * 5).replace(/ (\S+)/, ' **$1**')).join('\n\n'); };
+  const cheio = paragrafos(LIMITE_SEM_IMAGEM, 5), comImagem = paragrafos(LIMITE_COM_IMAGEM, 3), t = (nome, texto, resto = {}) => ({ nome, ...resto, slide: { tipo: 'tweet', campos: { texto }, imagem: resto.imagem, segunda: resto.segunda } });
+  ok(letrasDoTweet(cheio) === LIMITE_SEM_IMAGEM && letrasDoTweet(comImagem) === LIMITE_COM_IMAGEM, 'os textos de teste do Tweet têm o tamanho do limite');
+  const tweets = [
+    t('curto', 'Uma padaria de bairro vendeu **300 bolos** em um dia.'), t(`${LIMITE_SEM_IMAGEM} letras sem imagem`, cheio),
+    t(`${LIMITE_COM_IMAGEM} letras e imagem deitada`, comImagem, { imagem: deitadaT }), t(`${LIMITE_COM_IMAGEM} letras e imagem em pé`, comImagem, { imagem: emPe }), t(`${LIMITE_COM_IMAGEM} letras e imagem quadrada`, comImagem, { imagem: quadrada }), t(`${LIMITE_COM_IMAGEM} letras e duas imagens`, comImagem, { imagem: deitadaT, segunda: emPe }),
+    t('600 letras com imagem', paragrafos(600, 6), { imagem: quadrada, espera: 'O texto não coube com a imagem.' }), t('900 letras sem imagem', paragrafos(900, 9), { espera: 'O texto não coube no slide.' }),
+    t('imagem que fica com menos de 320 px de altura', 'Oi', { imagem: faixa, espera: 'A imagem ficou baixa demais no slide. Use uma menos larga.' }), t('negrito que não fechou', 'Isso **não fecha', { espera: 'Tem um negrito que não fechou.' }),
+    t('palavra de 80 letras', `Olha: ${'a'.repeat(80)}`, { espera: `O texto tem uma palavra partida no meio: "${'a'.repeat(40)}".` }), t('só emoji', '👩🏽‍🍳 🇧🇷 1️⃣ 🚀'), t('texto com cara de código', '<b>x</b> <script>y</script> & "aspas" **a** **b**\n1️⃣ um\n2️⃣ dois'),
+  ];
+  const doTweet = await renderizar({ estilo: ESTILO_DO_TWEET, slides: tweets.map((c, i) => limparSlide(c.slide, `t${i}`)), fixos: { arroba: '@nome.de.perfil_bem_grande_de30', logo: null, nome: 'Doceria e Confeitaria Artesanal da Ana Teste e Filhas', foto: null, recorte: null }, posicoes: tweets.map((_, i) => i + 1), total: tweets.length, pastaSaida, pastaImagens: imagens });
+  tweets.forEach((c, i) => { const motivos = doTweet[i].defeitos.map(d => d.motivo).join(' | '); ok(motivos === (c.espera || ''), `Tweet, ${c.nome}: ${c.espera || 'nenhum defeito'}`, motivos); });
+  // Where the red of the frame starts and ends, on each side: the whole image, with its own proportion, and centred.
+  const daImagem = i => { const p = lerPNG(fs.readFileSync(path.join(pastaSaida, `${doTweet[i].digital}.png`))); let [x1, y1, x2, y2] = [1e4, 1e4, 0, 0]; for (let y = 0; y < p.altura; y++) for (let x = 0; x < p.largura; x++) { const o = (y * p.largura + x) * p.canais; if (p.dados[o] > 200 && p.dados[o + 1] < 40 && p.dados[o + 2] < 40) { x1 = Math.min(x1, x); y1 = Math.min(y1, y); x2 = Math.max(x2, x); y2 = Math.max(y2, y); } } return { largura: x2 - x1 + 1, altura: y2 - y1 + 1, centro: (x1 + x2 + 1) / 2, fim: y2 }; };
+  for (const [i, im] of [[2, deitadaT], [3, emPe], [4, quadrada]]) {
+    const m = daImagem(i); ok(Math.abs(m.largura / m.altura - im.largura / im.altura) < 0.02 && Math.abs(m.centro - 540) <= 1 && m.largura <= 920 && m.altura <= 640 && m.altura >= 319 && m.fim <= 1261, `Tweet, ${tweets[i].nome}: inteira, centralizada e dentro do espaço (${m.largura} × ${m.altura})`, JSON.stringify(m));
+  }
+  if (process.argv[2]) for (const [prefixo, l] of [['', r], ['tweet-', doTweet]]) l.forEach((x, i) => fs.renameSync(path.join(pastaSaida, `${x.digital}.png`), path.join(pastaSaida, `${prefixo}${String(i + 1).padStart(2, '0')}.png`)));
 } finally { fs.rmSync(raiz, { recursive: true, force: true }); }
 if (falhas) { console.error(`${falhas} conferência(s) falharam.`); process.exit(1); }

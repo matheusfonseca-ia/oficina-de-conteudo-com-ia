@@ -137,3 +137,42 @@ test('no Windows, a pasta do estilo presa por um instante não impede de usar el
   t.mock.method(fs, 'renameSync', (de, para) => { if (/parcial-apertado/.test(de) && presas-- > 0) throw Object.assign(new Error('EPERM: operation not permitted'), { code: 'EPERM' }); return renomear(de, para); });
   cs.aplicar(id, { tipo: 'estilo', estilo: 'apertado' }); assert.equal(cs.ler(id).estilo.nome, 'Apertado'); assert.equal(presas, -1);
 });
+
+// ---- the Tweet
+const T = 'tw', RETRATO = cor => fazerPNG(12, 12, () => cor);
+async function comTweet(t) {
+  const m = await montar(t), { cs, dir, store } = m, p = path.join(dir, 'retrato'); fs.writeFileSync(p, RETRATO([1, 2, 3])); cs.marca.guardarFoto(p); fs.mkdirSync(store.pasta(T));
+  cs.criar(T, { de: 'tema', texto: 'x', objetivo: 'ensinar', chamada: { para: 'seguir', palavra: '' }, visual: 'tweet' }); cs.guardar(T, c => { c.slides = cs.comIds(c, ['Um **caso**', 'Dois', 'Três'].map(texto => ({ tipo: 'tweet', campos: { texto } }))); }); await cs.atualizar(T);
+  return { ...m, pastaT: path.join(store.pasta(T), 'carrossel') };
+}
+test('Tweet: tira as imagens sem estilo nenhum, com a cópia da foto, do nome e do @', async t => {
+  const { cs, pastaT } = await comTweet(t), c = cs.ler(T); assert.equal(c.visual, 'tweet'); assert.equal(c.estilo, null); assert.equal(cs.pendente(T), false); assert.equal(cs.arquivos(T).length, 3);
+  assert.deepEqual([c.fixos.nome, c.fixos.arroba, c.fixos.logo, c.fixos.recorte], [PERFIL.nome, '@ana.ia', null, { x: 50, y: 50, zoom: 1 }]); assert.match(c.fixos.foto, /^retrato-[0-9a-f]{12}\.png$/); assert.deepEqual(fs.readdirSync(path.join(pastaT, 'imagens')), [c.fixos.foto], 'a limpeza não leva a foto');
+  assert.equal(cs.texto(T).includes('**'), false); assert.equal(cs.resumo(T).slides, 3);
+});
+test('trocar a foto ou o nome na marca não mexe num Tweet feito; mudar um slide continua com os de antes', async t => {
+  const { cs, dir, store } = await comTweet(t), antes = cs.arquivos(T), p = path.join(dir, 'outra'); fs.writeFileSync(p, RETRATO([200, 2, 3])); cs.marca.guardarFoto(p); cs.marca.salvar({ nomeNoTweet: 'Outro' }); salvarPerfil(store.cerebroDir, { ...PERFIL, instagram: 'outro' });
+  assert.deepEqual(cs.arquivos(T), antes); const foto = cs.ler(T).fixos.foto; await cs.mudar(T, { tipo: 'texto', slide: 's2', campos: { texto: 'Dois\n\n\nmudou' } }); assert.equal(cs.ler(T).slides[1].campos.texto, 'Dois\n\nmudou'); assert.deepEqual([cs.ler(T).fixos.foto, cs.ler(T).fixos.nome], [foto, PERFIL.nome]);
+});
+test('Tweet: o primeiro slide se move e sai, o novo nasce Tweet, antes da chamada', async t => {
+  const { cs, renderizar } = await comTweet(t), vezes = renderizar.vezes.length; await cs.mudar(T, { tipo: 'mover', slide: 's1', para: 2 }); assert.deepEqual(cs.ler(T).slides.map(s => s.id), ['s2', 's3', 's1']); assert.equal(renderizar.vezes.length, vezes, 'mudar de lugar não refaz imagem');
+  await cs.mudar(T, { tipo: 'tirar', slide: 's2' }); await cs.mudar(T, { tipo: 'novo' }); assert.deepEqual(cs.ler(T).slides.map(s => [s.id, s.tipo]), [['s3', 'tweet'], ['s4', 'tweet'], ['s1', 'tweet']]); assert.match(cs.avisos(T).s4[0].motivo, /Falta o texto: Texto/);
+});
+test('Tweet: as duas imagens ficam guardadas enquanto o slide ou o Desfazer usam; sem a primeira, a segunda sobe', async t => {
+  const { cs, pastaT, dir, fotos } = await comTweet(t), png = path.join(dir, 'y.png'), naPasta = () => fs.readdirSync(path.join(pastaT, 'imagens')).filter(n => n.startsWith('foto-')).length; fs.writeFileSync(png, fazerPNG(30, 20, () => [7, 7, 7])); fotos.guardar(png, 'b.png');
+  const a = cs.fotoPraSlide(T, 'f1'), b = cs.fotoPraSlide(T, 'f2'); cs.guardar(T, c => { c.slides[0] = limparSlide({ ...c.slides[0], imagem: a, segunda: b, ajustes: { enquadramentoDaSegunda: { x: 80 } } }, 's1'); }); await cs.atualizar(T); assert.equal(naPasta(), 2);
+  cs.guardarAntes(T, 'pedido', postagem); await cs.mudar(T, { tipo: 'imagem', slide: 's1', foto: null }); const s = cs.ler(T).slides[0]; assert.deepEqual([s.imagem.fotoId, s.segunda, s.ajustes.enquadramento.x], ['f2', null, 80]); assert.equal(naPasta(), 2);
+  await cs.mudar(T, { tipo: 'imagem', slide: 's1', foto: null }); assert.equal(cs.ler(T).slides[0].imagem, null); cs.desfazer(T); assert.equal(cs.ler(T).slides[0].segunda.fotoId, 'f2'); assert.equal(cs.pendente(T), false);
+});
+test('Tweet: o aviso de tamanho conta letras com e sem imagem, e o estilo próprio não entra', async t => {
+  const { cs } = await comTweet(t); await cs.mudar(T, { tipo: 'texto', slide: 's2', campos: { texto: 'a '.repeat(150) } }); assert.equal(cs.avisos(T).s2, undefined);
+  await cs.mudar(T, { tipo: 'imagem', slide: 's2', foto: 'f1' }); assert.match(cs.avisos(T).s2[0].motivo, /passou 59 letras do que cabe com imagem/); await cs.mudar(T, { tipo: 'texto', slide: 's3', campos: { texto: 'a'.repeat(401) } }); assert.match(cs.avisos(T).s3[0].motivo, /passou 1 letra do que cabe no slide/);
+  await assert.rejects(cs.mudar(T, { tipo: 'estilo', estilo: 'e1' }), /visual fixo/); assert.equal(cs.ler(T).estilo, null);
+});
+test('Tweet só no visual Tweet, e os oito só no estilo próprio', async t => {
+  const { cs } = await comTweet(t); cs.guardar(T, c => assert.throws(() => cs.comIds(c, [{ tipo: 'capa', campos: { titulo: 'a' } }]), /tipo de slide/i)); cs.guardar(id, c => assert.throws(() => cs.comIds(c, [{ tipo: 'tweet', campos: { texto: 'a' } }]), /tipo de slide/i));
+});
+test('carrossel da 0.8.0, sem o campo visual, continua no estilo dele', async t => {
+  const { cs, pasta } = await montar(t), arq = path.join(pasta, 'carrossel.json'), { visual, ...velho } = cs.ler(id); assert.equal(visual, 'estilo'); velho.fixos = { arroba: velho.fixos.arroba, logo: null }; fs.writeFileSync(arq, JSON.stringify(velho));
+  assert.equal(cs.pendente(id), false, 'nenhuma imagem é refeita'); await cs.mudar(id, troca()); assert.equal(cs.ler(id).slides[1].campos.titulo, 'Outro'); await assert.rejects(cs.mudar(id, { tipo: 'mover', slide: 's1', para: 2 }), /capa/);
+});

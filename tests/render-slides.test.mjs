@@ -8,6 +8,8 @@ import { contrasteEm, lerPNG } from '../lib/png.mjs';
 import { defeitosDe } from '../lib/medir-slides.mjs';
 import { renderizar } from '../lib/render-slides.mjs';
 import { limparSlide, TIPOS } from '../lib/carrossel.mjs';
+import { ESTILO_DO_TWEET } from '../lib/desenho-do-tweet.mjs';
+import { testarEstilo } from '../lib/testar-estilo.mjs';
 import { chamarHyperframes } from '../lib/checagem.mjs';
 import { fazerPNG } from './fixtures/png.mjs';
 
@@ -160,4 +162,54 @@ test('usa a cópia do HyperFrames que já foi baixada, mesmo quando saiu versão
   assert.match(JSON.stringify(chamarHyperframes(['--version'])), /--no-install/);
   por('a', '0.9.12'); const nova = por('b', '0.10.4'); por('c', '9.0.0', {});
   const c = chamarHyperframes(['check', '.']); assert.equal(c.cmd, process.execPath); assert.deepEqual(c.args, [nova, 'check', '.']);
+});
+
+// ---- the Tweet
+const DIGITAL_DA_080 = '54ff2b77c39729b2';
+const doTweet = { arroba: '@ana.teste', logo: null, nome: 'Ana Teste', foto: null, recorte: null }, imagem = (arquivo, largura = 900, altura = 600) => ({ arquivo, largura, altura });
+const tweet = (texto, resto = {}) => limparSlide({ tipo: 'tweet', campos: { texto }, ...resto }, 's1');
+const paginaDoTweet = (s, fixosDele = doTweet) => montarPagina({ estilo: ESTILO_DO_TWEET, slides: [s], fixos: fixosDele, posicoes: [1], total: 3 });
+test('Tweet: parágrafos, negrito e texto do aluno sempre como texto', () => {
+  const { html } = paginaDoTweet(tweet('Oi **você** <b>x</b> & <script>\n\nfim'));
+  assert.match(html, /data-campo="texto"><p>Oi <b>você<\/b> &lt;b&gt;x&lt;\/b&gt; &amp; &lt;script&gt;<\/p><p><\/p><p>fim<\/p><\/div>/); assert.match(html, /data-fixo="arroba">@ana\.teste</);
+  assert.match(html, />Ana Teste</); assert.match(html, /#0f1419/); assert.match(html, /data-no-timeline/); assert.doesNotMatch(html, /Emoji"/); assert.doesNotMatch(html, /data-visual[ >]/);
+  assert.doesNotMatch(html, /<[^>]*data-fixo="(?:posicao|total|logo)"/);
+});
+test('Tweet: nome e @ do aluno também entram como texto; sem foto, a primeira letra do nome', () => {
+  const { html, arquivos } = paginaDoTweet(tweet('a'), { ...doTweet, nome: '<i>ana</i>' }); assert.match(html, /&lt;i&gt;ana&lt;\/i&gt;/); assert.match(html, /class="retrato letra">I</); assert.deepEqual(arquivos.map(a => a.nome), ['medidor.js', 'fonte-titulo.ttf', 'fonte-texto.ttf']);
+  assert.match(paginaDoTweet(tweet('a'), { ...doTweet, nome: 'élio' }).html, /class="retrato letra">É</); assert.match(paginaDoTweet(tweet('a'), { ...doTweet, nome: '🚀' }).html, /class="retrato letra">🚀</);
+  const com = paginaDoTweet(tweet('a'), { ...doTweet, foto: '/x/foto-1.jpg', recorte: { x: 10, y: 20, zoom: 2 } }); assert.ok(com.arquivos.some(a => a.de === '/x/foto-1.jpg' && a.nome === 'retrato.jpg')); assert.match(com.html, /<img src="retrato\.jpg"[^>]*object-position:10% 20%;transform:scale\(2\)/); assert.doesNotMatch(com.html, /retrato letra/);
+});
+test('Tweet: uma imagem vai inteira, duas vão lado a lado com o recorte de cada uma', () => {
+  const uma = paginaDoTweet(tweet('a', { imagem: imagem('a.jpg'), ajustes: { enquadramento: { x: 10, zoom: 2 } } })); assert.match(uma.html, /data-encaixe="320 640" data-proporcao="1\.5"/); assert.match(uma.html, /object-position:50% 50%;transform:scale\(1\)/); assert.equal(uma.html.match(/<div[^>]*data-visual/g).length, 2);
+  const duas = paginaDoTweet(tweet('a', { imagem: imagem('a.jpg'), segunda: imagem('b.png'), ajustes: { enquadramento: { x: 10 }, enquadramentoDaSegunda: { x: 90, zoom: 2 } } }));
+  assert.match(duas.html, /data-encaixe="320 560"/); assert.doesNotMatch(duas.html, /data-proporcao/); assert.match(duas.html, /imagem-a\.jpg"[^>]*object-position:10% 50%[\s\S]*imagem-b\.png"[^>]*object-position:90% 50%;transform:scale\(2\)/); assert.ok(['imagem-a.jpg', 'imagem-b.png'].every(n => duas.arquivos.some(a => a.nome === n)));
+});
+test('a digital do Tweet muda com foto, nome, @, imagens e recortes, e só com o que aparece', t => {
+  const p = tmp(t), um = path.join(p, 'a.png'), dois = path.join(p, 'b.png'); fs.writeFileSync(um, 'x'); fs.writeFileSync(dois, 'y');
+  const de = (s, f = {}, resto = {}) => digital(s, { estilo: ESTILO_DO_TWEET, fixos: { ...doTweet, ...f }, posicao: 1, total: 8, ...resto }), par = { imagem: imagem('a.jpg'), segunda: imagem('b.jpg') }, s = tweet('a');
+  const todas = [de(s), de(tweet('b')), de(s, { foto: um }), de(s, { foto: dois }), de(s, { foto: um, recorte: { x: 1, y: 1, zoom: 1 } }), de(s, { nome: 'B' }), de(s, { arroba: '@b' }), de(tweet('a', { imagem: imagem('a.jpg') })), de(tweet('a', par)), de(tweet('a', { ...par, segunda: imagem('c.jpg') })),
+    de(tweet('a', { ...par, ajustes: { enquadramento: { x: 1 } } })), de(tweet('a', { ...par, ajustes: { enquadramentoDaSegunda: { x: 1 } } })), de(s, {}, { estilo: { ...ESTILO_DO_TWEET, versao: 'outra' } })];
+  assert.equal(new Set(todas).size, todas.length); assert.equal(de(s, { foto: um, nomeDaFoto: 'foto-1.png' }), de(s, { foto: dois, nomeDaFoto: 'foto-1.png' }), 'com o nome da cópia, nem abre o arquivo');
+  assert.equal(de(s, { logo: um }, { posicao: 3, total: 5 }), de(s), 'lugar, total e logo não aparecem num Tweet');
+});
+test('os carrosséis da 0.8.0 continuam com a mesma digital, com ou sem foto e nome na marca', () => {
+  // Written down from the 0.8.0: if one of these changes, every finished carousel is drawn again.
+  const e = { versao: 'v' }, s = limparSlide({ tipo: 'capa', campos: { titulo: 'a' }, imagem: imagem('f.jpg') }, 's1');
+  assert.equal(digital(s, { estilo: e, fixos, posicao: 1, total: 8 }), DIGITAL_DA_080); assert.equal(digital(s, { estilo: e, fixos: { ...fixos, nome: 'Ana', foto: '/nao/existe.png', recorte: { x: 1, y: 1, zoom: 1 } }, posicao: 1, total: 8 }), DIGITAL_DA_080);
+});
+test('o estilo do Tweet: versão própria, limite próprio e fora dos oito', async t => {
+  assert.match(ESTILO_DO_TWEET.versao, /^[0-9a-f]{16}$/); assert.deepEqual(ESTILO_DO_TWEET.dados.limites, { tweet: { texto: 400 } });
+  const vistos = new Set(); await testarEstilo({ estilo, pastaSaida: tmp(t), renderizar: async ({ slides }) => slides.map(s => { vistos.add(s.tipo); return { defeitos: [] }; }) }); assert.deepEqual([...vistos].sort(), Object.keys(TIPOS).sort());
+});
+test('defeitos do Tweet, com a frase que o aluno lê', () => {
+  const texto = (extra = {}) => ({ campo: 'texto', indice: null, px: 44, cor: [255, 255, 255, 1], linhas: [[10, 10, 150, 20]], cortado: false, ...extra }), v = (extra = {}) => ({ de: 'imagem', caixa: [900, 600], natural: [900, 600], escala: 1, esticado: false, ...extra });
+  const de = (extra, campos = {}) => defeitosDe({ slide: 0, tipo: 'tweet', textos: [texto()], visual: null, segunda: null, sobra: 0, ...extra }, liso(0), null, campos).map(d => [d.codigo, d.campo, d.motivo]);
+  assert.deepEqual(de({ textos: [texto(), texto({ campo: 'arroba', px: 28, linhas: [[10, 50, 90, 20]] })], visual: v() }), [], '@ de 28 px faz parte do visual');
+  assert.deepEqual(de({ textos: [texto({ px: 28 })] }).map(d => d[0]), ['letra-pequena']);
+  assert.deepEqual(de({ sobra: 40, visual: v(), textos: [texto({ cortado: true })] }), [['cortado', 'texto', 'O texto não coube com a imagem.']]); assert.deepEqual(de({ sobra: 40 }), [['cortado', 'texto', 'O texto não coube no slide.']]); assert.deepEqual(de({ sobra: 0.6, visual: v() }), []);
+  assert.deepEqual(de({ visual: v({ caixa: [920, 263] }) }).map(d => d[0]), ['imagem-pequena']); assert.deepEqual(de({ visual: v({ caixa: [920, 320] }) }), []);
+  assert.deepEqual(de({ visual: v(), segunda: v({ escala: 1.5 }) }), [['imagem-pequena', 'segunda', 'A segunda imagem é pequena pra esse espaço e vai sair sem nitidez.']]); assert.match(de({ visual: v({ escala: 1.5 }), segunda: v() })[0][2], /^A primeira imagem é pequena/);
+  assert.deepEqual(de({}, { texto: 'a **b' }), [['negrito-aberto', 'texto', 'Tem um negrito que não fechou.']]); assert.deepEqual(de({}, { texto: 'a **b**' }), []);
+  assert.deepEqual(defeitosDe(medida({ px: 28 }), liso(0)).map(d => d.codigo), ['letra-pequena'], 'nos oito tipos nada mudou');
 });

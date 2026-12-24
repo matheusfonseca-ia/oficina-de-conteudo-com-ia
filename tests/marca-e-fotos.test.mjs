@@ -26,7 +26,7 @@ const heic = Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypheic'),
 // ---- marca
 test('até 4 cores, em hexadecimal; vazio é permitido', t => {
   const marca = new Marca(tmp(t));
-  assert.deepEqual(marca.ler(), { cores: [], fonte: null, minhaFonte: false, logo: false, palavra: '' });
+  assert.deepEqual(marca.ler(), { cores: [], fonte: null, minhaFonte: false, logo: false, palavra: '', foto: null, nomeNoTweet: '' });
   assert.throws(() => marca.salvar({ cores: Array(5).fill('#112233') }), /até 4 cores/);
   assert.throws(() => marca.salvar({ cores: ['azul'] }), /cor/); assert.deepEqual(marca.salvar({}).cores, []);
   assert.deepEqual(marca.salvar({ cores: ['#AABBCC', '#abc', '#aabbcc'] }).cores, ['#aabbcc']); // short form and repeated ones
@@ -41,14 +41,28 @@ test('fonte: das nove, ou a do aluno depois que ele mandou', t => {
 });
 test('logo conferido pelo conteúdo; o @ vem do perfil', t => {
   const dir = tmp(t), marca = new Marca(dir), cerebro = path.join(dir, 'cerebro');
-  assert.deepEqual(marca.fixos(cerebro), { arroba: '', logo: null });
+  assert.deepEqual(marca.fixos(cerebro), { arroba: '', logo: null, nome: '', foto: null, recorte: null });
   salvarPerfil(cerebro, PERFIL); assert.throws(() => marca.guardarLogo(arquivo(dir, 'l.png', '<svg/>')), /JPG, PNG ou WEBP/);
-  marca.guardarLogo(arquivo(dir, 'l.jpg', fazerPNG(20, 10, () => [0, 0, 0]))); assert.deepEqual(marca.fixos(cerebro), { arroba: '@ana.ia', logo: path.join(dir, 'marca', 'logo.png') });
+  marca.guardarLogo(arquivo(dir, 'l.jpg', fazerPNG(20, 10, () => [0, 0, 0]))); assert.deepEqual(marca.fixos(cerebro), { arroba: '@ana.ia', logo: path.join(dir, 'marca', 'logo.png'), nome: PERFIL.nome, foto: null, recorte: null });
   marca.tirarLogo(); assert.equal(marca.ler().logo, false);
 });
 test('a palavra da última chamada fica guardada e o resto não muda', t => {
   const marca = new Marca(tmp(t)); marca.salvar({ cores: ['#112233'] }); marca.guardarPalavra('GUIA'); assert.deepEqual([marca.ler().palavra, marca.ler().cores], ['GUIA', ['#112233']]);
   marca.salvar({ cores: [] }); assert.equal(marca.ler().palavra, 'GUIA');
+});
+test('foto de perfil: conferida pelo conteúdo, com recorte, e a nova começa pelo centro', t => {
+  const dir = tmp(t), marca = new Marca(dir), cerebro = path.join(dir, 'cerebro'); salvarPerfil(cerebro, PERFIL);
+  assert.throws(() => marca.guardarFoto(arquivo(dir, 'a', heic)), /iPhone.*JPG/); assert.throws(() => marca.guardarFoto(arquivo(dir, 'a', 'oi')), /foto em JPG, PNG ou WEBP/); assert.equal(marca.arqFoto(), null);
+  assert.throws(() => marca.guardarFoto(arquivo(dir, 'a', Buffer.concat([jpeg(9, 9), Buffer.alloc(15 * 1024 * 1024)]))), /15 MB/);
+  assert.deepEqual(marca.guardarFoto(arquivo(dir, 'a', jpeg(90, 60))).foto, { x: 50, y: 50, zoom: 1 }); assert.deepEqual(marca.salvar({ foto: { x: 20, y: -4, zoom: 9 } }).foto, { x: 20, y: 0, zoom: 3 });
+  assert.deepEqual(marca.fixos(cerebro), { arroba: '@ana.ia', logo: null, nome: PERFIL.nome, foto: path.join(dir, 'marca', 'foto.jpg'), recorte: { x: 20, y: 0, zoom: 3 } });
+  marca.guardarFoto(arquivo(dir, 'b', fazerPNG(9, 9, () => [1, 2, 3]))); assert.equal(path.basename(marca.arqFoto()), 'foto.png'); assert.equal(fs.existsSync(path.join(dir, 'marca', 'foto.jpg')), false); assert.deepEqual(marca.ler().foto, { x: 50, y: 50, zoom: 1 });
+  assert.equal(marca.tirarFoto().foto, null); assert.equal(marca.fixos(cerebro).foto, null);
+});
+test('nome no tweet: vazio vale o do perfil; mudar uma coisa da marca não apaga as outras', t => {
+  const dir = tmp(t), marca = new Marca(dir), cerebro = path.join(dir, 'cerebro'); salvarPerfil(cerebro, PERFIL); marca.salvar({ cores: ['#112233'], fonte: 'anton' });
+  assert.equal(marca.salvar({ nomeNoTweet: '  Doces   da Ana ' }).nomeNoTweet, 'Doces da Ana'); assert.equal(marca.fixos(cerebro).nome, 'Doces da Ana'); assert.deepEqual([marca.ler().cores, marca.ler().fonte], [['#112233'], 'anton']);
+  marca.salvar({ cores: [], fonte: null }); assert.equal(marca.ler().nomeNoTweet, 'Doces da Ana', 'a tela de hoje só manda cores e fonte'); marca.salvar({ nomeNoTweet: ' ' }); assert.equal(marca.fixos(cerebro).nome, PERFIL.nome);
 });
 
 // ---- fotos

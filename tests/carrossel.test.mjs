@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { TIPOS, limparSlide, limitesDoEstilo, naoCabe, faltaTexto, mover, tirar, acrescentar, motivoDaRede, chamadaPadrao, lerPedidoDeCarrossel, carrosselEmTexto, numerosForaDe, textoDaChamada, AJUSTES_PADRAO } from '../lib/carrossel.mjs';
+import { TIPOS, limparSlide, limitesDoEstilo, naoCabe, faltaTexto, mover, tirar, acrescentar, motivoDaRede, chamadaPadrao, lerPedidoDeCarrossel, carrosselEmTexto, numerosForaDe, textoDaChamada, tipoDe, VISUAIS, AJUSTES_PADRAO } from '../lib/carrossel.mjs';
 
 const slide = (id, tipo = 'frase', campos = { frase: 'Oi ' + id }) => limparSlide({ tipo, campos }, id);
 const capa = slide('capa', 'capa', { titulo: 'Capa' });
@@ -81,3 +81,36 @@ test('número inventado no desenho é percebido', () => {
   assert.deepEqual(numerosForaDe('<svg viewBox="0 0 99 99"><text>R$ 1.500,00</text><text><tspan>2</tspan><tspan>5</tspan></text></svg>', ['custa 1500', 'uns 25']), []);
 });
 test('os oito tipos', () => assert.deepEqual(Object.keys(TIPOS), ['capa', 'lista', 'numero', 'comparacao', 'passos', 'frase', 'foto', 'chamada']));
+
+// ---- the Tweet
+const tweet = (id, texto = 'Oi ' + id, resto = {}) => limparSlide({ tipo: 'tweet', campos: { texto }, ...resto }, id), foto = (arquivo, largura = 900, altura = 600) => ({ arquivo, largura, altura });
+test('o Tweet é um tipo à parte: quem percorre os oito não vê ele', () => {
+  assert.deepEqual(VISUAIS, { tweet: 'Tweet', estilo: 'Meu estilo' }); assert.equal('tweet' in TIPOS, false); assert.equal('tweet' in limitesDoEstilo(), false);
+  assert.equal(tipoDe('tweet').nome, 'Tweet'); assert.deepEqual(Object.keys(tipoDe('tweet').campos), ['texto']); assert.equal(tipoDe('capa'), TIPOS.capa); for (const x of ['meme', 'constructor', undefined, null]) assert.equal(tipoDe(x), null);
+});
+test('slide de Tweet: guarda parágrafos, até duas imagens e o recorte de cada uma', () => {
+  const s = tweet('s1', ' a\r\n\n\nb ', { imagem: foto('a.jpg'), segunda: foto('b.jpg'), ajustes: { titulo: 'maior', cor: 2, alinhamento: 'centro', enquadramento: { x: 10 }, enquadramentoDaSegunda: { y: 200, zoom: 2 } } });
+  assert.equal(s.campos.texto, 'a\n\nb'); assert.equal(s.imagem.arquivo, 'a.jpg'); assert.deepEqual(s.segunda, { arquivo: 'b.jpg', fotoId: null, largura: 900, altura: 600 });
+  assert.deepEqual(s.ajustes, { ...AJUSTES_PADRAO, enquadramento: { x: 10, y: 50, zoom: 1 }, enquadramentoDaSegunda: { x: 50, y: 100, zoom: 2 } }, 'tamanho, cor e alinhamento são fixos no Tweet');
+  assert.equal(tweet('s1', 'a', { segunda: foto('../b.jpg') }).segunda, null); assert.deepEqual(tweet('s1').ajustes.enquadramentoDaSegunda, { x: 50, y: 50, zoom: 1 });
+});
+test('sem a primeira imagem, a segunda toma o lugar dela, com o recorte', () => {
+  const s = tweet('s1', 'a', { segunda: foto('b.jpg'), ajustes: { enquadramento: { x: 1 }, enquadramentoDaSegunda: { x: 80 } } });
+  assert.equal(s.imagem.arquivo, 'b.jpg'); assert.equal(s.segunda, null); assert.equal(s.ajustes.enquadramento.x, 80); assert.equal(s.ajustes.enquadramentoDaSegunda.x, 50);
+});
+test('os oito tipos não ganham nada do Tweet', () => {
+  const s = limparSlide({ tipo: 'frase', campos: { frase: 'a' }, segunda: foto('b.jpg'), ajustes: { enquadramentoDaSegunda: { x: 1 } } }, 's1'); assert.equal('segunda' in s, false); assert.deepEqual(s.ajustes, AJUSTES_PADRAO);
+});
+test('o Tweet tem dois limites, com e sem imagem, e os ** não contam', () => {
+  const sobra = s => naoCabe(s, limitesDoEstilo()).map(x => [x.campo, x.sobra]);
+  assert.deepEqual(sobra(tweet('a', `**${'a'.repeat(400)}**`)), []); assert.deepEqual(sobra(tweet('a', 'a'.repeat(403))), [['texto', 3]]);
+  assert.deepEqual(sobra(tweet('a', 'a'.repeat(240), { imagem: foto('a.jpg') })), []); assert.deepEqual(sobra(tweet('a', 'a'.repeat(241), { imagem: foto('a.jpg') })), [['texto', 1]]);
+  assert.deepEqual(faltaTexto(tweet('a', ' ')), ['texto']);
+});
+test('no Tweet não há capa presa: o primeiro se move, sai, e o novo nasce Tweet', () => {
+  const l = [tweet('a'), tweet('b'), tweet('c')], ids = x => x.map(s => s.id).join('');
+  assert.equal(ids(mover(l, 'a', 2, 'tweet')), 'bca'); assert.equal(ids(mover(l, 'c', 0, 'tweet')), 'cab'); assert.equal(ids(tirar(l, 'a', 'tweet')), 'bc'); assert.throws(() => tirar(l.slice(1), 'b', 'tweet'), /pelo menos 2/);
+  for (const tipo of [undefined, 'lista', 'capa']) { const r = acrescentar(l, tipo, 'a', 'n', 'tweet'); assert.equal(ids(r), 'anbc'); assert.equal(r[1].tipo, 'tweet'); }
+  assert.throws(() => acrescentar(tres, 'tweet', 'b', 'n'), /tipo de slide/i);
+});
+test('o Tweet em texto sai sem os ** e com os parágrafos', () => assert.equal(carrosselEmTexto([tweet('a', 'A **IA** voltou.\n\nE agora?'), tweet('b')]), 'Slide 1 (Tweet)\nTexto: A IA voltou.\n\nE agora?\n\nSlide 2 (Tweet)\nTexto: Oi b'));
