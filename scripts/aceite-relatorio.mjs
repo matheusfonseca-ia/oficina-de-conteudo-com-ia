@@ -84,7 +84,7 @@ export function guardarTexto({ app, id, destino }) {
   const tarefa = tarefaAgora(c.tarefa, c.slides); if (tarefa || f?.gesto) por('A tarefa', tarefa ? `Slide ${c.slides.findIndex(s => s.id === tarefa.slide) + 1}: ${tarefa.frase}` : 'A Oficina não sabe dizer qual é.', ...(f?.gesto ? [`Gesto: ${f.gesto}`] : []));
   if (f?.pergunta) por('A resposta do tema', respostaDoTema(f) || 'As páginas não respondem.');
   if (f?.achou) por('A história', historiaEmTexto(f));
-  if (f?.candidatas?.length) por('Candidatas', f.candidatas.map((x, i) => `${i + 1}. ${x}`).join('\n'));
+  if (f?.candidatas?.length) por('Candidatas', ...(f.palavrasDoTema?.length ? [`Palavras do tema: ${f.palavrasDoTema.join(', ')}`] : []), f.candidatas.map((x, i) => `${i + 1}. ${x}`).join('\n'));
   const listar = l => l.map((x, i) => `${i + 1}. ${x.fato}\n   ${x.link}${x.semTexto ? '\n   A Oficina não conseguiu baixar esta página: o trecho é o que o agente anotou.' : ''}${x.trecho ? `\n   Na página: ${x.trecho}` : ''}`).join('\n');
   if (f?.fatos.length) por(f.achou ? 'Fatos' : 'Fatos de apoio', listar(f.fatos)); if (f?.orientacao?.length) por('Orientação pra tarefa', listar(f.orientacao)); // a folder of before the sixth round
   if (conferencia) por('Conferência nas páginas', conferencia.falhou ? 'Não deu pra conferir.' : conferencia.achados.map(a => `- Slide ${a.slide || 'que saiu'}${a.sobre ? ` (${a.sobre})` : ''}, ${a.gravidade}: “${a.frase}” ${a.motivo ? `A tarefa ${a.motivo}.` : a.oQueAPaginaDiz ? `A página diz: ${a.oQueAPaginaDiz}` : 'Nenhuma página fala disso.'}`).join('\n') || 'Nada a corrigir.');

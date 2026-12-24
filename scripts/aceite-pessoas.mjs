@@ -2,7 +2,7 @@
 // video tell are cases in the person's own words, and the themes are open enough for the Oficina to find a real story on the web.
 //   estilo: the three of the 0.8.0, in "Meu estilo" · tweets: two by theme and one by pasted text · soTexto: two more by theme, of the person's everyday,
 //   only asked with --so-texto · temasNovos: four more, all by theme, that nobody
-//   tuned the requests with: --so-texto --temas-novos asks only for them; temasNovos2, the ones of the round before, with --temas-novos 2 · entrega, in half of the calls: what the person receives · video, referencia: only one person has each
+//   tuned the requests with: --so-texto --temas-novos asks only for them; temasNovos3 and temasNovos2, the ones of the rounds before, with --temas-novos 3 and 2 · entrega, in half of the calls: what the person receives · video, referencia: only one person has each
 export function pessoas() {
   const semReferencias = { formatos: [], pessoas: [], edicao: [], estatico: [], carrossel: [] };
   return {
@@ -54,6 +54,12 @@ No terceiro mês a gente já mexia no fim de semana, que era o que faltava. Ela 
         { objetivo: 'ensinar', de: 'tema', texto: 'O que muda quando a família inteira janta junto', chamada: { para: 'seguir' } },
       ],
       temasNovos: [
+        { objetivo: 'ensinar', de: 'tema', texto: 'Almoço de criança que volta cheio na lancheira', chamada: { para: 'salvar' } },
+        { objetivo: 'vender', de: 'tema', texto: 'Emagrecer sem parar de sair com os amigos', chamada: { para: 'direct', entrega: 'uma conversa de dez minutos, de graça, pra ver o que cabe no seu próximo fim de semana' } },
+        { objetivo: 'contato', de: 'tema', texto: 'Comer no plantão da noite', chamada: { para: 'comentar', palavra: 'PLANTAO', entrega: 'cinco lanches de levar pra noite, com a lista do mercado' } },
+        { objetivo: 'ensinar', de: 'tema', texto: 'O que fazer quando ninguém em casa quer mudar', chamada: { para: 'seguir' } },
+      ],
+      temasNovos3: [
         { objetivo: 'ensinar', de: 'tema', texto: 'Levar marmita pro trabalho sem virar piada', chamada: { para: 'seguir' } },
         { objetivo: 'vender', de: 'tema', texto: 'Voltar a comer direito depois das festas', chamada: { para: 'direct', entrega: 'uma conversa de dez minutos, de graça, pra escolher a primeira coisa que muda na sua semana' } },
         { objetivo: 'contato', de: 'tema', texto: 'Café da manhã de quem não tem fome cedo', chamada: { para: 'comentar', palavra: 'MANHA', entrega: 'cinco ideias de café pra levar e comer mais tarde, com a lista do mercado' } },
@@ -108,6 +114,12 @@ Eu uso essa folha com todo mundo que atendo. Quem quiser, eu mando.` },
         { objetivo: 'vender', de: 'tema', texto: 'O primeiro ano de quem acabou de sair da residência', chamada: { para: 'direct' } },
       ],
       temasNovos: [
+        { objetivo: 'vender', de: 'tema', texto: 'Nota fiscal que o hospital demora pra pagar', chamada: { para: 'direct', entrega: 'uma olhada nas notas que você ainda não recebeu, sem custo' } },
+        { objetivo: 'ensinar', de: 'tema', texto: 'Quando o médico vira chefe pela primeira vez', chamada: { para: 'seguir' } },
+        { objetivo: 'ensinar', de: 'tema', texto: 'Guardar dinheiro ganhando por plantão', chamada: { para: 'salvar' } },
+        { objetivo: 'contato', de: 'tema', texto: 'Trocar de contador no meio do ano', chamada: { para: 'comentar', palavra: 'TROCA', entrega: 'a lista do que pedir pro contador antigo antes de sair' } },
+      ],
+      temasNovos3: [
         { objetivo: 'ensinar', de: 'tema', texto: 'Por que guardar senha de imposto no caderno dá errado', chamada: { para: 'salvar' } },
         { objetivo: 'vender', de: 'tema', texto: 'O contador que sumiu', chamada: { para: 'direct', entrega: 'uma olhada nas suas últimas três guias, sem custo, pra ver se está tudo entregue' } },
         { objetivo: 'contato', de: 'tema', texto: 'Dividir consultório com um colega sem briga de dinheiro', chamada: { para: 'comentar', palavra: 'DIVISAO', entrega: 'a folha com as perguntas que os dois respondem antes de dividir a sala' } },
@@ -164,6 +176,12 @@ O que eu aprendi com a Dona Célia: dia de regar não existe. Cada planta tem a 
         { objetivo: 'ensinar', de: 'tema', texto: 'O que fazer com a planta antes de viajar', chamada: { para: 'salvar' } },
       ],
       temasNovos: [
+        { objetivo: 'contato', de: 'tema', texto: 'Cozinha pequena com tempero fresco', chamada: { para: 'comentar', palavra: 'TEMPERO', entrega: 'a lista dos temperos que a loja tem em vaso pequeno' } },
+        { objetivo: 'ensinar', de: 'tema', texto: 'Planta que sobreviveu a uma mudança de casa', chamada: { para: 'salvar' } },
+        { objetivo: 'ensinar', de: 'tema', texto: 'Como parar de comprar planta por impulso', chamada: { para: 'seguir' } },
+        { objetivo: 'vender', de: 'tema', texto: 'Uma planta pra quem está de luto', chamada: { para: 'bio', entrega: 'a planta já no vaso, com um cartão escrito à mão, entregue no bairro' } },
+      ],
+      temasNovos3: [
         { objetivo: 'contato', de: 'tema', texto: 'Planta que o gato não deixa em paz', chamada: { para: 'comentar', palavra: 'GATO', entrega: 'a lista das plantas da loja que não fazem mal pra gato' } },
         { objetivo: 'ensinar', de: 'tema', texto: 'Por que a orquídea nunca mais floriu', chamada: { para: 'salvar' } },
         { objetivo: 'vender', de: 'tema', texto: 'A primeira planta de quem mora sozinho', chamada: { para: 'bio', entrega: 'o Kit Primeira Planta em casa, com a jiboia já escolhida e o cartão dos cuidados' } },
