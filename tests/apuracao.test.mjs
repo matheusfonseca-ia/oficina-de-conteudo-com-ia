@@ -17,7 +17,7 @@ import { PERFIL } from './fixtures/perfil.mjs';
 
 const FAKE = path.join(import.meta.dirname, 'fixtures', 'claude-falso.mjs'), id = 'c';
 const HISTORIA = 'Uma confeiteira largou o balcão e passou a vender só por encomenda.';
-const GENTE = { responde: 'é a encomenda que se perde', quem: 'uma confeiteira de bairro', queria: 'viver do bolo', obstaculo: 'ninguém entrava na loja', fez: 'anotou cada encomenda', porque: 'o caderno mostrou o que vendia' };
+const GENTE = { responde: 'é a encomenda que se perde', quem: 'uma confeiteira de bairro', queria: 'viver do bolo', obstaculo: 'ninguém entrava na loja', fez: 'anotou cada encomenda', porque: 'o caderno mostrou o que vendia', fim: 'deu certo' };
 const fato = (n, resto) => ({ fato: `Fato número ${n}.`, link: `https://jornal.example.com/materia-${n}`, pagina: 'Jornal', ...resto });
 const fatos = (quantos, de = 1) => Array.from({ length: quantos }, (_, i) => fato(de + i));
 const achada = (l, resto) => ({ achou: true, historia: HISTORIA, ...GENTE, fatos: l, ...resto });
@@ -123,8 +123,8 @@ test('a história diz quem, o que queria, o que atrapalhou, a virada e o como; a
   const candidatas = [' A confeiteira:\n queria viver do bolo. ', 'O sapateiro.', '', 7, 'A costureira.', 'Mais uma.'], { r } = await depois([achada(fatos(4), { candidatas, quem: ' Uma confeiteira\n de bairro ' })])();
   assert.deepEqual(r, { achou: true, historia: HISTORIA, ...GENTE, quem: 'Uma confeiteira de bairro', candidatas: ['A confeiteira: queria viver do bolo.', 'O sapateiro.', 'A costureira.'], fatos: fatos(4), motivo: null, chamadas: 1 });
 });
-test('sem quem, fez ou porque não é uma história completa: segue sem ela, sem pagar outra pesquisa; os outros dois podem faltar', async () => {
-  for (const k of ['quem', 'fez', 'porque']) for (const vazio of [undefined, ' ', 7]) { const { r, pedidos } = await depois([achada(fatos(5), { [k]: vazio })])(); assert.deepEqual([r.achou, r.motivo, r.fatos, pedidos.length], [false, 'nao-achou', [], 1], k); }
+test('sem quem, fez, porque ou o fim não é uma história completa: segue sem ela, sem pagar outra pesquisa; os outros dois podem faltar', async () => {
+  for (const k of ['quem', 'fez', 'porque', 'fim']) for (const vazio of [undefined, ' ', 7]) { const { r, pedidos } = await depois([achada(fatos(5), { [k]: vazio })])(); assert.deepEqual([r.achou, r.motivo, r.fatos, pedidos.length], [false, 'nao-achou', [], 1], k); }
   const { r } = await depois([achada(fatos(4), { queria: undefined, obstaculo: '' })])(); assert.equal(r.achou, true); assert.deepEqual([r.queria, r.obstaculo], ['', '']);
 });
 test('número derivado não derruba a história: o que queria e o que atrapalhou saem, o resto fica, e nada é pago de novo', async () => {

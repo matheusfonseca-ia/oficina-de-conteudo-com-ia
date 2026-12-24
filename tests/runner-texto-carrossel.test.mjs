@@ -134,7 +134,7 @@ test('"Meu estilo" não aceita slide de Tweet, nem na escrita nem num pedido', a
 
 // ---- the Tweet
 const tw = (...textos) => textos.map(texto => ({ campos: { texto } })), umFato = (n, fato) => ({ fato, link: `https://jornal.example.com/${n}`, pagina: 'Jornal' });
-const GENTE = { responde: 'é a encomenda que se perde', quem: 'uma confeiteira de bairro', queria: 'viver do bolo', obstaculo: 'o balcão vazio', fez: 'anotou cada encomenda', porque: 'o caderno mostrou o que vendia' };
+const GENTE = { responde: 'é a encomenda que se perde', quem: 'uma confeiteira de bairro', queria: 'viver do bolo', obstaculo: 'o balcão vazio', fez: 'anotou cada encomenda', porque: 'o caderno mostrou o que vendia', fim: 'deu certo' };
 const FATOS = { achou: true, historia: 'Uma confeiteira trocou o balcão pela encomenda.', ...GENTE, fatos: ['Em 2019 ela vendia no balcão.', 'Perdeu metade dos pedidos em maio.', 'Passou a anotar cada encomenda.', 'Em um ano vendeu 300 bolos.'].map((f, i) => umFato(i, f)) };
 const TEXTOS = ['Uma confeiteira perdeu **metade dos pedidos**.\n\nO que salvou foi um caderno.', 'Ela vendia **no balcão**. E ninguém entrava.', 'Aí anotou **cada encomenda**:', '**300 bolos** em um ano.', 'A lição é **anotar antes**.', '**Siga** pra ver outras histórias de confeitaria.'], TWEETS = tw(...TEXTOS), comUltimo = x => tw(...TEXTOS.with(5, x));
 const tweets = TWEETS.map((x, i) => limparSlide({ tipo: 'tweet', ...x }, `s${i + 1}`)), semVida = { ...FATOS, chamadas: 1, motivo: null };
@@ -218,6 +218,25 @@ test('"Já usado" deixa repetir a palavra, a oferta e o que a pessoa recebe', ()
 test('sem história, o plano não fala do que a pessoa fez, e o recado conta com os links da orientação', async t => {
   const m = noDisco(t, { APURAR: [{ achou: false, orientacao: [umFato('o1', 'Anotar ajuda.')], fatos: [umFato('o1', 'x')] }], ESCREVER: [{ slides: TWEETS }] }); await m.rodar(); const { prompt } = m.pedidos.find(p => p.marca === 'ESCREVER'); assert.match(prompt, /"plano"/); assert.doesNotMatch(prompt, /do que a pessoa fez/); assert.match(m.cs.ler('c').recado, /link em De onde veio/);
   const n = noDisco(t, { APURAR: [FATOS], ESCREVER: [{ slides: TWEETS }] }); await n.rodar(); assert.match(n.pedidos[1].prompt, /"licao" \(uma só, que sai do que a pessoa fez\)/);
+});
+// The words here are the ones of the fifth real run.
+test('nota pra história, anotação do dono colada e "Salva este post pra abrir" são apontados; no texto do dono, não', () => {
+  const diz = (texto, chamada = { para: 'seguir' }, ctx = { de: 'tema' }) => DO_TWEET.foraDasRegras({ campos: { texto } }, chamada, ctx).join('; '), ENTREGA = { para: 'direct', entrega: 'uma olhada na foto da sua planta, e eu digo o que fazer primeiro' }, SALVAR = { para: 'salvar' };
+  for (const x of ['Eu acho que a Laís **acertou em** mexer no pote.', 'Por isso eu acho que Cumaru acertou em chamar as mães.', 'Essa é a parte que eu mais gosto: nutricionista ajudando.', 'Eu acho que o mais esperto foi ela não largar.', 'É a parte mais esperta da história.']) { assert.match(diz(x), /dá nota pra história/, x); assert.equal(diz(x, undefined, { de: 'texto' }), ''); assert.equal(diz(x, undefined, { de: 'tema', convertido: 'x' }), ''); }
+  for (const x of ['Ela errou três vezes e acertou na quarta.', 'Quem acerta o tamanho do vaso não replanta.', 'Plano que pede a semana toda costuma cair no primeiro dia corrido.']) assert.equal(diz(x), '', x);
+  assert.match(diz('Me chama no direct: eu dou **uma olhada na foto da sua planta, e eu digo o que fazer primeiro**.', ENTREGA), /copiou a anotação do dono/); assert.equal(diz('Me chama no direct com uma foto dela. Eu olho e digo por onde começar.', ENTREGA), ''); assert.equal(diz('Comenta GUIA e recebe a folha.', { para: 'comentar', palavra: 'GUIA', entrega: 'a folha' }), '', 'anotação curta é assim mesmo');
+  assert.match(diz('Salva este post pra abrir no dia em que for conferir a declaração.', SALVAR), /como todo mundo/); assert.equal(diz('Deixa salvo: em março você vai querer esta lista na mão.', SALVAR), '');
+});
+test('molde de frase só vai pra segunda leitura, sem pagar outra escrita', async t => {
+  const m = noTweet(t, { ESCREVER: [{ slides: TWEETS.with(1, tw('Ela acertou em anotar.')[0]).with(2, tw('Ela pediu uma coisa.')[0]).with(3, tw('Tem uma regra pra isso.')[0]) }] }); await escreverSlides(m.ctx); assert.deepEqual(m.pedidos.map(p => p.marca), ['ESCREVER', 'REVISAR']); assert.match(m.pedidos[1].prompt, /## Fora das regras\n- s2: dá nota pra história[^#]*- s3 e s4: param numa coisa vaga/);
+});
+test('uma coisa vaga no fim do slide é suspense, duas são truque; no texto do dono é o jeito dele', () => {
+  const l = (...t) => t.map((texto, i) => ({ id: `s${i + 1}`, campos: { texto } })), vagos = ['Capa', 'A Laís pediu à família **uma coisa**.', 'Uma agroecóloga tem uma frase pra isso.', 'Ela tomou uma decisão que a irmã achou loucura.', 'Fim'];
+  const [r, ...resto] = DO_TWEET.foraDoCarrossel(l(...vagos), { de: 'tema' }); assert.deepEqual([r.quais, r.sobram, resto.length], [['s2', 's3'], 1, 0]); assert.match(r.motivo, /coisa vaga/); assert.deepEqual(DO_TWEET.foraDoCarrossel(l(...vagos.with(2, 'Três.')), { de: 'tema' }), []); assert.deepEqual(DO_TWEET.foraDoCarrossel(l(...vagos), { de: 'texto' }), []);
+});
+test('a história precisa de pessoa e de fim; a capa para antes da virada, e a revisão sabe o que ela não pode contar', async t => {
+  const m = noTweet(t, { ESCREVER: [{ plano: { guardado: 'o caderno, no slide 4' }, slides: TWEETS }] }); await escreverSlides(m.ctx); const [escrever, revisar] = m.pedidos.map(p => p.prompt); assert.match(escrever, /"guardado" \(o como, que a capa não conta/); assert.match(revisar, /- O que a capa não pode contar: o caderno, no slide 4/); assert.match(revisar, /para antes da virada\?/);
+  for (const p of [escrever, revisar]) assert.match(p, /vida de quem lê|vida de QUEM LÊ/); assert.match(revisar, /repartição, de tribunal ou de consultório/); assert.doesNotMatch(DO_TWEET.regras({ de: 'tema', fatos: null }), /procurada na página/);
 });
 test('24/7, 50/50 e "1500 clientes" não são datas, e a mesma data dita de novo conta uma vez', () => {
   const de = (...l) => DO_TWEET.temDemais([...l, 'Fim'].map((texto, i) => ({ id: `s${i}`, campos: { texto } })), { de: 'tema' }).join('\n'); assert.equal(de('Aberto 24/7, dividido 50/50, com 1500 clientes.', 'Em março de 2014. Em março, chuva. Em 2014, sol.', 'Em 2015 quando voltou.'), '');
