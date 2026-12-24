@@ -58,6 +58,9 @@ try {
   ok(!(await visivel('#guia-seguir')), 'último passo só tem "por onde começar"');
   await page.click('#guia-inicio [data-destino="ideias"]');
   ok(await visivel('#sec-pesquisa') && await visivel('#painel'), 'guia termina na sala Pesquisa');
+  // It was the guide that opened it: the invitation to click is still to be seen.
+  ok(!(await visivel('#convite')), 'com a sala aberta, o convite espera'); await page.click('#sala-fechar'); await ate(page.waitForSelector('#convite', { state: 'visible' }), 'quem chega vê o convite pra clicar depois do guia');
+  await page.click('#convite'); await ate(page.waitForSelector('#sec-pesquisa', { state: 'visible' }), 'e clicar nele abre a sala pra onde ele aponta');
 
   // ---- Search: three ideas, all of them kept
   passo = 'pesquisa';

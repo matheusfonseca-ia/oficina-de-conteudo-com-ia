@@ -1,7 +1,7 @@
 // Reads the state every 1.5 s, moves the scene and tells everyone: the column, the open room, Prontos, the preview.
 import { api } from './api.js';
 import { ehCarrossel, salaDaEtapa, textoDaEspera } from '../lib/ficha.mjs';
-import { contarPorSala, fazendoNaEdicao, salaDoVideo } from '../lib/esperando.mjs';
+import { contarPorSala, fazendoNaEdicao, salaDoVideo, salasComoEstao } from '../lib/esperando.mjs';
 import { camadaDeCima } from './camadas.js';
 import { criarPacotes } from './pacote.js';
 import { calcularMovimentos } from './movimentos.js';
@@ -24,7 +24,9 @@ import { atualizarCarrossel } from './carrossel.js';
 import { iniciarNovoCarrossel, perguntarCarrossel } from './novo-carrossel.js';
 import { abrirOnboarding } from './onboarding.js';
 import { abrirGuia } from './guia.js';
-import { $, avisar, comAviso, esc } from './util.js';
+import { iniciarConvite, textoDaPlaca } from './convite.js';
+import { NOMES } from './layout.js';
+import { $, avisar, comAviso, esc, pintar } from './util.js';
 
 const ultimaSala = new Map();
 export function aplicarEstado(ESC, estado, pacotes) {
@@ -33,7 +35,7 @@ export function aplicarEstado(ESC, estado, pacotes) {
     sala.estado = s.estado;
     // The TV of the Edição says the same as the "Agora" of its window: which video, what is being done and how long is left.
     const daEdicao = s.chave === 'edicao', v = daEdicao ? fazendoNaEdicao(estado.videos)[0] : estado.videos.find(x => x.trabalhando && !x.naFila && salaDaEtapa(x.etapa) === s.chave);
-    sala.tela.desenhar({ titulo: daEdicao && v ? v.tema || v.id : s.nome, linha: v?.andamento?.mensagem || (daEdicao && v ? textoDaEspera(v) : s.texto), progresso: v?.andamento?.progresso ?? null, tempo: v?.tempo?.texto ?? null });
+    sala.tela.desenhar({ titulo: daEdicao && v ? v.tema || v.id : s.nome, linha: v?.andamento?.mensagem || (daEdicao && v ? textoDaEspera(v) : s.falta ? `${s.falta}: ${s.texto}` : s.texto), progresso: v?.andamento?.progresso ?? null, tempo: v?.tempo?.texto ?? null });
     pacotes.fila(s.chave, Math.max(0, Math.min(4, s.fila - 1)));
   }
   for (const m of calcularMovimentos(ultimaSala, estado.videos, salaDaEtapa, Object.keys(ESC.salas))) pacotes.aoMudar(m.id, m.de, m.para);
@@ -125,18 +127,21 @@ function criarPlacas(ESC) {
       if (ev.target.dataset.acao === 'checar') api.post('/api/checagem').catch(e => alert(e.message));
       if (ev.target.dataset.acao === 'conectar') { ev.stopPropagation(); dispatchEvent(new CustomEvent('abrir-chefe', { detail: { aba: 'conexoes', servico: ev.target.dataset.servico } })); }
     });
-  return e => {
+  // `itens`: what waits for the student (lib/esperando.mjs). The text, the mark and the button of a card come from there, never from the step.
+  return (e, itens) => {
     for (const s of e.salas) {
       const el = ESC.placas[s.chave]; if (!el) continue;
       el.dataset.estado = s.estado;
-      const esperando = s.estado === 'esperando' || s.estado === 'problema';
-      el.innerHTML = `<div class="b-heading"><div class="b-name"><span class="dot" style="background:${esc(el.style.getPropertyValue('--sw'))}"></span><span class="b-title">${esc(s.nome)}</span></div>`
-        + (esperando ? `<span class="b-appr" title="${s.estado === 'problema' ? 'Precisa de você' : 'Esperando você'}">⚠</span>` : '') + '</div>'
-        + (s.ativa ? `<div class="b-count"><span class="b-num">${s.fila}</span><span class="b-lab">${s.fila === 1 ? 'conteúdo na sala' : 'conteúdos na sala'}</span></div>` : '')
-        + `<div class="b-metrics"><div class="m-row"><span class="m-lab b-status">${esc(s.texto)}</span></div>`
-        + (s.ativa ? `<div class="m-row"><span class="m-lab">${esc(s.rotuloContador)}</span><span class="m-val">${s.contador}</span></div>` : '') + '</div>'
-        + (s.chave === 'edicao' && !e.checagem.ok ? '<button data-acao="checar">Conferir de novo</button>' : '')
-        + (s.chave === 'postagem' || s.chave === 'analise' ? placaDoPostForMe(e, s.chave) : '');
+      const precisa = s.estado === 'esperando' || s.estado === 'problema', { texto, cheio } = textoDaPlaca(s.chave, itens);
+      pintar(el.querySelector('.b-corpo'), `<div class="b-topo"><span class="b-title"><i></i>${esc(s.nome)}</span>${precisa ? `<span class="b-aviso" title="${s.estado === 'problema' ? 'Precisa de você' : 'Esperando você'}">⚠</span>` : ''}</div>`
+        + (s.ativa ? `<div class="b-conta"><b>${s.fila}</b> ${s.fila === 1 ? 'conteúdo na sala' : 'conteúdos na sala'}</div>` : '')
+        + `<div class="b-status">${esc(s.texto)}</div>`
+        + (s.ativa ? `<div class="b-feitos">${esc(s.rotuloContador)}<b>${s.contador}</b></div>` : '')
+        + (s.chave === 'edicao' && !e.checagem.ok ? '<button data-acao="checar" data-foco="placa-checar">Conferir de novo</button>' : '')
+        + (s.chave === 'postagem' || s.chave === 'analise' ? placaDoPostForMe(e, s.chave) : ''));
+      const b = el.querySelector('.b-abrir'), rotulo = cheio ? `${NOMES[s.chave]}: ${texto.slice(0, -2)}, ${s.texto}` : `Abrir ${NOMES[s.chave]}`;
+      if (b.textContent !== texto) b.textContent = texto;
+      b.classList.toggle('cheio', cheio); b.setAttribute('aria-label', rotulo);
     }
   };
 }
@@ -144,8 +149,8 @@ function criarPlacas(ESC) {
 // Postagem and Análise cards: without Post for Me there is no publishing and no numbers; a refused key asks to reconnect.
 function placaDoPostForMe(e, sala) {
   if (!e.conexoes) return '';
-  const botao = '<button data-acao="conectar" data-servico="postForMe">Conectar Post for Me</button>';
-  if (!e.conexoes.postForMe) return (sala === 'analise' ? '<div class="aviso-sala">Conecte o Post for Me pra Análise ler os números dos seus posts</div>' : '') + botao;
+  const botao = `<button data-acao="conectar" data-servico="postForMe" data-foco="placa-${sala}">Conectar Post for Me</button>`;
+  if (!e.conexoes.postForMe) return (sala === 'analise' ? '<div class="aviso-sala extra">Conecte o Post for Me pra Análise ler os números dos seus posts</div>' : '') + botao;
   return e.avisos?.postForMe === 'reconectar' ? '<div class="aviso-sala">Reconecte o Post for Me</div>' + botao : '';
 }
 
@@ -172,7 +177,7 @@ async function primeiraVisita(ESC, e) {
   } catch (err) { console.warn('primeira visita:', err.message); } // no answer from the server: the next reading tries again
   finally { visitando = false; }
 }
-const depoisDoGuia = destino => { if (destino === 'carrossel') $('#novo-carrossel').click(); else if (destino === 'ideias') abrirPesquisa(); else if (destino === 'videos') $('#ja-gravei').focus(); };
+const depoisDoGuia = destino => { if (destino === 'carrossel') $('#novo-carrossel').click(); else if (destino === 'ideias') convite.semContar(abrirPesquisa); else if (destino === 'videos') $('#ja-gravei').focus(); };
 // A video, wherever it is now: its room or, finished, Prontos. One that was just made may not be in the last reading.
 async function verVideo(id) {
   const achar = () => window.ESC.ultimoEstado?.videos.find(v => v.id === id); if (!achar()) await window.ESC.lerEstado();
@@ -180,6 +185,7 @@ async function verVideo(id) {
   if (sala) abrirSala(sala, { item: id }); else if (v) abrirHistorico(id);
 }
 
+let convite = null;
 export function iniciarPainel(ESC) {
   const pacotes = criarPacotes(ESC); ESC.aoTick(pacotes.tick);
   const placas = criarPlacas(ESC);
@@ -189,7 +195,7 @@ export function iniciarPainel(ESC) {
   aoMudarSala(sala => { if (sala) { fecharHistorico(); fecharPrevia(); fecharEstilo(); } });
   iniciarNovoCarrossel(); iniciarFormularios(); const pesquisa = iniciarIdeias({ verVideo }), roteiro = iniciarRoteiro(); iniciarDuvidas(); iniciarPrevia(); iniciarHistorico();
   const posts = iniciarPosts(), dasSalas = [pesquisa, roteiro, iniciarEdicao(), posts, iniciarAnalise()];
-  iniciarColuna();
+  iniciarColuna(); convite = iniciarConvite(ESC);
   olhandoOPost = posts.vendo;
   ligarCaminhos({ estiloDeCarrossel: abrirEstilosDeCarrossel, historico: abrirHistorico, previa: abrirPrevia, estilo: irProEstilo });
   $('#novidade').addEventListener('click', e => {
@@ -212,12 +218,16 @@ export function iniciarPainel(ESC) {
   $('#modal-fechar').addEventListener('click', fecharModal);
   addEventListener('keydown', e => { if (e.key.toLowerCase() === 'l' && !noPalco() && !camadaDeCima() && !e.ctrlKey && !e.metaKey && !e.altKey && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) && !document.activeElement?.isContentEditable) { document.body.classList.toggle('limpo'); ESC.enquadrar(); } });
   // A room on the scene opens its window (the centre is the boss's: src/main.js opens it).
-  ESC.aoClicarSala(k => (k === 'pesquisa' ? abrirPesquisa() : abrirSala(k)));
+  ESC.aoClicarSala((k, daPlaca) => {
+    const i = daPlaca && ESC.ultimoEstado && itensDaColuna(ESC.ultimoEstado).find(x => x.sala === k);
+    if (i) abrirSala(k, i); else if (k === 'pesquisa') abrirPesquisa(); else abrirSala(k);
+  });
   // Duas leituras seguidas sem resposta: o servidor caiu (quase sempre porque o Claude Code foi fechado).
   let falhas = 0;
   const receber = e => {
+    const itens = itensDaColuna(e); e.salas = salasComoEstao(e, itens);
     ESC.ultimoEstado = e;
-    aplicarEstado(ESC, e, pacotes); ESC.aoEstado?.(e); placas(e);
+    aplicarEstado(ESC, e, pacotes); ESC.aoEstado?.(e); placas(e, itens); convite.desenhar(e, itens);
     $('#novidade').hidden = novidadeVista || !e.inicio?.novidade;
     cuidarDasContas(e); avisarProntos(e); avisarHora(e);
     desenharColuna(e); for (const s of dasSalas) s.desenhar(); atualizarHistorico(e); atualizarPrevia(e); atualizarEstilo();

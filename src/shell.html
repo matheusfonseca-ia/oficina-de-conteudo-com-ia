@@ -43,50 +43,38 @@
   #zoomCtl button:hover { background: var(--ink); color: #15161A; }
   body.limpo #zoomCtl { right: 24px; }
 
-  /* room cards — the Oficina's compact department badges */
+  /* room cards, always at their real size (src/main.js places them, src/painel.js writes them). `.resumida`: small windows. */
   .badge {
-    position: absolute; left: 0; top: 0; pointer-events: auto; cursor: pointer;
-    background: #1E1F24; color: var(--ink);
-    border: 1px solid var(--hairline); border-radius: 10px;
-    box-shadow: 0 8px 24px rgba(21,20,20,.08);
-    transition: box-shadow .4s var(--ease);
-    transform-origin: 0 0; will-change: transform, opacity;
+    position: absolute; left: 0; top: 0; width: 200px; padding: 11px 12px 12px; pointer-events: auto; cursor: pointer;
+    background: var(--surface); color: var(--ink); border: 1px solid var(--hairline); border-radius: 11px;
+    font-size: 12px; font-weight: 500; line-height: 1.35; text-align: left; transition: border-color .2s, box-shadow .2s; will-change: transform, opacity;
   }
-  .badge:hover { border-color: var(--sw); box-shadow: 0 0 0 1px var(--sw), 0 8px 24px rgba(0,0,0,.25); }
-  .badge.foco { border-color: var(--sw); box-shadow: 0 0 0 1px var(--sw), 0 8px 24px rgba(0,0,0,.25); }
-  .badge .b-name { font-size: 12px; font-weight: 700; line-height: 1.3; letter-spacing: .08em; color: var(--ink); display: flex; align-items: center; justify-content: center; gap: 7px; }
-  .badge .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
-  .badge .b-count { display: flex; align-items: baseline; justify-content: center; gap: 8px; margin-top: 5px; }
-  .badge .b-num { font-family: var(--ui); font-size: 32px; font-weight: 700; line-height: 1.1; letter-spacing: -.04em; }
-  .badge .b-lab { font-size: 11px; font-weight: 500; letter-spacing: 0; color: var(--grey); }
-  .badge .b-metrics { margin-top: 8px; border-top: 1px solid var(--hairline); padding-top: 6px; }
-  .badge .m-row { display: flex; justify-content: space-between; align-items: baseline; gap: 14px; padding: 2px 0; line-height: 1.35; }
-  .badge .m-lab { font-size: 11px; font-weight: 500; letter-spacing: 0; color: var(--grey); text-align: left; }
-  .badge .m-val { font-family: var(--ui); font-size: 15px; font-weight: 700; white-space: nowrap; }
-  .badge .b-appr {
-    display: flex; align-items: center; justify-content: center; gap: 5px; margin-top: 7px; padding: 5px 8px; border-radius: 9px;
-    background: rgba(242,184,75,.18); border: 1px solid rgba(242,184,75,.55); font-size: 9.5px; letter-spacing: .12em; font-weight: 600;
-    animation: amberPulse 1.6s var(--ease) infinite;
-  }
-  @keyframes amberPulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(242,184,75,0); } 50% { box-shadow: 0 0 0 6px rgba(242,184,75,.25); } }
-  .badge.badge--compact { width: 196px; padding: 11px 12px 10px; border-radius: 10px; text-align: left; }
-  .badge--compact .b-heading { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
-  .badge--compact .b-name { justify-content: flex-start; min-width: 0; font-size: 11px; letter-spacing: .04em; }
-  .badge--compact .dot { width: 7px; height: 7px; flex-shrink: 0; }
-  .badge--compact .b-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .badge--compact .b-count { justify-content: flex-start; gap: 5px; margin-top: 8px; }
-  .badge--compact .b-num { font-size: 23px; line-height: 1; }
-  .badge--compact .b-lab { margin-left: 2px; font-size: 10px; }
-  .badge.badge--compact .b-metrics { margin-top: 8px; padding-top: 6px; }
-  .badge.badge--compact .m-row { gap: 8px; padding: 0; align-items: center; }
-  .badge.badge--compact .m-lab { font-size: 10px; }
-  .badge.badge--compact .m-val { font-size: 14px; color: var(--ink); }
-  .badge.badge--compact .b-appr { flex-shrink: 0; margin: 0; padding: 2px 5px; border-radius: 5px; font-size: 10px; letter-spacing: 0; animation: none; }
-  .badge.badge--compact:focus-visible { outline: none; border-color: var(--sw); }
-  .badge[data-estado="trabalhando"] .dot { box-shadow: 0 0 0 3px rgba(43,182,115,.35); }
-  .badge[data-estado="esperando"] .b-appr { animation: amberPulse 1.6s var(--ease) infinite; }
-  .badge[data-estado="problema"] .b-appr { background: rgba(229,72,77,.2); border-color: rgba(229,72,77,.6); }
-  .badge button { margin-top: 8px; font-size: 11px; padding: 6px 9px; }
+  .badge:hover, .badge.sobre, .badge.foco { border-color: var(--sw); box-shadow: 0 0 0 1px var(--sw); }
+  .badge:focus-visible { outline: 2px solid var(--sw); outline-offset: 2px; }
+  .b-topo { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 20px; }
+  .b-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; letter-spacing: .04em; }
+  .b-title i { display: inline-block; width: 8px; height: 8px; margin-right: 7px; border-radius: 50%; background: var(--sw); }
+  .badge[data-estado="trabalhando"] .b-title i { box-shadow: 0 0 0 3px color-mix(in srgb, var(--sw) 35%, transparent); }
+  .b-aviso { flex-shrink: 0; padding: 1px 6px; border-radius: 5px; background: rgba(242,184,75,.18); border: 1px solid rgba(242,184,75,.55); }
+  .badge[data-estado="problema"] .b-aviso { background: rgba(229,72,77,.2); border-color: rgba(229,72,77,.6); }
+  .b-conta { margin: 5px 0 8px; padding-bottom: 8px; border-bottom: 1px solid var(--hairline); color: var(--grey); } .b-conta b { margin-right: 3px; font-size: 22px; line-height: 1; letter-spacing: -.03em; color: var(--ink); }
+  .b-status { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; color: var(--grey); } .badge:is([data-estado="esperando"], [data-estado="problema"]) .b-status { color: var(--ink); }
+  .b-feitos { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; color: var(--grey); } .b-feitos b { font-size: 14px; color: var(--ink); }
+  .badge button { width: 100%; margin-top: 8px; padding: 6px 8px; font-size: 12px; line-height: 1.3; }
+  /* the way in, in the colour of the room; filled when something waits there */
+  .badge .b-abrir { display: block; font-size: 13px; font-weight: 700; border-color: var(--sw); background: color-mix(in srgb, var(--sw) 16%, var(--surface)); }
+  .badge .b-abrir:hover, .badge.sobre .b-abrir { background: color-mix(in srgb, var(--sw) 34%, var(--surface)); }
+  .badge .b-abrir.cheio, .badge.sobre .b-abrir.cheio { background: var(--sw); color: var(--cream); } .badge .b-abrir.cheio:hover { background: color-mix(in srgb, var(--sw) 80%, var(--ink)); }
+  .badge.resumida { width: 154px; padding: 7px 9px 9px; } .resumida :is(.b-conta, .b-feitos, .extra) { display: none; } .resumida .b-status { -webkit-line-clamp: 1; } .resumida:is([data-estado="esperando"], [data-estado="problema"]) .b-status { -webkit-line-clamp: 2; } .badge.resumida button { margin-top: 6px; padding: 5px 1px; } .resumida .b-abrir { font-size: 12px; } @media (max-width: 899px) { .badge.resumida { width: 142px; } }
+  /* one card at a time calls: the first thing that waits (src/convite.js) */
+  .badge.chama { border-color: var(--sw); animation: chama 2.4s ease-in-out infinite; } @keyframes chama { 50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--sw) 38%, transparent); } }
+  /* the invitation, until the first room opens; its tip points to the card */
+  #convite { position: absolute; left: 0; top: 0; padding: 0; border: 0; background: none; pointer-events: auto; will-change: transform; }
+  #convite span { position: relative; display: block; margin: 14px 0; padding: 10px 16px; border-radius: 10px; background: var(--ink); color: var(--cream); font-size: 14px; font-weight: 700; line-height: 1.4; white-space: nowrap; animation: acena 1.3s ease-in-out infinite alternate; }
+  #convite span::after { content: ''; position: absolute; left: calc(50% + var(--seta, 0px)); top: -5px; width: 14px; height: 14px; margin-left: -7px; background: inherit; border-radius: 2px; transform: rotate(45deg); } #convite.acima span::after { top: auto; bottom: -5px; }
+  @keyframes acena { to { transform: translateY(5px); } }
+  /* next to the mouse, over a room */
+  #dica { position: absolute; left: 0; top: 0; padding: 6px 11px; border-radius: 7px; background: var(--ink); color: var(--cream); font-size: 13px; font-weight: 700; white-space: nowrap; }
 
   /* agent name pills — clickable → the room */
   .pill {
@@ -95,7 +83,8 @@
     border: 1px solid var(--hairline); border-radius: 99px; box-shadow: 0 6px 16px rgba(21,20,20,.10);
     padding: 4px 11px; font-size: 10.5px; letter-spacing: .09em; white-space: nowrap; will-change: transform, opacity;
   }
-  .pill:hover { border-color: var(--ink); }
+  .pill:is(:hover, .sobre) { border-color: var(--ink); }
+  .pill.do-chefe { padding: 5px 12px; font: 700 12px/1.3 var(--ui); letter-spacing: 0; } @media (max-width: 1100px) { .do-chefe .star { display: none; } }
   .pill .star { color: #C8A438; margin-right: 4px; }
 
   #vignette {
@@ -422,7 +411,7 @@
   #conexoes .conexao h3 { margin: 0 0 4px; font-size: 15px; }
   #conexoes .conexao a { color: var(--ink); font-size: 13px; }
   #conexoes .conexao .ok { color: #9BE3A8; font-size: 13px; font-weight: 700; margin-top: 8px; }
-  .aviso-sala { color: #E8C35A; font-size: 13px; line-height: 1.45; margin-top: 6px; } .badge .aviso-sala { font-size: 12px; line-height: 1.3; }
+  .aviso-sala { color: #E8C35A; font-size: 13px; line-height: 1.45; margin-top: 6px; } .badge .aviso-sala { font-size: 12px; line-height: 1.35; }
   /* publishing through Post for Me: where to post, when, the scheduled card and the readings of the numbers */
   button.link { background: none; border: 0; padding: 0; margin-top: 8px; color: var(--grey); font: 500 13px var(--ui); text-align: left; text-decoration: underline; cursor: pointer; display: block; }
   button.link:hover { color: var(--ink); }
