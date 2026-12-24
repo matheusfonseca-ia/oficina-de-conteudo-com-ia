@@ -8,13 +8,12 @@ export const frasesDoPedido = prompt => [...prompt.matchAll(/^((?:s|t|l|novo-)\d
 // An answer of a check, completed: the sentences it says nothing of are the owner's opinion.
 export function comFrases(prompt, r) {
   if (!r || typeof r !== 'object' || r.incompleta) return r; const ditas = new Set((r.frases || []).map(f => f.n));
-  return { ...r, frases: [...(r.frases || []), ...frasesDoPedido(prompt).filter(([n]) => !ditas.has(n)).map(([n]) => ({ n, fora: 'opinião' }))] };
+  return { tarefa: null, ...r, frases: [...(r.frases || []), ...frasesDoPedido(prompt).filter(([n]) => !ditas.has(n)).map(([n]) => ({ n, fora: 'opinião' }))] };
 }
 // The pages behind the facts that claude-falso.mjs "finds", for who runs the whole Oficina.
 const FIM = 'O movimento da rua caiu, e quem ficou aprendeu a ir atrás do cliente.', DO_JORNAL = {
   confeiteira: `Uma confeiteira vendia bolo no balcão em 2019. Ela perdeu metade dos pedidos num mês. Passou a anotar cada encomenda num caderno. Em um ano vendeu 300 bolos por encomenda.\n${FIM}`,
   sapateiro: `Um sapateiro fechou a loja em 2021. Ele devia três aluguéis. Passou a buscar o sapato na casa do cliente. No primeiro mês consertou 40 pares. Em 2023 abriu a loja de novo. Hoje atende 5 bairros.\n${FIM}`,
-  apoio: 'O serviço de apoio às empresas recomenda anotar o pedido na hora, com o nome e o dia da entrega.',
 };
 export async function paginaDoJornal({ endereco, signal }) {
   signal?.throwIfAborted(); const qual = Object.keys(DO_JORNAL).find(k => endereco.includes(k)); if (!qual) throw new Error('página de teste fechada'); return { titulo: `Sobre ${qual}`, texto: DO_JORNAL[qual] };

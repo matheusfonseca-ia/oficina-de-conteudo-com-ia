@@ -2,7 +2,8 @@
 // leitura.html. The two reports are made from the folders alone, so they always have everything that is in --pasta, also from earlier runs.
 import fs from 'node:fs';
 import path from 'node:path';
-import { historiaEmTexto, orientacaoEmTexto } from '../lib/apuracao.mjs';
+import { historiaEmTexto } from '../lib/apuracao.mjs';
+import { tarefaAgora } from '../lib/tarefa.mjs';
 import { todosOsFatos } from '../lib/paginas-da-historia.mjs';
 import { ehDaWeb, textoDaChamada, visualDe } from '../lib/carrossel.mjs';
 import { opcoesDaPostagem } from '../lib/postagem.mjs';
@@ -80,11 +81,13 @@ export function guardarTexto({ app, id, destino }) {
   if (c.recado) partes.push(`Recado na tela: ${c.recado}`);
   por('Slides', ...c.slides.flatMap((s, i) => [`### ${i + 1}`, Object.values(s.campos).flat().filter(Boolean).join('\n\n')]));
   if (c.de === 'texto') por('O que o dono escreveu', cs.origem(id));
+  const tarefa = tarefaAgora(c.tarefa, c.slides); if (tarefa || f?.gesto) por('A tarefa', tarefa ? `Slide ${c.slides.findIndex(s => s.id === tarefa.slide) + 1}: ${tarefa.frase}` : 'A Oficina não sabe dizer qual é.', ...(f?.gesto ? [`Gesto: ${f.gesto}`] : []));
+  if (f?.pergunta) por('A resposta do tema', f.resposta || 'As páginas não respondem.');
   if (f?.achou) por('A história', historiaEmTexto(f));
   if (f?.candidatas?.length) por('Candidatas', f.candidatas.map((x, i) => `${i + 1}. ${x}`).join('\n'));
   const listar = l => l.map((x, i) => `${i + 1}. ${x.fato}\n   ${x.link}${x.semTexto ? '\n   A Oficina não conseguiu baixar esta página: o trecho é o que o agente anotou.' : ''}${x.trecho ? `\n   Na página: ${x.trecho}` : ''}`).join('\n');
-  if (f?.fatos.length) por(f.achou ? 'Fatos' : 'Fatos de apoio', listar(f.fatos)); if (orientacaoEmTexto(f)) por('Orientação pra tarefa', listar(f.orientacao));
-  if (conferencia) por('Conferência nas páginas', conferencia.falhou ? 'Não deu pra conferir.' : conferencia.achados.map(a => `- Slide ${a.slide || 'que saiu'}${a.sobre ? ` (${a.sobre})` : ''}, ${a.gravidade}: “${a.frase}” ${a.oQueAPaginaDiz ? `A página diz: ${a.oQueAPaginaDiz}` : 'Nenhuma página fala disso.'}`).join('\n') || 'Nada a corrigir.');
+  if (f?.fatos.length) por(f.achou ? 'Fatos' : 'Fatos de apoio', listar(f.fatos)); if (f?.orientacao?.length) por('Orientação pra tarefa', listar(f.orientacao)); // a folder of before the sixth round
+  if (conferencia) por('Conferência nas páginas', conferencia.falhou ? 'Não deu pra conferir.' : conferencia.achados.map(a => `- Slide ${a.slide || 'que saiu'}${a.sobre ? ` (${a.sobre})` : ''}, ${a.gravidade}: “${a.frase}” ${a.motivo ? `A tarefa ${a.motivo}.` : a.oQueAPaginaDiz ? `A página diz: ${a.oQueAPaginaDiz}` : 'Nenhuma página fala disso.'}`).join('\n') || 'Nada a corrigir.');
   // The end of the assembling, which this run does not get to, is who would check them.
   const mudados = c.slides.flatMap((s, i) => (c.conferencia?.passo === 'feita' && c.conferencia.slides.includes(s.id) ? [i + 1] : [])); if (mudados.length) por('Sem conferir de novo', `O último conserto mudou ${mudados.length > 1 ? 'os slides' : 'o slide'} ${mudados.join(', ')}, e nesta rodada ninguém conferiu depois.`);
   fs.mkdirSync(destino, { recursive: true }); fs.writeFileSync(path.join(destino, 'texto.md'), `${partes.join('\n\n')}\n`); gravarJSON(path.join(destino, 'fatos.json'), fatos);

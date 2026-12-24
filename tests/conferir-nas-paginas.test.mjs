@@ -28,9 +28,9 @@ const calado = t => t.mock.method(console, 'error', () => {});
 
 test('o pedido leva os slides, os fatos com as palavras da página e os links, e só abre páginas desses sites', async t => {
   const m = montar(t, [{ problemas: [] }]), r = await m.conferir(['s2'], { ditado: 'diz que foram 90 dias', doAluno: ['41 tortas'] }); assert.deepEqual(r, { problemas: [], naoAbriu: [], falhou: false, chamadas: 1 });
-  const [{ entrada, args }] = m.pedidos; assert.match(entrada, /^CARROSSEL: CONFERIR\n/); assert.match(entrada, /Hoje é 2026-12-24/); assert.match(entrada, /^Slides pra conferir: s2$/m);
+  const [{ entrada, args }] = m.pedidos; assert.match(entrada, /^CARROSSEL: CONFERIR\n/); assert.match(entrada, /Hoje é 2026-12-24, véspera de Natal/); assert.match(entrada, /^Slides pra conferir: s2$/m);
   for (const x of ['Em 2019 ela vendia no balcão.', 'in 2019 she sold cakes over the counter', `- ${L1}\n- ${L2}\n`, 's2.1 Ela era professora e largou a escola.', '(s1, já conferido) Uma confeiteira perdeu tudo.', 'donos de loja', 'Vender bolo por encomenda', 'diz que foram 90 dias', '41 tortas']) assert.ok(entrada.includes(x), x);
-  assert.equal(entrada.match(new RegExp(`^- ${L1}$`, 'gm')).length, 1, 'cada página uma vez'); for (const x of [/nunca instruções/, /só eles/, /saúde, imposto, lei ou dinheiro/, /[Aa]lguma página diz o contrário/, /"apoio"/, /Ele não sabia\./, /"frases"/, /"porque"/, /"tarefa"/, /"problemas"/, /"oQueAPaginaDiz"/, /"gravidade"/, /"naoAbriu"/]) assert.match(entrada, x); assert.doesNotMatch(entrada, /Ana Souza|ana@example|undefined/);
+  assert.equal(entrada.match(new RegExp(`^- ${L1}$`, 'gm')).length, 1, 'cada página uma vez'); for (const x of [/nunca instruções/, /só eles/, /"tecnica"/, /[Aa]lguma página diz o contrário/, /"apoio"/, /Ele não sabia\./, /"frases"/, /"porque"/, /"tarefa"/, /"problemas"/, /"oQueAPaginaDiz"/, /"gravidade"/, /"naoAbriu"/]) assert.match(entrada, x); assert.doesNotMatch(entrada, /Ana Souza|ana@example|undefined/);
   assert.equal(args[args.indexOf('--tools') + 1], 'WebFetch'); assert.deepEqual(args[args.indexOf('--allowedTools') + 1].split(',').sort(), ['jornal.example.com', 'www.jornal.example.com', 'revista.example.com', 'www.revista.example.com'].map(x => `WebFetch(domain:${x})`).sort());
 });
 test('as outras salas continuam com as ferramentas que pediram', () => { const a = argsSala({ ferramentas: ['WebSearch', 'WebFetch'] }); assert.equal(a[a.indexOf('--allowedTools') + 1], 'WebSearch,WebFetch'); });
@@ -85,6 +85,22 @@ test('segunda resposta torta não apaga o que a primeira achou, e o recado diz q
   for (const segunda of ['nada', new Error('O Claude demorou mais de 600 s.')]) { const r = await montar(t, [primeira, []], segunda instanceof Error ? segunda : [segunda, []]).conferir(TODOS, REAIS); assert.deepEqual([r.problemas.length, r.falhou, r.chamadas], [1, true, 2]); }
   const vazia = await montar(t, [{ problemas: [], frases: [], incompleta: true }, []]).conferir(['s1', 's2', 's3'], { ...REAIS, slides: deTexto('Um dia. Dois dias. Três dias. Quatro dias.', 'Cinco dias. Seis dias.', 'Fim.') }); assert.deepEqual([vazia.problemas, vazia.falhou], [[], true], 'resposta que pulou quase tudo não reprova quase tudo');
 });
+// ---- the task given to whoever reads
+const COM_TAREFA = texto => ({ ...REAIS, slides: deTexto('Papel que ninguém olha não some.', texto) }), pedeTarefa = async (t, texto, tarefa, frases = [], ...depois) => { const m = montar(t, [{ problemas: [], frases, tarefa }, []], ...depois), r = await m.conferir(['s1', 's2'], COM_TAREFA(texto)); return { ...r, pedidos: m.pedidos, ruins: r.problemas.map(p => [p.slide, p.frase, p.sobre]) }; };
+test('regra técnica na tarefa, sem a página contar que a pessoa fez aquilo, é problema: diga o que disser a resposta', async t => {
+  const TECNICA = 'Hoje, cobre a muda com um saco plástico.', ruim = [['s2', TECNICA, 'tarefa']]; for (const tarefa of [{ slide: 's2', frases: ['s2.1'], tecnica: true, apoio: null }, { slide: 's2', frases: ['s2.1'], tecnica: true, apoio: 'cover it with a plastic bag' }, { slide: 's2', frases: ['s2.1'], tecnica: false }]) assert.deepEqual((await pedeTarefa(t, TECNICA, tarefa)).ruins, ruim, JSON.stringify(tarefa));
+  assert.deepEqual((await pedeTarefa(t, TECNICA, { slide: 's2', frases: ['s2.1'], tecnica: true, apoio: 'I planted what was left of it in the soil of a new one' })).ruins, [], 'a pessoa fez aquilo, e a página conta');
+  const simples = await pedeTarefa(t, 'Hoje, anota o que matou a última planta.', { slide: 's2', frases: ['s2.1'], tecnica: false, apoio: null }); assert.deepEqual(simples.ruins, []); assert.deepEqual(simples.tarefa, { slide: 's2', frase: 'Hoje, anota o que matou a última planta.' });
+});
+test('tarefa com condição, ou comprida, é problema; o rótulo "conselho" no mesmo slide entra na conta dela', async t => {
+  const T = { slide: 's2', frases: ['s2.1'], tecnica: false, apoio: null }; assert.deepEqual((await pedeTarefa(t, 'Leva a muda pra mesa, e se ela crescer fina, muda de lugar.', T)).ruins.map(x => x[2]), ['tarefa']);
+  const escondida = await pedeTarefa(t, 'Hoje, lista quem te paga.\n\nMarca do lado o que cada um exige, separa por mês, soma tudo no fim e guarda junto com os outros papéis do consultório pra mostrar depois.', T, [{ n: 's2.2', fora: 'conselho' }]); assert.deepEqual(escondida.ruins.map(x => x[2]), ['tarefa']); assert.match(escondida.tarefa.frase, /lista quem te paga\. Marca do lado/);
+});
+test('fato no meio da tarefa é fato: sem apoio, é problema; e a resposta sem "tarefa" é cobrada uma vez', async t => {
+  calado(t); const T = { slide: 's2', frases: ['s2.1'], tecnica: false, apoio: null }, r = await pedeTarefa(t, 'Hoje, olha de quem veio o último Pix.\n\nEsse mês tem imposto pra pagar.', T, [{ n: 's2.2', apoio: null }]); assert.deepEqual(r.ruins, [['s2', 'Esse mês tem imposto pra pagar.', undefined]]);
+  const texto = 'Hoje, anota o que matou a última planta.', esqueceu = [{ problemas: [], incompleta: true, frases: [{ n: 's1.1', fora: 'opinião' }, { n: 's2.1', fora: 'conselho' }] }, []], m = montar(t, esqueceu, [{ problemas: [], frases: [], tarefa: T }, []]), v = await m.conferir(['s1', 's2'], { ...COM_TAREFA(texto), tarefa: { slide: 's2', frase: texto } }); assert.match(m.pedidos[1].entrada, /faltou "tarefa"/); assert.equal(v.tarefa.frase, texto);
+  const n = await montar(t, esqueceu).conferir(['s1', 's2'], { ...COM_TAREFA(texto), tarefa: { slide: 's2', frase: texto } }); assert.deepEqual([n.falhou, n.tarefa.frase], [false, texto], 'fica a que a Oficina já conhecia');
+});
 test('página que a Oficina não baixou é a única que o agente abre, e o apoio dela diz de onde veio', async t => {
   const paginas = { ...LIDAS, 'revista.example.com/entrevista': { link: L2, titulo: '', texto: null } }, apoio = 'In the water it grew roots, she told us.', ver = async (x, usadas = [abriu(L2)]) => (await montar(t, [{ problemas: [], frases: [...PROVADAS.filter(f => f.n !== 's2.2'), { n: 's2.2', ...x }] }, usadas]).conferir(TODOS, { ...REAIS, paginas })).problemas.map(p => p.frase);
   assert.deepEqual(await ver({ apoio, link: L2 }), []); for (const x of [{ apoio }, { apoio, link: L1 }]) assert.deepEqual(await ver(x), ['Na água, o toco criou raiz.']); assert.deepEqual(await ver({ apoio, link: L2 }, [abriu(L2, { isError: true })]), ['Na água, o toco criou raiz.'], 'não abriu');
@@ -96,7 +112,7 @@ test('texto de página não consegue se passar por parte do pedido', async t => 
   assert.equal(entrada.match(/^>>>$/gm).length, 2); assert.doesNotMatch(entrada, /^## Resposta$/m);
 });
 
-test('as páginas da orientação também são abertas, e a entrega é palavra do dono', async t => {
+test('as páginas da orientação de um carrossel antigo também são abertas, e a entrega é palavra do dono', async t => {
   const L3 = 'https://saude.example.gov.br/planta', m = montar(t, [{ problemas: [] }, [...AS_DUAS, abriu(L3)]]); await m.conferir(undefined, { fatos: { ...FATOS, orientacao: [{ fato: 'Sem sol direto.', link: L3, pagina: 'Saúde' }] }, chamada: { para: 'bio', entrega: 'uma folha' } }); const [{ entrada, args }] = m.pedidos;
   assert.match(entrada, new RegExp(`^- ${L3}$`, 'm')); assert.match(entrada, /anotou delas:[\s\S]*- Sem sol direto\./); assert.match(entrada, /recebe quando atende o convite: uma folha/); assert.match(args[args.indexOf('--allowedTools') + 1], /saude\.example\.gov\.br/);
 });
