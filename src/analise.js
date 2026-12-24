@@ -1,6 +1,7 @@
 // The Análise section: a folder for each video with a report and, inside it, the readings of 48 hours and 7 days. What a
 // reading teaches only goes to the other rooms when the student approves it.
 import { api } from './api.js';
+import { decidirAprendizado, resumoNovo as haResumoNovo } from '../lib/esperando.mjs';
 import { LIMITE_APRENDIZADO } from '../lib/ficha.mjs';
 import { abrirTexto } from './formularios.js';
 import { agir } from './acoes.js';
@@ -30,13 +31,12 @@ function aprendizado(s, v, l) {
   return `<div class="aprendizado">${titulo}${texto}${decisao([b('aprovar', 'Aprovar', true), `<button data-modificar="${esc(chave)}">Modificar</button>`, b('recusar', 'Recusar')])}</div>`;
 }
 const leiturasDe = v => v.analise?.leituras || [];
-export const decidirAprendizado = v => { const l = leiturasDe(v).at(-1); return !!l?.aprendizado && l.decisao === null; };
 
 // ---- the weekly summaries ----
 // The week that was already opened is remembered here, with a fallback when the browser blocks storage.
 const CHAVE_RESUMO = 'ofc-resumo-aberto';
 let resumoVisto = (() => { try { return localStorage.getItem(CHAVE_RESUMO) || ''; } catch { return ''; } })();
-export const resumoNovo = e => !!e.resumo && e.resumo !== resumoVisto;
+export const resumoNovo = e => haResumoNovo(e, resumoVisto);
 const diaDa = semana => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(semana || ''); return m ? `${m[3]}/${m[2]}/${m[1]}` : String(semana); };
 // Written in Markdown; the reading window shows plain text, so the "#" of the headings go away.
 const semMarcacao = texto => String(texto ?? '').replace(/^#{1,6}\s*/gm, '').replace(/\*\*(.+?)\*\*/g, '$1');

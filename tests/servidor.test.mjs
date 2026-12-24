@@ -8,6 +8,7 @@ import { FichasStore } from '../lib/fichas-store.mjs';
 import { criarServidor } from '../serve.mjs';
 import { loadConfig } from '../config.mjs';
 import { criarFicha } from '../lib/ficha.mjs';
+import { contarPorSala, itensEsperando } from '../lib/esperando.mjs';
 import { guardarUltimas } from '../lib/mesmas-escolhas.mjs';
 import { PERFIL } from './fixtures/perfil.mjs';
 import { iniciarPostForMeFalso, CHAVE_PFM } from './fixtures/postforme-falso.mjs';
@@ -856,4 +857,14 @@ test('/api/estado: tempo de cada vídeo e os números da Edição', { timeout: 2
   assert.deepEqual(e.edicao, { noMes: 0, mediaMs: 600e3, naFila: 1, medidas: 1 });
   const um = soltar; um(); await s.ate(() => soltar !== um); soltar(); e = await s.ate(e => e.videos.every(v => v.etapa === 'aprovacao-video' && !v.trabalhando));
   assert.deepEqual([e.edicao.naFila, e.edicao.medidas, ...e.videos.map(v => v.tempo)], [0, 3, null, null]);
+});
+
+test('/api/estado: diz quantos estilos e quais pedidos de ideias deram errado', async t => {
+  const { estado, app } = await subir(t), ver = async () => { const e = await estado(); return [e.estilos.comErro, e.estilosDeCarrossel.comErro, e.ideias.erros]; };
+  assert.deepEqual(await ver(), [0, 0, { pesquisa: null, roteiro: null }]);
+  for (const erro of ['a', 'b']) { const p = app.estilista.banco.criarPedido({ link: `https://youtu.be/${erro}` }); app.estilista.banco.mudarPedido(p.id, { estado: 'erro', erro }); }
+  app.desenhista.banco.novo({ nome: 'Quebrou', versao: null, rascunho: { versao: 1, estado: 'erro', erro: 'c' } }); app.desenhista.banco.novo({ nome: 'Pra ver', versao: null, rascunho: { versao: 1, estado: 'pra-ver', erro: null } });
+  const p = app.pesquisador.banco.criarPedido({ tipo: 'ideias', texto: 'ia' }); app.pesquisador.banco.mudarPedido(p.id, { estado: 'erro', erro: 'Sem internet' });
+  assert.deepEqual(await ver(), [2, 1, { pesquisa: 'Sem internet', roteiro: null }]);
+  const e = await estado(); assert.deepEqual(contarPorSala(itensEsperando(e)), { pesquisa: 1, roteiro: 0, edicao: 4, postagem: 0, analise: 0 });
 });

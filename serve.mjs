@@ -224,8 +224,8 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
         const edicao = { ...numerosDaEdicao({ fichas, amostras: medidas, agora: Date.now() }), naFila: fichas.filter(f => f.naFila && !ehCarrossel(f) && salaDaEtapa(f.etapa) === 'edicao').length, medidas: medidas.length };
         return json(res, 200, { versao, edicao, salas: resumoDasSalas(salas, fichas.map(f => (orquestrador.previas.has(f.id) ? { ...f, etapa: 'editando' } : f)), ultimaChecagem, { resumos: semanas.length, ideias }), videos, checagem: ultimaChecagem,
           cerebro: { preenchido: cerebro.preenchido, completo: cerebro.completo }, inicio: inicio(cerebro),
-          ideias: { rev: pesquisador.rev, novas: ideias.novas }, estilos: { rev: estilista.rev, total: dosEstilos.total }, galeria: { rev: galeria.rev },
-          estilosDeCarrossel: { rev: desenhista.rev, total: estilosDeCarrossel.length, aprovados: estilosDeCarrossel.filter(e => e.versao).length, desenhando: deCarrossel.desenhando, praVer: deCarrossel.novas }, fotos: { rev: fotos.rev }, conexoes: estadoConexoes(config.dados),
+          ideias: { rev: pesquisador.rev, novas: ideias.novas, erros: { pesquisa: ideias.erros.pesquisa, roteiro: ideias.erros.roteiro } }, estilos: { rev: estilista.rev, total: dosEstilos.total, comErro: dosEstilos.comErro }, galeria: { rev: galeria.rev },
+          estilosDeCarrossel: { rev: desenhista.rev, total: estilosDeCarrossel.length, aprovados: estilosDeCarrossel.filter(e => e.versao).length, desenhando: deCarrossel.desenhando, praVer: deCarrossel.novas, comErro: estilosDeCarrossel.filter(e => e.rascunho?.estado === 'erro').length }, fotos: { rev: fotos.rev }, conexoes: estadoConexoes(config.dados),
           avisos: relogio.avisos(), resumo: ultimoResumo(store.cerebroDir)?.semana || null, semanas,
           ultimasEscolhas: (u => (u ? { resumo: u.resumo } : null))(lerUltimas(config.dados)) });
       }

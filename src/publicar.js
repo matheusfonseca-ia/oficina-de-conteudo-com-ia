@@ -20,7 +20,6 @@ function paraCampo(iso) {
   const z = n => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}T${z(d.getHours())}:${z(d.getMinutes())}`;
 }
-export const temFalha = v => ['agendado', 'aguardando-numeros'].includes(v.etapa) && Object.values(v.publicacao?.contas || {}).some(c => c.status === 'falhou');
 
 // Per ficha, in the page only: the student accounts (loaded once per post waiting for approval) and what is ticked / picked.
 const contasPFM = new Map(); // id → { carregando } | { contas, redes } | { erro }

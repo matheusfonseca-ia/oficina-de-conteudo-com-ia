@@ -1,18 +1,18 @@
 // The Postagem section: a folder for each post and, inside it, one caption at a time (the Postagem writes three) to
 // approve, change or refuse. What is on screen is the chosen one. Where and when to post comes right below.
 import { api } from './api.js';
-import { avisosDosSlides, cliqueNoCarrossel, doCarrossel, guardarDigitado, iniciarCarrossel, mudandoSlides, pintarCarrossel } from './carrossel.js';
+import { avisosDosSlides, cliqueNoCarrossel, doCarrossel, guardarDigitado, iniciarCarrossel, pintarCarrossel } from './carrossel.js';
+import { esperaNaPostagem, mudandoSlides, temFalha } from '../lib/esperando.mjs';
 import { comoEditarDeNovo, ehCarrossel, podeDesfazer, podeVoltarPraAprovacao, textoDaEspera } from '../lib/ficha.mjs';
 import { escolhidaDaPostagem, opcoesDaPostagem } from '../lib/postagem.mjs';
 import { agir } from './acoes.js';
 import { criarSecao, pastas, voltar, leitor, grupo, decisao, campo, imagem, paragrafos } from './cartoes.js';
-import { agendado, blocoPublicar, linksDosPosts, mudouPublicar, pintarPublicar, quandoCarregarContas, quandoSai, redesDaPublicacao, temFalha } from './publicar.js';
+import { agendado, blocoPublicar, linksDosPosts, mudouPublicar, pintarPublicar, quandoCarregarContas, quandoSai, redesDaPublicacao } from './publicar.js';
 import { aoMudarSecao, secaoAtual } from './secoes.js';
 import { esc, avisar, tirarAvisoDe, dois, plural, rascunho, esquecer, horaTexto, diaTexto } from './util.js';
 
 const DA_SALA = ['postagem', 'aprovacao-pacote', 'pronto-pra-postar', 'publicando', 'agendado'];
 const parado = v => !v.erro && !v.trabalhando;
-export const esperaNaPostagem = v => !!(v.erro && (['postagem', 'publicando'].includes(v.etapa) || mudandoSlides(v))) || temFalha(v) || (parado(v) && ['aprovacao-pacote', 'pronto-pra-postar'].includes(v.etapa));
 export const naHora = v => v.etapa === 'pronto-pra-postar' && !!v.postagem?.horario && new Date(v.postagem.horario) <= new Date();
 const abertos = new Set(); // <details> the student opened
 

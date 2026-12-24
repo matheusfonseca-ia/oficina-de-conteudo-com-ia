@@ -3,6 +3,7 @@
 // picture again. While something is still being saved or drawn, nothing can be approved or downloaded.
 import { api } from './api.js';
 import { CHAMADAS, MAX_SLIDES, MIN_SLIDES, OBJETIVOS, TIPOS, letras } from '../lib/carrossel.mjs';
+import { mudandoSlides } from '../lib/esperando.mjs';
 import { ehCarrossel, podeDesfazer } from '../lib/ficha.mjs';
 import { enderecoDoSlide } from './cartoes.js';
 import { estilosAprovados } from './estilos-de-carrossel.js';
@@ -16,8 +17,6 @@ let fotos = [], fotosEm = null, escolhendoFoto = false, enviandoFoto = false, al
 const naTela = new Map(), ultimas = new Map(), digitados = new Map(); // carousel → slide · slide → last picture seen · field → text not saved yet
 let relogio = null, salvando = null;
 
-// Out of the approval for a while because of something asked on this screen: it stays open, with the slides as they are.
-export const mudandoSlides = v => ehCarrossel(v) && ['roteiro', 'montando-carrossel'].includes(v.etapa) && !!(v.postagem || v.carrossel?.desfazer);
 export const travado = v => ehCarrossel(v) && (dados?.id !== v.id || dados.pendente || !!dados.erro || digitados.size > 0 || !!salvando);
 const slideAtual = () => dados?.slides.find(x => x.id === naTela.get(dados.id)) || dados?.slides[0];
 const chaveDo = (slide, campo) => `slide-${dados.id}-${slide}-${campo}`;

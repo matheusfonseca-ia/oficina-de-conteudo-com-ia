@@ -1,21 +1,22 @@
 // The panel: reads the state every 1.5 s, moves the scene, draws the Conteúdos section (the key is still "videos") and keeps the other sections up to date.
 import { api } from './api.js';
 import { ehCarrossel, podeDesfazer, salaDaEtapa, textoDaEspera, podeVoltarPraAprovacao } from '../lib/ficha.mjs';
+import { decidirAprendizado, esperaNaEdicao, esperaNaPostagem, esperandoVoce, estiloSaindo } from '../lib/esperando.mjs';
 import { criarPacotes } from './pacote.js';
 import { calcularMovimentos } from './movimentos.js';
 import { ORDEM } from './layout.js';
 import { iniciarFormularios, escolherDestino } from './formularios.js';
 import { iniciarSecoes, mostrarSecao, contarSecoes, secaoAtual, aoMudarSecao } from './secoes.js';
 import { iniciarIdeias, atualizarIdeias, abrirPesquisa } from './ideias.js';
-import { iniciarEdicao, atualizarEdicao, abrirEstilo, esperaNaEdicao, estiloSaindo, pedidosComErro } from './edicao.js';
-import { abrirEstilosDeCarrossel, atualizarEstilosDeCarrossel, estilosEsperando } from './estilos-de-carrossel.js';
-import { iniciarPosts, esperaNaPostagem, naHora } from './posts.js';
-import { iniciarAnalise, abrirResumo, decidirAprendizado, resumoNovo } from './analise.js';
+import { iniciarEdicao, atualizarEdicao, abrirEstilo } from './edicao.js';
+import { abrirEstilosDeCarrossel, atualizarEstilosDeCarrossel } from './estilos-de-carrossel.js';
+import { iniciarPosts, naHora } from './posts.js';
+import { iniciarAnalise, abrirResumo, resumoNovo } from './analise.js';
 import { iniciarHistorico, atualizarHistorico, abrirHistorico, fecharHistorico, jaExportado, prontos } from './historico.js';
 import { iniciarDuvidas } from './duvidas.js';
 import { iniciarPrevia, atualizarPrevia, abrirPrevia, fecharPrevia, botaoDaPrevia } from './previa.js';
 import { agir, conferirModal, fecharModal, ligarCaminhos } from './acoes.js';
-import { agendado, cuidarDasContas, redesDaPublicacao, temFalha } from './publicar.js';
+import { agendado, cuidarDasContas, redesDaPublicacao } from './publicar.js';
 import { atualizarCarrossel } from './carrossel.js';
 import { imagem, seloDoTipo } from './cartoes.js';
 import { iniciarNovoCarrossel, perguntarCarrossel } from './novo-carrossel.js';
@@ -91,9 +92,7 @@ function imprimir(papel) {
 }
 
 
-const ESPERAS = new Set(['escolha-referencia', 'aprovacao-roteiro', 'aguardando-gravacao', 'escolhas-edicao', 'aprovacao-video', 'aprovacao-pacote', 'pronto-pra-postar', 'esperando-estilo']);
 const notificados = new Set();
-const esperandoVoce = v => (ESPERAS.has(v.etapa) && !v.trabalhando && !estiloSaindo(v)) || temFalha(v);
 
 function trilha(v) {
   const sala = salaDaEtapa(v.etapa === 'cancelado' ? v.canceladoDe : v.etapa);
@@ -150,7 +149,7 @@ function cartao(v, estado) {
   if (!carrossel && ORDEM.indexOf(salaDaEtapa(v.etapa)) < ORDEM.indexOf('postagem') && !v.pular.includes('postagem'))
     corpo += '<div class="acoes"><button data-acao="pular-postagem">Pular postagem (eu mesmo posto)</button></div>';
   if (salaDaEtapa(v.etapa) === 'edicao') corpo += '<button class="link" data-acao="cancelar-edicao">' + (carrossel ? 'Cancelar este carrossel' : 'Cancelar a edição') + '</button>';
-  return `<div class="ficha${esperandoVoce(v) ? ' espera' : ''}" data-id="${esc(v.id)}">${corpo}</div>`;
+  return `<div class="ficha${esperandoVoce(v, estado) ? ' espera' : ''}" data-id="${esc(v.id)}">${corpo}</div>`;
 }
 
 // The finished ones: pictures that open the history at that video.
@@ -167,7 +166,7 @@ function renderLista(e) {
     notificados.add(v.id); if (window.Notification?.permission === 'granted') new Notification('Hora de postar', { body: v.tema || v.id });
   }
   if (secaoAtual() !== 'videos') return;
-  const espera = e.videos.filter(v => esperandoVoce(v) || v.erro);
+  const espera = e.videos.filter(v => esperandoVoce(v, e) || v.erro);
   const acompanhando = e.videos.filter(v => !espera.includes(v) && ['agendado', 'aguardando-numeros'].includes(v.etapa));
   const cancelados = e.videos.filter(v => v.etapa === 'cancelado');
   const resto = e.videos.filter(v => !espera.includes(v) && v.etapa !== 'concluido' && !cancelados.includes(v) && !acompanhando.includes(v));
@@ -340,8 +339,8 @@ export function iniciarPainel(ESC) {
     renderLista(e); for (const s of dasSalas) s.desenhar(); atualizarHistorico(e); atualizarPrevia(e);
     document.body.classList.remove('carregando');
     primeiraVisita(ESC, e);
-    contarSecoes({ videos: e.videos.filter(v => esperandoVoce(v) || v.erro).length, ideias: e.ideias?.novas.pesquisa, roteiros: e.ideias?.novas.roteiro,
-      edicao: e.videos.filter(esperaNaEdicao).length + pedidosComErro() + estilosEsperando(), postagem: e.videos.filter(esperaNaPostagem).length, analise: e.videos.filter(decidirAprendizado).length + (resumoNovo(e) ? 1 : 0) });
+    contarSecoes({ videos: e.videos.filter(v => esperandoVoce(v, e) || v.erro).length, ideias: e.ideias?.novas.pesquisa, roteiros: e.ideias?.novas.roteiro,
+      edicao: e.videos.filter(v => esperaNaEdicao(v, e)).length + e.estilos.comErro + e.estilosDeCarrossel.praVer + e.estilosDeCarrossel.comErro, postagem: e.videos.filter(esperaNaPostagem).length, analise: e.videos.filter(decidirAprendizado).length + (resumoNovo(e) ? 1 : 0) });
     atualizarIdeias(e).catch(err => console.warn('ideias:', err.message));
     if (posts.aberta) atualizarCarrossel(e, posts.aberta).catch(err => console.warn('carrossel:', err.message));
     atualizarEdicao(e).catch(err => console.warn('estilos:', err.message));

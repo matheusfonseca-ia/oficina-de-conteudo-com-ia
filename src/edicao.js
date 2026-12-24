@@ -2,6 +2,7 @@
 // video that waits for the choices, each card is a style that can be used right there. A new style comes from the link (or
 // the file) of a video the student likes, or from one of their own finished videos.
 import { api } from './api.js';
+import { esperaNaEdicao, estiloSaindo } from '../lib/esperando.mjs';
 import { ehCarrossel, textoDaEspera } from '../lib/ficha.mjs';
 import { agir } from './acoes.js';
 import { criarSecao, pastas, voltar, leitor, grupo, decisao, campo, imagem } from './cartoes.js';
@@ -12,16 +13,12 @@ import { $, esc, urlSegura, avisar, plural, rascunho, esquecer, preencherRascunh
 
 const TRABALHO = ['bruto-recebido', 'editando', 'exportando', 'montando-carrossel'];
 const daEdicao = v => [...TRABALHO, 'escolhas-edicao', 'aprovacao-video', 'esperando-estilo'].includes(v.etapa);
-// While the style is being drawn, the carousel that waits for it does not need the student.
-export const estiloSaindo = (v, e = window.ESC.ultimoEstado) => v.etapa === 'esperando-estilo' && !!e?.estilosDeCarrossel?.desenhando && !e.estilosDeCarrossel.praVer;
-export const esperaNaEdicao = v => daEdicao(v) && (!!v.erro || (!v.trabalhando && !TRABALHO.includes(v.etapa) && !estiloSaindo(v)));
 const esperandoEscolha = e => e.videos.filter(v => v.etapa === 'escolhas-edicao' && !v.erro && !v.trabalhando);
 
 let banco = { estilos: [], pedidos: [] }, revLida = null, lendo = false, referencias = [];
 let escolhendo = null; // the style whose "which video?" list is open
 const PASTAS = { 'de-video': { origem: 'video', nome: 'Dos seus vídeos', sobre: 'A edição de vídeos seus que você guardou.' }, 'de-referencia': { origem: 'referencia', nome: 'De referências', sobre: 'Copiados de vídeos que você gosta.' } };
 const daPasta = p => banco.estilos.filter(x => x.origem === PASTAS[p].origem);
-export const pedidosComErro = () => banco.pedidos.filter(p => p.estado === 'erro').length;
 
 // ---- a style, as a card ----
 const NOME_COR = { fundo: 'Fundo', destaque: 'Destaque', texto: 'Texto', card: 'Cards' };
@@ -82,7 +79,7 @@ function html(s, e) {
   const deCarrossel = htmlDosEstilosDeCarrossel(); if (deCarrossel) return deCarrossel;
   if (PASTAS[s.aberta] && daPasta(s.aberta).length) return voltar(PASTAS[s.aberta].nome, PASTAS[s.aberta].sobre) + leitor(daPasta(s.aberta).map((x, i) => cartaoDoEstilo(s, x, i, e)), s.naTela.get(s.aberta));
   s.aberta = null;
-  const videos = e.videos.filter(daEdicao), espera = videos.filter(esperaNaEdicao), andando = videos.filter(x => !espera.includes(x));
+  const videos = e.videos.filter(daEdicao), espera = videos.filter(x => esperaNaEdicao(x, e)), andando = videos.filter(x => !espera.includes(x));
   const cartao = (x, sim = false) => ({ id: x.id, nome: x.tema || x.id, espera: sim, sobre: ehCarrossel(x) ? 'Carrossel' : '', etapa: x.erro ? 'Precisa de você' : estiloSaindo(x, e) ? 'A Edição está desenhando o seu estilo' : x.andamento?.mensagem || textoDaEspera(x) });
   const usadas = new Set([...banco.estilos, ...banco.pedidos].map(x => x.link).filter(Boolean)), sugestoes = referencias.filter(l => !usadas.has(l)).slice(0, 3);
   const guardados = Object.entries(PASTAS).map(([id, p]) => ({ id, nome: p.nome, n: daPasta(id).length, etapa: plural(daPasta(id).length, 'estilo', 'estilos') })).filter(p => p.n);

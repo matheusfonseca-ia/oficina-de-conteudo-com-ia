@@ -1,0 +1,108 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { CHAMADAS, contarPorSala, itensEsperando, salaDoVideo } from '../lib/esperando.mjs';
+import { ETAPAS, criarCarrossel, criarFicha } from '../lib/ficha.mjs';
+
+const video = (etapa, extra = {}) => ({ ...criarFicha({ id: etapa, porta: 'ideia', tema: `Tema ${etapa}`, agora: 1 }), etapa, ...extra });
+const carrossel = (etapa, extra = {}) => ({ ...criarCarrossel({ id: `c-${etapa}`, tema: 'Slides', agora: 1 }), etapa, ...extra });
+const estado = (videos = [], extra = {}) => ({ videos, resumo: null, ideias: { novas: { pesquisa: 0, roteiro: 0 }, erros: { pesquisa: null, roteiro: null } }, estilos: { comErro: 0 }, estilosDeCarrossel: { total: 0, desenhando: 0, praVer: 0, comErro: 0 }, ...extra });
+const erro = { sala: 'x', mensagem: 'Não deu', em: 1 }, falhou = { contas: { a: { status: 'publicado' }, b: { status: 'falhou' } } };
+const licao = (decisao = null) => ({ proxima: null, leituras: [{ marco: '48h', aprendizado: 'Gancho com número', decisao }] });
+const linhas = itens => itens.map(i => [i.sala, i.item, i.falta]);
+
+const SALAS = { 'pesquisa': 'pesquisa', 'escolha-referencia': 'pesquisa', 'roteiro': 'roteiro', 'aprovacao-roteiro': 'roteiro', 'aguardando-gravacao': 'roteiro',
+  'bruto-recebido': 'edicao', 'escolhas-edicao': 'edicao', 'editando': 'edicao', 'aprovacao-video': 'edicao', 'esperando-estilo': 'edicao', 'montando-carrossel': 'edicao', 'exportando': 'edicao', 'cancelado': 'edicao',
+  'postagem': 'postagem', 'aprovacao-pacote': 'postagem', 'pronto-pra-postar': 'postagem', 'publicando': 'postagem', 'agendado': 'postagem', 'aguardando-numeros': 'analise', 'analise': 'analise', 'concluido': null };
+const FALTA = { 'escolha-referencia': 'Escolher referência', 'aprovacao-roteiro': 'Aprovar roteiro', 'aguardando-gravacao': 'Mandar gravação', 'escolhas-edicao': 'Escolher estilo', 'aprovacao-video': 'Aprovar vídeo', 'esperando-estilo': 'Criar estilo', 'aprovacao-pacote': 'Escolher legenda', 'pronto-pra-postar': 'Postar' };
+
+test('cada etapa cai na sala dela, e só as que esperam a pessoa entram na lista', () => {
+  assert.deepEqual(Object.keys(SALAS).sort(), Object.keys(ETAPAS).sort());
+  for (const etapa of Object.keys(ETAPAS)) {
+    const v = video(etapa); assert.equal(salaDoVideo(v), SALAS[etapa], etapa);
+    assert.deepEqual(linhas(itensEsperando(estado([v]))), FALTA[etapa] ? [[SALAS[etapa], etapa, FALTA[etapa]]] : [], etapa);
+    if (FALTA[etapa]) assert.equal(CHAMADAS[etapa], FALTA[etapa]);
+  }
+});
+
+test('o item diz o nome, o tipo e o que falta; carrossel aprova o carrossel', () => {
+  const [v, c, s] = itensEsperando(estado([video('aprovacao-video'), carrossel('aprovacao-pacote', { criadaEm: 2 }), video('escolhas-edicao', { tema: null, criadaEm: 3 })]));
+  assert.deepEqual(v, { chave: 'video:aprovacao-video', sala: 'edicao', item: 'aprovacao-video', nome: 'Tema aprovacao-video', tipo: 'Vídeo', falta: 'Aprovar vídeo', erro: false, quantos: 1 });
+  assert.deepEqual([c.sala, c.item, c.tipo, c.falta], ['postagem', 'c-aprovacao-pacote', 'Carrossel', 'Aprovar carrossel']);
+  assert.equal(s.nome, 'escolhas-edicao'); // still without a name: the id, as on the cards
+});
+
+test('trabalhando ou na fila não chama a pessoa', () => {
+  for (const etapa of Object.keys(FALTA)) assert.deepEqual(itensEsperando(estado([video(etapa, { trabalhando: true }), video(etapa, { trabalhando: true, naFila: true })])), [], etapa);
+});
+
+test('erro entra uma vez só, na sala onde o conteúdo parou', () => {
+  for (const [etapa, { tipo }] of Object.entries(ETAPAS)) if (tipo === 'trabalho') {
+    const [i, ...resto] = itensEsperando(estado([video(etapa, { erro })]));
+    assert.deepEqual([i.sala, i.item, i.falta, i.erro, resto.length], [SALAS[etapa], etapa, 'Resolver', true, 0], etapa);
+  }
+  assert.equal(itensEsperando(estado([video('concluido', { erro })])).length, 0); // no room to open
+});
+
+test('carrossel mudando os slides continua na Postagem, onde a tela dele ficou aberta', () => {
+  for (const etapa of ['roteiro', 'montando-carrossel']) for (const extra of [{ postagem: { legenda: 'x' } }, { carrossel: { desfazer: true } }]) {
+    assert.equal(salaDoVideo(carrossel(etapa, extra)), 'postagem');
+    assert.deepEqual(linhas(itensEsperando(estado([carrossel(etapa, { ...extra, erro })]))), [['postagem', `c-${etapa}`, 'Resolver']]);
+  }
+  assert.equal(salaDoVideo(carrossel('roteiro')), 'roteiro'); assert.equal(salaDoVideo(carrossel('montando-carrossel')), 'edicao');
+});
+
+test('rede que falhou espera na Postagem; aprendizado por decidir, na Análise', () => {
+  for (const etapa of ['agendado', 'aguardando-numeros']) {
+    const v = video(etapa, { publicacao: falhou }); assert.equal(salaDoVideo(v), 'postagem');
+    const itens = itensEsperando(estado([v])); assert.deepEqual(linhas(itens), [['postagem', etapa, 'Resolver']]); assert.equal(itens[0].erro, true);
+  }
+  assert.deepEqual(itensEsperando(estado([video('concluido', { publicacao: falhou })])), []);
+  const v = video('concluido', { analise: licao() }); assert.equal(salaDoVideo(v), 'analise');
+  assert.deepEqual(linhas(itensEsperando(estado([v]))), [['analise', 'concluido', 'Aprovar aprendizado']]);
+  for (const d of ['aprovado', 'recusado', undefined]) assert.deepEqual(itensEsperando(estado([video('concluido', { analise: { leituras: [{ aprendizado: 'x', decisao: d }] } })])), []);
+  // Two things of the same video: each one in its room, or with its own key when the room is the same.
+  const dois = itensEsperando(estado([video('aguardando-numeros', { publicacao: falhou, analise: licao() })])); assert.deepEqual(dois.map(i => i.sala), ['postagem', 'analise']);
+  const juntos = itensEsperando(estado([video('analise', { erro, analise: licao() })])); assert.deepEqual(juntos.map(i => i.sala), ['analise', 'analise']); assert.equal(new Set(juntos.map(i => i.chave)).size, 2);
+  assert.equal(salaDoVideo(video('publicando', { analise: licao() })), 'postagem'); // one more network being sent: the lesson does not take it out of there
+});
+
+test('estilo de carrossel: sendo desenhado não chama; pronto pra ver ou com erro, chama', () => {
+  const com = estilosDeCarrossel => itensEsperando(estado([carrossel('esperando-estilo')], { estilosDeCarrossel })), c = 'c-esperando-estilo';
+  assert.deepEqual(linhas(com({ total: 0, desenhando: 0, praVer: 0, comErro: 0 })), [['edicao', c, 'Criar estilo']]);
+  assert.deepEqual(com({ total: 1, desenhando: 1, praVer: 0, comErro: 0 }), []);
+  assert.deepEqual(linhas(com({ total: 1, desenhando: 0, praVer: 1, comErro: 0 })), [['edicao', c, 'Ver estilo'], ['edicao', null, 'Aprovar estilo']]);
+  assert.deepEqual(linhas(com({ total: 1, desenhando: 0, praVer: 0, comErro: 1 })), [['edicao', c, 'Ver estilo'], ['edicao', null, 'Resolver']]);
+});
+
+test('o que espera sem ser um vídeo entra sem item, cada um com a sua chave', () => {
+  const tudo = estado([], { resumo: '2026-12-21', ideias: { novas: { pesquisa: 3, roteiro: 1 }, erros: { pesquisa: 'Caiu', roteiro: 'Caiu' } }, estilos: { comErro: 1 }, estilosDeCarrossel: { total: 3, desenhando: 0, praVer: 2, comErro: 1 } });
+  const itens = itensEsperando(tudo);
+  assert.deepEqual(itens.map(i => [i.sala, i.nome, i.falta, i.erro, i.quantos]), [
+    ['pesquisa', 'Pesquisa de ideias', 'Resolver', true, 1], ['pesquisa', '3 ideias novas', 'Ver ideias', false, 3],
+    ['roteiro', 'Pedido de roteiros', 'Resolver', true, 1], ['roteiro', '1 roteiro novo', 'Ver roteiros', false, 1],
+    ['edicao', 'Estilo de vídeo', 'Resolver', true, 1], ['edicao', 'Estilo de carrossel', 'Resolver', true, 1], ['edicao', '2 estilos de carrossel', 'Aprovar estilo', false, 2],
+    ['analise', 'Resumo da semana', 'Ler resumo', false, 1]]);
+  for (const i of itens) assert.deepEqual([i.item, i.tipo], [null, null]);
+  assert.equal(new Set(itens.map(i => i.chave)).size, itens.length);
+  const semResumo = itensEsperando(tudo, { resumoVisto: '2026-12-21' }); assert.equal(semResumo.length, itens.length - 1); assert.equal(itensEsperando(tudo, { resumoVisto: '2026-12-14' }).length, itens.length);
+  assert.deepEqual(itensEsperando({ videos: [] }), []);
+});
+
+test('vídeos primeiro, do mais antigo pro mais novo, sem mexer na ordem do estado', () => {
+  const e = estado([video('aprovacao-video', { id: 'novo', criadaEm: 30 }), video('pronto-pra-postar', { id: 'meio', criadaEm: 20 }), video('aprovacao-roteiro', { id: 'velho', criadaEm: 10 })], { ideias: { novas: { pesquisa: 1, roteiro: 0 } } });
+  assert.deepEqual(itensEsperando(e).map(i => i.item), ['velho', 'meio', 'novo', null]); assert.deepEqual(e.videos.map(v => v.id), ['novo', 'meio', 'velho']);
+});
+
+test('a soma por sala bate com as contas que as abas mostravam', () => {
+  const e = estado([video('aprovacao-roteiro'), video('editando', { trabalhando: true }), video('editando', { id: 'e1', erro }), video('escolhas-edicao'), video('aprovacao-video'), carrossel('esperando-estilo'), video('postagem', { erro }), video('publicando', { erro }),
+    video('aprovacao-pacote'), carrossel('aprovacao-pacote'), video('pronto-pra-postar'), video('agendado', { publicacao: falhou }), video('aguardando-numeros', { analise: licao() }), video('concluido', { analise: licao('aprovado') }), video('cancelado')],
+  { resumo: '2026-12-21', ideias: { novas: { pesquisa: 3, roteiro: 2 } }, estilos: { comErro: 2 }, estilosDeCarrossel: { total: 2, desenhando: 0, praVer: 1, comErro: 1 } });
+  // Ideias 3; Roteiros 2 (+ the script to approve, which only Conteúdos counted); Edição 4 + 2 + 2; Postagem 6; Análise 1 + the summary.
+  assert.deepEqual(contarPorSala(itensEsperando(e)), { pesquisa: 3, roteiro: 2 + 1, edicao: 4 + 2 + 2, postagem: 6, analise: 2 });
+  assert.deepEqual(contarPorSala([]), { pesquisa: 0, roteiro: 0, edicao: 0, postagem: 0, analise: 0 });
+});
+
+test('a página pode importar: nada de node:* nem de tela', () => {
+  const codigo = fs.readFileSync(new URL('../lib/esperando.mjs', import.meta.url), 'utf8').replace(/^\s*\/\/.*$/gm, ''); assert.doesNotMatch(codigo, /node:|window|document|localStorage/);
+});

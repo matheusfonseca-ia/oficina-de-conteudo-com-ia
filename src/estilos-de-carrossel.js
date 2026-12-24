@@ -10,7 +10,6 @@ const doEstilo = id => `${PASTA}:${id}`, cada = id => `/api/estilos-de-carrossel
 let dados = null, revLida = null, lendo = false, s = null;
 let novaCor = false, fotoAberta = null, recusadas = [], enviando = ''; // what is only on this screen
 
-export const estilosEsperando = () => (dados?.estilos || []).filter(e => ['pra-ver', 'erro'].includes(e.rascunho?.estado)).length;
 export const estilosAprovados = () => (dados?.estilos || []).filter(e => e.versao);
 const versaoDaMarca = () => { const [estilos, marca] = dados.rev.split('|'); return `${estilos.split('-')[0]}-${marca}`; };
 
