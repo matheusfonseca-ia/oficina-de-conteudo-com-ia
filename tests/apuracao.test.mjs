@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { apurar, diz, fatosEmTexto, historiaEmTexto, historiaNaTela, todosOsFatos } from '../lib/apuracao.mjs';
+import { apurar, dizDeNovo, fatosEmTexto, historiaEmTexto, historiaNaTela, todosOsFatos } from '../lib/apuracao.mjs';
 import { Carrosseis } from '../lib/carrosseis.mjs';
 import { salvarPerfil } from '../lib/cerebro.mjs';
 import { numerosForaDe } from '../lib/carrossel.mjs';
@@ -157,7 +157,7 @@ test('a linha da tela: sem a frase com número que nenhum fato tem; se não sobr
   for (const vazia of [null, undefined, { achou: false, historia: '', fatos: [] }]) assert.equal(historiaNaTela(vazia), '');
 });
 test('dizer de novo: pelas palavras, na mesma frase; o ano não conta, outro número conta', () => {
-  for (const [texto, frase, sim] of [['Aí ela **largou o emprego** e fez uma vaquinha.', 'Em 2012 ela largou o emprego', true], ['Ela perdeu o emprego.', 'Em 2012 ela largou o emprego', false], ['Ela largou a loja. O emprego veio depois.', 'ela largou o emprego', false], ['Aos 30 anos ela abriu a loja', 'Aos 26 anos ela abriu a loja', false], ['Com 26 anos, abriu loja', 'Aos 26 anos ela abriu a loja', true], ['Sim', 'Sim', false]]) assert.equal(diz(texto, frase), sim, texto);
+  for (const [texto, frase, sim] of [['Aí ela **largou o emprego** e fez uma vaquinha.', 'Em 2012 ela largou o emprego', true], ['Ela perdeu o emprego.', 'Em 2012 ela largou o emprego', false], ['Ela largou a loja. O emprego veio depois.', 'ela largou o emprego', false], ['Aos 30 anos ela abriu a loja', 'Aos 26 anos ela abriu a loja', false], ['Com 26 anos, abriu loja', 'Aos 26 anos ela abriu a loja', true], ['Sim', 'Sim', false]]) assert.equal(dizDeNovo(texto, { frase }), sim, texto);
 });
 
 // ---- failures ----
