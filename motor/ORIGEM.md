@@ -10,6 +10,7 @@
 - Desde a 0.6.2, no EXPORTAR do `referencias/modo-escritorio.md`: a fase 5 salva as preferências sem perguntar (não há quem responda) e mantém todos os ajustes fixos já salvos, mesmo os que não foram usados no vídeo.
 - Desde a 0.8.0: comandos `CRIAR_ESTILO_CARROSSEL` e `CORRIGIR_ESTILO_CARROSSEL` no `referencias/modo-escritorio.md`, com a instrução em `referencias/estilo-de-carrossel.md`. A Oficina confere se esse arquivo está no motor instalado antes de desenhar um estilo.
 - Depois da 0.8.0: campos `passo` e `passos` no `edit/estado.json`, só no ESCOLHAS_PRONTAS, pra tela mostrar em qual passo da edição está. Só em `referencias/modo-escritorio.md`.
+- Depois da 0.8.0: `semRepetir: true` no `edit/painel-contexto.json`, que a Oficina escreve antes de abrir o painel (`atualizarVisuais`, em `lib/estilos-de-edicao.mjs`). Com ele, a pergunta "Como quer editar este vídeo?" não mostra "Repetir o último vídeo" nem o aviso de que o formato do último não está instalado, e recomenda "Com um formato pronto": na Oficina, repetir é escolher um cartão da galeria. Sem o campo, tudo igual ao Básico. Só `etapaModo`, em `painel/app.js`. O resto das preferências (selo "Seu último", ajustes fixos, qualidade de exportação) continua valendo.
 - O instalador da Oficina copia esta pasta pra `~/.claude/skills/oficina-de-conteudo-motor/`. Ela fica ao lado das skills de formato do Básico e do Completo, e é assim que o painel acha os formatos instalados.
 - Os formatos, o earshot e o ambiente dos efeitos continuam vindo do Básico (e do Completo) instalados pelo aluno.
 

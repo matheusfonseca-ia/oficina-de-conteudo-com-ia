@@ -42,8 +42,8 @@ try {
   andar({ passo: 'graficos', progresso: 0.42, mensagem: 'Colocando os gráficos na tela' });
   const id = por('3 automações pra loja', 'escolhas-edicao'), outro = por('Bastidores da obra', 'escolhas-edicao');
   await p.waitForSelector(`${E} [data-pasta="${id}"]`); await ate(naTela('Mandar gravação'), 'com algo esperando, ainda dá pra mandar outra gravação'); await abrirNaSala(p, 'edicao', id);
-  ok(await fortes() === 'Escolher formato e estilo', `esperando a escolha, o botão forte é só ele (${await fortes()})`);
-  await p.click(acao('edicao', 'mesmas')); await ate(naTela('Colocando os gráficos na tela'), 'começou: o Agora mostra a mensagem'); await captar(p, 'primeira');
+  await p.waitForSelector(`${E} .estilo`); ok(await fortes() === '' && await visivel(p, acao('edicao', 'painel')), `esperando a escolha, os cartões vêm primeiro e Escolher do zero fica à vista (${await fortes()})`);
+  const ultimo = async () => { await p.click(`${E} .estilo:has(.ultimo)`); await p.click('#ver-estilo [data-ve="usar"]'); }; await ultimo(); await ate(naTela('Colocando os gráficos na tela'), 'começou: o Agora mostra a mensagem'); await captar(p, 'primeira');
   ok(/3 automações pra loja/.test(await texto(agora)), 'e o nome do vídeo'); ok(await passos() === 'Transcrição:feito Cortes:feito Gráficos:agora Legendas:falta Conferência:falta', `os passos, com o atual marcado e sem o que o formato não usa (${await passos()})`);
   ok(await p.locator(`${agora} .barra b`).getAttribute('style') === 'width:42%', 'e a barra'); ok(/Sua primeira edição medida: depois dela eu consigo estimar/.test(await texto(agora)), 'sem amostra, diz por que não mostra o tempo');
   ok(await daTv() === JSON.stringify({ titulo: '3 automações pra loja', linha: 'Colocando os gráficos na tela', progresso: 0.42, tempo: null }), `a TV da cena mostra o mesmo (${await daTv()})`);
@@ -66,7 +66,7 @@ try {
   ok(!/0%/.test(await p.locator(`${agora} .fazendo`).nth(1).innerHTML()) && await p.locator(`${agora} .fazendo`).nth(1).locator('.passos, .primeira').count() === 0, 'o carrossel mostra só mensagem e barra, sem fingir que está em zero');
 
   passo = 'a fila'; const outros = [outro, por('Aula de acabamento', 'escolhas-edicao')];
-  await p.waitForSelector(`${E} [data-acao-lista="mesmas-todos"]`); await p.click(`${E} [data-acao-lista="mesmas-todos"]`); await p.waitForFunction(() => window.ESC.ultimoEstado.edicao.naFila === 2);
+  await p.click(`${E} [data-acao-lista="estilo-pra-todos"]`); await p.click(`${E} .estilo:has(.ultimo)`); await p.click('#ver-estilo [data-ve="todos"]'); await p.waitForFunction(() => window.ESC.ultimoEstado.edicao.naFila === 2);
   ok(/2 na fila/.test(await numeros()), 'o número da fila'); const daFila = await p.evaluate(() => { const g = [...document.querySelectorAll('#sec-edicao .lado-lista .grupo')].find(x => /na fila/i.test(x.textContent)); return [...g.nextElementSibling.querySelectorAll('[data-pasta]')].map(b => b.dataset.pasta).sort().join(); });
   ok(daFila === [...outros].sort().join(), `a fila tem só quem espera a vez (${daFila})`);
   await p.click(`${agora} [data-pasta="${id}"]`); ok(await visivel(p, `${E} .lado-detalhe [data-id="${id}"] [data-acao="cancelar-edicao"]`), 'clicar no vídeo do Agora abre ele, com o cancelar'); await ate(foco(p, `${agora} [data-pasta="${id}"]`), 'e o foco continua nele');
@@ -89,7 +89,7 @@ try {
   passo = 'pronto pra assistir'; await p.click(`${agora} [data-pasta="${id}"]`); fs.rmSync(ANDAR);
   await ate(p.waitForSelector(`${E} [data-id="${id}"] .post-midia video`, { timeout: 20_000 }), 'terminou com ele aberto: o vídeo aparece ali mesmo pra assistir'); await p.waitForFunction(() => window.ESC.ultimoEstado.edicao.medidas >= 5); // the three of here were measured
   ok(await fortes() === 'Aprovar e exportar', `e o botão forte é só ele (${await fortes()})`);
-  passo = 'o Agora anda com a prévia tocando'; andar({ passo: 'cortes', progresso: 0.3, mensagem: 'Cortando as pausas' }); const terceiro = por('Visita na casa do cliente', 'escolhas-edicao'); await chamar(`api/videos/${terceiro}/mesmas-escolhas`); await naTela('Cortando as pausas');
+  passo = 'o Agora anda com a prévia tocando'; andar({ passo: 'cortes', progresso: 0.3, mensagem: 'Cortando as pausas' }); const terceiro = por('Visita na casa do cliente', 'escolhas-edicao'); await chamar('api/galeria/usar', { cartao: 'ultima', videos: [terceiro] }); await naTela('Cortando as pausas');
   await p.click(`${E} [data-modificar]`); await p.locator(`${E} [data-campo="revisao"]`).pressSequentially('legenda mai'); await p.evaluate(() => { const v = document.querySelector('#sec-edicao .post-midia video'); v.dataset.eu = '1'; v.muted = true; v.loop = true; window.__pausas = 0; v.addEventListener('pause', () => window.__pausas++); return v.play(); });
   andar({ passo: 'legendas', progresso: 0.7, mensagem: 'Colocando as legendas' }); await naTela('Colocando as legendas');
   ok(await p.evaluate(() => { const v = document.querySelector('#sec-edicao .post-midia video'); return v.dataset.eu === '1' && !v.paused && !window.__pausas; }), 'a barra andou e a prévia continua tocando');
@@ -104,7 +104,7 @@ try {
   await captar(p, 'fim');
   // The estimate goes on to the moment the student can watch: so does the first measurement.
   passo = 'a prévia da primeira edição'; amostras(); const previa = app.orquestrador.runners.previa; let soltar; app.orquestrador.runners.previa = async a => { await new Promise(r => { soltar = r; }); return previa(a); };
-  const primeiro = por('Primeiro vídeo de todos', 'escolhas-edicao'); await chamar(`api/videos/${primeiro}/mesmas-escolhas`); await naTela('Montando a prévia'); ok(/Sua primeira edição medida: depois dela eu consigo estimar/.test(await texto(agora)), 'montando a prévia da primeira edição, a frase continua'); soltar(); await p.waitForFunction(i => window.ESC.ultimoEstado.videos.find(v => v.id === i)?.previaEm, primeiro);
+  const primeiro = por('Primeiro vídeo de todos', 'escolhas-edicao'); await chamar('api/galeria/usar', { cartao: (await (await fetch(`${url}api/galeria`)).json()).cartoes.find(c => c.ultimo).id, videos: [primeiro] }); await naTela('Montando a prévia'); ok(/Sua primeira edição medida: depois dela eu consigo estimar/.test(await texto(agora)), 'montando a prévia da primeira edição, a frase continua'); soltar(); await p.waitForFunction(i => window.ESC.ultimoEstado.videos.find(v => v.id === i)?.previaEm, primeiro);
   amostras(); await chamar(`api/videos/${primeiro}/evento`, { tipo: 'revisar', texto: 'maior' }); await naTela('Montando a prévia'); await p.waitForTimeout(200); ok(!/Sua primeira edição medida/.test(await texto(agora)), 'na prévia de um ajuste, não'); soltar(); await p.waitForFunction(i => window.ESC.ultimoEstado.videos.find(v => v.id === i)?.previaEm, primeiro); await fecharASala(p);
 } catch (e) { ok(false, `parou em "${passo}": ${String(e.message).split(/\r?\n/)[0]}`); await captar(p, 'erro').catch(() => {}); }
 fs.rmSync(ANDAR, { force: true }); await terminar();

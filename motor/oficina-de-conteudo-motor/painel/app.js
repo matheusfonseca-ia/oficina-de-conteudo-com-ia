@@ -295,14 +295,14 @@ function etapaArquivos() {
 
 function etapaModo() {
   if (E.formatoTravado) return '';
-  const p = prefs();
+  const p = C.semRepetir ? null : prefs(); // aberto pela Oficina: repetir é escolher na galeria dela
   const rec = p ? 'repetir' : 'formato';
   let corpo = '<div class="modos">';
   corpo += botao('modo', 'formato', E.modo, { nome: 'Com um formato pronto', desc: 'Escolhe o formato e o visual, e o vídeo sai daquele jeito, quase sem perguntas.', selo: rec === 'formato' ? 'Recomendado' : '', extra: ILUSTRA.formato });
   corpo += botao('modo', 'zero', E.modo, { nome: 'Do zero', desc: 'Você escolhe cada detalhe: nível, legenda, visual e música.', extra: ILUSTRA.zero });
   if (p) corpo += botao('modo', 'repetir', E.modo, { nome: 'Repetir o último vídeo', desc: 'Usa as escolhas e os ajustes do último vídeo que você aprovou.', selo: 'Recomendado', extra: ILUSTRA.repetir });
   corpo += '</div>';
-  if (C.preferencias?.formato && !formatoInstalado(C.preferencias.formato)) corpo += '<p class="aviso">O formato do último vídeo não está instalado. Escolha outro caminho ou instale o pacote que contém esse formato. Suas preferências continuam salvas.</p>';
+  if (!C.semRepetir && C.preferencias?.formato && !formatoInstalado(C.preferencias.formato)) corpo += '<p class="aviso">O formato do último vídeo não está instalado. Escolha outro caminho ou instale o pacote que contém esse formato. Suas preferências continuam salvas.</p>';
   return etapa(emLote() ? 'Como quer editar estes vídeos?' : 'Como quer editar este vídeo?', emLote() ? 'Vale pra todos. Depois você pode trocar o formato ou o estilo de um vídeo específico.' : '', corpo, !!E.modo, 'etapa-modo');
 }
 

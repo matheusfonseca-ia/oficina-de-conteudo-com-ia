@@ -140,6 +140,24 @@ test('do zero com o selo "Último": a conferência das fontes também é a da ú
   m.galeria.usar('video:velho', m.esperando('b')); assert.equal(m.ler('b', 'escolhas.json').respostas.verificarFontes, 'Sim');
 });
 
+test('do zero com o selo "Último": "padrão completo" e a linha do caminho também são os da última escolha', () => {
+  const COMPLETO = { padraoCompleto: true, resumo: [['Caminho', 'Do zero, padrão completo'], ['Proporção', 'Vertical 9:16'], ['Nível', 'Básico']] }, A_MAO = { padraoCompleto: false, resumo: [['Proporção', 'Vertical 9:16'], ['Nível', 'Básico']] };
+  for (const [velho, agora] of [[A_MAO, COMPLETO], [COMPLETO, A_MAO]]) {
+    const m = montar(); m.video('velho', { escolhas: { ...doZero(), ...velho } }); m.video('a', { etapa: 'editando', dia: null, escolhas: { ...doZero(), ...agora } }); m.ultima('a');
+    m.galeria.usar('video:velho', m.esperando('b')); const e = m.ler('b', 'escolhas.json');
+    assert.equal(e.padraoCompleto, agora.padraoCompleto); assert.deepEqual(e.resumo, [['Vídeo', 'bruto.mp4'], ...agora.resumo]);
+  }
+});
+
+test('respostas em outra forma no cartão com o selo "Último" não derrubam a galeria', () => {
+  for (const respostas of ['x', 7, ['a'], null]) {
+    const m = montar(), torta = { ...reels(), respostas }; m.video('bom', { dia: 1, escolhas: reels(NEON) }); m.video('torto', { dia: 2, escolhas: torta }); m.video('a', { etapa: 'editando', dia: null, escolhas: torta }); m.ultima('a');
+    const lista = m.galeria.listar(m.esperando('b').id); assert.ok(lista.some(c => c.id === 'video:bom' && !c.motivo), JSON.stringify(respostas)); assert.equal(lista.filter(c => c.ultimo).length, 1);
+    // Only the last choice, or only the card.
+    m.video('torto', { dia: 2 }); assert.ok(m.ids('b').includes('video:bom')); m.video('torto', { dia: 2, escolhas: torta }); m.video('a', { etapa: 'editando', dia: null }); m.ultima('a'); assert.ok(m.ids('b').includes('video:bom'));
+  }
+});
+
 test('última escolha com música ou clipes da pasta do vídeo dela não se junta ao cartão de outro vídeo', async () => {
   const daPasta = [reels({ audios: [{ arquivo: 't.mp3', uso: 'musica' }], respostas: { musica: 'Usar a música que está na pasta' } }), reels({ respostas: { broll: 'Usar os clipes da pasta broll/' } })];
   for (const [i, escolhas] of daPasta.entries()) {
@@ -229,6 +247,12 @@ test('estilo guardado de link sem o arquivo do visual vai pro fim, com o que faz
   const m = montar(); m.video('a', { dia: 1 }); m.banco.guardar({ id: 'estilo-r', nome: 'R', origem: 'referencia', videoId: null, estiloVisual: { id: 'estilo-r', nome: 'R' }, regras: '', cores: null, orientacao: 'vertical', escolhas: reels({ visual: { id: 'estilo-r', nome: 'R' } }) });
   assert.deepEqual(m.ids(), ['video:a', 'guardado:estilo-r']); assert.match(m.cartao('guardado:estilo-r').motivo, /sumiu do computador/);
   m.visual('estilo-r'); assert.deepEqual([m.ids()[0], m.cartao('guardado:estilo-r').motivo, m.cartao('guardado:estilo-r').origem], ['guardado:estilo-r', null, 'referencia']);
+});
+
+test('última escolha com o visual excluído: diz o motivo, e guardar o estilo de um vídeo feito com ele devolve o visual', async () => {
+  const m = montar(), doLink = { visual: { id: 'estilo-r', nome: 'R' } }; m.video('v1', { escolhas: reels(doLink) }); m.video('ed', { etapa: 'editando', dia: null, escolhas: reels({ ...doLink, respostas: { musica: 'Sem música' } }) }); m.ultima('ed'); const b = m.esperando('b');
+  m.visual('estilo-r', path.join(m.dados, 'estilos', 'visuais-excluidos')); assert.match(m.cartao('ultima', 'b').motivo, /foi excluído/); assert.throws(() => m.galeria.usar('ultima', b), /foi excluído/); assert.equal(fs.existsSync(m.edit('b', 'escolhas.json')), false);
+  await m.estilista.salvarDoVideo('v1', 'de volta'); assert.equal(m.cartao('ultima', 'b').motivo, null); m.galeria.usar('ultima', b); assert.equal(m.ler('b', 'escolhas.json').estiloVisual.id, 'estilo-r');
 });
 
 test('usar um cartão vira a última escolha', () => {

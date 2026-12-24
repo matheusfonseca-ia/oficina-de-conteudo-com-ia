@@ -77,16 +77,18 @@ Todo vídeo exportado e todo carrossel aprovado ficam em **Prontos**, na aba Con
 - guarda o estilo de edição de um vídeo
 - clica em **Editar de novo**, nos vídeos
 
-**Editar de novo** faz outra versão sem apagar a que existe. Dá pra pedir **uma mudança só** (a Edição continua do mesmo vídeo e mexe no que você pediu) ou fazer **de outro jeito** (volta pra sua gravação e você escolhe outro formato, outro visual ou um estilo guardado). A legenda que você já tinha vai junto, então ninguém escreve tudo de novo.
+**Editar de novo** faz outra versão sem apagar a que existe. Dá pra pedir **uma mudança só** (a Edição continua do mesmo vídeo e mexe no que você pediu) ou fazer **de outro jeito** (volta pra sua gravação e você escolhe outro formato, outro visual ou o estilo de outro vídeo). A legenda que você já tinha vai junto, então ninguém escreve tudo de novo.
 
 ## Estilos de edição
 
-Na aba **Edição** ficam os seus estilos, pra você usar nos próximos vídeos. Um estilo pode vir de dois lugares:
+Quando uma gravação pede o formato e o estilo, a sala **Edição** mostra uma galeria: cada cartão é um estilo, com a imagem do vídeo de onde ele veio. Clique num cartão pra assistir e, se gostar, clique em **Usar este estilo**. O primeiro, com o selo **Último**, é a última escolha que você fez. Com mais de uma gravação esperando, dá pra **Usar em todos** de uma vez. Quem não servir continua esperando, com o motivo. Pra escolher cada detalhe, clique em **Escolher do zero**.
 
-- **De um vídeo seu:** no histórico, clique em **Guardar este estilo de edição**. Ficam guardados o formato, o visual, a música, as cores e os ajustes que você pediu.
-- **De um vídeo que você gosta:** cole o link do Reels, TikTok, Short ou vídeo do YouTube em **Estilo novo** e clique em **Aprender este estilo** (ou mande o arquivo). A Edição assiste, mede os cortes, a legenda e as cores e monta o estilo. O link tem que ser de um vídeo, não de um perfil, com até 15 minutos.
+Um estilo pode vir de dois lugares:
 
-Quando um vídeo novo pedir o formato, escolha o estilo guardado e clique em **Usar neste vídeo**. Você pode mudar o nome e as regras de cada estilo, ou excluir.
+- **De um vídeo seu:** todo vídeo exportado entra sozinho na galeria, com o formato, o visual, a música, as cores e os ajustes que você pediu. Vídeos com as mesmas escolhas viram um cartão só. Se quiser dar um nome e mudar as regras, clique em **Guardar este estilo de edição**, em Prontos. Se não quiser ver um deles, abra o cartão e clique em **Não mostrar este**.
+- **De um vídeo que você gosta:** em **Estilos de vídeo**, cole o link do Reels, TikTok, Short ou vídeo do YouTube e clique em **Aprender este estilo** (ou mande o arquivo). A Edição assiste, mede os cortes, a legenda e as cores e monta o estilo. O link tem que ser de um vídeo, não de um perfil, com até 15 minutos.
+
+Em **Estilos de vídeo** fica a mesma galeria. Lá você muda o nome e as regras dos estilos guardados, ou exclui.
 
 Alguns vídeos a rede não deixa baixar sem login (acontece no Instagram). Nesse caso, baixe você mesmo e mande o arquivo. O estilo copia o jeito de editar, não o conteúdo: as falas, as imagens e a marca da outra pessoa não vêm junto.
 

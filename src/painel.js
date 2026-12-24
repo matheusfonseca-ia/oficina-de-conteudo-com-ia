@@ -10,13 +10,14 @@ import { abrirSala, aoMudarSala, contarSalas, iniciarJanela } from './janela.js'
 import { desenharColuna, iniciarColuna, itensDaColuna } from './coluna.js';
 import { iniciarIdeias, atualizarIdeias, abrirPesquisa, porDecidir } from './ideias.js';
 import { iniciarRoteiro } from './roteiro.js';
-import { iniciarEdicao, atualizarEdicao, abrirEstilo } from './edicao.js';
+import { iniciarEdicao, atualizarEdicao, irProEstilo } from './edicao.js';
 import { abrirEstilosDeCarrossel, atualizarEstilosDeCarrossel } from './estilos-de-carrossel.js';
 import { iniciarPosts, naHora } from './posts.js';
 import { iniciarAnalise } from './analise.js';
 import { iniciarHistorico, atualizarHistorico, abrirHistorico, fecharHistorico } from './historico.js';
 import { iniciarDuvidas } from './duvidas.js';
 import { iniciarPrevia, atualizarPrevia, abrirPrevia, fecharPrevia } from './previa.js';
+import { atualizarEstilo, fecharEstilo } from './ver-estilo.js';
 import { conferirModal, fecharModal, ligarCaminhos } from './acoes.js';
 import { cuidarDasContas } from './publicar.js';
 import { atualizarCarrossel } from './carrossel.js';
@@ -184,13 +185,13 @@ export function iniciarPainel(ESC) {
   const placas = criarPlacas(ESC);
   // The windows register their layers in the order of the page (src/camadas.js): keep this order.
   iniciarJanela(ESC, { esperando: () => (ESC.ultimoEstado ? itensDaColuna(ESC.ultimoEstado) : []), vistas: porDecidir });
-  // Going to a room takes Prontos and the preview out of the way.
-  aoMudarSala(sala => { if (sala) { fecharHistorico(); fecharPrevia(); } });
+  // Going to a room takes Prontos, the preview and a style out of the way.
+  aoMudarSala(sala => { if (sala) { fecharHistorico(); fecharPrevia(); fecharEstilo(); } });
   iniciarNovoCarrossel(); iniciarFormularios(); const pesquisa = iniciarIdeias({ verVideo }), roteiro = iniciarRoteiro(); iniciarDuvidas(); iniciarPrevia(); iniciarHistorico();
   const posts = iniciarPosts(), dasSalas = [pesquisa, roteiro, iniciarEdicao(), posts, iniciarAnalise()];
   iniciarColuna();
   olhandoOPost = posts.vendo;
-  ligarCaminhos({ estiloDeCarrossel: abrirEstilosDeCarrossel, historico: abrirHistorico, previa: abrirPrevia, estilo: abrirEstilo });
+  ligarCaminhos({ estiloDeCarrossel: abrirEstilosDeCarrossel, historico: abrirHistorico, previa: abrirPrevia, estilo: irProEstilo });
   $('#novidade').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
     novidadeVista = true; $('#novidade').hidden = true; api.post('/api/novidade').catch(err => console.warn('novidade:', err.message));
@@ -219,7 +220,7 @@ export function iniciarPainel(ESC) {
     aplicarEstado(ESC, e, pacotes); ESC.aoEstado?.(e); placas(e);
     $('#novidade').hidden = novidadeVista || !e.inicio?.novidade;
     cuidarDasContas(e); avisarProntos(e); avisarHora(e);
-    desenharColuna(e); for (const s of dasSalas) s.desenhar(); atualizarHistorico(e); atualizarPrevia(e);
+    desenharColuna(e); for (const s of dasSalas) s.desenhar(); atualizarHistorico(e); atualizarPrevia(e); atualizarEstilo();
     document.body.classList.remove('carregando');
     primeiraVisita(ESC, e);
     contarSalas(contarPorSala(itensDaColuna(e)));

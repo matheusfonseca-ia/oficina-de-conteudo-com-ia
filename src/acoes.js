@@ -27,15 +27,18 @@ export async function copiarLegenda(btn, opcao) {
 
 const EVENTOS = { postado: 'postado', tentar: 'tentar-de-novo', 'voltar-pra-aprovacao': 'voltar-pra-aprovacao', 'voltar-pra-edicao': 'voltar-pra-edicao' };
 // A double click whose second half lands on another button, one that showed up under the mouse, is not a decision. Neither is the
-// same button of something else (the next network, another video). Only what goes on without asking and has no way back is held.
-const SEM_VOLTA = ['aprovar', 'aprovar-estilo', 'publicar', 'postado', 'postar-na-mao', 'tentar-rede', 'pular-postagem', 'pular-pesquisa'], PRESSA = 600;
-const oQueDecide = b => (b ? [b.dataset.acao, b.dataset.conta, b.closest('[data-id]')?.dataset.id].join('|') : null);
+// same button of something else (the next network, another video). Only what goes on without asking and has no way back is held, and
+// the panel, which stands where a style was used a moment ago.
+const SEM_VOLTA = ['painel', 'aprovar', 'aprovar-estilo', 'publicar', 'postado', 'postar-na-mao', 'tentar-rede', 'pular-postagem', 'pular-pesquisa'], PRESSA = 600;
+const oQueDecide = b => (b ? [b.dataset.acao, b.dataset.conta, b.dataset.verEstilo, b.dataset.ve, b.dataset.video, b.closest('[data-id]')?.dataset.id].join('|') : null);
 let rajada = null; // clicks in a row on the same point: what the first one decided. The time is the one of the click, not of when a busy page got to it
 if (typeof document !== 'undefined') document.addEventListener('click', e => {
   const quando = e.timeStamp, segue = rajada && quando - rajada.quando < PRESSA && Math.hypot(e.clientX - rajada.x, e.clientY - rajada.y) < 12;
   if (e.detail) rajada = { quando, x: e.clientX, y: e.clientY, em: segue ? rajada.em : oQueDecide(e.target.closest?.('button')), segue }; else rajada = null; // the keyboard
 }, true);
-const semQuerer = b => SEM_VOLTA.includes(b.dataset.acao) && !!rajada?.segue && rajada.em !== oQueDecide(b);
+// `b`: the button under the second click, or null. The gallery and the window of a style hold all of theirs (src/ver-estilo.js).
+export const cliqueSemQuerer = b => !!rajada?.segue && rajada.em !== oQueDecide(b);
+const semQuerer = b => SEM_VOLTA.includes(b.dataset.acao) && cliqueSemQuerer(b);
 const LIMPAM = ['revisar', 'aprovar', 'aprovar-estilo', 'publicar', 'referencia', 'sem-referencia']; // what was being typed there is done
 export async function agir(btn) {
   if (semQuerer(btn)) return;
@@ -62,7 +65,6 @@ export async function agir(btn) {
     else if (acao === 'baixar-slides') { const a = document.createElement('a'); a.href = `/api/carrosseis/${encodeURIComponent(id)}/baixar.zip`; a.download = ''; a.click(); return; }
     else if (acao === 'recusar-carrossel') { await evento({ tipo: 'recusou-carrossel' }); avisar('Carrossel recusado. Ele está em Cancelados.', 'Desfazer', () => evento({ tipo: 'voltar-pra-edicao' }).then(() => window.ESC.lerEstado()).then(() => abrirSala('postagem', { item: id })).catch(e => avisar(e.message))); }
     else if (acao === 'montar-previa') await api.post(base + '/previa');
-    else if (acao === 'mesmas') await api.post(base + '/mesmas-escolhas');
     else if (acao === 'revisar') { const texto = el.querySelector('[data-campo="revisao"]').value.trim(); if (!texto) { el.querySelector('[data-campo="revisao"]').focus(); throw new Error('Escreva o que mudar.'); } await evento({ tipo: 'revisar', texto }); }
     else if (acao === 'aprovar') await evento({ tipo: 'aprovou', ...opcao });
     else if (acao === 'aprovar-estilo') { await evento({ tipo: 'aprovou', comoEstilo: true }); avisar('Roteiro aprovado. Ele virou modelo, na sala Roteiro.', 'Ver', () => abrirSala('roteiro', { chave: 'modelos' })); }

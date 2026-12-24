@@ -603,7 +603,7 @@ test('envio que falhou: "Voltar pra aprovação" leva a ficha de volta com o err
   assert.equal(v.publicacao.erro, 'O Post for Me recusou o pedido.'); assert.equal(v.publicacao.tentativas, 0);
 });
 
-// "Usar as mesmas escolhas": a escolha feita no painel de um vídeo vale pros outros que esperam.
+// A escolha feita no painel de um vídeo vale pros outros que esperam: é o cartão "Último" da galeria.
 const ESCOLHA_REELS = JSON.stringify({
   versao: 1, caminho: 'formato-pronto', video: 'bruto.mp4', audios: [],
   formato: { id: 'reels-de-negocio', nome: 'Reels de Negócio' }, estiloVisual: { id: 'original', nome: 'Original do formato' },
@@ -619,73 +619,51 @@ async function enviarVarios(s, n) {
   return e.videos.map(v => v.id);
 }
 
-test('mesmas escolhas: depois do painel de um vídeo, valem pra um e pra todos os outros', { timeout: 30000 }, async t => {
-  ambiente(t, 'OFC_TEST_PAINEL_ESCOLHAS', ESCOLHA_REELS);
-  const s = await subir(t);
-  const [id1, id2] = await enviarVarios(s, 3);
-  assert.equal((await s.estado()).ultimasEscolhas, null);
-  const r0 = await s.post(`/api/videos/${id2}/mesmas-escolhas`);
-  assert.equal(r0.status, 409); assert.match((await r0.json()).erro, /Ainda não tem escolha guardada/);
-  await s.post(`/api/videos/${id1}/painel`);
-  const e = await s.ate(e => e.videos.find(v => v.id === id1).etapa !== 'escolhas-edicao');
-  assert.equal(e.ultimasEscolhas.resumo, 'Reels de Negócio + Original do formato');
-  const r = await s.post('/api/edicao/mesmas-escolhas');
-  assert.equal(r.status, 200);
-  const corpo = await r.json();
-  assert.equal(corpo.aplicados.length, 2); assert.deepEqual(corpo.pulados, []);
-  await s.ate(e => e.videos.every(v => v.etapa !== 'escolhas-edicao'));
-  const escolhas = JSON.parse(fs.readFileSync(path.join(s.app.orquestrador.store.pasta(id2), 'edit', 'escolhas.json'), 'utf8'));
-  assert.equal(escolhas.formato.id, 'reels-de-negocio'); assert.equal(escolhas.observacoes, null);
-  const de_novo = await (await s.post('/api/edicao/mesmas-escolhas')).json();
-  assert.deepEqual(de_novo.aplicados, []);
-});
+const usarCartao = async (s, corpo) => { const r = await s.post('/api/galeria/usar', corpo); return { status: r.status, corpo: await r.json() }; };
+const escolhasDe = (s, id) => JSON.parse(fs.readFileSync(path.join(s.app.orquestrador.store.pasta(id), 'edit', 'escolhas.json'), 'utf8'));
+const escolherNoPainel = async (s, id) => { await s.post(`/api/videos/${id}/painel`); return s.ate(e => e.videos.find(v => v.id === id).etapa !== 'escolhas-edicao'); };
 
-test('mesmas escolhas: recusa fora das escolhas e com o painel daquele vídeo aberto', { timeout: 30000 }, async t => {
+test('último estilo: recusa fora das escolhas e com o painel daquele vídeo aberto', { timeout: 30000 }, async t => {
   ambiente(t, 'OFC_TEST_PAINEL_ESCOLHAS', ESCOLHA_REELS);
-  const s = await subir(t);
-  const [id1, id2] = await enviarVarios(s, 2);
-  await s.post(`/api/videos/${id1}/painel`);
-  await s.ate(e => e.videos.find(v => v.id === id1).etapa !== 'escolhas-edicao');
-  const fora = await s.post(`/api/videos/${id1}/mesmas-escolhas`);
-  assert.equal(fora.status, 409); assert.match((await fora.json()).erro, /não está nas escolhas da edição/);
-  ambiente(t, 'OFC_TEST_PAINEL_MS', '3000');
-  await s.post(`/api/videos/${id2}/painel`);
-  const aberto = await s.post(`/api/videos/${id2}/mesmas-escolhas`);
-  assert.equal(aberto.status, 409); assert.match((await aberto.json()).erro, /O painel deste vídeo está aberto/);
+  const s = await subir(t), [id1, id2] = await enviarVarios(s, 2), um = async id => (await usarCartao(s, { cartao: 'ultima', videos: [id] })).corpo;
+  await escolherNoPainel(s, id1);
+  const fora = await um(id1); assert.deepEqual(fora.aplicados, []); assert.match(fora.pulados[0].motivo, /não está esperando a escolha do estilo/);
+  ambiente(t, 'OFC_TEST_PAINEL_MS', '3000'); await s.post(`/api/videos/${id2}/painel`);
+  const aberto = await um(id2); assert.deepEqual(aberto.aplicados, []); assert.match(aberto.pulados[0].motivo, /Termine ou feche ela primeiro/);
   assert.equal(fs.existsSync(path.join(s.app.orquestrador.store.pasta(id2), 'edit', 'escolhas.json')), false);
 });
 
-test('mesmas escolhas: no "todos", o vídeo de outra orientação fica esperando com o motivo', { timeout: 30000 }, async t => {
+test('último estilo: no "todos", o vídeo de outra orientação fica esperando com o motivo', { timeout: 30000 }, async t => {
   ambiente(t, 'OFC_TEST_PAINEL_ESCOLHAS', ESCOLHA_REELS);
-  const s = await subir(t);
-  const [id1, id2] = await enviarVarios(s, 2);
+  const s = await subir(t), [id1, id2] = await enviarVarios(s, 2);
   const contexto = (id, o) => fs.writeFileSync(path.join(s.app.orquestrador.store.pasta(id), 'edit', 'painel-contexto.json'), JSON.stringify({ videos: [{ arquivo: 'bruto.mp4', orientacao: o }] }));
-  contexto(id1, 'vertical');
-  await s.post(`/api/videos/${id1}/painel`);
-  await s.ate(e => e.videos.find(v => v.id === id1).etapa !== 'escolhas-edicao');
-  contexto(id2, 'horizontal');
-  const corpo = await (await s.post('/api/edicao/mesmas-escolhas')).json();
-  assert.deepEqual(corpo.aplicados, []);
-  assert.equal(corpo.pulados.length, 1); assert.equal(corpo.pulados[0].id, id2);
-  assert.match(corpo.pulados[0].motivo, /Esse vídeo é horizontal e o formato do último vídeo é vertical/);
+  contexto(id1, 'vertical'); await escolherNoPainel(s, id1); contexto(id2, 'horizontal');
+  const { corpo } = await usarCartao(s, { cartao: 'ultima', videos: 'todos' });
+  assert.deepEqual(corpo.aplicados, []); assert.equal(corpo.pulados.length, 1); assert.equal(corpo.pulados[0].id, id2);
+  assert.equal(corpo.pulados[0].motivo, 'Esse vídeo é horizontal e o formato do último vídeo é vertical.');
   assert.equal((await s.estado()).videos.find(v => v.id === id2).etapa, 'escolhas-edicao');
 });
 
-test('mesmas escolhas: fechar o painel libera o vídeo pra usar as mesmas escolhas', { timeout: 30000 }, async t => {
+test('último estilo: fechar o painel libera o vídeo', { timeout: 30000 }, async t => {
   ambiente(t, 'OFC_TEST_PAINEL_ESCOLHAS', ESCOLHA_REELS);
-  const s = await subir(t);
-  const [id1, id2] = await enviarVarios(s, 2);
-  await s.post(`/api/videos/${id1}/painel`);
-  await s.ate(e => e.videos.find(v => v.id === id1).etapa !== 'escolhas-edicao');
-  ambiente(t, 'OFC_TEST_PAINEL_MS', '60000');
-  await s.post(`/api/videos/${id2}/painel`);
-  assert.equal((await s.post(`/api/videos/${id2}/mesmas-escolhas`)).status, 409);
-  const f = await s.post(`/api/videos/${id2}/fechar-painel`);
-  assert.equal(f.status, 200); assert.deepEqual(await f.json(), { ok: true });
+  const s = await subir(t), [id1, id2] = await enviarVarios(s, 2), usar = async () => (await usarCartao(s, { cartao: 'ultima', videos: [id2] })).corpo;
+  await escolherNoPainel(s, id1);
+  ambiente(t, 'OFC_TEST_PAINEL_MS', '60000'); await s.post(`/api/videos/${id2}/painel`);
+  assert.deepEqual((await usar()).aplicados, []);
+  const f = await s.post(`/api/videos/${id2}/fechar-painel`); assert.equal(f.status, 200); assert.deepEqual(await f.json(), { ok: true });
   assert.equal((await s.post(`/api/videos/${id2}/fechar-painel`)).status, 200);
-  const r = await s.post(`/api/videos/${id2}/mesmas-escolhas`);
-  assert.equal(r.status, 200);
-  assert.notEqual((await r.json()).etapa, 'escolhas-edicao');
+  assert.deepEqual(await usar(), { aplicados: [id2], pulados: [] }); assert.notEqual((await s.estado()).videos.find(v => v.id === id2).etapa, 'escolhas-edicao');
+});
+
+test('abrir o painel pela Oficina avisa ele pra não oferecer "Repetir"', async t => {
+  const s = await subir(t), [id] = await enviarVarios(s, 1), arq = path.join(s.app.orquestrador.store.pasta(id), 'edit', 'painel-contexto.json');
+  assert.equal(JSON.parse(fs.readFileSync(arq, 'utf8')).semRepetir, undefined); await s.post(`/api/videos/${id}/painel`); assert.equal(JSON.parse(fs.readFileSync(arq, 'utf8')).semRepetir, true);
+});
+
+test('as rotas que a galeria substituiu saíram', async t => {
+  const s = await subir(t), id = pronto(s.app, s.dados, { etapa: 'escolhas-edicao' }).id;
+  for (const r of ['/api/edicao/mesmas-escolhas', `/api/videos/${id}/mesmas-escolhas`, `/api/videos/${id}/usar-estilo`]) assert.equal((await s.post(r, { estiloId: 'x' })).status, 404, r);
+  assert.equal('ultimasEscolhas' in await s.estado(), false);
 });
 
 // ---------- 0.6.0: histórico, legendas e estilos ----------
@@ -743,8 +721,8 @@ test('estilo: salva de um vídeo pronto e usa em outro, que segue pra edição s
   const estilo = await (await post(`/api/videos/${id}/salvar-estilo`, { nome: 'Meu jeito' })).json(); assert.equal(estilo.nome, 'Meu jeito');
   const e = await estado(); assert.equal(e.estilos.total, 1); assert.equal(e.videos.find(v => v.id === id).estiloSalvo, estilo.id);
   const lista = await (await fetch(`${base}/api/estilos`)).json(); assert.equal(lista.estilos[0].regras, 'Legenda maior'); assert.equal((await fetch(`${base}/api/estilos/${estilo.id}/miniatura.jpg`)).status, 404);
-  assert.equal((await post(`/api/videos/${outro.id}/usar-estilo`, { estiloId: 'nada' })).status, 404); assert.equal((await post(`/api/videos/${id}/usar-estilo`, { estiloId: estilo.id })).status, 409);
-  const r = await post(`/api/videos/${outro.id}/usar-estilo`, { estiloId: estilo.id }); assert.equal(r.status, 200); const f = await r.json(); assert.equal(f.etapa, 'editando'); assert.deepEqual(f.estiloUsado, { id: estilo.id, nome: 'Meu jeito' });
+  const cartao = `guardado:${estilo.id}`; assert.equal((await usarCartao({ post }, { cartao: 'guardado:nada', videos: [outro.id] })).status, 404); assert.match((await usarCartao({ post }, { cartao, videos: [id] })).corpo.pulados[0].motivo, /não está esperando/);
+  assert.deepEqual((await usarCartao({ post }, { cartao, videos: [outro.id] })).corpo, { aplicados: [outro.id], pulados: [] }); const f = (await estado()).videos.find(v => v.id === outro.id); assert.notEqual(f.etapa, 'escolhas-edicao'); assert.deepEqual(f.estiloUsado, { id: estilo.id, nome: 'Meu jeito' });
   await app.orquestrador.esperarOcioso(); assert.equal((await estado()).videos.find(v => v.id === outro.id).etapa, 'aprovacao-video');
   assert.equal((await (await fetch(`${base}/api/estilos`)).json()).estilos[0].usos, 1);
   assert.equal((await fetch(`${base}/api/estilos/${estilo.id}`, { method: 'DELETE', headers: { 'x-oficina': '1' } })).status, 409, 'em uso');
@@ -752,9 +730,6 @@ test('estilo: salva de um vídeo pronto e usa em outro, que segue pra edição s
 });
 
 // ---------- a galeria de estilos ----------
-const escolhasDe = (s, id) => JSON.parse(fs.readFileSync(path.join(s.app.orquestrador.store.pasta(id), 'edit', 'escolhas.json'), 'utf8'));
-const usarCartao = async (s, corpo) => { const r = await s.post('/api/galeria/usar', corpo); return { status: r.status, corpo: await r.json() }; };
-
 test('galeria: escolhe no painel de um vídeo e usa em todos antes de o primeiro ficar pronto', { timeout: 30000 }, async t => {
   ambiente(t, 'OFC_TEST_PAINEL_ESCOLHAS', ESCOLHA_REELS);
   const s = await subir(t), [id1, id2, id3] = await enviarVarios(s, 3), galeria = async q => (await fetch(`${s.base}/api/galeria${q}`)).json();
@@ -763,7 +738,7 @@ test('galeria: escolhe no painel de um vídeo e usa em todos antes de o primeiro
   await s.post(`/api/videos/${id1}/painel`); const e = await s.ate(e => e.videos.find(v => v.id === id1).etapa !== 'escolhas-edicao'); assert.notEqual(e.galeria.rev, antes);
   const { cartoes, rev } = await galeria(`?video=${id2}`); assert.deepEqual(cartoes.map(c => [c.id, c.ultimo, c.nome]), [['ultima', true, 'Reels de Negócio + Original do formato']]); assert.equal(rev, (await s.estado()).galeria.rev);
   const r = await usarCartao(s, { cartao: 'ultima', videos: 'todos' }); assert.equal(r.status, 200); assert.deepEqual([r.corpo.aplicados.sort(), r.corpo.pulados], [[id2, id3].sort(), []]);
-  for (const id of [id2, id3]) { assert.equal(escolhasDe(s, id).formato.id, 'reels-de-negocio'); assert.equal((await s.estado()).videos.find(v => v.id === id).estiloUsado, undefined); }
+  for (const id of [id2, id3]) { assert.equal(escolhasDe(s, id).formato.id, 'reels-de-negocio'); assert.equal(escolhasDe(s, id).observacoes, null); assert.equal((await s.estado()).videos.find(v => v.id === id).estiloUsado, undefined); }
   assert.deepEqual((await usarCartao(s, { cartao: 'ultima', videos: 'todos' })).corpo, { aplicados: [], pulados: [] });
 });
 
