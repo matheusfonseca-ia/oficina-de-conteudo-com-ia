@@ -20,19 +20,19 @@ const PRONTO = path.join(import.meta.dirname, 'fixtures', 'estilo-de-carrossel')
 const s = (tipo, campos) => ({ tipo, campos }), svg = dentro => `<svg viewBox="0 0 100 100">${dentro}</svg>`, QUADRADO = svg('<rect width="50" height="50" fill="var(--cor-destaque)"/>');
 const SLIDES = [s('capa', { titulo: 'Capa' }), s('frase', { frase: 'Dois' }), s('lista', { titulo: 'Três', itens: ['a', 'b'] }), s('frase', { frase: 'Quatro' }), s('chamada', { titulo: 'Fim', acao: 'Siga' })];
 
-function montar(t, { por = {}, slides = SLIDES, defeitos = () => [], motor = 'claude', limites, naImagem, baixar = baixarFalso(), caixa = () => null, medidas = [], naMedida } = {}) {
+function montar(t, { por = {}, slides = SLIDES, defeitos = () => [], motor = 'claude', limites, naImagem, baixar = baixarFalso(), caixa = () => null, medidas = [], naMedida, visual = 'estilo', fatos = null, comFotos = true } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ofc-montagem-')); t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const store = new FichasStore(dir); store.garantirPastas(); fs.mkdirSync(store.pasta(id)); salvarPerfil(store.cerebroDir, PERFIL);
   const estilo = path.join(dir, 'estilo'); fs.cpSync(PRONTO, estilo, { recursive: true }); if (limites) { const a = path.join(estilo, 'estilo.json'); fs.writeFileSync(a, JSON.stringify({ ...JSON.parse(fs.readFileSync(a, 'utf8')), limites })); }
   const config = { motor, claude: { command: 'x', prefixArgs: [] } }, fotos = new Fotos({ dados: dir, config: { ...config, motor: 'codex' } });
-  for (let i = 1; i <= 3; i++) { const p = path.join(dir, 'x.png'); fs.writeFileSync(p, fazerPNG(20, 20, () => [i, 9, 9])); fotos.guardar(p, `${i}.png`); fotos.descrever(`f${i}`, `Foto número ${i}`); }
+  for (let i = 1; comFotos && i <= 3; i++) { const p = path.join(dir, 'x.png'); fs.writeFileSync(p, fazerPNG(20, 20, () => [i, 9, 9])); fotos.guardar(p, `${i}.png`); fotos.descrever(`f${i}`, `Foto número ${i}`); }
   const pedidos = [], run = async ({ args, entrada: prompt }) => {
     const marca = /^CARROSSEL: (\w+)/.exec(prompt)[1], n = pedidos.filter(p => p.marca === marca).length; pedidos.push({ marca, prompt, args });
     const l = por[marca] || [{ slides: [], problemas: [] }], r = l[Math.min(n, l.length - 1)]; if (r instanceof Error) throw r; return { text: typeof r === 'string' ? r : JSON.stringify(r) };
   };
   const renderizar = async ({ estilo: e, slides: l, fixos, posicoes, total, pastaSaida, signal }) => { const medindo = path.basename(pastaSaida) === '.caixas'; if (medindo) { medidas.push(l.map(x => x.id)); naMedida?.(); } else naImagem?.(); signal?.throwIfAborted(); fs.mkdirSync(pastaSaida, { recursive: true }); return l.map((x, i) => { const d = digital(x, { estilo: e, fixos, posicao: posicoes[i], total }); fs.writeFileSync(path.join(pastaSaida, `${d}.png`), 'x'); fs.writeFileSync(path.join(pastaSaida, `${d}.json`), JSON.stringify({ defeitos: defeitos(x) })); return { id: x.id, digital: d, defeitos: [], caixa: medindo ? caixa(x) ?? [500, 500] : null }; }); };
   const desenhista = { padrao: () => ({ id: 'e1', versao: 1, nome: 'Meu', pasta: estilo }) }, cs = new Carrosseis({ store, desenhista, fotos, marca: new Marca(dir), cerebroDir: store.cerebroDir, renderizar }); t.after(() => cs.pararTudo());
-  cs.criar(id, { de: 'tema', texto: 'Organizar 12 tarefas', objetivo: 'ensinar', chamada: { para: 'seguir', palavra: '' } }); cs.guardar(id, c => { c.slides = cs.comIds(c, slides); c.mudados = null; });
+  cs.criar(id, { de: 'tema', texto: 'Organizar 12 tarefas', objetivo: 'ensinar', chamada: { para: 'seguir', palavra: '' }, visual }); if (fatos) cs.guardarFatos(id, fatos); cs.guardar(id, c => { c.slides = cs.comIds(c, slides); c.mudados = null; });
   const andou = [], args = { ficha: criarCarrossel({ id, tema: 'x' }), carrosseis: cs, desenhista, fotos, cerebroDir: store.cerebroDir, modelos: [], config, signal: new AbortController().signal, run, baixar, aoAndar: x => andou.push(x) };
   return { dir, cs, fotos, args, pedidos, andou, baixar, medidas, pasta: cs.pasta(id), pedido: marca => pedidos.findLast(p => p.marca === marca), marcas: () => pedidos.map(p => p.marca), slide: x => cs.ler(id).slides.find(y => y.id === x), rodar: extra => rodarMontagem({ ...args, ...extra }) };
 }
@@ -156,10 +156,28 @@ test('se medir o espaço falhar, a busca segue sem saber o tamanho', async t => 
 const DEZ = [SLIDES[0], ...Array.from({ length: 8 }, (_, i) => s('frase', { frase: `Frase ${i}` })), SLIDES[4]], TODAS = 'abcdef0123';
 // Five different pictures for each of the ten slides: https://a.example/12 → the first one of the second slide.
 const cheio = () => { const casos = {}, l = DEZ.map((_, i) => [`s${i + 1}`, ...[1, 2, 3, 4, 5].map(n => { const e = de('a', `${i}${n}`); casos[e] = { arquivo: `web-${`${TODAS[i]}${n}`.repeat(6)}.png` }; return e; })]); return { por: { BUSCAR: [busca(...l)] }, slides: DEZ, baixar: baixarFalso(casos) }; };
-test('na arte vão no máximo 3 imagens por slide e 20 no total, a capa primeiro e as melhores antes', async t => {
+test('na arte vão no máximo 20 imagens, divididas em rodadas: a melhor de cada slide antes da segunda de qualquer um', async t => {
   const m = montar(t, cheio()), tempos = {}; await m.rodar({ run: async a => { tempos[/^CARROSSEL: (\w+)/.exec(a.entrada)[1]] = a.timeout; return m.args.run(a); } });
-  const l = [...m.pedido('ARTE').prompt.matchAll(/^- (s\d+): web-(\w\d)/gm)].map(x => `${x[1]} ${x[2]}`); assert.equal(l.length, 20); assert.deepEqual(l.slice(0, 4), ['s1 a1', 's1 a2', 's1 a3', 's2 b1']); assert.deepEqual(l.slice(-3), ['s6 f3', 's7 01', 's7 02']);
+  const l = [...m.pedido('ARTE').prompt.matchAll(/^- (s\d+): web-(\w\d)/gm)].map(x => `${x[1]} ${x[2]}`); assert.equal(l.length, 20); assert.deepEqual(l, DEZ.flatMap((_, i) => [1, 2].map(n => `s${i + 1} ${TODAS[i]}${n}`)));
   assert.equal(tempos.ARTE, 15 * 60_000); assert.equal(tempos.OLHAR, 10 * 60_000);
+  const n = montar(t, { ...cheio(), slides: [...DEZ.slice(0, 4), SLIDES[4]] }); await n.rodar(); assert.equal([...n.pedido('ARTE').prompt.matchAll(/^- (s\d+): web-/gm)].length, 15, 'nunca mais de 3 por slide');
+});
+test('a conferência também só recebe 20 imagens da internet, em rodadas', async t => {
+  const m = montar(t, cheio()), todas = DEZ.map((_, i) => [`s${i + 1}`, ...[1, 2, 3].map(n => `web-${`${TODAS[i]}${n}`.repeat(6)}`)]); await m.rodar(); // the art chose none
+  m.cs.guardar(id, c => { for (const [s, ...refs] of todas) { for (const r of refs) c.daWeb[r] = { arquivo: `${r}.png`, largura: 1600, altura: 2000, pagina: 'https://a.example/', titulo: '' }; c.slides.find(x => x.id === s).opcoes = refs; } c.feito = c.feito.filter(x => !/^(olhar|corrigir)/.test(x)); });
+  for (const [, ...refs] of todas) for (const r of refs) fs.writeFileSync(path.join(m.pasta, 'imagens', `${r}.png`), 'x'); await m.rodar();
+  const l = [...m.pedido('OLHAR').prompt.matchAll(/^- (s\d+): web-(\w\d)/gm)].map(x => `${x[1]} ${x[2]}`); assert.deepEqual(l, DEZ.flatMap((_, i) => [1, 2].map(n => `s${i + 1} ${TODAS[i]}${n}`)));
+});
+test('a conferência que demorou ou ficou pesada demais dá lugar à medição, com o aviso, e não é pedida outra vez', async t => {
+  t.mock.method(console, 'error', () => {});
+  for (const e of [new Error('O Claude demorou mais de 600 s.'), new Error('Request too large (max 32MB)'), Object.assign(new Error('Reached maximum number of turns'), { subtype: 'error_max_turns' })]) {
+    const m = montar(t, { slides: SLIDES, defeitos: x => (x.id === 's2' && x.campos.frase === 'Dois' ? [{ codigo: 'cortado', campo: 'frase', motivo: 'A frase não coube no slide.' }] : []), por: { OLHAR: [e], CORRIGIR: [{ slides: [{ id: 's2', campos: { frase: 'Curta' } }] }] } }); await m.rodar();
+    assert.deepEqual(m.marcas(), ['BUSCAR', 'ARTE', 'OLHAR', 'CORRIGIR', 'REVISAR'], e.message); assert.equal(m.slide('s2').campos.frase, 'Curta', 'o que a medição achou continua sendo resolvido'); assert.match(m.cs.ler(id).recado, /só pela medição/); assert.equal(m.cs.ler(id).medicao.chamadas, 5); assert.equal(m.cs.pendente(id), false);
+  }
+});
+test('a imagem que o slide tem agora vem primeiro na lista, dentro do limite', async t => {
+  const m = montar(t, { por: { BUSCAR: [busca(['s2', de('a')]), busca(['s2', de('b'), de('c'), de('d')])], ARTE: [arte(['s2', WA]), { slides: [] }] } }); await m.rodar(); m.cs.guardar(id, c => Object.assign(c, { feito: [], mudados: [], paraArte: [{ slide: 's2', nota: 'outra imagem' }] }));
+  await m.rodar({ ficha: { ...m.args.ficha, pedidoNosSlides: { texto: 'outra imagem no 2', slides: ['s2'] } } }); assert.deepEqual([...m.pedido('ARTE').prompt.matchAll(/^- s2: (web-\w+)/gm)].map(x => x[1]), [WA, WB, WC]);
 });
 test('sem imagem pra abrir, a arte fica nos 10 minutos', async t => { for (const motor of ['claude', 'codex']) { const m = montar(t, { motor, por: motor === 'codex' ? { BUSCAR: [busca(['s1', de('a')])] } : {} }); let tempo; await m.rodar({ run: async a => { if (/CARROSSEL: ARTE/.test(a.entrada)) tempo = a.timeout; return m.args.run(a); } }); assert.equal(tempo, 10 * 60_000); } });
 test('a arte que não deu conta das imagens é pedida mais uma vez sem elas, com recado', async t => {
@@ -223,4 +241,58 @@ test('candidatas que já vieram com o carrossel somam com as achadas', async t =
 test('carrossel da 0.8.0 que parou depois da arte continua dali, sem buscar', async t => {
   const m = montar(t); m.cs.guardar(id, c => { delete c.daWeb; delete c.candidatas; c.feito = ['encurtar', 'arte']; }); await m.rodar(); assert.deepEqual(m.marcas(), ['OLHAR']);
   const n = montar(t); n.cs.guardar(id, c => { delete c.daWeb; delete c.candidatas; }); await n.rodar(); assert.deepEqual(n.marcas(), ['BUSCAR', 'ARTE', 'OLHAR']); assert.equal(n.cs.pendente(id), false);
+});
+
+// ---- the Tweet
+const tw = texto => s('tweet', { texto }), TWEETS = [tw('Uma dona de padaria perdeu **metade dos pedidos**.'), tw('Dois'), tw('Três'), tw('Quatro'), tw('Cinco'), tw('Seis'), tw('**Siga** o perfil')];
+const FATOS = { achou: true, historia: 'Uma padaria trocou o balcão pela encomenda.', fatos: [{ fato: 'A padaria vendeu 300 bolos.', link: 'https://jornal.example.com/1', pagina: 'Jornal' }], motivo: null, chamadas: 1 };
+const comTweet = (t, resto = {}) => montar(t, { visual: 'tweet', slides: TWEETS, fatos: FATOS, ...resto }), entra = (...l) => ({ slides: l.map(([sl, imagens, opcoes, ajustes]) => ({ id: sl, imagens, ...(opcoes && { opcoes }), ...(ajustes && { ajustes }) })) });
+const noSlide = (m, x) => [m.slide(x).imagem?.fotoId ?? null, m.slide(x).segunda?.fotoId ?? null];
+test('Tweet: monta sem estilo nenhum, com uma ou duas imagens por slide, sem medir espaço nem falar de cor, tamanho ou desenho', async t => {
+  const m = comTweet(t, { por: { BUSCAR: [busca(['s1', de('a'), de('b')], ['s3', de('c')])], ARTE: [entra(['s1', [WA, 'f1'], [WB], { enquadramento: { x: 50, y: 20 } }], ['s3', [WC]], ['s4', ['f2']])] } }); await m.rodar({ desenhista: { padrao: () => null } });
+  assert.deepEqual(m.marcas(), ['BUSCAR', 'ARTE', 'OLHAR']); assert.deepEqual(m.medidas, []); assert.deepEqual(noSlide(m, 's1'), [WA, 'f1']); assert.deepEqual(m.slide('s1').opcoes, [WA, 'f1', WB]); assert.equal(m.slide('s1').ajustes.enquadramento.y, 20); assert.deepEqual(noSlide(m, 's3'), [WC, null]); assert.deepEqual(noSlide(m, 's4'), ['f2', null]);
+  assert.equal(m.cs.ler(id).estilo, null); assert.equal(m.cs.ler(id).recado, null); assert.equal(m.cs.pendente(id), false);
+  const [b, a, o] = ['BUSCAR', 'ARTE', 'OLHAR'].map(x => m.pedido(x).prompt); for (const p of [a, o]) assert.doesNotMatch(p, /svg|"titulo"|"cor"|alinhamento|combinaç|"maior"|desenho/i);
+  assert.match(a, /primeiro slide sempre ganha imagem, uma ou duas/); assert.match(a, /de 2 a 4/); assert.match(a, /último, que é a chamada, nunca/); assert.match(b, /primeiro slide sempre/); assert.match(b, /300 bolos/); assert.doesNotMatch(b, /"id":"s7"/, 'a chamada não ganha imagem'); assert.doesNotMatch(b, /jornal\.example/);
+  assert.match(o, /- s1: web-aaaaaaaaaaaa e f1/); assert.match(o, /300 bolos/); assert.equal(ferramentas(m.pedido('OLHAR')), 'Read'); for (const { prompt } of m.pedidos) assert.doesNotMatch(prompt, /Ana Souza|ana@example/);
+});
+test('Tweet: imagem de 500 px só entra em par; sozinha, a partir de 800', async t => {
+  const baixar = baixarFalso({ [de('a')]: { largura: 500, altura: 700 }, [de('b')]: { largura: 799, altura: 700 } }), por = ARTE => ({ BUSCAR: [busca(['s1', de('a'), de('b'), de('c')])], ARTE: [ARTE] });
+  const par = comTweet(t, { baixar, por: por(entra(['s1', [WA, WB]])) }); await par.rodar(); assert.deepEqual(noSlide(par, 's1'), [WA, WB]); assert.equal(baixar.pedidos[0].larguraMinima, 500); assert.match(par.pedido('ARTE').prompt, new RegExp(`${WA}, \\./imagens/${WA}\\.png, 500 × 700 px \\(só em par\\)`)); assert.doesNotMatch(par.pedido('ARTE').prompt, new RegExp(`${WC}.*só em par\\)`));
+  const so = comTweet(t, { baixar, por: por(entra(['s1', [WA], [WC]])) }); await so.rodar(); assert.deepEqual(noSlide(so, 's1'), [WC, null], 'a reserva que serve toma o lugar');
+  const nada = comTweet(t, { baixar, por: por(entra(['s1', [WB]])) }); await nada.rodar(); assert.deepEqual(noSlide(nada, 's1'), [null, null]);
+  const metade = comTweet(t, { baixar, por: por(entra(['s1', ['web-ffffffffffff', WC]])) }); await metade.rodar(); assert.deepEqual(noSlide(metade, 's1'), [WC, null], 'faltou uma do par: a outra vai inteira');
+});
+test('Tweet: a chamada fica sem imagem, no máximo 4 dos outros ganham, e nenhuma se repete', async t => {
+  const m = comTweet(t, { por: { ARTE: [entra(['s1', ['f1']], ['s7', ['f2']], ['s2', ['f1', 'f3']])] } }); await m.rodar(); assert.deepEqual(noSlide(m, 's7'), [null, null]); assert.deepEqual(noSlide(m, 's2'), ['f3', null]);
+  const letras = 'abcdef', n = comTweet(t, { por: { BUSCAR: [busca(...[...letras].map((l, i) => [`s${i + 1}`, de(l)]))], ARTE: [entra(...[...letras].map((l, i) => [`s${i + 1}`, [`web-${l.repeat(12)}`]]))] } }); await n.rodar();
+  assert.deepEqual(['s1', 's2', 's3', 's4', 's5', 's6'].map(x => !!n.slide(x).imagem), [true, true, true, true, true, false]);
+});
+test('Tweet: a capa sem imagem ganha recado; sem nada pra escolher, a arte nem é pedida', async t => {
+  const m = comTweet(t, { comFotos: false }); await m.rodar(); assert.deepEqual(m.marcas(), ['BUSCAR', 'OLHAR']); assert.match(m.cs.ler(id).recado, /primeiro slide ficou sem imagem/); assert.equal(m.cs.ler(id).medicao.chamadas, 2);
+  const n = comTweet(t, { por: { ARTE: [entra(['s3', ['f1']])] } }); await n.rodar(); assert.match(n.cs.ler(id).recado, /primeiro slide ficou sem imagem/);
+});
+test('Tweet: o texto é encurtado uma vez, depois da arte, e só onde não cabe', async t => {
+  const longo = 'palavra '.repeat(38).trim(), curto = 'Agora **cabe**', m = comTweet(t, { slides: TWEETS.with(1, tw(longo)).with(2, tw(longo)).with(3, tw(longo.repeat(2))), por: { ARTE: [entra(['s1', ['f1']], ['s2', ['f2']])], ENCURTAR: [{ slides: [{ id: 's2', campos: { texto: curto } }, { id: 's4', campos: { texto: curto } }] }] } }); await m.rodar();
+  assert.deepEqual(m.marcas(), ['BUSCAR', 'ARTE', 'ENCURTAR', 'REVISAR', 'OLHAR']); const { prompt } = m.pedido('ENCURTAR'); assert.match(prompt, /^Slides pra mexer: s2, s4$/m, 's3 tem o mesmo texto, sem imagem, e cabe'); assert.match(prompt, /s2, texto: 63 letras a mais/); assert.match(prompt, /Têm imagem agora: s1, s2/); assert.match(prompt, /300 bolos/);
+  assert.equal(m.slide('s2').campos.texto, curto); assert.equal(m.slide('s3').campos.texto, longo); assert.ok(m.slide('s2').imagem); assert.deepEqual(m.cs.avisos(id), {});
+});
+test('Tweet: o que não coube na foto do slide volta pro Roteiro como texto', async t => {
+  const m = comTweet(t, { defeitos: x => (x.campos.texto === 'Três' ? [{ codigo: 'cortado', campo: 'texto', motivo: 'O texto não coube com a imagem.' }] : []), por: { ARTE: [entra(['s1', ['f1']])], CORRIGIR: [{ slides: [{ id: 's3', campos: { texto: 'Tri' } }] }] } }); await m.rodar(); assert.equal(m.slide('s3').campos.texto, 'Tri'); assert.match(m.pedido('CORRIGIR').prompt, /não coube com a imagem/);
+});
+test('Tweet: na conferência dá pra trocar, tirar uma do par ou tirar tudo; imagem nova só onde o texto cabe', async t => {
+  const problema = (slide, imagens) => ({ slide, de: 'arte', motivo: 'Não combina.', imagens }), base = { BUSCAR: [busca(['s1', de('a'), de('b')])], ARTE: [entra(['s1', [WA, 'f1'], [WB]], ['s2', ['f2']])] };
+  const m = comTweet(t, { slides: TWEETS.with(2, tw('palavra '.repeat(38))), por: { ...base, OLHAR: [{ problemas: [problema('s1', [WB]), problema('s2', []), problema('s3', ['f3'])] }, { problemas: [] }] } }); await m.rodar(); assert.deepEqual(noSlide(m, 's1'), [WB, null]); assert.deepEqual(noSlide(m, 's2'), [null, null]); assert.deepEqual(noSlide(m, 's3'), [null, null]);
+  const n = comTweet(t, { por: { ...base, OLHAR: [{ problemas: [{ ...problema('s1'), ajustes: { enquadramentoDaSegunda: { x: 10 }, cor: 3, titulo: 'maior' } }] }, { problemas: [] }] } }); await n.rodar(); assert.deepEqual(noSlide(n, 's1'), [WA, 'f1']); assert.equal(n.slide('s1').ajustes.enquadramentoDaSegunda.x, 10); assert.equal(n.slide('s1').ajustes.cor, 0);
+});
+test('Tweet: desenho que o Claude mandar é ignorado; lista que não serve não tira a imagem', async t => {
+  const m = comTweet(t, { por: { ARTE: [{ slides: [{ id: 's1', imagens: ['f1'] }, { id: 's2', desenho: QUADRADO, ajustes: { desenho: QUADRADO, cor: 1 } }] }], OLHAR: [{ problemas: [{ slide: 's1', de: 'arte', motivo: 'x', imagens: ['f99'] }] }] } }); await m.rodar(); assert.equal(m.slide('s2').desenho, null); assert.equal(m.slide('s2').ajustes.cor, 0); assert.deepEqual(noSlide(m, 's1'), ['f1', null]);
+});
+test('Tweet: pedido por escrito mexe só no slide com nota, e nele vale até a chamada', async t => {
+  const m = comTweet(t, { por: { ARTE: [entra(['s1', ['f1']]), entra(['s7', ['f2']], ['s3', ['f3']])] } }); await m.rodar(); m.cs.guardar(id, c => Object.assign(c, { feito: [], mudados: [], paraArte: [{ slide: 's7', nota: 'põe a minha foto' }] }));
+  await m.rodar({ ficha: { ...m.args.ficha, pedidoNosSlides: { texto: 'põe a minha foto no último', slides: ['s7'] } } }); assert.deepEqual(noSlide(m, 's7'), ['f2', null]); assert.deepEqual(noSlide(m, 's3'), [null, null]); const { prompt } = m.pedido('ARTE'); assert.match(prompt, /s7: põe a minha foto/); assert.doesNotMatch(prompt, /de 2 a 4/); assert.match(prompt, /"id":"s7","imagens":\[\]/);
+});
+test('Tweet: fechou depois da arte, continua no encurtar; agente que não enxerga também monta', async t => {
+  const m = comTweet(t, { slides: TWEETS.with(1, tw('q'.repeat(300))), por: { ARTE: [entra(['s1', ['f1']], ['s2', ['f2']])], ENCURTAR: [new Error('caiu'), { slides: [{ id: 's2', campos: { texto: 'Curto' } }] }] } }); await assert.rejects(m.rodar(), /caiu/); await m.rodar(); assert.deepEqual(m.marcas(), ['BUSCAR', 'ARTE', 'ENCURTAR', 'ENCURTAR', 'REVISAR', 'OLHAR']);
+  const n = comTweet(t, { motor: 'codex', por: { BUSCAR: [busca(['s1', de('a')])], ARTE: [entra(['s1', [WA]])] } }); await n.rodar(); assert.deepEqual(noSlide(n, 's1'), [WA, null]); assert.match(n.pedido('ARTE').prompt, /não consegue abrir/); assert.match(n.cs.ler(id).recado, /Abra cada imagem/);
 });

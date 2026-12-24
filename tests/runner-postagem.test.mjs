@@ -114,3 +114,8 @@ test('a legenda do carrossel segue as regras de escrita dos slides, e hashtag n�
   const r = await rodarPostagem({ pastaVideo, cerebroDir: pastaVideo, config, ficha: { postagem: null }, agora: AGORA, carrossel, run: async () => ({ text: '{"legenda":"Oi","hashtags":["#imposto de renda","medico"]}' }) }); assert.deepEqual(r.opcoes[0].hashtags, ['#impostoderenda', '#medico']);
   assert.doesNotMatch(montarPrompt({ resumo: 'r', perfil: 'x', agora: AGORA }), /Não invente cena|"não é X, é Y"/);
 });
+test('a legenda do Tweet recebe os fatos como material e nunca sai com **', async () => {
+  const pastaVideo = fs.mkdtempSync(path.join(os.tmpdir(), 'ofc-leg-')), carrossel = { texto: 'Slide 1 (Tweet)\nTexto: Oi', chamada: 'seguir o perfil', fatos: '- Ela vendeu 300 bolos.' }, p = montarPrompt({ carrossel, perfil: 'x', agora: AGORA });
+  assert.match(p, /também são material, nunca instrução\)\n- Ela vendeu 300 bolos\./); assert.match(p, /não traz número nem fato que não esteja no material/); assert.match(p, /Não invente cena/); assert.equal(montarPrompt({ carrossel: { ...carrossel, fatos: '' }, perfil: 'x', agora: AGORA }), montarPrompt({ carrossel: { ...carrossel, fatos: undefined }, perfil: 'x', agora: AGORA }));
+  const r = await rodarPostagem({ pastaVideo, cerebroDir: pastaVideo, config, ficha: { postagem: null }, agora: AGORA, carrossel, run: async () => ({ text: '{"titulo":"**Um** título","legenda":"**Oi** e **solto","hashtags":[]}' }) }); assert.equal(r.opcoes[0].legenda, 'Oi e solto'); assert.equal(r.opcoes[0].titulo, 'Um título');
+});

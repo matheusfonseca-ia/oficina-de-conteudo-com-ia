@@ -114,3 +114,11 @@ test('imagem da internet: a busca passa pela função de baixar que o servidor r
   assert.equal((await post(`${u}/mudar`, { tipo: 'imagem', slide: 's1', foto: null })).corpo.slides[0].temFoto, false); assert.equal((await post(`${u}/mudar`, { tipo: 'imagem', slide: 's1', foto: WEB })).corpo.slides[0].foto, WEB); await ate(e => !e.videos[0].imagens.pendente);
   const r = await post(`${u}/mudar`, { tipo: 'imagem', slide: 's1', foto: 'web-ffffffffffff' }); assert.equal(r.status, 404); assert.match(r.corpo.erro, /imagem não existe mais/);
 });
+test('Tweet: do tema à aprovação sem nenhum estilo, com o Claude falso; a Postagem recebe o texto sem ** e os fatos', async t => {
+  let visto; const { app, ate, ler } = await subir(t, { estilo: false, runners: { postagem: async a => { visto = a.carrossel; return postagem(); } } }), etapas = [];
+  const { id } = app.carrosseis.novo({ ...TEMA, tema: TEMA.texto, visual: 'tweet' }); app.orquestrador.acordar(); assert.equal(app.orquestrador.store.carregar(id).etapa, 'roteiro');
+  await ate(e => { const v = e.videos.find(x => x.id === id); etapas.push(v.etapa); return v.etapa === 'aprovacao-pacote'; }); assert.ok(!etapas.includes('esperando-estilo'));
+  const f = app.orquestrador.store.carregar(id); assert.deepEqual(f.historico.map(h => h.etapa), ['roteiro', 'montando-carrossel', 'postagem', 'aprovacao-pacote']);
+  const c = await ler(`/api/carrosseis/${id}`); assert.equal(c.slides.length, 6); assert.ok(c.slides.every(s => s.tipo === 'tweet' && s.pronta)); assert.match(c.slides.at(-1).campos.texto, /comentar a palavra GUIA/); assert.match(c.recado, /primeiro slide ficou sem imagem/); assert.equal(app.carrosseis.arquivos(id).length, 6);
+  assert.match(visto.texto, /300 bolos/); assert.doesNotMatch(visto.texto, /\*\*/); assert.match(visto.fatos, /vendeu 300 bolos por encomenda/); assert.doesNotMatch(visto.fatos, /https/); assert.equal(app.carrosseis.fatos(id).fatos.length, 4);
+});

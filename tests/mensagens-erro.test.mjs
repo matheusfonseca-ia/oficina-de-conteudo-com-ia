@@ -26,6 +26,8 @@ test('mensagem desconhecida (ou já nossa) passa sem mudar', () => {
   assert.equal(mensagemAmigavel(undefined), '');
 });
 
+test('529 dentro de outro número não é serviço instável', () => { for (const m of ['O pedido tinha 15290 tokens.', 'req_0115293']) { assert.equal(tipoDoErro(new Error(m)), null); assert.equal(mensagemAmigavel(m), m); } assert.equal(tipoDoErro(new Error('HTTP 529')), 'instavel'); });
+
 test('demora demais (ou o computador dormiu no meio) diz o que fazer', () => {
   for (const bruto of ['O Claude demorou mais de 300 s.', 'O OpenCode demorou mais de 300 s.']) {
     const m = mensagemAmigavel(bruto);

@@ -70,6 +70,13 @@ test('endereço que usa # como caminho fica inteiro', async () => {
   const links = ['https://app.example.com/#/materia/1', 'https://app.example.com/#!/materia/2', 'https://app.example.com/a#secao', 'https://app.example.com/b#'];
   const { r } = await depois([achada(links.map((link, i) => fato(i, { link })))])(); assert.deepEqual(r.fatos.map(f => f.link), [links[0], links[1], 'https://app.example.com/a', 'https://app.example.com/b']);
 });
+test('no site que usa # como caminho, abrir uma página não prova outra', async () => {
+  const link = n => `https://app.example.com/#/materia/${n}`, l = [1, 2, 3, 4].map(n => fato(n, { link: link(n) })), abertas = (...ns) => ns.map(n => abriu(link(n)));
+  assert.equal((await depois([usou(achada(l), ...abertas(1, 1, 1, 1))])()).r.achou, false); assert.equal((await depois([usou(achada(l), ...abertas(1, 2, 3), abriu(`${link(4)}/`))])()).r.achou, true);
+  const hashbang = l.map((f, i) => ({ ...f, link: `https://app.example.com/#!materia-${i}` })); assert.equal((await depois([usou(achada(hashbang), abriu(hashbang[0].link))])()).r.achou, false);
+  const raiz = fatos(4).map(f => ({ ...f, link: 'https://app.example.com/' })); assert.equal((await depois([usou(achada(raiz), abriu('https://app.example.com/#/'))])()).r.achou, true, 'só "#/" é a mesma página');
+});
+test('o pedido manda a história em uma linha copiar o número como está no fato', async () => { const { pedidos } = await depois(['nada'])(); assert.match(pedidos[0].entrada, /Escreva cada número exatamente como está no fato/); });
 test('fato repetido conta uma vez; fatos diferentes da mesma página ficam', async () => {
   const l = [fato(1), fato(1, { fato: 'FATO  número 1', link: 'https://outro.example.com/x' }), fato(2, { link: fato(1).link }), fato(3, { link: fato(1).link })];
   const tres = (await depois([achada(l)])()).r; assert.equal(tres.achou, false, 'com o repetido seriam quatro'); assert.equal((await depois([achada([...l, fato(4)])])()).r.fatos.length, 4);
