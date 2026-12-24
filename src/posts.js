@@ -1,7 +1,7 @@
 // The room of Postagem: a folder for each post and, inside it, one caption at a time (the Postagem writes three) to
 // approve, change or refuse. What is on screen is the chosen one. Where and when to post comes right below.
 import { api } from './api.js';
-import { avisosDosSlides, cliqueNoCarrossel, doCarrossel, guardarDigitado, iniciarCarrossel, pintarCarrossel } from './carrossel.js';
+import { avisosDosSlides, cliqueNoCarrossel, doCarrossel, guardarDigitado, imagensFalharam, iniciarCarrossel, pintarCarrossel } from './carrossel.js';
 import { esperaNaPostagem, mudandoSlides, temFalha } from '../lib/esperando.mjs';
 import { comoEditarDeNovo, ehCarrossel, salaDaEtapa, textoDaEspera } from '../lib/ficha.mjs';
 import { escolhidaDaPostagem, opcoesDaPostagem } from '../lib/postagem.mjs';
@@ -50,6 +50,17 @@ function doVideo(v) {
     <div class="acoes"><a class="botao" download href="${base}/final.mp4">Baixar vídeo</a><button data-acao="assistir">Ver maior</button>${comoEditarDeNovo(v).refazer ? '' : '<button data-acao="editar-de-novo">Editar de novo</button>'}</div>`;
 }
 
+// The buttons of the bar take turns in the same place ("Aprovar", then "Já postei"): the one that just arrived waits a moment before
+// it answers, so the second click of who approved does not go on by itself. It looks the same meanwhile.
+const DESCANSO = 600;
+let naBarra = { id: null, acao: '' }, ate = 0;
+function descansar(el, v) {
+  const b = el.querySelector('.barra-do-post button'), acao = b?.dataset.acao || b?.dataset.post || '', falta = () => ate - performance.now();
+  if (naBarra.id !== v?.id) ate = 0; else if (acao && acao !== naBarra.acao) ate = performance.now() + DESCANSO;
+  naBarra = { id: v?.id, acao };
+  if (b && falta() > 0) { b.ariaDisabled = 'true'; setTimeout(() => { b.ariaDisabled = null; }, falta()); }
+}
+
 function doPost(s, v, pfm) {
   const carrossel = ehCarrossel(v), mudando = mudandoSlides(v), mexer = v.etapa === 'aprovacao-pacote' && parado(v), todas = opcoesDaPostagem(v.postagem), escolhida = escolhidaDaPostagem(v.postagem);
   // Out of the approval only the chosen one matters (the others stay in the ficha).
@@ -81,7 +92,7 @@ function doPost(s, v, pfm) {
   // The bar at the bottom: the one thing to do now, always in view. While a change is being written, that is the thing to do.
   const mudandoAqui = s.modificando.has(`${v.id}/${vista}`) || s.modificando.has(`slides-${v.id}`), legenda = `<b>Legenda ${todas[Number(vista)]?.numero}</b>`, daBarra = (recado, botao) => `<span>${recado}</span>${botao}`;
   const barra = v.etapa === 'pronto-pra-postar' && parado(v) ? daBarra(naHora(v) ? '<b class="hora">Hora de postar!</b>' : 'Postou? Avise aqui.', '<button class="forte" data-acao="postado">Já postei</button>')
-    : !mexer || mudandoAqui ? '' : !cartoes.length ? daBarra('Falta uma legenda pra aprovar.', '<button class="forte" data-post="ir-pras-outras">Pedir outras legendas</button>')
+    : !mexer || mudandoAqui || (carrossel && imagensFalharam(v)) ? '' : !cartoes.length ? daBarra('Falta uma legenda pra aprovar.', '<button class="forte" data-post="ir-pras-outras">Pedir outras legendas</button>')
     : daBarra(carrossel ? `Os slides e a ${legenda}` : `Vai com a ${legenda}`, pfm ? barraPublicar(v) : `<button class="forte" data-acao="aprovar"${carrossel ? ' data-trava' : ''}>Aprovar</button>`);
   // Pieces, each redrawn on its own: a new caption does not touch the video. data-opcao: which caption the approval is about.
   return `<div class="post" data-id="${esc(v.id)}"><div class="rolagem"><div data-parte="topo">${voltar(v.tema || v.id, resumoDoPost(v))}</div><div class="post-lados${carrossel ? ' de-slides' : ''}"><div class="post-midia" data-parte="midia">${slides}</div>
@@ -107,7 +118,7 @@ export function iniciarPosts() {
   const evento = async (id, ev) => { await guardarDigitado(id); return api.post(`/api/videos/${encodeURIComponent(id)}/evento`, ev); };
   const oPost = () => window.ESC.ultimoEstado?.videos.find(x => x.id === s.aberta);
   const s = criarSecao('postagem', { html, tem: temPost, colunas: true,
-    depois: el => { const v = oPost(); pintarPublicar(el, v); pintarCarrossel(el, v); if (s.vendo(v?.id)) tirarAvisoDe(v.id); },
+    depois: el => { const v = oPost(); pintarPublicar(el, v); pintarCarrossel(el, v); descansar(el, v); if (s.vendo(v?.id)) tirarAvisoDe(v.id); },
     // The caption on screen is the chosen one: the copy button of the other sections and a reload agree with it.
     aoTrocar(_, opcao) { const v = oPost(); if (v?.etapa === 'aprovacao-pacote' && parado(v)) evento(v.id, { tipo: 'escolheu-legenda', opcao: Number(opcao) }).catch(err => console.warn('legenda:', err.message)); },
     clique(d, b) {

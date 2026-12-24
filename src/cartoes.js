@@ -124,9 +124,11 @@ export function criarSecao(secao, { html, clique, tem, colunas = false, depois =
     finally { if (btn) btn.disabled = false; }
   };
   guardarRascunhos(el);
+  // Enter held down presses the button once, and not whatever takes its place.
+  el.addEventListener('keydown', e => { if (e.repeat && e.key === 'Enter' && e.target.matches('button')) e.preventDefault(); });
   el.addEventListener('compositionstart', () => { compondo = true; }); el.addEventListener('compositionend', () => { compondo = false; });
   el.addEventListener('click', e => {
-    const b = e.target.closest('button'); if (!b || b.disabled) return;
+    const b = e.target.closest('button'); if (!b || b.disabled || b.ariaDisabled === 'true') return;
     const d = b.dataset; clicado = b;
     if (b.matches('.pasta')) daPasta = `[data-pasta="${CSS.escape(d.pasta)}"]`;
     // The fields that were open close with Voltar, and not with the window: what was being written is still there.

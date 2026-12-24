@@ -18,6 +18,7 @@ const naTela = new Map(), ultimas = new Map(), digitados = new Map(); // carouse
 let relogio = null, salvando = null;
 
 export const travado = v => ehCarrossel(v) && (dados?.id !== v.id || dados.pendente || !!dados.erro || digitados.size > 0 || !!salvando);
+export const imagensFalharam = v => dados?.id === v.id && !!dados.erro; // "Tentar de novo" is what there is to do
 const slideAtual = () => dados?.slides.find(x => x.id === naTela.get(dados.id)) || dados?.slides[0];
 const chaveDo = (slide, campo) => `slide-${dados.id}-${slide}-${campo}`;
 

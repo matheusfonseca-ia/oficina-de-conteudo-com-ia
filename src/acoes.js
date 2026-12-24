@@ -26,8 +26,18 @@ export async function copiarLegenda(btn, opcao) {
 }
 
 const EVENTOS = { postado: 'postado', tentar: 'tentar-de-novo', 'voltar-pra-aprovacao': 'voltar-pra-aprovacao', 'voltar-pra-edicao': 'voltar-pra-edicao' };
+// A double click whose second half lands on another button, one that showed up under the mouse, is not a decision. Only what goes
+// on without asking and has no way back is held.
+const SEM_VOLTA = ['aprovar', 'aprovar-estilo', 'publicar', 'postado', 'postar-na-mao', 'tentar-rede', 'pular-postagem', 'pular-pesquisa'], PRESSA = 600;
+let rajada = null; // clicks in a row on the same point: what the first one was on
+if (typeof document !== 'undefined') document.addEventListener('click', e => {
+  const quando = performance.now(), segue = rajada && quando - rajada.quando < PRESSA && Math.hypot(e.clientX - rajada.x, e.clientY - rajada.y) < 12;
+  if (e.detail) rajada = { quando, x: e.clientX, y: e.clientY, em: segue ? rajada.em : e.target.closest?.('button')?.dataset.acao, segue }; else rajada = null; // the keyboard
+}, true);
+const semQuerer = acao => SEM_VOLTA.includes(acao) && !!rajada?.segue && rajada.em !== acao;
 const LIMPAM = ['revisar', 'aprovar', 'aprovar-estilo', 'publicar', 'referencia', 'sem-referencia']; // what was being typed there is done
 export async function agir(btn) {
+  if (semQuerer(btn.dataset.acao)) return;
   const el = btn.parentElement.closest('[data-id]'), id = el.dataset.id, base = `/api/videos/${encodeURIComponent(id)}`;
   const v = window.ESC.ultimoEstado.videos.find(x => x.id === id), acao = btn.dataset.acao;
   const evento = ev => api.post(base + '/evento', ev), daTela = btn.closest('[data-opcao]')?.dataset.opcao, opcao = daTela === undefined ? {} : { opcao: Number(daTela) }; // the caption on screen

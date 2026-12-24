@@ -9,13 +9,14 @@ import { abrir, abrirNaSala, captura, estiloPronto, fecharASala, pastaTemporaria
 const dados = pastaTemporaria('aprovacao'), pfm = await iniciarPostForMeFalso();
 Object.assign(process.env, { OFC_POSTFORME_URL: pfm.base, OFC_RELOGIO_MS: '700', OFC_PRAZO_48H_MS: '1500', OFC_PRAZO_7D_MS: '4000' });
 const { app, page, ok, esperar, ate, url, terminar } = await abrir({ dados, viewport: { width: 1280, height: 800 } });
+page.setDefaultTimeout(60_000); // the pictures are really drawn: one took 14.5 s with the computer busy, and here they queue up
 const P = '#sec-postagem', visivel = s => page.locator(s).first().isVisible(), captar = nome => page.screenshot({ path: captura(`fumaca-aprovacao-${nome}`) });
 const chamar = async (caminho, corpo) => { const r = await fetch(url + caminho, corpo === undefined ? {} : { method: 'POST', headers: { 'x-oficina': '1' }, body: JSON.stringify(corpo) }), b = await r.json(); if (!r.ok) throw new Error(b.erro); return b; };
 const etapaDe = (id, etapas, timeout = 90_000) => page.waitForFunction(([i, e]) => e.includes(window.ESC.ultimoEstado?.videos.find(v => v.id === i)?.etapa), [id, [etapas].flat()], { timeout });
 const doServidor = () => chamar(`api/carrosseis/${id}`), imagem = () => page.getAttribute(`${P} .slide-atual img`, 'src');
 const campo = nome => `${P} [data-campo-slide="${nome}"]`, irPro = n => page.click(`${P} .tira [data-slide] >> nth=${n - 1}`);
 // The picture on screen is the one of the server and nothing is still coming out.
-const assentar = () => esperar(async i => { const c = await (await fetch(`/api/carrosseis/${i}`)).json(), img = document.querySelector('#sec-postagem .slide-atual img'), b = document.querySelector('#sec-postagem [data-acao="aprovar"]'); return !c.pendente && b && !b.disabled && img?.complete && img.naturalWidth === 1080 && c.slides.some(s => img.src.includes(`v=${s.digital}`)); }, id);
+const assentar = () => esperar(async i => { const c = await (await fetch(`/api/carrosseis/${i}`)).json(), img = document.querySelector('#sec-postagem .slide-atual img'), b = document.querySelector('#sec-postagem [data-acao="aprovar"]'); return !c.pendente && b && !b.disabled && img?.complete && img.naturalWidth === 1080 && c.slides.some(s => img.src.includes(`v=${s.digital}`)); }, id, 90_000);
 const lerZip = arq => { const b = fs.readFileSync(arq), nomes = []; let p = 0; const arquivos = {}; while (b.readUInt32LE(p) === 0x04034b50) { const t = b.readUInt32LE(p + 18), n = b.readUInt16LE(p + 26), x = b.readUInt16LE(p + 28), nome = b.toString('utf8', p + 30, p + 30 + n); nomes.push(nome); arquivos[nome] = b.subarray(p + 30 + n + x, p + 30 + n + x + t); p += 30 + n + x + t; } return { nomes, arquivos }; };
 const foto = path.join(dados, 'mesa.png'); fs.writeFileSync(foto, escreverPNG(1200, 1500, (x, y) => [40 + (x >> 4), 90 + (y >> 5), 120]));
 const novo = async texto => (await chamar('api/carrosseis', { de: 'tema', texto, objetivo: 'ensinar', chamada: { para: 'seguir' } })).id;
