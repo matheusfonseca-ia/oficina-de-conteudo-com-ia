@@ -146,6 +146,11 @@ test('sem fatos, nenhuma das três legendas conta "o que está nos fatos"', () =
   for (let i = 0; i < 40; i++) assert.ok(!funcoesDasLegendas(`T${i}`, false).some(f => /fatos/.test(f))); assert.ok(Array.from({ length: 40 }, (_, i) => funcoesDasLegendas(`T${i}`)).some(l => l.some(f => /fatos/.test(f))));
   for (let i = 0; i < 20; i++) assert.doesNotMatch(montarPrompt({ carrossel: { ...TWEET, texto: `T${i}`, fatos: '' }, perfil: 'x', agora: AGORA }).split('\n').find(l => /^- As 3 opções/.test(l)), /nos fatos/);
 });
+test('fatos de apoio não são contados como história, nem pra quem escreve a legenda nem pra quem confere', async t => {
+  const apoio = { ...TWEET, temHistoria: false }; for (let i = 0; i < 20; i++) assert.doesNotMatch(montarPrompt({ carrossel: { ...apoio, texto: `T${i}` }, perfil: 'x', agora: AGORA }), /nos fatos e não coube|fatos da história/);
+  const m = legendas(t, { escrever: [{ opcoes: TRES }], conferir: [{ legendas: [] }] }, { carrossel: apoio }); await m.rodar(); for (const { entrada } of m.pedidos) { assert.match(entrada, /## Fatos que ajudam[^\n]*\n- Ela vendeu 300 bolos\./); assert.doesNotMatch(entrada, /[Oo]s fatos da história/); }
+  assert.match(montarPrompt({ carrossel: TWEET, perfil: 'x', agora: AGORA }), /## Os fatos da história/);
+});
 test('título comprido: quem confere escreve um mais curto; se não der, sai com palavras inteiras, sem reticências', async t => {
   t.mock.method(console, 'error', () => {}); const COMPRIDO = 'Ela matava toda planta que comprava e a marca dela recebeu 5 milhões de dólares de investimento', escrever = [{ opcoes: [{ ...TRES[0], titulo: COMPRIDO }, TRES[1], TRES[2]] }], tentar = async (...conferir) => { const m = legendas(t, { escrever, conferir }), r = await m.rodar(); return { m, r, titulo: r.opcoes[0].titulo }; };
   const a = await tentar({ legendas: [{ numero: 1, titulo: 'Ela matava toda planta que comprava. Hoje vende planta' }] }); assert.match(a.m.pedidos[1].entrada, /## Título comprido: 1\nCabem 90 caracteres/); assert.equal(a.titulo, 'Ela matava toda planta que comprava. Hoje vende planta'); assert.equal(a.r.recado, null); assert.equal(a.m.pedidos.length, 2, 'sem chamada a mais');

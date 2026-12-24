@@ -108,11 +108,6 @@ test('agente que não diz o que abriu: vale o formato do link, como não saber e
   const config = { motor: 'codex', agente: { command: process.execPath, prefixArgs: [path.join(import.meta.dirname, 'fixtures', 'agente-falso.mjs')] } };
   const r = await pedir(undefined, { pasta: tmp(t), config }); assert.equal(r.achou, true); assert.deepEqual(r.fatos, fatos(4));
 });
-test('número da história que não está em nenhum fato: pede de novo, dizendo qual', async () => {
-  const l = [fato(1, { fato: 'Ela vendeu 1.500 bolos.' }), ...fatos(3, 2)], ruim = achada(l, { historia: 'Ela vendeu 1500 bolos em 90 dias.' });
-  const { r, pedidos } = await depois([ruim, achada(l, { historia: 'Ela vendeu 1500 bolos.' })])(); assert.equal(r.achou, true); assert.equal(r.chamadas, 2); assert.match(pedidos[1].entrada, /não pôde ser usada: [^\n]*: 90\./);
-  assert.equal((await depois([ruim])()).r.motivo, 'sem-busca');
-});
 test('mais de doze fatos ficam nos doze primeiros', async () => { const { r } = await depois([achada(fatos(15))])(); assert.deepEqual(r.fatos, fatos(12)); });
 test('fatos em texto: só os fatos, porque número de link ou de nome de site não prova número do slide', async () => {
   const { r } = await depois([achada([fato(1, { fato: 'Ela vendeu 300 bolos.', link: 'https://g1.example.com/2019/4567', pagina: 'Canal 24' }), ...['Dois', 'Três', 'Quatro'].map((x, i) => fato(i, { fato: x }))])])(), texto = fatosEmTexto(r);
@@ -128,8 +123,9 @@ test('sem quem, virada ou como não é uma história completa: segue sem ela, se
   for (const k of ['quem', 'virada', 'como']) for (const vazio of [undefined, ' ', 7]) { const { r, pedidos } = await depois([achada(fatos(5), { [k]: vazio })])(); assert.deepEqual([r.achou, r.motivo, r.fatos, pedidos.length], [false, 'nao-achou', [], 1], k); }
   const { r } = await depois([achada(fatos(4), { queria: undefined, obstaculo: '' })])(); assert.equal(r.achou, true); assert.deepEqual([r.queria, r.obstaculo], ['', '']);
 });
-test('número do como, ou de outro pedaço da história, que não está em nenhum fato: pede de novo, dizendo qual', async () => {
-  const { r, pedidos } = await depois([achada(fatos(4), { como: 'Ela anotou por 90 dias.' }), achada(fatos(4))])(); assert.equal(r.chamadas, 2); assert.equal(r.achou, true); assert.match(pedidos[1].entrada, /não pôde ser usada: [^\n]*: 90\./);
+test('número derivado não derruba a história: o que queria e o que atrapalhou saem, o resto fica, e nada é pago de novo', async () => {
+  const l = [fato(1, { fato: 'Em 1960 ela esperou três semanas e fechou a garrafa.' }), fato(2, { fato: 'Em 2013 a garrafa continuava fechada.' }), ...fatos(2, 3)], { r } = await depois([achada(l, { historia: 'Ela fechou a garrafa por 53 anos.', como: 'A garrafa ficou 53 anos na janela.', queria: 'Esperar 53 anos.', obstaculo: 'Esperou 3 semanas.' })])();
+  assert.deepEqual([r.achou, r.motivo, r.chamadas, r.historia, r.como, r.queria, r.obstaculo], [true, null, 1, 'Ela fechou a garrafa por 53 anos.', 'A garrafa ficou 53 anos na janela.', '', 'Esperou 3 semanas.'], 'três semanas e 3 semanas são o mesmo');
 });
 test('não achou história de gente: até três fatos de apoio, só de página aberta, vão com os outros textos', async () => {
   const apoio = { achou: false, candidatas: ['Uma.'], fatosDeApoio: [fato(9, { link: 'sem link' }), ...fatos(4)] }, { r } = await depois([usou(apoio, ...fatos(4).map(f => abriu(f.link)))])();

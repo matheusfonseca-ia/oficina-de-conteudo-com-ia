@@ -27,5 +27,7 @@ test('--so-texto para no roteiro, escreve o texto com a história, as candidatas
 });
 test('--so-texto respeita o teto, e não aceita o que precisa de imagem', t => {
   const base = pasta(t), r = rodar('--pasta', base, '--tweets', '--so-texto', '--so', 'contabilidade', '--teto-dolares', '0.1'); assert.equal(r.status, 1); assert.match(fs.readFileSync(path.join(base, 'resumo.md'), 'utf8'), /não foi pedido, porque o gasto passou do teto/); assert.deepEqual(fs.readdirSync(path.join(base, 'prontos', 'contabilidade')).length, 1);
+  const comImagens = pasta(t), anotar = a => { fs.mkdirSync(path.join(comImagens, 'plantas'), { recursive: true }); fs.writeFileSync(path.join(comImagens, 'plantas', 'aceite.json'), JSON.stringify(a)); };
+  for (const a of [{ carrosseis: [{ chave: 'tweets-1', id: 'x', ms: 5 }] }, { carrosseis: [{ chave: 'tweets-1', id: 'x', ms: null }] }, { estilo: { id: 'e1' }, carrosseis: [] }]) { anotar(a); const x = rodar('--pasta', comImagens, '--tweets', '--so-texto', '--so', 'contabilidade'); assert.equal(x.status, 2, JSON.stringify(a)); assert.match(x.stderr, /já tem uma rodada com imagens/); }
   for (const args of [['--so-texto'], ['--so-texto', '--tweets', '--trocas'], ['--so-texto', '--tweets', '--video']]) { const x = rodar('--pasta', base, ...args); assert.equal(x.status, 2, args.join(' ')); assert.match(x.stderr, /--so-texto/); }
 });

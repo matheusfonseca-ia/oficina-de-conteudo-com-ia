@@ -91,7 +91,10 @@ async function aceite() {
 
   let base = path.resolve(opcao('--pasta') || fs.mkdtempSync(path.join(os.tmpdir(), 'ofc-aceite-')));
   if (['.oficina-de-conteudo', '.maquina-de-edicao', '.claude'].some(d => `${base}${path.sep}`.startsWith(path.join(os.homedir(), d) + path.sep))) desistir('Escolha outra --pasta: essa é a dos dados de verdade.');
-  if (!soTexto && nomes.some(n => lerJSON(path.join(base, n, 'aceite.json'), null)?.carrosseis?.some(c => c.texto && !c.ms))) desistir('Essa pasta é de uma rodada só de texto (--so-texto). Escolha outra --pasta pra rodada com imagens.');
+  // A folder is of one kind or of the other, whoever is in it. (`texto`: the ones made before `soTexto` was written down.)
+  const deAntes = nomes.map(n => lerJSON(path.join(base, n, 'aceite.json'), null)).filter(Boolean), carrosseisDeAntes = deAntes.flatMap(a => a.carrosseis || []), deTexto = carrosseisDeAntes.some(c => (c.soTexto || c.texto) && !c.ms);
+  if (!soTexto && deTexto) desistir('Essa pasta é de uma rodada só de texto (--so-texto). Escolha outra --pasta pra rodada com imagens.');
+  if (soTexto && (deAntes.some(a => a.estilo || a.referencia) || carrosseisDeAntes.some(c => c.ms) || (carrosseisDeAntes.length > 0 && !deTexto))) desistir('Essa pasta já tem uma rodada com imagens. Escolha outra --pasta pro --so-texto.');
   fs.mkdirSync(base, { recursive: true }); base = fs.realpathSync(base); console.log(`Resultados em ${base}`); // the real path: the counter compares it with the folder of each call
   const skills = path.join(base, 'skills'); fs.rmSync(path.join(skills, MOTOR), { recursive: true, force: true }); fs.cpSync(path.join(RAIZ, 'motor', MOTOR), path.join(skills, MOTOR), { recursive: true });
   if (falso) { Object.assign(process.env, { OFC_TEST_CARROSSEL: BUSCA_FALSA, OFC_TEST_DOLARES: '0.05' }); if (dono.referencia) prints ||= lerPrints(printsFalsos(path.join(base, 'prints-falsos'))); }
@@ -155,7 +158,7 @@ async function aceite() {
     async function pedirUm(item) {
       if (!podePedir(nome, `o carrossel ${item.chave}`)) return;
       const corpo = item.corpo(), { id } = await pedir('POST', '/api/carrosseis', corpo); let i = andamento.carrosseis.findIndex(c => c.chave === item.chave); if (i < 0) i = andamento.carrosseis.length;
-      andamento.carrosseis[i] = { chave: item.chave, pasta: `${i + 1}-${item.tipo}`, id, objetivo: corpo.objetivo, de: corpo.de, visual: visualDo(item), inicio: Date.now(), ms: null, passos: [] }; anotar();
+      andamento.carrosseis[i] = { chave: item.chave, pasta: `${i + 1}-${item.tipo}`, id, objetivo: corpo.objetivo, de: corpo.de, visual: visualDo(item), ...(soTexto && { soTexto }), inicio: Date.now(), ms: null, passos: [] }; anotar();
     }
 
     // Follows the work until nothing is moving: asks for what is in `fila`, approves the style, tries again once what stops (the second time it stays as an error).
