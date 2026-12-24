@@ -13,7 +13,8 @@ const quieta = q => q.waitForFunction(() => window.ESC.parada()), pronta = async
 const trocar = q => q.evaluate(() => document.querySelector('#ver-tema').click()); // under a window the mouse does not get there
 const claro = q => q.evaluate(() => document.body.classList.contains('claro')), texto = q => q.innerText('#ver-tema');
 // Every material of the scene and its colour; `partes`: the ones that change with the mode.
-const cena = q => q.evaluate(() => { const todos = {}, partes = {}; window.ESC.cena.traverse(o => { for (const m of [o.material].flat()) if (m) todos[m.uuid] = m.color ? m.color.toArray() : []; if (o.isMesh && o.userData.part) (partes[o.userData.part] ||= []).push(`#${o.material.color.getHexString()}`); }); return { todos, partes }; });
+const cena = q => q.evaluate(() => { const todos = {}, partes = {}; window.ESC.cena.traverse(o => { for (const m of [o.material].flat()) if (m) todos[m.uuid] = [m.color, m.emissive].flatMap(c => (c ? c.toArray() : [])).concat(o.userData.dept === 'domo' ? [] : m.opacity); // the dome pulses by itself
+    if (o.isMesh && o.userData.part) (partes[o.userData.part] ||= []).push(`#${o.material.color.getHexString()}`); }); return { todos, partes }; });
 // The same materials with the same colours. The fade of a focus never ends to the last decimal.
 const igual = (a, b) => { const k = Object.keys(a.todos); return k.length === Object.keys(b.todos).length && k.every(m => b.todos[m]?.length === a.todos[m].length && a.todos[m].every((x, i) => Math.abs(x - b.todos[m][i]) < 0.002)); };
 const apagada = q => q.waitForFunction(() => { const cor = () => { let c = ''; window.ESC.cena.traverse(o => { if (o.isMesh && o.userData.part) c += o.material.color.toArray().map(x => x.toFixed(4)).join(); }); return c; }, agora = cor(), antes = window.__cor; window.__cor = agora; return agora === antes; }, null, { polling: 400 }); // the fade ended
@@ -39,6 +40,15 @@ try {
   ok(igual(await cena(p), noFoco), 'vinte trocas depois, os mesmos materiais com as mesmas cores'); ok(await gl(p) === criados, `e nada novo na placa de vídeo (${criados})`);
   await trocar(p); await p.evaluate(() => window.ESC.visaoGeral()); await quieta(p); await apagada(p); ok(igual(await cena(p), clara), 'trocou com a sala em foco e saiu: a cena clara fica inteira, sem cor do outro modo');
   await p.evaluate(() => window.ESC.entrar('roteiro')); await p.waitForTimeout(120); await trocar(p); await p.waitForTimeout(60); await p.evaluate(() => window.ESC.visaoGeral()); await quieta(p); await apagada(p); ok(igual(await cena(p), escura), 'e no meio do escurecimento também');
+
+  // Out of focus is towards the page. The wall of the Edição gets no sun: seen from the boss, it was the heaviest thing on the light screen.
+  await trocar(p); await p.evaluate(() => window.ESC.entrar('cerebro')); await quieta(p); await apagada(p);
+  const parede = async () => { const foto = (await p.screenshot()).toString('base64'); return p.evaluate(async src => {
+    let muro = null; window.ESC.salas.edicao.decor.traverse(o => { if (!o.isMesh) return; o.geometry.computeBoundingBox(); const t = o.geometry.boundingBox; if (!muro && t.max.x - t.min.x > 13.5) muro = o; });
+    const V = window.ESC.salas.edicao.centro.constructor, t = muro.geometry.boundingBox, [x, y] = window.ESC.toScreen(muro.localToWorld(new V(t.min.x + 1, t.max.y * 0.9, t.max.z))), i = new Image(); i.src = `data:image/png;base64,${src}`; await i.decode();
+    const c = document.createElement('canvas'); c.width = innerWidth; c.height = innerHeight; const k = c.getContext('2d'); k.drawImage(i, 0, 0, innerWidth, innerHeight); return [...k.getImageData(Math.round(x), Math.round(y), 1, 1).data].slice(0, 3); }, foto); };
+  const noClaro = await parede(); ok(Math.min(...noClaro) > 200, `no claro, a sala fora de foco fica quase da cor da página (${noClaro})`); await captar(p, 'chefe-claro');
+  await trocar(p); await apagada(p); const noEscuro = await parede(); ok(Math.max(...noEscuro) < 90, `e no escuro ela escurece (${noEscuro})`); await p.evaluate(() => window.ESC.visaoGeral()); await quieta(p); await apagada(p);
 
   passo = 'prévia tocando';
   await abrirNaSala(p, 'edicao', id); await p.click('#sec-edicao [data-acao="previa"]'); await p.waitForSelector('#previa.aberta video'); await p.fill('#previa textarea', 'legenda maior'); await p.evaluate(() => { document.querySelector('#previa textarea').setSelectionRange(3, 7); });

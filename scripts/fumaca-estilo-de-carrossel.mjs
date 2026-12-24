@@ -5,7 +5,7 @@ import path from 'node:path';
 import { FONTES } from '../lib/pagina-de-slides.mjs';
 import { escreverPNG } from '../lib/png.mjs';
 import { renderFalso } from '../tests/fixtures/carrossel.mjs';
-import { abrir, abrirNaSala, captura, pastaTemporaria } from './comum.mjs';
+import { abrir, abrirNaSala, captura, escolherArquivo, pastaTemporaria } from './comum.mjs';
 
 const dados = pastaTemporaria('estilo');
 const { app, page, ok, esperar, ate, url, terminar } = await abrir({ dados });
@@ -37,15 +37,15 @@ try {
   for (const [i, cor] of ['#112233', '#ddeeff', '#445566'].entries()) { await page.click(`${E} [data-carrossel="nova-cor"]`); await page.fill(`${E} [data-cor="${i + 1}"]`, cor); await marcaSalva(`m.cores.length === ${i + 2}`); await page.waitForSelector(`${E} [data-cor="${i + 1}"][value="${cor}"]`); }
   ok(!(await page.locator(`${E} [data-carrossel="nova-cor"]`).count()), 'até quatro cores');
   await page.click(`${E} [data-tirar-cor="2"]`); await marcaSalva('m.cores.join() === "#b3361b,#112233,#445566"'); ok(true, 'dá pra tirar uma cor');
-  await page.click(`${E} label:has([data-fonte="playfair"])`); await marcaSalva('m.fonte === "playfair"'); await page.waitForSelector(`${E} [data-fonte="playfair"][checked]`); // the attribute comes with the repaint: before it, a file would go to a field about to be replaced
+  await page.click(`${E} label:has([data-fonte="playfair"])`); await marcaSalva('m.fonte === "playfair"');
   ok(await page.evaluate(async () => { await document.fonts.ready; return [...document.fonts].some(f => /ofc-playfair/.test(f.family) && f.status === 'loaded'); }), 'cada fonte aparece desenhada com ela mesma');
-  await page.setInputFiles(`${E} [data-arquivo-fonte]`, FONTES[0].arquivo); await marcaSalva('m.fonte === "minha"'); await ate(page.waitForSelector(`${E} [data-fonte="minha"]:checked`), 'mandou a própria fonte, ela fica escolhida');
-  await page.setInputFiles(`${E} [data-arquivo-logo]`, logo); await ate(page.waitForSelector(`${E} .logo-da-marca`), 'o logo aparece');
-  await page.setInputFiles(`${E} [data-arquivo-logo]`, heic); await ate(page.waitForSelector('#aviso:has-text("JPG, PNG ou WEBP")'), 'logo em formato errado diz qual serve');
+  await escolherArquivo(page, `${E} [data-arquivo="fonte"]`, FONTES[0].arquivo); await marcaSalva('m.fonte === "minha"'); await ate(page.waitForSelector(`${E} [data-fonte="minha"]:checked`), 'mandou a própria fonte, ela fica escolhida');
+  await escolherArquivo(page, `${E} [data-arquivo="logo"]`, logo); await ate(page.waitForSelector(`${E} .logo-da-marca`), 'o logo aparece');
+  await escolherArquivo(page, `${E} [data-arquivo="logo"]`, heic); await ate(page.waitForSelector('#aviso:has-text("JPG, PNG ou WEBP")'), 'logo em formato errado diz qual serve');
   await captar('marca');
 
   passo = 'fotos';
-  await page.setInputFiles(`${E} [data-arquivos-fotos]`, [heic, foto]); await page.waitForSelector(`${E} .fotos [data-foto]`);
+  await escolherArquivo(page, `${E} [data-arquivo="fotos"]`, [heic, foto]); await page.waitForSelector(`${E} .fotos [data-foto]`);
   ok(/praia\.jpg.*iPhone.*JPG/s.test(await page.innerText(`${E} .fotos-recusadas`)), 'foto do iPhone (HEIC) é recusada com o motivo, e as outras entram');
   await page.click(`${E} .fotos [data-foto]`); await page.waitForFunction(() => /Mesa/.test(document.querySelector('#sec-edicao .foto-aberta textarea')?.value || ''));
   ok(true, 'a descrição que o Claude fez aparece pra corrigir');

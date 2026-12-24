@@ -134,12 +134,12 @@
   .linha b { font-size: 14px; overflow-wrap: anywhere; } .linha small { font-size: 13px; color: var(--grey); } .linha .barra { margin: 2px 0 0; }
   .o-que { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--grey); } .o-que .selo-ideia { flex-shrink: 0; } .o-que .falta { color: var(--ink); } .o-que .erro { margin: 0; }
   .guardados { margin-top: 16px; }
-  button, a.botao, label.botao {
+  button, a.botao {
     font: 600 13px var(--ui); border-radius: 7px; border: 1px solid var(--linha-botao); background: var(--surface-soft); color: var(--ink);
     padding: 9px 12px; cursor: pointer; text-decoration: none; display: inline-block;
   }
-  button:hover, a.botao:hover, label.botao:hover { border-color: color-mix(in srgb, var(--traco) 35%, transparent); }
-  button.forte, label.botao.forte { background: var(--ink); color: var(--cream); border-color: var(--ink); }
+  button:hover, a.botao:hover { border-color: color-mix(in srgb, var(--traco) 35%, transparent); }
+  button.forte { background: var(--ink); color: var(--cream); border-color: var(--ink); }
   button:disabled { opacity: var(--desligado); cursor: default; }
   .grupo { font: 700 13px var(--ui); letter-spacing: .04em; color: var(--grey); margin: 16px 0 8px; text-transform: uppercase; }
   .grupo button { margin-left: 10px; text-transform: none; letter-spacing: 0; font-size: 13px; padding: 5px 9px; }
@@ -410,7 +410,7 @@
   .logo-da-marca { display: block; max-width: 100%; max-height: 70px; padding: 8px; border-radius: 8px; background: repeating-conic-gradient(var(--xadrez-a) 0 25%, var(--xadrez-b) 0 50%) 0 0 / 16px 16px; }
   .grade-de-fotos { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-top: 12px; } .grade-de-fotos button { position: relative; padding: 0; aspect-ratio: 4 / 5; overflow: hidden; border-radius: 8px; background: var(--poco); } .grade-de-fotos img { width: 100%; height: 100%; object-fit: cover; display: block; } .grade-de-fotos .aqui { outline: 2px solid var(--realce); outline-offset: 1px; }
   .grade-de-fotos i { position: absolute; inset: auto 0 0; padding: 4px 3px; font: 600 11px var(--ui); color: var(--ambar-na-foto); background: color-mix(in srgb, var(--foto) 86%, transparent); }
-  .foto-aberta label { display: block; font-size: 13px; color: var(--grey); margin-top: 12px; } .fotos-recusadas { margin-top: 10px; line-height: 1.5; overflow-wrap: anywhere; } .botao.ocupado { opacity: .6; cursor: default; }
+  .foto-aberta label { display: block; font-size: 13px; color: var(--grey); margin-top: 12px; } .fotos-recusadas { margin-top: 10px; line-height: 1.5; overflow-wrap: anywhere; } button.ocupado { opacity: .6; cursor: default; }
   .slide-exemplo { display: block; width: 100%; aspect-ratio: 4 / 5; border-radius: 10px; background: var(--poco); margin-bottom: 10px; }
   /* the final screen of a carousel */
   .moldura { position: relative; aspect-ratio: 4 / 5; border-radius: 10px; overflow: hidden; background: var(--poco); } .moldura img { width: 100%; height: 100%; display: block; } .saindo img { opacity: .35; } .moldura span { position: absolute; inset: 0; display: grid; place-items: center; font-size: 13px; font-weight: 600; }

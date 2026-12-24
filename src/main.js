@@ -315,19 +315,29 @@ const volumes = Object.entries(LAYOUT).flatMap(([k, L]) => {
   return partes;
 });
 
-/* ---------- focus dim: unfocused rooms genuinely darken in-scene (Oficina main.js 280–314) ---------- */
+/* ---------- focus dim: the other rooms go back towards the page (Oficina main.js 280–314) ----------
+   On the dark page that is darker, as in the Oficina. On the light one it is a mist of the colour of the page over them: a paler material is
+   not enough, because what gets no sun (the walls) stays dark whatever its colour is. The mist is the glow of the twin; a picture (a screen,
+   a board) has none and goes transparent instead, over its own frame. */
 let focusDimTarget = 0, focusDim = 0, temaClaro = false;
-const dimSwapped = [];
-const dimCache = new Map(); // material → its twin that darkens
+const NEVOA = 0.74, PAGINA = new THREE.Color(0xfdfff8); // how much of the page is over them; --cream of the light page
+const dimSwapped = [], nevoa = new THREE.Color();
+const dimCache = new Map(); // material → its twin
 function dimTwin(m) {
-  if (!dimCache.has(m)) { const d = m.clone(); d.userData = { baseColor: new THREE.Color(), dimColor: new THREE.Color() }; dimCache.set(m, d); coresDoGemeo(m, d); }
+  if (!dimCache.has(m)) {
+    const d = m.clone(); d.userData = { baseColor: new THREE.Color(), dimColor: new THREE.Color(), dimGlow: new THREE.Color(), dimOpacity: 1 };
+    if (m.map) d.transparent = true; // from the start: turning it on later would be another shader
+    dimCache.set(m, d); coresDoGemeo(m, d);
+  }
   return dimCache.get(m);
 }
 function coresDoGemeo(m, d) {
-  const l = (m.color.r + m.color.g + m.color.b) / 3;
-  d.userData.baseColor.copy(m.color);
-  // Away from the eye is towards the page: darker on the dark one (as in the Oficina), paler on the light one.
-  if (temaClaro) d.userData.dimColor.setRGB(l * 0.30 + 0.42, l * 0.30 + 0.42, l * 0.30 + 0.39); else d.userData.dimColor.setRGB(l * 0.40 + 0.10, l * 0.40 + 0.10, l * 0.38 + 0.09);
+  const u = d.userData, l = (m.color.r + m.color.g + m.color.b) / 3;
+  u.baseColor.copy(m.color); if (m.emissive) u.dimGlow.copy(m.emissive); u.dimOpacity = m.opacity;
+  if (!temaClaro) return void u.dimColor.setRGB(l * 0.40 + 0.10, l * 0.40 + 0.10, l * 0.38 + 0.09);
+  if (m.map) { u.dimColor.copy(m.color); u.dimOpacity = m.opacity * (1 - NEVOA); return; }
+  u.dimColor.setScalar(l * (1 - NEVOA));
+  if (m.emissive) u.dimGlow.multiplyScalar(1 - NEVOA).add(nevoa.copy(PAGINA).multiplyScalar(NEVOA / m.emissiveIntensity)); else u.dimColor.add(nevoa.copy(PAGINA).multiplyScalar(NEVOA));
 }
 function applySceneDim(deptKey) {
   restoreSceneDim();
@@ -346,8 +356,11 @@ function restoreSceneDim() {
 function tickDim(dt) {
   focusDim += (focusDimTarget - focusDim) * (1 - Math.exp(-dt * 5));
   if (focusDimTarget === 0 && focusDim < 0.02 && dimSwapped.length) restoreSceneDim();
-  for (const m of dimCache.values())
-    m.color.copy(m.userData.baseColor).lerp(m.userData.dimColor, focusDim);
+  for (const [m, d] of dimCache) {
+    const u = d.userData; d.color.copy(u.baseColor).lerp(u.dimColor, focusDim);
+    d.emissive?.copy(m.emissive).lerp(u.dimGlow, focusDim);
+    d.opacity = m.opacity + (u.dimOpacity - m.opacity) * focusDim;
+  }
 }
 
 /* ---------- dark and light (Oficina main.js 545–571) ----------

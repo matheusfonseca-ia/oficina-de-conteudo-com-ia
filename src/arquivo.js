@@ -1,0 +1,23 @@
+// Choosing a file. The window of the system can stay open for minutes while the state goes on being read and the screen redrawn: an
+// <input> drawn with the rest would be replaced, and the file chosen would arrive at nobody. So what is drawn is a button, and the input
+// is made on the click, out of everything that is redrawn. What the file is for is decided on the click too, never by what is on the
+// screen when it arrives.
+import { avisar, esc } from './util.js';
+
+const campos = {};
+// `alvo(button)`: what the file is for. `sumiu(alvo)`: when it arrives, the name of what is not there any more (the file is not sent), or null.
+export const campoDeArquivo = (nome, { aceita, varios = false, alvo = () => null, sumiu = () => null, enviar }) => { campos[nome] = { aceita, varios, alvo, sumiu, enviar }; };
+export const botaoDeArquivo = (nome, texto, { classe = '', ocupado = false } = {}) => `<button type="button" class="${classe}${ocupado ? ' ocupado' : ''}" data-arquivo="${nome}" data-foco="arquivo-${nome}"${ocupado ? ' aria-disabled="true"' : ''}>${esc(texto)}</button>`;
+
+let escolha = null; // Safari may not tell when the window is closed without a file: the next click takes the old one away
+addEventListener('click', e => {
+  const b = e.target.closest?.('[data-arquivo]'); if (!b || b.disabled || b.ariaDisabled === 'true') return;
+  const c = campos[b.dataset.arquivo], alvo = c.alvo(b), input = document.createElement('input');
+  escolha?.remove(); escolha = input; Object.assign(input, { type: 'file', accept: c.aceita, multiple: c.varios, hidden: true });
+  input.addEventListener('cancel', () => input.remove());
+  input.addEventListener('change', () => {
+    const arquivos = [...input.files], sumiu = arquivos.length ? c.sumiu(alvo) : null; input.remove(); if (!arquivos.length) return;
+    if (sumiu) avisar(`${sumiu} O arquivo não foi enviado.`); else c.enviar(arquivos, alvo);
+  });
+  document.body.append(input); input.click();
+});

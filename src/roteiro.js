@@ -6,12 +6,13 @@ import { textoDaEspera } from '../lib/ficha.mjs';
 import { aoAbrirItem } from './janela.js';
 import { ajuste, blocoDeErro, comecarPor, duas, folha, grupo, leitura, nadaAberto, pastaDoVideo, pastas, pularPostagem, trabalho, trilha, voltar } from './cartoes.js';
 import { criarSalaComIdeias, detalheDosRoteiros, idsDosRoteiros, ligarRoteiro, listaDosRoteiros, mostrarNosRoteiros, soNaLista } from './ideias.js';
+import { botaoDeArquivo, campoDeArquivo } from './arquivo.js';
 import { comAviso, esc } from './util.js';
 
 const oRoteiro = v => folha(v.roteiro) + (v.referencia ? `<div class="etapa">Inspirado em: ${esc(v.referencia.titulo)}</div>` : '');
 const paraAprovar = v => leitura(oRoteiro(v), `<button class="forte largo" data-acao="aprovar">Aprovar roteiro</button><button class="largo" data-acao="aprovar-estilo">Aprovar e usar como estilo</button><div class="etapa">Como estilo, os próximos roteiros saem parecidos com este.</div>
   <hr><div class="titulo-bloco">Quer mudar algo?</div>${ajuste(v, 'Ex.: gancho mais forte, mais curto')}<button class="largo" data-acao="revisar">Pedir ajuste</button><hr><button class="largo" data-acao="ler">Ler em tela cheia</button>${pularPostagem(v)}`);
-const enviar = '<label class="botao forte largo">Enviar gravação<input type="file" accept="video/*" data-acao="enviar-bruto" hidden></label>';
+const enviar = botaoDeArquivo('gravacao', 'Enviar gravação', { classe: 'forte largo' });
 const paraGravar = v => (v.roteiro ? leitura(oRoteiro(v), `<div class="titulo-bloco">Agora é com você</div><div class="etapa">Grave o vídeo lendo o roteiro e mande o arquivo aqui.</div>${enviar}<hr><button class="largo" data-acao="ler">Ler pra gravar</button>${pularPostagem(v)}`)
   : `<div class="ficha"><div class="etapa">Grave o vídeo e mande o arquivo aqui.</div><div class="acoes">${enviar}</div></div>${pularPostagem(v)}`);
 function doVideo(v) {
@@ -37,10 +38,9 @@ export function iniciarRoteiro() {
   const s = criarSalaComIdeias('roteiro', { html, colunas: true });
   ligarRoteiro(s);
   aoAbrirItem('roteiro', mostrarNosRoteiros);
-  s.el.addEventListener('change', async e => {
-    const input = e.target.closest('input[data-acao="enviar-bruto"]'); if (!input) return;
-    const f = input.files[0], { id } = input.closest('[data-id]').dataset; input.value = '';
-    if (f) try { await comAviso(f.name, () => api.uploadBruto(id, f)); } catch (err) { alert(err.message); }
-  });
+  const achar = id => window.ESC.ultimoEstado.videos.find(x => x.id === id);
+  campoDeArquivo('gravacao', { aceita: 'video/*', alvo: b => { const { id } = b.closest('[data-id]').dataset; return { id, nome: achar(id)?.tema || id }; },
+    sumiu({ id, nome }) { const v = achar(id); return v?.etapa === 'aguardando-gravacao' && !v.trabalhando ? null : `“${nome}” não está mais esperando gravação.`; },
+    async enviar([f], { id }) { try { await comAviso(f.name, () => api.uploadBruto(id, f)); } catch (err) { alert(err.message); } } });
   return s;
 }

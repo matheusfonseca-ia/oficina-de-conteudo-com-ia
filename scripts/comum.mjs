@@ -43,6 +43,11 @@ export async function abrirNaSala(page, sala, item = null) {
   await page.click(naLista); await page.waitForFunction(naTela, [sec, item]);
 }
 export const fecharASala = async page => { if (await page.locator('#sala.aberta').count()) await page.click('#sala-fechar'); };
+// Clicks on `onde` and chooses in the window of the system, like a person. `arquivos`: what to choose or a function, for what happens while that window is open.
+export async function escolherArquivo(p, onde, arquivos) {
+  const [escolha] = await Promise.all([p.waitForEvent('filechooser', { timeout: 10_000 }), p.click(onde)]);
+  await escolha.setFiles(typeof arquivos === 'function' ? await arquivos() : arquivos);
+}
 // Opens a style of the gallery, or uses one, like a person: a click that comes right after the screen changed by itself does not count
 // (telaQueMuda in src/acoes.js), and then they click again.
 // `apareceu`: a selector that says it worked. Without it: the window opened or, for a button of its own, closed (or tells how it went).

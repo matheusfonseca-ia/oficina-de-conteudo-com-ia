@@ -1,6 +1,7 @@
 // The carousel styles, inside the room of Edição: the student's brand and photos, the eight example slides of each style and
 // what to do with them. The brand saves itself; it only goes into the next style that is drawn.
 import { api } from './api.js';
+import { botaoDeArquivo, campoDeArquivo } from './arquivo.js';
 import { TIPOS } from '../lib/carrossel.mjs';
 import { campo, comBarra, decisao, grupo, leitor, pastas, voltar } from './cartoes.js';
 import { avisar, esc, esquecer, preencherRascunho, rascunho } from './util.js';
@@ -27,9 +28,9 @@ function daMarca() {
   return `<div class="ficha marca"><h3>Sua marca</h3><div class="etapa">Preencha o que tiver. O que faltar, a Edição propõe a partir do seu perfil.</div>
     <div class="titulo-campo">Cores</div>${cores.map(cor).join('')}${cores.length < MAX_CORES ? `<button data-carrossel="nova-cor">${cores.length ? 'Mais uma cor' : 'Escolher uma cor'}</button>` : ''}
     <div class="titulo-campo">Fonte dos títulos</div><div class="fontes">${fonte('', 'A Edição escolhe')}${fontes.map(f => fonte(f.id, f.nome)).join('')}${marca.minhaFonte ? fonte('minha', 'A sua fonte') : ''}</div>
-    <label class="botao">${marca.minhaFonte ? 'Trocar o arquivo da sua fonte' : 'Usar a minha fonte'}<input type="file" accept=".ttf,.otf,.woff2" data-arquivo-fonte hidden></label>
+    ${botaoDeArquivo('fonte', marca.minhaFonte ? 'Trocar o arquivo da sua fonte' : 'Usar a minha fonte', { classe: 'botao' })}
     <div class="titulo-campo">Logo</div>${marca.logo ? `<img class="logo-da-marca" src="/api/marca/logo?v=${esc(versaoDaMarca())}" alt="O seu logo">` : ''}
-    <div class="acoes"><label class="botao">${marca.logo ? 'Trocar o logo' : 'Mandar o logo'}<input type="file" accept="image/*" data-arquivo-logo hidden></label>${marca.logo ? '<button data-carrossel="tirar-logo">Tirar</button>' : ''}</div></div>`;
+    <div class="acoes">${botaoDeArquivo('logo', marca.logo ? 'Trocar o logo' : 'Mandar o logo')}${marca.logo ? '<button data-carrossel="tirar-logo">Tirar</button>' : ''}</div></div>`;
 }
 
 // ---- the photos ----
@@ -42,7 +43,7 @@ function dasFotos() {
   return `<div class="ficha fotos"><h3>Suas fotos</h3><div class="etapa">${enxerga ? 'O Claude olha cada foto e escreve o que aparece nela, pra saber em que slide usar. Clique numa foto pra corrigir.' : `O agente que você usa não enxerga imagens. Clique em cada foto e escreva o que aparece nela: sem isso, a Oficina não sabe onde usar.${semTexto ? ` Faltam ${semTexto}.` : ''}`}</div>
     ${fotos.length ? `<div class="grade-de-fotos">${fotos.map(mini).join('')}</div>` : ''}${detalhe}
     ${recusadas.length ? `<div class="erro fotos-recusadas" role="alert">${recusadas.map(r => `<div><b>${esc(r.nome)}</b>: ${esc(r.motivo)}</div>`).join('')}</div>` : ''}
-    <div class="acoes"><label class="botao${enviando ? ' ocupado' : ''}">${enviando ? esc(enviando) : 'Mandar fotos'}<input type="file" accept="image/*" multiple data-arquivos-fotos hidden${enviando ? ' disabled' : ''}></label></div></div>`;
+    <div class="acoes">${botaoDeArquivo('fotos', enviando || 'Mandar fotos', { classe: 'botao', ocupado: !!enviando })}</div></div>`;
 }
 
 // ---- a style ----
@@ -150,16 +151,14 @@ export function cliqueNosEstilosDeCarrossel(d, b) {
 export function iniciarEstilosDeCarrossel(secao) {
   s = secao;
   s.el.addEventListener('change', e => {
-    const c = e.target, d = c.dataset, arquivos = c.type === 'file' ? [...c.files] : [];
-    if (c.type === 'file') c.value = '';
+    const c = e.target, d = c.dataset;
     if (d.cor !== undefined) { c.blur(); preencherRascunho(`cor-${d.cor}`, c.value); mudarCor(Number(d.cor), c.value); }
     else if (d.corTexto !== undefined) { if (c.value.trim()) mudarCor(Number(d.corTexto), c.value.trim()); }
     else if (d.fonte !== undefined) salvarMarca({ fonte: d.fonte || null });
-    else if (!arquivos.length) return;
-    else if (d.arquivoFonte !== undefined) fazer(() => api.uploadFonte(arquivos[0]));
-    else if (d.arquivoLogo !== undefined) fazer(() => api.uploadLogo(arquivos[0]));
-    else if (d.arquivosFotos !== undefined) mandarFotos(arquivos);
   });
+  campoDeArquivo('fonte', { aceita: '.ttf,.otf,.woff2', enviar: ([f]) => fazer(() => api.uploadFonte(f)) });
+  campoDeArquivo('logo', { aceita: 'image/*', enviar: ([f]) => fazer(() => api.uploadLogo(f)) });
+  campoDeArquivo('fotos', { aceita: 'image/*', varios: true, enviar: mandarFotos });
   // Enter in a colour: the browser only tells about the change when the field loses the focus.
   s.el.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset?.corTexto !== undefined) { e.preventDefault(); e.target.dispatchEvent(new Event('change', { bubbles: true })); } });
 }

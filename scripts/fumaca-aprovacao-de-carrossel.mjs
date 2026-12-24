@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { escreverPNG } from '../lib/png.mjs';
 import { CHAVE_PFM, iniciarPostForMeFalso } from '../tests/fixtures/postforme-falso.mjs';
-import { abrir, abrirNaSala, captura, estiloPronto, fecharASala, pastaTemporaria } from './comum.mjs';
+import { abrir, abrirNaSala, captura, escolherArquivo, estiloPronto, fecharASala, pastaTemporaria } from './comum.mjs';
 
 const dados = pastaTemporaria('aprovacao'), pfm = await iniciarPostForMeFalso();
 Object.assign(process.env, { OFC_POSTFORME_URL: pfm.base, OFC_RELOGIO_MS: '700', OFC_PRAZO_48H_MS: '1500', OFC_PRAZO_7D_MS: '4000' });
@@ -52,7 +52,7 @@ try {
   await page.waitForSelector(`${P} .aviso-do-slide:has-text("Falta o texto")`); await page.fill(campo('frase'), 'Semana boa começa no domingo.'); await assentar();
 
   passo = 'imagem';
-  await irPro(1); antes = await imagem(); await page.setInputFiles(`${P} [data-foto-do-slide]`, foto); await page.waitForFunction(a => document.querySelector('#sec-postagem .slide-atual img')?.getAttribute('src') !== a, antes); await assentar();
+  await irPro(1); antes = await imagem(); await escolherArquivo(page, `${P} [data-arquivo="foto-do-slide"]`, foto); await page.waitForFunction(a => document.querySelector('#sec-postagem .slide-atual img')?.getAttribute('src') !== a, antes); await assentar();
   ok((await doServidor()).slides[0].foto === 'f1' && (await chamar('api/fotos')).length === 1, 'arquivo novo entra nas suas fotos e já é usado');
   await page.click(`${P} [data-slide-acao="sem-imagem"]`); await assentar(); ok((await doServidor()).slides[0].foto === null, 'dá pra deixar sem imagem');
   await page.click(`${P} [data-slide-acao="ver-fotos"]`); await page.click(`${P} .fotos-pra-escolher [data-usar-foto="f1"]`); await assentar(); ok((await doServidor()).slides[0].foto === 'f1', 'dá pra escolher uma foto da sua coleção');

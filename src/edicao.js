@@ -3,6 +3,7 @@
 // opens on the gallery: one card for each style, taken from the finished videos, that opens to be watched (src/ver-estilo.js) before it
 // is used. The same gallery is in Estilos, where a new one is learned from the link (or the file) of a video the student likes.
 import { api } from './api.js';
+import { botaoDeArquivo, campoDeArquivo } from './arquivo.js';
 import { estiloSaindo, fazendoNaEdicao, itensEsperando, salaDoVideo } from '../lib/esperando.mjs';
 import { textoDaMedia } from '../lib/estimativa.mjs';
 import { ehCarrossel, textoDaEspera } from '../lib/ficha.mjs';
@@ -126,7 +127,7 @@ function novoEstilo(titulo, sobre, forte = false) {
   return `<form class="ficha" data-novo-estilo><h3>${titulo}</h3><div class="etapa">${sobre}</div>
       <input type="text" inputmode="url" data-rascunho="estilo-link" placeholder="Link do vídeo" aria-label="Link do vídeo de referência (Reels, TikTok ou YouTube)" autocomplete="off" spellcheck="false">
       ${sugestoes.length ? `<div class="sugestoes"><small>Das referências do seu perfil:</small>${sugestoes.map(l => `<button type="button" data-sugestao="${esc(l)}">${esc(l.replace(/^https?:\/\/(www\.)?/i, '').slice(0, 34))}</button>`).join('')}</div>` : ''}
-      <div class="acoes"><button data-aprender${forte ? ' class="forte"' : ''}>Aprender este estilo</button><label class="botao">Mandar o arquivo<input type="file" accept="video/*" data-arquivo-estilo hidden></label></div></form>`;
+      <div class="acoes"><button data-aprender${forte ? ' class="forte"' : ''}>Aprender este estilo</button>${botaoDeArquivo('estilo', 'Mandar o arquivo')}</div></form>`;
 }
 // Learning a new one on the side; the gallery on the other.
 function osEstilos() {
@@ -238,10 +239,7 @@ export function iniciarEdicao() {
       const link = rascunho('estilo-link').trim(); if (!link) return avisar('Cole o link do vídeo.');
       fazer(async () => { await api.post('/api/estilos/link', { link }); esquecer('estilo-link'); form.querySelector('input').value = ''; avisar('A Edição vai estudar esse vídeo. Eu aviso quando o estilo estiver pronto.'); }, form.querySelector('[data-aprender]'));
     } });
-  s.el.addEventListener('change', e => {
-    const c = e.target.closest('[data-arquivo-estilo]'), f = c?.files[0]; if (!f) return; c.value = '';
-    comAviso(f.name, () => fazer(() => api.uploadEstilo(f)));
-  });
+  campoDeArquivo('estilo', { aceita: 'video/*', enviar: ([f]) => comAviso(f.name, () => fazer(() => api.uploadEstilo(f))) });
   // A picture wider than tall is shown whole; one that is gone leaves the box.
   s.el.addEventListener('load', e => { if (e.target.matches?.('.capa img')) e.target.classList.toggle('deitada', e.target.naturalWidth > e.target.naturalHeight); }, true);
   s.el.addEventListener('error', e => { if (e.target.matches?.('.capa img')) e.target.remove(); }, true);

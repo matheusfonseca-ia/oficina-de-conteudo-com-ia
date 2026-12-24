@@ -2,6 +2,7 @@
 // them on one side; the texts and the picture of that slide on the other, above the captions. A text saves itself shortly after the last key; every change makes the
 // picture again. While something is still being saved or drawn, nothing can be approved or downloaded.
 import { api } from './api.js';
+import { botaoDeArquivo, campoDeArquivo } from './arquivo.js';
 import { CHAMADAS, MAX_SLIDES, MIN_SLIDES, OBJETIVOS, TIPOS, letras } from '../lib/carrossel.mjs';
 import { mudandoSlides } from '../lib/esperando.mjs';
 import { ehCarrossel, podeDesfazer } from '../lib/ficha.mjs';
@@ -44,7 +45,7 @@ function imagemDo(x) {
   const opcoes = [...new Set([...x.opcoes, ...(x.foto ? [x.foto] : [])])].filter(id => fotos.some(f => f.id === id));
   const mini = id => `<button data-usar-foto="${esc(id)}" class="mini-foto${x.foto === id ? ' aqui' : ''}" aria-pressed="${x.foto === id}" aria-label="${esc(fotos.find(f => f.id === id)?.descricao || 'Foto')}"><img src="/api/fotos/${encodeURIComponent(id)}?v=1" alt="" loading="lazy"></button>`;
   return `<div class="titulo-campo">Imagem</div><div class="imagens-do-slide">${opcoes.map(mini).join('')}${x.desenho || x.desenhoTirado ? botao('desenho', 'Desenho', desenhado) : ''}${botao('sem-imagem', 'Sem imagem', !x.temFoto && !desenhado)}</div>
-    <div class="acoes">${fotos.length ? `<button data-slide-acao="ver-fotos">${escolhendoFoto ? 'Fechar as fotos' : 'Escolher uma foto minha'}</button>` : ''}<label class="botao${enviandoFoto ? ' ocupado' : ''}">${enviandoFoto ? 'Enviando…' : 'Mandar uma foto'}<input type="file" accept="image/*" data-foto-do-slide hidden></label></div>
+    <div class="acoes">${fotos.length ? `<button data-slide-acao="ver-fotos">${escolhendoFoto ? 'Fechar as fotos' : 'Escolher uma foto minha'}</button>` : ''}${botaoDeArquivo('foto-do-slide', enviandoFoto ? 'Enviando…' : 'Mandar uma foto', { classe: 'botao', ocupado: enviandoFoto })}</div>
     ${escolhendoFoto ? `<div class="grade-de-fotos fotos-pra-escolher">${fotos.map(f => mini(f.id)).join('')}</div>` : ''}`;
 }
 function ordemDo(x, i) {
@@ -162,9 +163,13 @@ export function iniciarCarrossel(secao) {
     if (d.alcance) alcance = d.alcance;
     else if (d.trocarEstilo !== undefined && c.value) { const estilo = c.value; c.blur(); if (!await mudar({ tipo: 'estilo', estilo })) c.value = ''; }
     else if (d.novoSlide !== undefined && c.value) { const modelo = c.value, tinha = new Set(dados.slides.map(x => x.id)), depois = slideAtual().id; c.value = ''; c.blur(); if (await mudar({ tipo: 'novo', modelo, depois })) { const novo = dados.slides.find(x => !tinha.has(x.id)); if (novo) naTela.set(dados.id, novo.id); s.desenhar(); } }
-    else if (d.fotoDoSlide !== undefined && c.files[0]) {
-      const f = c.files[0], slide = slideAtual().id; c.value = ''; enviandoFoto = true; s.desenhar();
-      await fazer(async () => { const foto = await api.uploadFoto(f); receber(await api.post(`${cada(dados.id)}/mudar`, { tipo: 'imagem', slide, foto: foto.id })); }); enviandoFoto = false; s.desenhar();
-    }
   });
+  // The slide that was clicked: another one, or another carousel, may be on the screen when the photo arrives.
+  campoDeArquivo('foto-do-slide', { aceita: 'image/*', alvo: () => ({ id: dados.id, slide: slideAtual().id }),
+    sumiu({ id, slide }) { const v = window.ESC.ultimoEstado.videos.find(x => x.id === id);
+      return v?.etapa !== 'aprovacao-pacote' ? 'Esse carrossel não está mais esperando você.' : dados.id === id && !dados.slides.some(x => x.id === slide) ? 'Esse slide não está mais no carrossel.' : null; },
+    async enviar([f], { id, slide }) {
+      enviandoFoto = true; s.desenhar();
+      await fazer(async () => { const foto = await api.uploadFoto(f), d = await api.post(`${cada(id)}/mudar`, { tipo: 'imagem', slide, foto: foto.id }); if (dados.id === id) receber(d); }); enviandoFoto = false; s.desenhar();
+    } });
 }
