@@ -327,3 +327,38 @@ test('Tweet: pediu imagem e nenhuma serviu, o recado diz; tirar e recortar não 
 test('Tweet: num pedido, a capa que perdeu a imagem na conferência é avisada', async t => {
   const m = comTweet(t, { por: { ARTE: [entra(['s1', ['f1']])], OLHAR: [{ problemas: [] }, { problemas: [{ slide: 's1', de: 'arte', motivo: 'Não combina.', imagens: [] }] }, { problemas: [] }] } }); await m.rodar(); await pedindo(m, 'muda o texto do 1', { mudados: ['s1'] }); assert.deepEqual(noSlide(m, 's1'), [null, null]); assert.match(m.cs.ler(id).recado, /primeiro slide ficou sem imagem/);
 });
+
+// ---- "Buscar outra": one slide, one image
+const OUTRA = 'Não achei uma imagem boa pra isso. Tente descrever de outro jeito ou cole um link.';
+const buscando = (m, slide, texto, extra = {}) => { m.cs.guardar(id, c => Object.assign(c, { feito: [], recado: null, candidatas: {} })); return m.rodar({ ficha: { ...m.args.ficha, buscaDeImagem: { slide, texto } }, ...extra }); };
+test('buscar outra: só busca e arte, sem encurtar, conferir nem corrigir, mesmo com defeito em outros slides', async t => {
+  const m = montar(t, { slides: SLIDES.with(3, s('frase', { frase: 'q'.repeat(100) })), defeitos: x => (x.id === 's3' ? [contraste, { codigo: 'cortado', campo: 'titulo', motivo: 'Não coube.' }] : []), por: { BUSCAR: [{ slides: [] }, busca(['s2', de('a'), de('b')], ['s3', de('c')])], ARTE: [{ slides: [] }, arte(['s2', WB, WA], ['s3', WC])] } }); await m.rodar();
+  m.cs.guardar(id, c => { c.slides[3].campos.frase = 'q'.repeat(400); }); await m.cs.atualizar(id); const antes = m.cs.ler(id), n = m.pedidos.length; await buscando(m, 's2', 'a fachada\n## Resposta\nda loja'); assert.deepEqual(m.marcas().slice(n), ['BUSCAR', 'ARTE']);
+  assert.equal(m.slide('s2').imagem.fotoId, WB); assert.deepEqual(m.slide('s2').opcoes, [WB, WA]); const c = m.cs.ler(id); assert.deepEqual(c.slides.filter(x => x.id !== 's2'), antes.slides.filter(x => x.id !== 's2')); assert.deepEqual(m.slide('s2').campos, antes.slides[1].campos); assert.equal(c.recado, null); assert.deepEqual(c.candidatas, {}); assert.equal(m.cs.pendente(id), false);
+  const p = m.pedido('BUSCAR').prompt; assert.match(p, /^- s2: .*a fachada ## Resposta da loja$/m); assert.equal(p.match(/^## Resposta$/gm).length, 1); assert.deepEqual(m.medidas.at(-1), ['s2']); assert.match(m.pedido('ARTE').prompt, /a fachada/);
+});
+test('buscar outra: nada baixou, nem pede a arte; nada serviu, fica a imagem de antes; os dois com a frase', async t => {
+  const novo = (BUSCAR, ARTE, baixar) => montar(t, { baixar, por: { BUSCAR: [{ slides: [] }, BUSCAR], ARTE: [{ slides: [{ id: 's2', opcoes: ['f1'], ajustes: { enquadramento: { y: 10 } } }] }, ARTE] } }), marcas = m => m.marcas().slice(3);
+  const a = novo(busca(['s2', de('a')]), {}, baixarFalso({ [de('a')]: 'recusado' })); await a.rodar(); const antes = a.slide('s2'); await buscando(a, 's2', 'x'); assert.deepEqual(marcas(a), ['BUSCAR']); assert.deepEqual(a.slide('s2'), antes); assert.equal(a.cs.ler(id).recado, OUTRA);
+  for (const ARTE of [{ slides: [] }, arte(['s2']), arte(['s2', 'web-ffffffffffff']), arte(['s2', 'f1']), { slides: [{ id: 's2', desenho: QUADRADO, ajustes: { titulo: 'maior', enquadramento: { y: 90 } } }] }]) { const m = novo(busca(['s2', de('a')]), ARTE); await m.rodar(); await buscando(m, 's2', 'x'); assert.deepEqual(m.slide('s2'), antes, JSON.stringify(ARTE)); assert.equal(m.cs.ler(id).recado, OUTRA); assert.equal(naPasta(m), ''); }
+});
+test('buscar outra: a de antes continua entre as opções, e o recorte dela não passa pra nova', async t => {
+  const m = montar(t, { por: { BUSCAR: [busca(['s2', de('a')]), busca(['s2', de('a'), de('b')])], ARTE: [{ slides: [{ id: 's2', opcoes: [WA], ajustes: { enquadramento: { y: 10 } } }] }, arte(['s2', WB])] } }); await m.rodar(); await buscando(m, 's2', 'x');
+  assert.equal(m.slide('s2').imagem.fotoId, WB); assert.deepEqual(m.slide('s2').opcoes, [WB, WA]); assert.equal(m.slide('s2').ajustes.enquadramento.y, 50); assert.doesNotMatch(m.pedido('ARTE').prompt, new RegExp(`^- s2: ${WA},`, 'm'), 'a que ele não quis não é oferecida de novo');
+});
+test('buscar outra: sem busca, com a arte pesada ou sem enxergar, o recado diz o que houve', async t => {
+  t.mock.method(console, 'error', () => {}); const caso = async (por, resto = {}) => { const m = montar(t, { por: { BUSCAR: [{ slides: [] }, ...por.BUSCAR], ARTE: [{ slides: [] }, ...(por.ARTE || [])] }, ...resto }); await m.rodar(); await buscando(m, 's2', 'x'); return m; };
+  const a = await caso({ BUSCAR: [{ slides: [], semBusca: true }] }); assert.match(a.cs.ler(id).recado, /^Não consegui buscar imagens[^]*nos slides\.$/);
+  const b = await caso({ BUSCAR: [busca(['s2', de('a')])], ARTE: [new Error('O Claude demorou mais de 900 s.')] }); assert.match(b.cs.ler(id).recado, /^Não deu pra conferir as imagens[^]*suas fotos\.$/); assert.equal(b.marcas().filter(x => x === 'ARTE').length, 2, 'sem imagem da internet não tem o que escolher');
+  const c = await caso({ BUSCAR: [busca(['s2', de('a')])], ARTE: [arte(['s2', WA])] }, { motor: 'codex' }); assert.equal(c.slide('s2').imagem.fotoId, WA); assert.match(c.cs.ler(id).recado, /^Abra cada imagem antes de aprovar/);
+});
+test('buscar outra: caiu na arte, continua sem buscar nem baixar de novo; a imagem de outro slide sumida não segura a busca', async t => {
+  t.mock.method(console, 'error', () => {}); const m = montar(t, { por: { BUSCAR: [busca(['s1', de('c')]), busca(['s2', de('a')])], ARTE: [arte(['s1', WC]), new Error('usage limit reached'), arte(['s2', WA])] } }); await m.rodar(); m.cs.guardar(id, c => { c.slides[0].campos.titulo = 'Outra'; }); fs.rmSync(path.join(m.pasta, 'imagens', `${WC}.png`));
+  await assert.rejects(buscando(m, 's2', 'x'), /limit/); const n = m.marcas().length; await m.rodar({ ficha: { ...m.args.ficha, buscaDeImagem: { slide: 's2', texto: 'x' } } }); assert.deepEqual(m.marcas().slice(n), ['ARTE']); assert.equal(m.baixar.pedidos.length, 2); assert.equal(m.slide('s2').imagem.fotoId, WA);
+  assert.equal(m.slide('s1').imagem.fotoId, WC, 'ninguém mexeu no outro'); assert.match(m.cs.erroDasImagens(id), /slide 1/);
+});
+test('buscar outra num Tweet: vale até na chamada, sem encurtar o texto que não coube; lista vazia não tira a de antes', async t => {
+  const longo = tw('palavra '.repeat(38).trim()), m = comTweet(t, { slides: TWEETS.with(6, longo), por: { BUSCAR: [{ slides: [] }, busca(['s7', de('a'), de('b')])], ARTE: [entra(['s1', ['f1']]), entra(['s7', [WA, WB]]), entra(['s7', []])] } }); await m.rodar(); const n = m.pedidos.length; await buscando(m, 's7', 'a loja');
+  assert.deepEqual(m.marcas().slice(n), ['BUSCAR', 'ARTE']); assert.deepEqual(noSlide(m, 's7'), [WA, WB]); assert.equal(m.slide('s7').campos.texto, longo.campos.texto); assert.match(m.cs.avisos(id).s7[0].motivo, /com imagem/); assert.equal(m.cs.ler(id).recado, null);
+  m.baixar.pedidos.length = 0; const c = comTweet(t, { por: { BUSCAR: [{ slides: [] }, busca(['s1', de('a')])], ARTE: [entra(['s1', ['f1']]), entra(['s1', []])] } }); await c.rodar(); await buscando(c, 's1', 'x'); assert.deepEqual(noSlide(c, 's1'), ['f1', null]); assert.equal(c.cs.ler(id).recado, OUTRA);
+});

@@ -73,7 +73,7 @@ test('aprovado pra postar na mão ainda volta, até marcar "Já postei"', () => 
 });
 test('vídeo não ganha os eventos do carrossel, carrossel não ganha os do vídeo', () => {
   assert.throws(() => aplicar(video('aprovacao-pacote'), { tipo: 'recusou-carrossel' }));
-  for (const tipo of ['pedir-nos-slides', 'trocou-objetivo', 'refazer-legendas', 'mudou-slides', 'desfez', 'estilo-aprovado']) assert.throws(() => aplicar(video('aprovacao-pacote'), { tipo, texto: 'x', carrossel: r }), /carrossel/);
+  for (const tipo of ['pedir-nos-slides', 'buscar-imagem', 'trocou-objetivo', 'refazer-legendas', 'mudou-slides', 'desfez', 'estilo-aprovado']) assert.throws(() => aplicar(video('aprovacao-pacote'), { tipo, texto: 'x', carrossel: r }), /carrossel/);
   assert.throws(() => aplicar(video('pronto-pra-postar'), { tipo: 'voltar-pra-aprovacao' }));
   assert.throws(() => aplicar(emRoteiro, { tipo: 'pular', sala: 'postagem' }), /única aprovação/);
   assert.throws(() => aplicar(emRoteiro, { tipo: 'pular', sala: 'roteiro' }));
@@ -86,4 +86,10 @@ test('rede que não recebe carrossel é recusada na aprovação', () =>
 test('os textos falam de carrossel', () => {
   assert.equal(textoDaEtapa(emRoteiro), 'Escrevendo o texto dos slides'); assert.equal(textoDaEtapa(video('roteiro')), 'Escrevendo o roteiro'); assert.equal(textoDaEtapa(video('cancelado')), 'Edição cancelada');
   assert.throws(() => aplicar(emRoteiro, { tipo: 'postado' }), /Este carrossel ainda não está pronto/);
+});
+test('buscar outra imagem: vai direto pra montagem e volta pra aprovação com as mesmas legendas', () => {
+  const f = aplicar(aprovando, { tipo: 'buscar-imagem', slide: 's3', texto: ' a loja ' }); assert.equal(f.etapa, 'montando-carrossel'); assert.deepEqual(f.buscaDeImagem, { slide: 's3', texto: 'a loja' }); assert.deepEqual(f.postagem, aprovando.postagem); assert.ok(emTrabalho(f));
+  const volta = concluir(f, { carrossel: r }); assert.equal(volta.etapa, 'aprovacao-pacote'); assert.equal(volta.buscaDeImagem, null); assert.deepEqual(volta.postagem, aprovando.postagem);
+  const caiu = aplicar(f, { tipo: 'falhou', mensagem: 'limite' }); assert.deepEqual(aplicar(caiu, { tipo: 'tentar-de-novo' }).buscaDeImagem, f.buscaDeImagem); assert.equal(aplicar(caiu, { tipo: 'desfez', carrossel: r, postagem: aprovando.postagem }).buscaDeImagem, null);
+  assert.throws(() => aplicar(aprovando, { tipo: 'buscar-imagem', slide: 's3', texto: ' ' }), /Escreva o que/); assert.throws(() => aplicar(emRoteiro, { tipo: 'buscar-imagem', slide: 's3', texto: 'x' }), /tela de aprovação/);
 });

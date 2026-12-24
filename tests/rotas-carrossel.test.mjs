@@ -11,13 +11,14 @@ import { salvarPerfil } from '../lib/cerebro.mjs';
 import { PERFIL } from './fixtures/perfil.mjs';
 import { baixarFalso } from './fixtures/baixar-falso.mjs';
 import { fazerPNG } from './fixtures/png.mjs';
+import { baixarImagem as baixarDeVerdade } from '../lib/baixar-imagem.mjs';
 import { renderFalso } from './fixtures/carrossel.mjs';
 
 const FAKE = path.join(import.meta.dirname, 'fixtures', 'claude-falso.mjs');
 const postagem = async () => ({ opcoes: [1, 2, 3].map(n => ({ angulo: `A${n}`, titulo: `T${n}`, legenda: `Legenda ${n}`, hashtags: ['#ia'] })), horario: '2099-01-01T21:00:00.000Z', motivoHorario: '' });
 const TEMA = { de: 'tema', texto: 'Organizar a semana', objetivo: 'ensinar', chamada: { para: 'comentar', palavra: 'GUIA' } };
-async function subir(t, { runners = {}, estilo = true, render = renderFalso() } = {}) {
-  const dados = fs.mkdtempSync(path.join(os.tmpdir(), 'ofc-rotas-')), skills = path.join(dados, 'skills'); fs.mkdirSync(path.join(skills, MOTOR, 'referencias'), { recursive: true }); fs.writeFileSync(path.join(skills, MOTOR, 'referencias', 'estilo-de-carrossel.md'), '#');
+async function subir(t, { runners = {}, estilo = true, render = renderFalso(), dados = fs.mkdtempSync(path.join(os.tmpdir(), 'ofc-rotas-')) } = {}) {
+  const skills = path.join(dados, 'skills'); fs.mkdirSync(path.join(skills, MOTOR, 'referencias'), { recursive: true }); fs.writeFileSync(path.join(skills, MOTOR, 'referencias', 'estilo-de-carrossel.md'), '#');
   const config = loadConfig({ OFC_DATA: dados, PORT: '0', OFC_CLAUDE_COMMAND: process.execPath, OFC_CLAUDE_PREFIX_ARGS: JSON.stringify([FAKE]), OFC_SKILLS: skills, OFC_MAQUINA: path.join(dados, 'maquina') });
   salvarPerfil(path.join(dados, 'cerebro'), PERFIL);
   const app = criarServidor({ config, checagem: () => ({ ok: true, mensagem: null, itens: [] }), intervaloCaixa: 0, relogio: false, runners: { postagem, renderizar: render, ...runners } });
@@ -121,4 +122,88 @@ test('Tweet: do tema à aprovação sem nenhum estilo, com o Claude falso; a Pos
   const f = app.orquestrador.store.carregar(id); assert.deepEqual(f.historico.map(h => h.etapa), ['roteiro', 'montando-carrossel', 'postagem', 'aprovacao-pacote']);
   const c = await ler(`/api/carrosseis/${id}`); assert.equal(c.slides.length, 6); assert.ok(c.slides.every(s => s.tipo === 'tweet' && s.pronta)); assert.match(c.slides.at(-1).campos.texto, /comentar a palavra GUIA/); assert.match(c.recado, /primeiro slide ficou sem imagem/); assert.equal(app.carrosseis.arquivos(id).length, 6);
   assert.match(visto.texto, /300 bolos/); assert.doesNotMatch(visto.texto, /\*\*/); assert.match(visto.fatos, /vendeu 300 bolos por encomenda/); assert.doesNotMatch(visto.fatos, /https/); assert.equal(app.carrosseis.fatos(id).fatos.length, 4);
+});
+
+// ---- the images from the internet on the final screen
+const WA = 'web-aaaaaaaaaaaa', WB = 'web-bbbbbbbbbbbb', WC = 'web-cccccccccccc', de = (letra, n = 1) => `https://${letra}.example/${n}`;
+function responde(t, respostas) { const antes = process.env.OFC_TEST_CARROSSEL; process.env.OFC_TEST_CARROSSEL = JSON.stringify(respostas); t.after(() => { if (antes === undefined) delete process.env.OFC_TEST_CARROSSEL; else process.env.OFC_TEST_CARROSSEL = antes; }); }
+const busca = (slide, ...enderecos) => ({ slides: [{ id: slide, mostra: 'x', enderecos }] }), semImagem = { BUSCAR: { slides: [] }, ARTE: { slides: [] } };
+const fichaDe = (m, id) => m.app.orquestrador.store.carregar(id), naPasta = (m, id) => { try { return fs.readdirSync(m.app.carrosseis.pasta(id, 'imagens')).filter(n => n.startsWith('web-')).map(n => n[4]).join(''); } catch { return ''; } };
+const parado = (m, id) => m.ate(e => { const v = e.videos.find(x => x.id === id); return v.etapa === 'aprovacao-pacote' && !v.trabalhando && !v.imagens.pendente; });
+async function tweetPronto(m) { const { id } = m.app.carrosseis.novo({ ...TEMA, tema: TEMA.texto, visual: 'tweet' }); m.app.orquestrador.acordar(); await parado(m, id); return id; }
+// A download that waits until the test lets it go on.
+function segurar(baixar = baixarFalso()) { const f = async a => { f.pedidos.push(a); f.chegou(); await Promise.race([f.solta, new Promise((_, falha) => a.signal.addEventListener('abort', () => falha(a.signal.reason), { once: true }))]); return baixar(a); }; f.pedidos = []; f.comecou = new Promise(r => { f.chegou = r; }); f.solta = new Promise(r => { f.soltar = r; }); return f; }
+
+test('ver o carrossel: visual, limite de cada slide, segunda imagem e origem das imagens, sem nenhum caminho de arquivo', async t => {
+  responde(t, { ...semImagem, BUSCAR: busca('s1', de('a')), ARTE: { slides: [{ id: 's1', opcoes: [WA] }] } }); const m = await subir(t, { runners: { baixarImagem: baixarFalso() } }), id = await m.pronto(), c = await m.ler(`/api/carrosseis/${id}`);
+  assert.equal(c.visual, 'estilo'); assert.deepEqual(c.daWeb, { [WA]: { pagina: de('a'), titulo: `Título de ${de('a')}` } }); assert.deepEqual(c.slides[0].limites, c.limites.capa); assert.equal(c.slides[0].segunda, null); assert.deepEqual(c.slides[0].opcoes, [WA]);
+  const tw = await tweetPronto(m), u = `/api/carrosseis/${tw}`; m.app.carrosseis.guardar(tw, x => { const imagem = ref => ({ arquivo: `${ref}.png`, fotoId: ref, largura: 1600, altura: 2000 }); fs.writeFileSync(m.app.carrosseis.pasta(tw, 'imagens', `${WB}.png`), 'x'); x.daWeb[WB] = { arquivo: `${WB}.png`, largura: 1600, altura: 2000, pagina: de('b'), titulo: '' }; Object.assign(x.slides[1], { imagem: imagem(WB), segunda: imagem(WC) }); x.slides[1].ajustes.enquadramentoDaSegunda = { x: 10, y: 20, zoom: 1 }; });
+  const d = await m.ler(u); assert.equal(d.visual, 'tweet'); assert.deepEqual(d.slides[1].limites, { texto: 240 }); assert.deepEqual(d.slides[2].limites, { texto: 400 }); assert.deepEqual(d.slides[1].segunda, { foto: WC, enquadramento: { x: 10, y: 20, zoom: 1 } }); assert.deepEqual(d.slides[1].enquadramento, { x: 50, y: 50, zoom: 1 });
+  for (const x of [c, d]) assert.doesNotMatch(JSON.stringify(x), /imagens\/|\.png|<svg|<div|ofc-rotas/);
+});
+test('a imagem da internet abre pela referência; o que não é deste carrossel, ou não está no disco, é 404', async t => {
+  responde(t, { ...semImagem, BUSCAR: busca('s1', de('a')), ARTE: { slides: [{ id: 's1', opcoes: [WA] }] } }); const m = await subir(t, { runners: { baixarImagem: baixarFalso() } }), id = await m.pronto(), u = `/api/carrosseis/${id}/imagens`;
+  const r = await m.get(`${u}/${WA}`); assert.equal(r.status, 200); assert.equal(r.headers.get('content-type'), 'image/png'); assert.equal(r.headers.get('x-content-type-options'), 'nosniff'); assert.deepEqual(Buffer.from(await r.arrayBuffer()), fs.readFileSync(m.app.carrosseis.pasta(id, 'imagens', `${WA}.png`))); assert.match((await m.get(`${u}/${WA}?v=1`)).headers.get('cache-control'), /max-age/);
+  responde(t, semImagem); const outro = await m.pronto(); fs.mkdirSync(m.app.carrosseis.pasta(outro, 'imagens'), { recursive: true }); fs.writeFileSync(m.app.carrosseis.pasta(outro, 'imagens', `${WB}.png`), 'solta'); // on the disk, but nobody wrote it down
+  for (const x of [`${u}/${WB}`, `${u}/${WA}.png`, `${u}/..%2F..%2Fcarrossel.json`, `${u}/web-AAAAAAAAAAAA`, `${u}/constructor`, u, `${u}/${WA}/x`, `/api/carrosseis/${outro}/imagens/${WA}`, `/api/carrosseis/${outro}/imagens/${WB}`]) assert.equal((await m.get(x)).status, 404, x);
+  fs.rmSync(m.app.carrosseis.pasta(id, 'imagens', `${WA}.png`)); assert.equal((await m.get(`${u}/${WA}`)).status, 404); assert.deepEqual((await m.ler(`/api/carrosseis/${id}`)).daWeb, {});
+});
+test('colar um link: baixa, entra no slide, vira opção e não mexe em mais nada; a recusa diz o motivo e deixa tudo como estava', async t => {
+  responde(t, semImagem); const baixarImagem = baixarFalso({ [de('b')]: 'sem-imagem', [de('c')]: 'pequena', [de('d')]: 'recusado' }), m = await subir(t, { runners: { baixarImagem } }), id = await m.pronto(), u = `/api/carrosseis/${id}`, antes = await m.ler(u), { postagem: legendas } = fichaDe(m, id);
+  const r = await m.post(`${u}/link`, { slide: 's2', lugar: 0, endereco: '  a.example/1 ' }); assert.equal(r.status, 200); assert.deepEqual(baixarImagem.pedidos, [{ endereco: de('a'), larguraMinima: 800 }], 'completa o https://'); assert.equal(r.corpo.id, id); assert.equal(r.corpo.slides[1].foto, WA); assert.deepEqual(r.corpo.slides[1].opcoes, [WA]); assert.equal(r.corpo.daWeb[WA].pagina, de('a'));
+  await parado(m, id); const c = await m.ler(u); assert.deepEqual(c.slides.map(s => s.digital).toSpliced(1, 1), antes.slides.map(s => s.digital).toSpliced(1, 1)); assert.deepEqual(fichaDe(m, id).postagem, legendas); assert.equal(c.desfazer, false); assert.equal(c.legendasVelhas, false); assert.equal(naPasta(m, id), 'a');
+  for (const [endereco, frase] of [[de('b'), 'Não achei imagem nesse link.'], [de('c'), 'Essa imagem é pequena demais pro slide.'], [de('d'), 'O site não deixou baixar essa imagem.'], ['', 'Esse endereço não abre uma página da internet.'], [7, 'Esse endereço não abre uma página da internet.']]) { const x = await m.post(`${u}/link`, { slide: 's2', lugar: 0, endereco }); assert.equal(x.status, 400, String(endereco)); assert.equal(x.corpo.erro, frase); }
+  assert.deepEqual(await m.ler(u), c); assert.equal(baixarImagem.pedidos.length, 4, 'sem endereço, nem tenta');
+  await m.post(`${u}/mudar`, { tipo: 'imagem', slide: 's2', foto: null }); assert.equal((await m.post(`${u}/mudar`, { tipo: 'imagem', slide: 's2', foto: WA })).corpo.slides[1].foto, WA, 'dá pra voltar pra ela'); await parado(m, id);
+});
+test('colar um link: endereço de rede local, ou que não é da internet, a Oficina recusa sem conectar', async t => {
+  responde(t, semImagem); const m = await subir(t, { runners: { baixarImagem: baixarDeVerdade } }), id = await m.pronto(), u = `/api/carrosseis/${id}`, antes = await m.ler(u);
+  for (const endereco of [m.base, '127.0.0.1/x.png', 'http://192.168.0.1/', 'file:///etc/passwd', 'javascript:alert(1)', 'http://u:s@1.1.1.1/x', 'data:image/png;base64,AAAA']) { const r = await m.post(`${u}/link`, { slide: 's1', endereco }); assert.equal(r.status, 400, endereco); assert.equal(r.corpo.erro, 'Esse endereço não abre uma página da internet.'); }
+  assert.deepEqual(await m.ler(u), antes);
+});
+test('colar um link: a segunda imagem só num Tweet que já tem a primeira, e no par basta 500 px', async t => {
+  responde(t, semImagem); const medidas = { [de('b')]: { largura: 600 }, [de('c')]: { largura: 600 } }, baixarImagem = baixarFalso(medidas), m = await subir(t, { runners: { baixarImagem } }), id = await tweetPronto(m), u = `/api/carrosseis/${id}`, link = (slide, lugar, endereco) => m.post(`${u}/link`, { slide, lugar, endereco });
+  for (const [slide, lugar, status] of [['s2', 1, 409], ['s2', 2, 400], ['s2', '1', 400], ['s77', 0, 404], [undefined, 0, 404]]) assert.equal((await link(slide, lugar, de('a'))).status, status, `${slide} ${lugar}`); assert.equal(baixarImagem.pedidos.length, 0, 'nem baixa');
+  await link('s2', 0, de('a')); let r = await link('s2', 1, de('b')); assert.equal(r.status, 200); assert.equal(baixarImagem.pedidos.at(-1).larguraMinima, 500); assert.deepEqual([r.corpo.slides[1].foto, r.corpo.slides[1].segunda.foto], [WA, WB]); assert.deepEqual([...r.corpo.slides[1].opcoes].sort(), [WA, WB]);
+  r = await link('s2', 1, de('a')); assert.equal(r.status, 409); assert.match(r.corpo.erro, /já está neste slide/);
+  r = await link('s2', 0, de('c')); assert.equal(r.status, 200, 'trocar uma do par também aceita 500'); assert.deepEqual([r.corpo.slides[1].foto, r.corpo.slides[1].segunda.foto], [WC, WB]); assert.deepEqual([...r.corpo.slides[1].opcoes].sort(), [WA, WB, WC]);
+  r = await link(r.corpo.slides.at(-1).id, 0, de('a')); assert.equal(r.status, 200, 'na chamada também pode'); await parado(m, id);
+  const e = await m.pronto(); assert.equal((await m.post(`/api/carrosseis/${e}/link`, { slide: 's1', lugar: 1, endereco: de('a') })).status, 409);
+});
+test('colar um link: dois cliques no mesmo são um download só; outro endereço no mesmo lugar espera', async t => {
+  responde(t, semImagem); const baixarImagem = segurar(), m = await subir(t, { runners: { baixarImagem } }), id = await m.pronto(), u = `/api/carrosseis/${id}/link`, pedir = endereco => m.post(u, { slide: 's2', lugar: 0, endereco });
+  const um = pedir(de('a')), dois = (await baixarImagem.comecou, pedir(de('a'))), outro = await pedir(de('b')); assert.equal(outro.status, 409); assert.match(outro.corpo.erro, /Espere/); baixarImagem.soltar();
+  const [a, b] = await Promise.all([um, dois]); assert.deepEqual([a.status, b.status], [200, 200]); assert.equal(baixarImagem.pedidos.length, 1); assert.equal(b.corpo.slides[1].foto, WA); assert.equal((await pedir(de('b'))).status, 200); await parado(m, id);
+});
+test('colar um link: o carrossel saiu da aprovação, voltou diferente ou perdeu o slide durante o download: nada é gravado', async t => {
+  responde(t, semImagem);
+  for (const [sair, status] of [[(m, id) => m.post(`/api/videos/${id}/evento`, { tipo: 'aprovou', opcao: 0 }), 409], [(m, id) => m.post(`/api/carrosseis/${id}/mudar`, { tipo: 'tirar', slide: 's2' }), 404], [async (m, id) => { await m.post(`/api/carrosseis/${id}/pedir`, { texto: 'x', slides: ['s3'] }); await parado(m, id); }, 409], [async (m, id) => { await m.post(`/api/videos/${id}/evento`, { tipo: 'recusou-carrossel' }); }, 409]]) {
+    const baixarImagem = segurar(), m = await subir(t, { runners: { baixarImagem } }), id = await m.pronto(), p = m.post(`/api/carrosseis/${id}/link`, { slide: 's2', lugar: 0, endereco: de('a') }); await baixarImagem.comecou;
+    assert.notEqual((await sair(m, id))?.status, 409); const f = fichaDe(m, id), c = m.app.carrosseis.ler(id); baixarImagem.soltar(); const r = await p; assert.equal(r.status, status); assert.ok(r.corpo.erro); assert.equal(fichaDe(m, id).etapa, f.etapa); assert.deepEqual(m.app.carrosseis.ler(id), c); assert.equal(naPasta(m, id), '', 'o arquivo não fica pra trás');
+  }
+});
+test('colar um link: fechar a Oficina para o download, sem gravar nada', async t => {
+  responde(t, semImagem); const baixarImagem = segurar(), m = await subir(t, { runners: { baixarImagem } }), id = await m.pronto(), c = m.app.carrosseis.ler(id), p = m.post(`/api/carrosseis/${id}/link`, { slide: 's2', endereco: de('a') }).catch(() => null); await baixarImagem.comecou;
+  await m.app.fechar(); await p; assert.equal(baixarImagem.pedidos[0].signal.aborted, true); assert.deepEqual(m.app.carrosseis.ler(id), c); assert.throws(() => m.app.orquestrador.usarLink(id, { slide: 's2', endereco: de('a') }), /fechada/);
+});
+test('buscar outra: só aquele slide ganha imagem nova, as legendas ficam e o Desfazer volta', async t => {
+  responde(t, semImagem); const baixarImagem = baixarFalso(), m = await subir(t, { runners: { baixarImagem } }), id = await m.pronto(), u = `/api/carrosseis/${id}`, antes = await m.ler(u), { postagem: legendas } = fichaDe(m, id);
+  assert.equal((await m.post(`${u}/buscar`, { slide: 's3', texto: ' ' })).status, 409); assert.equal((await m.post(`${u}/buscar`, { slide: 's77', texto: 'x' })).status, 404); assert.deepEqual(await m.ler(u), antes, 'nem o Desfazer aparece');
+  responde(t, { BUSCAR: busca('s3', de('a'), de('b')), ARTE: { slides: [{ id: 's3', opcoes: [WB, WA] }, { id: 's1', opcoes: [WA] }] } }); const r = await m.post(`${u}/buscar`, { slide: 's3', texto: 'a fachada da padaria' }); assert.equal(r.status, 200); assert.deepEqual(fichaDe(m, id).buscaDeImagem, { slide: 's3', texto: 'a fachada da padaria' }); assert.equal(fichaDe(m, id).etapa, 'montando-carrossel');
+  assert.equal((await m.post(`${u}/buscar`, { slide: 's3', texto: 'x' })).status, 409, 'com a sala trabalhando'); await parado(m, id); const c = await m.ler(u), f = fichaDe(m, id); assert.equal(f.buscaDeImagem, null); assert.deepEqual(f.postagem, legendas); assert.equal(c.slides[2].foto, WB); assert.deepEqual(c.slides[2].opcoes, [WB, WA]); assert.equal(c.recado, null);
+  assert.deepEqual(c.slides.map(s => s.digital).toSpliced(2, 1), antes.slides.map(s => s.digital).toSpliced(2, 1)); assert.deepEqual(c.slides.map(s => s.campos), antes.slides.map(s => s.campos)); assert.equal(c.desfazer, true); assert.deepEqual(f.historico.slice(-2).map(h => h.etapa), ['montando-carrossel', 'aprovacao-pacote']);
+  assert.equal((await m.post(`${u}/desfazer`)).status, 200); await parado(m, id); const d = await m.ler(u); assert.equal(d.slides[2].temFoto, false); assert.equal(naPasta(m, id), ''); assert.doesNotMatch(lerAprendizados(path.join(m.dados, 'cerebro'), 'carrossel') || '', /padaria/, 'o que ver numa imagem não é gosto');
+});
+test('buscar outra: busca vazia volta com a frase, sem mudar o slide', async t => {
+  responde(t, semImagem); const m = await subir(t, { runners: { baixarImagem: baixarFalso({ [de('b')]: 'recusado' }) } }), id = await m.pronto(), u = `/api/carrosseis/${id}`; await m.post(`${u}/link`, { slide: 's3', endereco: de('a') }); await parado(m, id); const antes = await m.ler(u);
+  for (const BUSCAR of [{ slides: [] }, busca('s3', de('b'))]) { responde(t, { ...semImagem, BUSCAR }); await m.post(`${u}/buscar`, { slide: 's3', texto: 'x' }); await parado(m, id); const c = await m.ler(u); assert.equal(c.recado, 'Não achei uma imagem boa pra isso. Tente descrever de outro jeito ou cole um link.'); assert.deepEqual(c.slides, antes.slides); }
+});
+test('buscar outra: a Oficina fechou no meio e continua ao abrir, sem repetir a busca', async t => {
+  responde(t, semImagem); const baixarImagem = segurar(), m = await subir(t, { runners: { baixarImagem } }), id = await m.pronto(), u = `/api/carrosseis/${id}`; responde(t, { BUSCAR: busca('s3', de('a')), ARTE: { slides: [{ id: 's3', opcoes: [WA] }] } });
+  await m.post(`${u}/buscar`, { slide: 's3', texto: 'x' }); await baixarImagem.comecou; await m.app.fechar(); assert.equal(fichaDe(m, id).etapa, 'montando-carrossel'); assert.equal(fichaDe(m, id).erro, null);
+  responde(t, { BUSCAR: { slides: [] }, ARTE: { slides: [{ id: 's3', opcoes: [WA] }] } }); const n = await subir(t, { dados: m.dados, estilo: false, runners: { baixarImagem: baixarFalso() } }); await parado(n, id); const c = await n.ler(u); assert.equal(c.slides[2].foto, WA, 'a busca de antes valeu'); assert.equal(c.recado, null);
+});
+test('buscar outra num Tweet: o último slide também ganha a imagem que o aluno pediu', async t => {
+  responde(t, semImagem); const m = await subir(t, { runners: { baixarImagem: baixarFalso() } }), id = await tweetPronto(m), u = `/api/carrosseis/${id}`, antes = await m.ler(u), ultimo = antes.slides.at(-1).id;
+  responde(t, { BUSCAR: busca(ultimo, de('a')), ARTE: { slides: [{ id: ultimo, imagens: [WA] }] } }); await m.post(`${u}/buscar`, { slide: ultimo, texto: 'a loja' }); await parado(m, id); const c = await m.ler(u); assert.equal(c.slides.at(-1).foto, WA); assert.deepEqual(c.slides.slice(0, -1).map(s => s.digital), antes.slides.slice(0, -1).map(s => s.digital)); assert.deepEqual(c.slides.map(s => s.campos), antes.slides.map(s => s.campos));
 });

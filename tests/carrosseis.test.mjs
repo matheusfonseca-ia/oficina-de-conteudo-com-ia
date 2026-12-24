@@ -167,6 +167,9 @@ test('enquanto as imagens são baixadas a limpeza espera; depois, leva o que nin
   const { cs, pasta } = await montar(t); await cs.semLimpar(id, async () => { baixada(pasta, WA); await cs.mudar(id, troca()); assert.equal(daWebNaPasta(pasta), 'a'); }); cs.limpar(id); assert.equal(daWebNaPasta(pasta), '');
   await assert.rejects(cs.semLimpar(id, async () => { baixada(pasta, WA); throw new Error('parou'); }), /parou/); cs.limpar(id); assert.equal(daWebNaPasta(pasta), '');
 });
+test('dois downloads juntos no mesmo carrossel: a limpeza espera o último', async t => {
+  const { cs, pasta } = await montar(t); let soltar; const longo = cs.semLimpar(id, async () => { baixada(pasta, WA); await new Promise(r => { soltar = r; }); }); await cs.semLimpar(id, async () => {}); cs.limpar(id); assert.equal(daWebNaPasta(pasta), 'a'); soltar(); await longo; cs.limpar(id); assert.equal(daWebNaPasta(pasta), '');
+});
 test('o espaço da imagem em cada slide sai de uma rodada só, sem deixar nada que pareça slide pronto', async t => {
   const { cs, pasta, renderizar } = await montar(t), antes = cs.ler(id), noDisco = () => fs.readdirSync(pasta, { recursive: true }).sort(), arquivos = noDisco(), vezes = renderizar.vezes.length; let vistos;
   cs.guardar(id, c => { c.slides[2].desenho = '<svg/>'; }); renderizar.caixa = s => { (vistos ||= []).push(s); return s.tipo === 'frase' ? null : [900, s.tipo === 'capa' ? 700 : 500]; };
