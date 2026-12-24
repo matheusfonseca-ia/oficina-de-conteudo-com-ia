@@ -33,6 +33,7 @@ try {
 .frase.alinhar-esquerda .fio { position: absolute; top: 80px; left: 60px; width: 900px; height: 700px; z-index: 2; background: var(--cor-fundo); }
 .capa.alinhar-direita .texto { display: none; }
 .passos.alinhar-direita .itens li + li { font-size: 0; }
+.capa.alinhar-centro .titulo { width: 320px; overflow-wrap: anywhere; }
 .chamada.alinhar-direita .titulo { transform: scale(.25); transform-origin: 0 0; }`);
   const dados = JSON.parse(fs.readFileSync(path.join(pastaEstilo, 'estilo.json'), 'utf8'));
   dados.combinacoes.push({ nome: 'Apagada', fundo: '#f4efe4', texto: '#b9b2a4', destaque: '#1c1a17', apoio: '#f4efe4' });
@@ -54,6 +55,8 @@ try {
     { nome: 'passos com letra de tamanho zero', espera: 'sumiu', slide: { tipo: 'passos', campos: exemplos.passos, ajustes: { alinhamento: 'direita' } } },
     { nome: 'letra grande encolhida depois', espera: 'letra-pequena', slide: { tipo: 'chamada', campos: exemplos.chamada, ajustes: { alinhamento: 'direita' } } },
     { nome: 'link de 90 letras sem espaço', espera: 'cortado', slide: { tipo: 'capa', campos: { titulo: `https://exemplo.com/${'a'.repeat(70)}` } } },
+    { nome: 'palavra partida no meio', espera: 'cortado', slide: { tipo: 'capa', campos: { titulo: 'Acompanhamento' }, ajustes: { alinhamento: 'centro' } } },
+    { nome: 'palavra com hífen que muda de linha no hífen', slide: { tipo: 'capa', campos: { titulo: 'Pré-guia' }, ajustes: { alinhamento: 'centro' } } },
     { nome: 'texto com cara de código e emoji', slide: { tipo: 'frase', campos: { frase: '<script>x</script> 🚀 & "aspas"' } } },
     { nome: 'foto de celular deitada', slide: { tipo: 'foto', campos: exemplos.foto, imagem: foto('celular.jpg', 1200, 1600) } },
   ];

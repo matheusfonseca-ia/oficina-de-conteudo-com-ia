@@ -153,6 +153,8 @@ destes devolve o estilo:
 
 - texto que passa da borda do slide ou da caixa dele;
 - um texto em cima do outro;
+- palavra partida no meio ("Acompanhame/nto"): nas colunas da `comparacao`, a letra do nome precisa caber numa palavra de 14
+  letras;
 - letra menor que 32 px, em qualquer lugar, inclusive no @ e no número do slide;
 - contraste abaixo de 4,5 pra 1 (3 pra 1 em letra de 64 px ou mais);
 - imagem esticada, ou que quase some quando o texto cresce.

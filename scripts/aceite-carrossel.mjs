@@ -1,7 +1,7 @@
 // The acceptance of the carousels, with the REAL Claude: it spends the plan of whoever runs it, so it is not in `npm run fumaca`.
 // Three made-up people of different trades; for each one, a style and three carousels (one per goal, one of them from a pasted text),
 // asked the way the page asks. Nothing is published: it stops at the approval.
-//   node scripts/aceite-carrossel.mjs [--pasta <folder>] [--so nutricionista,plantas] [--so-estilos] [--fotos-de-plantas <folder with .jpg>] [--falso]
+//   node scripts/aceite-carrossel.mjs [--pasta <folder>] [--so nutricionista,plantas] [--so-estilos] [--refazer <1 to 3>] [--refazer-legendas] [--fotos-de-plantas <folder with .jpg>] [--falso]
 // The same --pasta again goes on from where it stopped. --falso: with the fake Claude, to try the script itself.
 import fs from 'node:fs';
 import os from 'node:os';
@@ -139,8 +139,11 @@ async function aceite() {
         andamento.estilo = { id: (await pedir('POST', '/api/estilos-de-carrossel', { nome: '' })).id, inicio: Date.now(), ms: null }; anotar();
       }
       // The first carousel is asked right after the style, as whoever is in a hurry does; the others wait their turn.
+      // One carousel again, with the same style: --refazer 2
+      const denovo = Number(opcao('--refazer')) - 1; if (andamento.carrosseis[denovo]) { const { id } = await pedir('POST', '/api/carrosseis', carrosseis[denovo]); andamento.carrosseis[denovo] = { id, objetivo: carrosseis[denovo].objetivo, de: carrosseis[denovo].de, inicio: Date.now(), ms: null, passos: [] }; anotar(); }
       const pedidos = process.argv.includes('--so-estilos') ? [] : carrosseis;
       for (let i = andamento.carrosseis.length; i < pedidos.length; i++) { const { id } = await pedir('POST', '/api/carrosseis', carrosseis[i]); andamento.carrosseis.push({ id, objetivo: carrosseis[i].objetivo, de: carrosseis[i].de, inicio: Date.now(), ms: null, passos: [] }); anotar(); }
+      if (process.argv.includes('--refazer-legendas')) for (const c of andamento.carrosseis) await pedir('POST', `/api/carrosseis/${encodeURIComponent(c.id)}/legendas`, {});
       const erros = new Map();
       for (;;) {
         await new Promise(r => setTimeout(r, falso ? 200 : 2000));

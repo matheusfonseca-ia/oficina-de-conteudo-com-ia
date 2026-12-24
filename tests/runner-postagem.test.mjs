@@ -108,3 +108,9 @@ test('legenda do carrossel fora do formato: pede de novo uma vez, sozinha; no v�
 test('o pedido da legenda do vídeo não mudou', () => {
   const p = montarPrompt({ resumo: 'Tema: IA', perfil: 'x', agora: AGORA }); assert.match(p, /de um vídeo curto pro Instagram e TikTok\./); assert.match(p, /## O vídeo\nTema: IA/); assert.match(p, /pro YouTube e pro TikTok/); assert.doesNotMatch(p, /carrossel|slide/i);
 });
+test('a legenda do carrossel segue as regras de escrita dos slides, e hashtag não leva espaço', async () => {
+  const pastaVideo = fs.mkdtempSync(path.join(os.tmpdir(), 'ofc-leg-')), carrossel = { texto: 'Slide 1', chamada: 'seguir o perfil' };
+  const p = montarPrompt({ carrossel, perfil: 'x', agora: AGORA }); assert.match(p, /"não é X, é Y"/); assert.match(p, /Não invente cena/); assert.match(p, /hashtags? .*sem espaço/i);
+  const r = await rodarPostagem({ pastaVideo, cerebroDir: pastaVideo, config, ficha: { postagem: null }, agora: AGORA, carrossel, run: async () => ({ text: '{"legenda":"Oi","hashtags":["#imposto de renda","medico"]}' }) }); assert.deepEqual(r.opcoes[0].hashtags, ['#impostoderenda', '#medico']);
+  assert.doesNotMatch(montarPrompt({ resumo: 'r', perfil: 'x', agora: AGORA }), /Não invente cena|"não é X, é Y"/);
+});

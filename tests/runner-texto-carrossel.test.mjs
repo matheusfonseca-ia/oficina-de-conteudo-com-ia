@@ -118,5 +118,5 @@ test('pedido comum leva tudo: modelos, o que funcionou e os ajustes', async t =>
 });
 test('frase do próprio dono não leva o @ dele como autor, que já está no pé do slide', async t => {
   const assinada = autor => SEIS.with(2, s('frase', { frase: 'Três', autor })), autorDe = async autor => { const { ctx } = montar(t, { ESCREVER: [{ slides: assinada(autor) }] }); return (await escreverSlides(ctx)).slides[2].campos.autor; };
-  assert.equal(await autorDe('@ana.ia'), ''); assert.equal(await autorDe('Ana.IA'), ''); assert.equal(await autorDe('Uma cliente'), 'Uma cliente');
+  assert.equal(await autorDe('@ana.ia'), ''); assert.equal(await autorDe('Ana.IA'), ''); assert.equal(await autorDe('Ana, do @ana.ia'), ''); assert.equal(await autorDe('Uma cliente'), 'Uma cliente');
 });

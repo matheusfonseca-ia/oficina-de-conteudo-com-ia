@@ -19,7 +19,7 @@ export const DUVIDAS = [
   ]],
   ['Carrosséis', [
     ['Quanto um carrossel gasta do meu plano do Claude?', 'Cada carrossel faz pelo menos cinco pedidos ao Claude: escrever, revisar, escolher a arte, conferir os slides e fazer as legendas. Corrigir um texto, trocar a imagem ou mudar a ordem na tela não gasta nada. Pedir uma mudança por escrito gasta.'],
-    ['Por que o primeiro carrossel demora mais?', 'Porque antes dele a Edição desenha o seu estilo: oito tipos de slide, testados com pouco e com muito texto. Isso acontece uma vez. Os próximos carrosséis já usam o estilo aprovado.'],
+    ['Por que o primeiro carrossel demora mais?', 'Porque antes dele a Edição desenha o seu estilo: oito tipos de slide, testados com pouco e com muito texto. No nosso teste, o estilo levou de 5 a 8 minutos e cada carrossel, de 2 a 4. No seu computador pode mudar. O estilo é feito uma vez: os próximos carrosséis já usam o que você aprovou.'],
     ['Posso usar a minha fonte, o meu logo e as minhas fotos?', 'Pode. Na aba <b>Edição</b>, abra <b>Estilos de carrossel</b> e mande os arquivos. O que você mudar na marca entra no próximo estilo ou na próxima mudança que você pedir. As fotos já valem pro próximo carrossel.'],
     ['Por que uma rede está desligada na hora de publicar?', 'Porque ela não aceita aquele carrossel. O YouTube e o Pinterest não recebem carrossel por aqui. O X e o Bluesky recebem até 4 slides. O motivo aparece embaixo do nome da rede.'],
     ['Posso mudar o carrossel depois de aprovar?', 'Se você vai postar na mão, pode: clique em <b>Voltar e mudar</b> até marcar <b>Já postei</b>. Se você agendou, cancele o agendamento e ele volta pra aprovação. Depois que saiu numa rede, não dá mais pra mudar daqui.'],
