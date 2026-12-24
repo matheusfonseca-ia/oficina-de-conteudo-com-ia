@@ -113,8 +113,8 @@ test('de ponta a ponta com o Claude falso', async t => {
   const { id } = m.d.criar({}); await m.d.esperarOcioso(); assert.equal(m.rascunho().erro, null); assert.equal(m.rascunho().estado, 'pra-ver'); m.d.aprovar(id); assert.equal(m.d.padrao().nome, 'Caderno de campo');
 });
 test('resumo pra sala: trabalhando, pra ver e erro', async t => {
-  const { d } = montar(t), { id } = d.criar({}); assert.deepEqual(d.resumo(), { trabalho: true, desenhando: 1, novas: 0, erro: null, comErro: 0 }); await d.esperarOcioso(); assert.deepEqual(d.resumo(), { trabalho: false, desenhando: 0, novas: 1, erro: null, comErro: 0 }); d.aprovar(id); assert.equal(d.resumo().novas, 0);
-  d.banco.novo({ nome: 'B', versao: null, rascunho: { versao: 1, estado: 'erro', erro: 'caiu' } }); assert.deepEqual([d.resumo().erro, d.resumo().comErro], ['caiu', 1]);
+  const { d } = montar(t), { id } = d.criar({}); assert.deepEqual(d.resumo(), { trabalho: true, desenhando: 1, novas: 0, comErro: 0 }); await d.esperarOcioso(); assert.deepEqual(d.resumo(), { trabalho: false, desenhando: 0, novas: 1, comErro: 0 }); d.aprovar(id); assert.equal(d.resumo().novas, 0);
+  d.banco.novo({ nome: 'B', versao: null, rascunho: { versao: 1, estado: 'erro', erro: 'caiu' } }); assert.equal(d.resumo().comErro, 1);
 });
 
 test('rotas: estilos, marca e fotos', async t => {
