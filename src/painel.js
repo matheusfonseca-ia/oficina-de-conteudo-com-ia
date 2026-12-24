@@ -28,7 +28,7 @@ import { abrirOnboarding } from './onboarding.js';
 import { abrirGuia } from './guia.js';
 import { iniciarConvite, textoDaPlaca } from './convite.js';
 import { NOMES } from './layout.js';
-import { $, avisar, comAviso, esc, pintar } from './util.js';
+import { $, avisar, comAviso, esc, pintar, temTextoDigitado } from './util.js';
 
 const ultimaSala = new Map();
 export function aplicarEstado(ESC, estado, pacotes) {
@@ -195,6 +195,16 @@ async function verVideo(id) {
   if (sala) abrirSala(sala, { item: id }); else if (v) abrirHistorico(id);
 }
 
+// The page was left open during an update: the server is another one now, and this page may ask for what is not there any more. It is loaded
+// again by itself; with something typed, choices open in the panel of the engine or a file going up, it asks first. → is it leaving?
+let versaoDaPagina = null;
+function mudouDeVersao({ versao }) {
+  if (!versao || versao === (versaoDaPagina ??= versao)) return false;
+  if (!temTextoDigitado() && camadaDeCima()?.id !== 'modal' && $('#envio').hidden) { location.reload(); return true; }
+  if ($('#aviso').hidden) avisar('A Oficina foi atualizada. Termine o que está escrevendo e recarregue a página.', 'Recarregar', () => location.reload());
+  return false;
+}
+
 let convite = null;
 export function iniciarPainel(ESC) {
   const pacotes = criarPacotes(ESC); ESC.aoTick(pacotes.tick);
@@ -241,6 +251,7 @@ export function iniciarPainel(ESC) {
   // Duas leituras seguidas sem resposta: o servidor caiu (quase sempre porque o Claude Code foi fechado).
   let falhas = 0;
   const receber = e => {
+    if (mudouDeVersao(e)) return;
     const itens = itensDaColuna(e); e.salas = salasComoEstao(e, itens);
     ESC.ultimoEstado = e;
     aplicarEstado(ESC, e, pacotes); ESC.aoEstado?.(e); placas(e, itens); convite.desenhar(e, itens);

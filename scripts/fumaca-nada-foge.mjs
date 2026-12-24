@@ -1,0 +1,120 @@
+// Smoke test of what may not run away from the hand: the scroll, while the page is drawn again by itself, and the button under the second click
+// of a double click. Also what the column says about a room that works without a video, and the page left open during an update.
+// The carousel, the ideas and the lessons are put on the disk. Fake Claude, temp data folder, real Chrome/Edge.
+import fs from 'node:fs';
+import path from 'node:path';
+import { escreverPNG } from '../lib/png.mjs';
+import { renderFalso } from '../tests/fixtures/carrossel.mjs';
+import { abrir, abrirNaSala, estiloPronto, fecharASala, ferramentas, fichasDeTeste, pastaTemporaria, videoDeTeste } from './comum.mjs';
+
+const dados = pastaTemporaria('foge'), MP4 = videoDeTeste(path.join(dados, 'teste.mp4'));
+const contexto = JSON.stringify({ videos: [{ arquivo: 'bruto.mp4', orientacao: 'vertical', duracao: 60 }], formatos: ['reels-com-broll'], estilosVisuais: [], preferencias: null });
+Object.assign(process.env, { OFC_TEST_MP4: MP4, OFC_TEST_CONTEXTO: contexto });
+const { app, page, novaPagina, ok, ate, url, terminar } = await abrir({ dados, viewport: { width: 1280, height: 720 } });
+app.carrosseis.renderizar = app.desenhista.runners.renderizar = renderFalso();
+const { store, escolhas, postagem, leitura, por } = fichasDeTeste(app, dados, MP4, contexto), { captar, chamar, clicarDuasVezes, doisCliques, caixa, visivel } = ferramentas({ nome: 'foge', store, ok, ate, url });
+let buscar = null; app.pesquisador.runners.ideias = () => new Promise(r => { buscar = () => r({ ideias: [], aviso: null }); });
+
+// ---- on the disk ----
+const palavras = 'comece sempre com um número que surpreende e mostre logo o resultado antes de explicar o passo a passo inteiro '.repeat(4);
+const licoes = [60, 100, 130, 190, 260].map(n => por(`Lição ${n}`, 'concluido', { postagem, analise: { proxima: null, leituras: [leitura('48h', { aprendizado: palavras.slice(0, n), decisao: null })] } }));
+const galeria = por('Gravação um', 'escolhas-edicao'), previa = por('Pra aprovar', 'aprovacao-video', {}, { previa: true });
+for (let i = 0; i < 8; i++) fs.writeFileSync(path.join(store.pasta(por(`Pronto ${i}`, 'concluido')), 'edit', 'escolhas.json'), JSON.stringify({ ...escolhas, respostas: { ...escolhas.respostas, musica: `m${i}` } }));
+const banco = app.pesquisador.banco; banco.salvarPastas([...banco.pastas(), { nome: 'Bastidores', sobre: '' }]);
+const [vendas, bastidores] = banco.pastas().map(p => p.id), ideias = (pastaId, ...titulos) => banco.entregar(banco.criarPedido({ tipo: 'ideias', pastaId, texto: 'x' }).id, titulos.map(titulo => ({ pastaId, titulo, abertura: 'Você ainda faz isso?', porQueDeuCerto: 'Erro comum.', porQueServe: 'O público vive isso.', referencia: null })));
+ideias(vendas, 'Uma', 'Duas', 'Três', 'Quatro'); ideias(bastidores, ...Array.from({ length: 9 }, (_, i) => `Bastidor ${i + 1}`));
+{ const arq = path.join(dados, 'foto.png'); fs.writeFileSync(arq, escreverPNG(400, 500, () => [250, 250, 250])); for (const n of ['a', 'b', 'c']) await fetch(`${url}api/fotos`, { method: 'POST', headers: { 'x-oficina': '1', 'content-type': 'application/octet-stream', 'x-nome-arquivo': `${n}.png` }, body: fs.readFileSync(arq) }); }
+
+// ---- the pages ----
+const entrar = async p => { await p.goto(url); await p.waitForFunction(() => window.ESC?.ultimoEstado); await p.evaluate(() => { window.ESC.cena.visible = false; }); };
+// Where something is, where its column is and how far it was scrolled. `s`: a selector; without it, what has the focus.
+const onde = (p, s = null) => p.evaluate(x => { const c = x ? [...document.querySelectorAll(x)].find(e => e.checkVisibility()) : document.activeElement; let r = c?.parentElement; while (r && !/auto|scroll/.test(getComputedStyle(r).overflowY)) r = r.parentElement; if (!r) return { nada: c?.tagName };
+  const a = c.getBoundingClientRect(), k = r.getBoundingClientRect(); return { y: Math.round(a.top), topo: Math.round(r.scrollTop), vista: a.top >= k.top - 1 && a.bottom <= k.bottom + 1 }; }, s);
+const parado = (a, b) => Math.abs(a.y - b.y) <= 2, dito = (a, b) => `(${JSON.stringify(a)} e ${JSON.stringify(b)})`;
+const rolar = (p, s, topo) => p.evaluate(([x, t]) => { [...document.querySelectorAll(x)].find(e => e.checkVisibility()).scrollTop = t; }, [s, topo]), semFoco = p => p.evaluate(() => document.activeElement.blur());
+const PEDIDO = '#sec-pesquisa .lado-detalhe .pedido', BASTIDOR = '#sec-pesquisa .lado-detalhe';
+
+const PARTES = {
+  // The slides take a moment to come: everything that is above the captions arrives with them.
+  async slides(p, slides) {
+    const abrirDevagar = async antes => { let soltar; const espera = new Promise(r => { soltar = r; }); await p.route(`**/api/carrosseis/${slides}`, async x => { await espera; await x.continue(); }); await entrar(p); await p.click(`#lista [data-item="${slides}"]`); await p.waitForSelector('#sec-postagem [data-acao="recusar-carrossel"]'); await p.waitForTimeout(400);
+      await antes(); soltar(); await p.waitForSelector('#sec-postagem .campo-do-slide'); await p.waitForTimeout(400); await p.unroute(`**/api/carrosseis/${slides}`); };
+    let a; const R = '#sec-postagem [data-acao="recusar-carrossel"]';
+    await abrirDevagar(async () => { await p.focus('#sec-postagem [data-modificar]'); for (let i = 0; i < 8 && !await p.evaluate(s => document.activeElement.matches(s), R); i++) await p.keyboard.press('Tab'); a = await onde(p); });
+    { const b = await onde(p); ok(await p.evaluate(s => document.activeElement.matches(s), R) && a.vista && b.vista && parado(a, b), `os slides chegam acima do botão com o foco: ele fica no lugar ${dito(a, b)}`); await captar(p, 'slides'); }
+    // Read with the mouse, the focus on nothing: what is being read stays.
+    await abrirDevagar(async () => { await semFoco(p); await p.hover(R); await rolar(p, '#sec-postagem .rolagem', 1e6); await p.waitForTimeout(100); a = await onde(p, R); });
+    { const b = await onde(p, R); ok(a.topo > 0 && parado(a, b), `os slides chegam acima de quem lê com o mouse, sem foco: o que se lê fica no lugar ${dito(a, b)}`); }
+    // The focus was left behind, out of sight: it does not pull the page.
+    await abrirDevagar(async () => { await p.focus(R); await rolar(p, '#sec-postagem .rolagem', 0); await p.setViewportSize({ width: 1280, height: 480 }); await p.waitForTimeout(200); a = await onde(p, R); });
+    { const b = await onde(p, R); ok(!a.vista && a.topo === 0 && b.topo === 0, `o foco ficou lá embaixo, fora da vista, e a pessoa está no começo: a página não vai atrás dele ${dito(a, b)}`); } await p.setViewportSize({ width: 1280, height: 720 });
+  },
+  async leitura(p) {
+    // The gallery, scrolled to the end, and another recording gets ready.
+    await entrar(p); await abrirNaSala(p, 'edicao', galeria); await p.waitForFunction(() => document.querySelectorAll('#sec-edicao .lado-detalhe .estilo').length >= 8); await p.waitForTimeout(1600);
+    await p.focus('#sec-edicao [data-acao="cancelar-edicao"]'); await p.keyboard.press('Tab'); await p.waitForTimeout(200); let a = await onde(p); por('Gravação dois', 'escolhas-edicao'); await p.waitForFunction(() => /nos 2 vídeos/.test(document.querySelector('#sec-edicao .lado-detalhe').innerText)); await p.waitForTimeout(300);
+    let b = await onde(p); ok(a.topo > 0 && a.vista && b.vista && parado(a, b), `galeria rolada, outra gravação fica pronta: o botão com o foco continua à vista ${dito(a, b)}`);
+    // The brand and the photos, with the mouse and no style yet: the main button is in the bar.
+    await p.route('**/api/estilos-de-carrossel', async x => { const j = await (await x.fetch()).json(); await x.fulfill({ json: { ...j, estilos: [] } }); }); await entrar(p);
+    await abrirNaSala(p, 'edicao', 'carrossel'); const foto = '#sec-edicao .grade-de-fotos button', fonte = p.locator('#sec-edicao .fonte').last(); await p.waitForSelector(foto); await p.waitForTimeout(600); await fonte.scrollIntoViewIfNeeded(); await p.waitForTimeout(100);
+    a = await onde(p, '#sec-edicao .fontes'); await fonte.click(); await p.waitForTimeout(1900); b = await onde(p, '#sec-edicao .fontes'); ok(a.topo > 0 && parado(a, b), `escolher uma fonte não rola a página ${dito(a, b)}`);
+    await p.locator(foto).first().scrollIntoViewIfNeeded(); await p.waitForTimeout(100); a = await onde(p, foto); await p.click(foto); await p.waitForSelector('.foto-aberta textarea'); await p.waitForTimeout(300); b = await onde(p, foto); ok(a.topo > 0 && parado(a, b), `clicar numa foto não rola a página ${dito(a, b)}`);
+    // A piece above goes away, and comes, for who reads the ideas with the focus on nothing.
+    const quebrado = banco.criarPedido({ tipo: 'ideias', pastaId: bastidores, texto: 'pesquisa quebrada' }); banco.mudarPedido(quebrado.id, { estado: 'erro', erro: 'A internet caiu.' });
+    await abrirNaSala(p, 'pesquisa', `pasta:${bastidores}`); await p.waitForSelector(PEDIDO); await semFoco(p); const alvo = `${BASTIDOR} .ideia:has-text("Bastidor 8") h3`, meio = async () => { const c = p.locator(alvo); await c.evaluate(e => e.scrollIntoView({ block: 'center' })); await p.waitForTimeout(150); }, ver = async () => { const c = await p.locator(alvo).boundingBox(); return { y: Math.round(c.y), topo: await p.evaluate(s => Math.round(document.querySelector(s).scrollTop), BASTIDOR) }; };
+    await meio(); a = await ver(); banco.tirarPedido(quebrado.id); await p.waitForSelector(PEDIDO, { state: 'detached' }); await p.waitForTimeout(250); b = await ver(); ok(a.topo > 0 && b.topo < a.topo && parado(a, b), `um pedaço acima some: o que se lê fica no lugar ${dito(a, b)}`);
+    const outro = banco.criarPedido({ tipo: 'ideias', pastaId: bastidores, texto: 'outra pesquisa quebrada' }); banco.mudarPedido(outro.id, { estado: 'erro', erro: 'A internet caiu.' }); await p.waitForSelector(PEDIDO); await p.waitForTimeout(250); a = b; b = await ver(); ok(b.topo > a.topo && parado(a, b), `um pedaço chega acima: também ${dito(a, b)}`);
+    // The person is scrolling at that very moment: they get as far as they asked for, and no further.
+    { const c = await caixa(p, BASTIDOR); await p.mouse.move(c.x + c.width / 2, c.y + c.height / 2); await rolar(p, BASTIDOR, 260); await p.waitForTimeout(200); a = await ver(); await p.mouse.wheel(0, 200); banco.tirarPedido(outro.id); await p.evaluate(() => window.ESC.lerEstado()); await p.waitForSelector(PEDIDO, { state: 'detached' }); await p.waitForTimeout(700); b = await ver();
+      ok(Math.abs(a.y - 200 - b.y) <= 3, `rolando na hora em que muda: a página anda só o que a pessoa pediu ${dito(a, b)}`); }
+    // At the beginning there is nothing to hold: what is new shows up on top.
+    await rolar(p, BASTIDOR, 0); const mais = banco.criarPedido({ tipo: 'ideias', pastaId: bastidores, texto: 'mais uma quebrada' }); banco.mudarPedido(mais.id, { estado: 'erro', erro: 'A internet caiu.' }); await p.waitForSelector(PEDIDO); await p.waitForTimeout(250); b = await ver(); ok(b.topo === 0, `no começo da página, ela continua no começo (${b.topo})`); banco.tirarPedido(mais.id);
+  },
+  // A double click only decides what was under the mouse when it began.
+  async cliques(p) {
+    await entrar(p);
+    for (const id of licoes) { await abrirNaSala(p, 'analise', id); await p.waitForTimeout(650); await clicarDuasVezes(p, '#sec-analise .aprendizado [data-modificar]', 180); await p.waitForTimeout(400); const d = store.carregar(id).analise.leituras[0].decisao; ok(d === null && await visivel(p, '#sec-analise [data-rascunho^="aprendizado-"]'), `dois cliques em Modificar, ${store.carregar(id).tema}: só abre o campo (decisão: ${d})`); }
+    await p.waitForTimeout(650); await p.click('#sec-analise [data-desistir]'); ok(await visivel(p, '#sec-analise .aprendizado [data-modificar]'), 'e o clique seguinte, com calma, vale');
+    const recusadas = () => banco.ler().ideias.filter(i => i.status === 'recusada').map(i => i.titulo).join(), R = '#sec-pesquisa .ideias [data-ideia="recusar"]';
+    await abrirNaSala(p, 'pesquisa', `pasta:${vendas}`); await p.waitForTimeout(650); await clicarDuasVezes(p, R, 220); await p.waitForTimeout(600); ok(recusadas() === 'Uma', `dois cliques em Recusar recusam uma ideia só (${recusadas()})`);
+    await p.click(R); await p.waitForTimeout(500); ok(recusadas() === 'Uma,Duas', `e o clique seguinte recusa a outra (${recusadas()})`);
+    // A window that closes under the first click: the second one is not for the card that was behind it.
+    { const c = await caixa(p, '#sec-pesquisa .ideias .ideia:nth-child(2) [data-ideia="aprovar"]'), x = c.x + c.width / 2, y = c.y + c.height / 2, antes = store.listar().length; await p.click('#sec-pesquisa .ideias [data-ideia="carrossel"]'); await p.waitForSelector('#pedir-carrossel.aberta'); await p.evaluate(([l, t]) => { document.querySelector('#pedir-carrossel [data-cancelar]').style.cssText = `position: fixed; left: ${l - 40}px; top: ${t - 15}px; width: 80px; height: 30px; z-index: 9`; }, [x, y]); await p.waitForTimeout(650);
+      await doisCliques(p, x, y, 200); await p.waitForTimeout(600); ok(!await visivel(p, '#pedir-carrossel') && store.listar().length === antes, 'uma janela fecha em cima das ideias: o segundo clique não faz o vídeo da ideia de trás'); }
+    // What is meant to be clicked fast goes on answering every click.
+    const E = '#sec-edicao', qual = () => p.innerText(`${E} .ideia .de`), rapido = async (s, vezes) => { const c = await caixa(p, s); for (let i = 0; i < vezes; i++) { await p.mouse.click(c.x + c.width / 2, c.y + c.height / 2); await p.waitForTimeout(70); } };
+    await abrirNaSala(p, 'edicao', 'carrossel'); await p.click(`${E} .lado-detalhe [data-pasta^="carrossel:"]`); await p.waitForSelector(`${E} .slide-exemplo`); await p.waitForTimeout(650);
+    await rapido(`${E} [data-foco="seta1"]`, 5); ok(await qual() === '6 de 8', `cinco cliques seguidos na seta andam cinco (${await qual()})`); await rapido(`${E} [data-foco="seta-1"]`, 2); ok(await qual() === '4 de 8', `e dois na outra voltam dois (${await qual()})`);
+    for (const n of ['numero-lista', 'numero-capa']) if (!await p.locator(`${E} [data-foco="${n}"]`).count()) ok(false, `não achei ${n}`); await p.locator(`${E} .numeros-ideias button`).nth(6).click(); await p.locator(`${E} .numeros-ideias button`).nth(2).click(); await p.locator(`${E} .numeros-ideias button`).nth(4).click(); ok(await qual() === '5 de 8', `os números respondem um atrás do outro (${await qual()})`);
+    // Twice the same Enter: the one that approved is gone, and so is the one that opened the window.
+    await abrirNaSala(p, 'edicao', previa); await p.focus(`${E} [data-acao="previa"]`); await p.keyboard.press('Enter'); await p.waitForSelector('#previa.aberta'); await p.focus('#previa-dados [data-acao="aprovar"]'); await p.keyboard.press('Enter'); await p.waitForSelector('#previa.aberta', { state: 'detached' }); await p.waitForTimeout(150); const f = await p.evaluate(() => document.activeElement.className || document.activeElement.tagName); await p.keyboard.press('Enter'); await p.waitForTimeout(300);
+    ok(await p.evaluate(() => document.querySelector('#sala.aberta')?.dataset.sala) === 'edicao', `Enter de novo depois de Aprovar e exportar: a sala continua a mesma (foco em ${f})`); ok(await p.evaluate(() => document.querySelector('#sala').contains(document.activeElement)), 'e o teclado continua dentro dela');
+  },
+  // The Pesquisa works without any video. What the server answers is thinned, so that there is nothing else.
+  async coluna(p) {
+    let vazio = j => { j.videos = []; j.resumo = null; Object.assign(j.ideias, { novas: { pesquisa: 0, roteiro: 0 }, ideiasComErro: { pesquisa: 0, roteiro: 0 } }); }; await p.route('**/api/estado', async x => { try { const j = await (await x.fetch()).json(); vazio(j); await x.fulfill({ json: j }); } catch { await x.abort().catch(() => {}); } });
+    await entrar(p); const lista = async () => (await p.innerText('#lista')).replace(/\s+/g, ' ').trim(), L = '#lista [data-chave="lista"][data-abrir="pesquisa"]'; ok(/^Nada por aqui ainda/.test(await lista()), `sem nada acontecendo, a coluna diz por onde começar (${await lista()})`);
+    await chamar('api/pesquisas', { texto: 'como vender no WhatsApp' }); await ate(p.waitForSelector(L, { timeout: 5000 }), 'a Pesquisa trabalhando aparece na coluna'); ok(/^trabalhando pesquisa pesquisando ideias$/i.test(await lista()), `em Trabalhando, com a frase dela, e sem dizer que não tem nada (${await lista()})`); await captar(p, 'coluna');
+    await p.click(L); await ate(p.waitForSelector('#sec-pesquisa .pedido:has-text("como vender no WhatsApp")', { timeout: 4000 }), 'e o clique abre a sala, com o pedido à vista'); await fecharASala(p);
+    vazio = j => { j.videos = j.videos.slice(0, 1).map(v => ({ ...v, etapa: 'editando', trabalhando: true, erro: null, analise: null })); j.salas.find(s => s.chave === 'edicao').fazendo = { estado: 'trabalhando', texto: 'Editando o vídeo' }; }; await p.waitForSelector('#lista [data-chave^="andando:"]'); ok(await p.locator('#lista [data-abrir="edicao"]').count() === 1, 'sala com vídeo na lista não ganha outra linha');
+    buscar(); vazio = j => { j.videos = []; }; await ate(p.waitForSelector(L, { state: 'detached', timeout: 5000 }), 'terminou: a linha sai');
+  },
+  // The server is another one after an update, and this page asks for things that are not there any more.
+  async atualizacao(p) {
+    let versao = null, vezes = 0; p.on('load', () => vezes++); await p.route('**/api/estado', async x => { try { const j = await (await x.fetch()).json(); await x.fulfill({ json: { ...j, versao: versao || j.versao } }); } catch { await x.abort().catch(() => {}); } });
+    await entrar(p); await p.waitForTimeout(1700); ok(vezes === 1, 'a mesma versão: a página fica'); versao = 'outra'; await p.waitForTimeout(5000); ok(vezes === 2, `outra versão: a página recarrega sozinha, uma vez só (${vezes - 1})`);
+    const campo = '#busca-nova', A = '#aviso:has-text("A Oficina foi atualizada")'; await p.waitForFunction(() => window.ESC?.ultimoEstado); await abrirNaSala(p, 'pesquisa'); await p.fill(campo, 'ideia pela metade'); versao = 'mais outra'; await ate(p.waitForSelector(A, { timeout: 5000 }), 'com um texto pela metade, ela pede em vez de recarregar'); await captar(p, 'atualizada');
+    await p.waitForTimeout(1700); ok(vezes === 2 && await p.inputValue(campo) === 'ideia pela metade', 'e o texto continua lá'); await p.waitForSelector(A, { state: 'hidden', timeout: 9000 }); await ate(p.waitForSelector(A, { timeout: 12000 }), 'o pedido volta enquanto a página for a de antes');
+    await p.fill(campo, ''); await p.waitForTimeout(3500); ok(vezes === 3, `sem nada digitado, recarrega (${vezes - 1})`); await p.waitForFunction(() => window.ESC?.ultimoEstado); await abrirNaSala(p, 'pesquisa'); await p.fill(campo, 'outra ideia'); versao = 'a última'; await p.waitForSelector(A); await p.click('#aviso button'); await p.waitForTimeout(1500); ok(vezes === 4, 'e o botão recarrega na hora');
+  },
+  async slidesRapidos(p, slides) {
+    await entrar(p); await abrirNaSala(p, 'postagem', slides); const S = '#sec-postagem'; await p.waitForSelector(`${S} .passar`); await p.waitForTimeout(700); await p.locator(`${S} [data-foco="slide1"]`).scrollIntoViewIfNeeded(); await p.waitForTimeout(100); const c = await caixa(p, `${S} [data-foco="slide1"]`); for (let i = 0; i < 3; i++) { await p.mouse.click(c.x + c.width / 2, c.y + c.height / 2); await p.waitForTimeout(80); }
+    const t = await p.innerText(`${S} .passar span`); ok(t.startsWith('4 de'), `slides: três cliques seguidos na seta andam três (${t})`);
+  },
+};
+const partes = async (nome, p, ...mais) => { try { await PARTES[nome](p, ...mais); } catch (e) { ok(false, `parou em "${nome}": ${String(e.message).split(/\r?\n/)[0]}`); await captar(p, `erro-${nome}`).catch(() => {}); } };
+
+estiloPronto(app, 'Caderno'); const { id: slides } = await chamar('api/carrosseis', { de: 'tema', texto: 'Organizar a semana', objetivo: 'ensinar', chamada: { para: 'seguir' } });
+for (let i = 0; i < 200 && store.carregar(slides)?.etapa !== 'aprovacao-pacote'; i++) await new Promise(r => setTimeout(r, 100));
+await Promise.all([partes('slides', page, slides), novaPagina().then(p => partes('leitura', p)), novaPagina().then(async p => { await partes('coluna', p); await p.close(); }), novaPagina().then(p => partes('atualizacao', p)), novaPagina().then(async p => { await partes('cliques', p); await partes('slidesRapidos', p, slides); })]);
+buscar?.(); await terminar();

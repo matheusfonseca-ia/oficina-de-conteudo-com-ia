@@ -87,6 +87,8 @@ export function pintar(el, html, arrumar = () => {}) {
   }
   arrumar(); soltar(); return true;
 }
+// Something written and not sent yet, on the screen or kept for when its window opens again.
+export const temTextoDigitado = () => [...rascunhos.values()].some(t => t?.trim()) || [...document.querySelectorAll('textarea, input[type="text"], input[type="password"], input[type="email"]')].some(c => c.checkVisibility() && c.value.trim() && c.value !== c.defaultValue);
 export const guardarRascunhos = el => el.addEventListener('input', e => { const c = e.target.dataset?.rascunho; if (c) rascunhos.set(c, e.target.value); });
 
 // "Enviando…" while a file goes up.
