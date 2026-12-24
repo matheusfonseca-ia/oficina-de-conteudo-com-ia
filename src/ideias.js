@@ -4,6 +4,7 @@ import { api } from './api.js';
 import { $, esc, urlSegura, pintar, guardarRascunhos, rascunho, esquecer, avisar, dois, plural } from './util.js';
 import { abrirLeitura, abrirChefe } from './formularios.js';
 import { mostrarSecao, secaoAtual, aoMudarSecao } from './secoes.js';
+import { perguntarCarrossel } from './novo-carrossel.js';
 
 const ESTILO = 'estilo'; // the "folder" of the scripts born from a model (pastaId null)
 let banco = null, revLida = null, lendo = false, apifyLigado = false;
@@ -32,22 +33,24 @@ const campo = (rotulo, html) => (html ? `<div class="campo"><dt>${rotulo}</dt><d
 const link = u => { const s = urlSegura(u); return s ? `<a href="${s}" target="_blank" rel="noopener noreferrer">${esc(enderecoCurto(u))}</a>` : ''; };
 
 // The script to read: once the idea became a video, the video's own script (it may have been adjusted there).
-const roteiroDa = i => (i.videoId && window.ESC.ultimoEstado?.videos.find(v => v.id === i.videoId)?.roteiro) || i.roteiro;
+const roteiroDa = i => (i.destinos.video && window.ESC.ultimoEstado?.videos.find(v => v.id === i.destinos.video)?.roteiro) || i.roteiro;
 
 function acoesDaIdeia(i) {
   const id = ` data-id="${esc(i.id)}"`, botao = (acao, texto, extra = '') => `<button data-ideia="${acao}"${id}${extra}>${texto}</button>`;
   const ler = roteiroDa(i) ? botao('ler', 'Ver roteiro') : '';
-  if (i.status === 'aprovada') return `<div class="acoes">${ler}${botao('video', 'Ver o vídeo')}</div>`;
+  // Each idea can become both, in any order: what was already made turns into the way to see it.
+  const fazer = `<div class="decisao">${i.destinos.video ? botao('video', 'Ver o vídeo') : botao('aprovar', 'Fazer vídeo', ' class="forte"')}${i.destinos.carrossel ? botao('ver-carrossel', 'Ver o carrossel') : botao('carrossel', 'Fazer carrossel', ' class="forte"')}</div>`;
+  if (i.status === 'aprovada') return `${ler ? `<div class="acoes">${ler}</div>` : ''}${fazer}`;
   if (i.trabalho === 'modificar') return `<div class="trabalho">${trabalhando('ideia:' + i.id) ? 'Refazendo com o que você pediu…' : 'Na fila pra refazer…'}</div>`;
   if (modificando.has(i.id)) return `<textarea data-rascunho="modificar-${esc(i.id)}" rows="3" maxlength="300" placeholder="O que você quer mudar? Ex.: mais curto, pra quem está começando" aria-label="O que mudar"></textarea>
     <div class="acoes">${botao('cancelar-mudanca', 'Cancelar')}${botao('mandar-mudanca', 'Pedir a mudança', ' class="forte"')}</div>`;
   const roteiro = ler || (i.trabalho === 'roteiro' ? `<button disabled>${trabalhando('ideia:' + i.id) ? 'Escrevendo o roteiro…' : 'Roteiro na fila…'}</button>` : botao('roteiro', 'Ver roteiro'));
-  return `<div class="acoes">${roteiro}</div><div class="decisao">${botao('aprovar', 'Aprovar', ' class="forte"')}${i.trabalho ? '' : botao('modificar', 'Modificar')}${botao('recusar', 'Recusar')}</div>`;
+  return `<div class="acoes">${roteiro}</div>${fazer}<div class="decisao">${i.trabalho ? '' : botao('modificar', 'Modificar')}${botao('recusar', 'Recusar')}</div>`;
 }
-const SELOS = { aprovada: '<span class="selo-ideia ok">Virou vídeo</span>', recusada: '<span class="selo-ideia">Recusada</span>' };
+const seloDa = i => (i.status === 'recusada' ? '<span class="selo-ideia">Recusada</span>' : i.status !== 'aprovada' ? '' : `<span class="selo-ideia ok">Virou ${[i.destinos.video && 'vídeo', i.destinos.carrossel && 'carrossel'].filter(Boolean).join(' e ') || 'vídeo'}</span>`);
 function corpoDaIdeia(i) {
   const r = i.referencia;
-  return '<dl>' + campo(i.pastaId === null ? 'Título' : 'Ideia de vídeo', `<b>${esc(i.titulo)}</b>`) + campo('Abertura', i.abertura ? `“${esc(i.abertura)}”` : '')
+  return '<dl>' + campo(i.pastaId === null ? 'Título' : 'Ideia', `<b>${esc(i.titulo)}</b>`) + campo('Abertura', i.abertura ? `“${esc(i.abertura)}”` : '')
     + (r ? campo('Referência', `“${esc(r.titulo)}”${numeros(r)}`) + campo('Ver o post', link(r.url)) + campo('Perfil', link(r.perfil) || (r.criador ? esc(r.criador) : '')) : '')
     + campo('Por que deu certo', esc(i.porQueDeuCerto)) + campo('Por que serve pra você', esc(i.porQueServe)) + '</dl>';
 }
@@ -63,7 +66,7 @@ function leitorDeIdeias(chave) {
   const numeros = vivas.length > 1 ? `<div class="numeros-ideias">${vivas.map(x => `<button data-ideia="abrir" data-id="${esc(x.id)}" title="${esc(x.titulo)}" aria-label="${esc(nomeDa(x))}: ${esc(x.titulo)}" class="${[x === i ? 'aqui' : '', x.status === 'aprovada' ? 'ok' : '', novasAqui.has(x.id) ? 'novinha' : ''].filter(Boolean).join(' ')}"${x === i ? ' aria-current="true"' : ''}>${dois(x.numero)}</button>`).join('')}</div>` : '';
   const erro = i.erro ? `<div class="erro">${esc(i.erro.mensagem)}</div><div class="acoes"><button data-ideia="de-novo" data-id="${esc(i.id)}">Tentar de novo</button></div>` : '';
   const semRoteiro = chave === ESTILO ? 0 : vivas.filter(x => x.status === 'nova' && !x.roteiro && !x.trabalho).length;
-  return numeros + `<article class="ficha ideia" data-id="${esc(i.id)}"><header>${seta(-1, '‹', 'Anterior')}<h3>${esc(nomeDa(i))}</h3>${SELOS[i.status] || ''}<span class="de">${pos + 1} de ${vivas.length}</span>${seta(1, '›', 'Próxima')}</header>${corpoDaIdeia(i)}${erro}${acoesDaIdeia(i)}</article>`
+  return numeros + `<article class="ficha ideia" data-id="${esc(i.id)}"><header>${seta(-1, '‹', 'Anterior')}<h3>${esc(nomeDa(i))}</h3>${seloDa(i)}<span class="de">${pos + 1} de ${vivas.length}</span>${seta(1, '›', 'Próxima')}</header>${corpoDaIdeia(i)}${erro}${acoesDaIdeia(i)}</article>`
     + (semRoteiro > 1 ? `<button class="todas" data-ideia="todas" data-id="${esc(chave)}">Escrever o roteiro de todas (${semRoteiro})</button>` : '') + lixo;
 }
 const abertos = new Set(); // <details> the student opened
@@ -167,9 +170,14 @@ const cada = id => `/api/ideias/${encodeURIComponent(id)}`;
 const ACOES = {
   abrir: i => { naTela.set(chaveDa(i), i.id); },
   ler: i => abrirLeitura(roteiroDa(i)),
-  video: i => irPraVideo(i.videoId),
+  video: i => irPraVideo(i.destinos.video),
+  'ver-carrossel': i => irPraVideo(i.destinos.carrossel),
   roteiro: async i => { await api.post(cada(i.id) + '/roteiro'); esperandoRoteiro.add(i.id); },
   aprovar: async i => { const v = await api.post(cada(i.id) + '/aprovar'); avisar(`A ${nomeDa(i)} virou vídeo. As outras continuam aqui.`, 'Ver o vídeo', () => irPraVideo(v.id)); },
+  carrossel: async i => {
+    let v; if (!await perguntarCarrossel({ titulo: 'Fazer carrossel', sobre: i.titulo, objetivo: i.objetivo || 'ensinar', enviar: async pedido => { v = await api.post(cada(i.id) + '/aprovar', { tipo: 'carrossel', ...pedido }); } })) return;
+    avisar(`A ${nomeDa(i)} virou carrossel. As outras continuam aqui.`, 'Ver o carrossel', () => irPraVideo(v.id));
+  },
   modificar: i => { modificando.add(i.id); },
   'cancelar-mudanca': i => { modificando.delete(i.id); esquecer('modificar-' + i.id); },
   'mandar-mudanca': async i => { await api.post(cada(i.id) + '/modificar', { texto: rascunho('modificar-' + i.id) }); modificando.delete(i.id); esquecer('modificar-' + i.id); },
@@ -216,11 +224,11 @@ export function iniciarIdeias({ verVideo }) {
       else if (d.ligar) abrirChefe('conexoes', d.ligar).catch(err => avisar(err.message));
       else if (d.pedido) fazer(() => api.post(`/api/pesquisas/${encodeURIComponent(d.id)}/${d.pedido}`), b);
       else if (d.modelo === 'ler') abrirLeitura(banco.modelos.find(m => m.id === d.id)?.roteiro);
-      else if (d.modelo === 'tirar') { if (confirm('Tirar este modelo? O Roteiro para de seguir o jeito dele. O vídeo dele continua em Vídeos.')) fazer(() => api.del(`/api/modelos/${encodeURIComponent(d.id)}`), b); }
+      else if (d.modelo === 'tirar') { if (confirm('Tirar este modelo? O Roteiro para de seguir o jeito dele. O vídeo dele continua em Conteúdos.')) fazer(() => api.del(`/api/modelos/${encodeURIComponent(d.id)}`), b); }
       else if (d.ideia === 'todas') fazer(async () => { const alvo = daPasta(d.id).filter(i => i.status === 'nova' && !i.roteiro && !i.trabalho); await api.post(`/api/pastas/${encodeURIComponent(d.id)}/roteiros`); avisar(`O Roteiro vai escrever ${plural(alvo.length, 'roteiro', 'roteiros')}, um de cada vez.`); }, b);
       else if (d.ideia) {
         const i = banco.ideias.find(x => x.id === d.id); if (!i) return;
-        const r = ['abrir', 'ler', 'video', 'modificar', 'cancelar-mudanca'].includes(d.ideia);
+        const r = ['abrir', 'ler', 'video', 'ver-carrossel', 'modificar', 'cancelar-mudanca'].includes(d.ideia);
         if (r) { ACOES[d.ideia](i); desenhar(); if (d.ideia === 'modificar') $(`[data-rascunho="modificar-${CSS.escape(i.id)}"]`)?.focus(); }
         else fazer(() => ACOES[d.ideia](i), b);
       }

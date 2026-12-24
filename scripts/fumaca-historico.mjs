@@ -27,7 +27,7 @@ try {
   await page.goto(url);
   passo = 'histórico';
   await page.waitForSelector('.vitrine button');
-  ok(await page.locator('.vitrine button').count() === 2, 'os vídeos prontos aparecem na aba Vídeos, com imagem');
+  ok(await page.locator('.vitrine button').count() === 2, 'os vídeos prontos aparecem na aba Conteúdos, com imagem');
   await page.click('.vitrine button >> nth=1');
   await page.waitForSelector('#historico.aberta video');
   ok((await page.textContent('#hist-dados h2')) === 'Primeiro vídeo', 'clicar num vídeo pronto abre ele no histórico');

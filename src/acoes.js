@@ -3,6 +3,7 @@
 import { api } from './api.js';
 import { abrirLeitura, nomearEstilo, pedirOutraVersao } from './formularios.js';
 import { mostrarSecao } from './secoes.js';
+import { ehCarrossel } from '../lib/ficha.mjs';
 import { pedidoDePublicacao } from './publicar.js';
 import { escolhidaDaPostagem, legendaInteira, opcoesDaPostagem } from '../lib/postagem.mjs';
 import { $, avisar, esquecer } from './util.js';
@@ -33,12 +34,14 @@ export async function agir(btn) {
   if (acao === 'previa') return ir.previa(id);
   if (acao === 'legendas') return ir.postagem(id);
   if (acao === 'estilos') return ir.edicao(id);
+  if (acao === 'estilo-de-carrossel') return ir.estiloDeCarrossel();
   if (acao === 'relatorio') return ir.analise(id);
   if (acao === 'ler') return abrirLeitura(v.roteiro);
   btn.disabled = true;
   try {
     if (EVENTOS[acao]) await evento({ tipo: EVENTOS[acao] });
     else if (acao === 'painel') { const { url } = await api.post(base + '/painel'); abrirModal(url, id); }
+    else if (acao === 'refazer-imagens') await api.post(`/api/carrosseis/${encodeURIComponent(id)}/imagens`);
     else if (acao === 'montar-previa') await api.post(base + '/previa');
     else if (acao === 'mesmas') await api.post(base + '/mesmas-escolhas');
     else if (acao === 'revisar') { const texto = el.querySelector('[data-campo="revisao"]').value.trim(); if (!texto) { el.querySelector('[data-campo="revisao"]').focus(); throw new Error('Escreva o que mudar.'); } await evento({ tipo: 'revisar', texto }); }
@@ -47,9 +50,10 @@ export async function agir(btn) {
     else if (acao === 'publicar') await evento({ tipo: 'aprovou', ...opcao, publicar: pedidoDePublicacao(el, id) });
     else if (acao === 'cancelar-agendamento') { if (confirm('Cancelar este agendamento?')) await api.post(base + '/cancelar'); }
     else if (acao === 'cancelar-edicao') {
-      if (!confirm('Cancelar a edição deste vídeo?\n\nA sala para na hora. O vídeo fica guardado em Cancelados e você pode voltar quando quiser.')) return;
+      const c = ehCarrossel(v);
+      if (!confirm(`${c ? 'Cancelar este carrossel?' : 'Cancelar a edição deste vídeo?'}\n\nA sala para na hora. O ${c ? 'carrossel' : 'vídeo'} fica guardado em Cancelados e você pode voltar quando quiser.`)) return;
       await evento({ tipo: 'cancelou-edicao' });
-      avisar('Edição cancelada. O vídeo está em Cancelados.');
+      avisar(c ? 'Carrossel cancelado. Ele está em Cancelados.' : 'Edição cancelada. O vídeo está em Cancelados.');
     }
     else if (acao === 'tentar-rede') await evento({ tipo: 'republicar', conta: btn.dataset.conta });
     else if (acao === 'postar-na-mao') await evento({ tipo: 'postar-na-mao', conta: btn.dataset.conta });
@@ -68,7 +72,7 @@ export async function agir(btn) {
       const pedido = await pedirOutraVersao(v); if (!pedido) return;
       const nova = await api.post(base + '/editar-de-novo', pedido);
       await window.ESC.lerEstado(); ir.edicao(nova.id);
-      avisar(pedido.modo === 'ajuste' ? 'A Edição já está mudando. A versão atual continua em Vídeos prontos.' : 'Preparando a gravação de novo. Já já dá pra escolher outro formato e estilo.');
+      avisar(pedido.modo === 'ajuste' ? 'A Edição já está mudando. A versão atual continua em Prontos.' : 'Preparando a gravação de novo. Já já dá pra escolher outro formato e estilo.');
     }
     if (LIMPAM.includes(acao)) esquecer('revisao-' + id);
     if (acao === 'aprovar' && window.Notification?.permission === 'default') Notification.requestPermission();

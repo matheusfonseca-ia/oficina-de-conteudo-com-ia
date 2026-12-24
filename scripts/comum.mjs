@@ -6,7 +6,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { chromium } from 'playwright-core';
 import { criarServidor } from '../serve.mjs';
-import { loadConfig } from '../config.mjs';
+import { loadConfig, MOTOR } from '../config.mjs';
 import { salvarPerfil } from '../lib/cerebro.mjs';
 import { BancoDeIdeias } from '../lib/banco-de-ideias.mjs';
 import { marcarGuiaVisto } from '../lib/inicio.mjs';
@@ -23,6 +23,7 @@ export function videoDeTeste(arq, fonte = 'testsrc') {
 // `jaEntrou`: someone who already went through the first visit.
 export async function abrir({ dados, jaEntrou = true, viewport = { width: 1440, height: 900 } }) {
   for (const f of ['reels-com-broll', 'reels-de-negocio']) for (const a of ['SKILL.md', 'formato.md']) { fs.mkdirSync(path.join(dados, 'skills', f), { recursive: true }); fs.writeFileSync(path.join(dados, 'skills', f, a), `# ${f}`); }
+  const instrucao = path.join(dados, 'skills', MOTOR, 'referencias'); fs.mkdirSync(instrucao, { recursive: true }); fs.writeFileSync(path.join(instrucao, 'estilo-de-carrossel.md'), '# estilo');
   const config = loadConfig({ OFC_DATA: dados, OFC_SKILLS: path.join(dados, 'skills'), OFC_MAQUINA: path.join(dados, 'maquina'), OFC_CLAUDE_COMMAND: process.execPath, OFC_CLAUDE_PREFIX_ARGS: falso('claude-falso.mjs'), OFC_YTDLP_COMMAND: process.execPath, OFC_YTDLP_PREFIX_ARGS: falso('ytdlp-falso.mjs') });
   if (jaEntrou) { salvarPerfil(path.join(dados, 'cerebro'), PERFIL); new BancoDeIdeias(dados).salvarPastas([{ nome: 'Vendas', sobre: '' }]); marcarGuiaVisto(dados); }
   const app = criarServidor({ config, checagem: () => ({ ok: true, mensagem: null, itens: [] }), painelScript: path.resolve('tests/fixtures/painel-falso.mjs'), intervaloCaixa: 0,

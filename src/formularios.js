@@ -134,7 +134,7 @@ export function nomearEstilo(v) {
 export function pedirOutraVersao(v) {
   const como = comoEditarDeNovo(v), texto = $('#versao-texto'), aviso = $('#versao-aviso'); texto.value = ''; aviso.textContent = como.ajuste || '';
   $('#versao-ajuste').hidden = v.etapa === 'aprovacao-video'; texto.disabled = $('#versao-pedir').disabled = !!como.ajuste; $('#versao-refazer').disabled = !!como.refazer;
-  $('#versao-fica').textContent = v.etapa === 'aprovacao-video' ? 'A tentativa de agora vai pra Cancelados.' : 'O vídeo de agora, a legenda e os números dele continuam em Vídeos prontos.';
+  $('#versao-fica').textContent = v.etapa === 'aprovacao-video' ? 'A tentativa de agora vai pra Cancelados.' : 'O vídeo de agora, a legenda e os números dele continuam em Prontos.';
   const r = perguntar('#outra-versao', botao => {
     if (botao?.id === 'versao-refazer') return { modo: 'refazer' };
     if (texto.value.trim()) return { modo: 'ajuste', texto: texto.value.trim() };

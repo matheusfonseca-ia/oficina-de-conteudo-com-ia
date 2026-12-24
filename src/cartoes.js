@@ -1,15 +1,18 @@
 // The structure shared by Edição, Postagem and Análise, the same one of the Ideias: a folder for each video and, inside it,
 // one card at a time with arrows and all the numbers on top. Each section says what its folders and cards are.
 import { $, esc, dois, pintar, guardarRascunhos, avisar } from './util.js';
+import { ehCarrossel } from '../lib/ficha.mjs';
 import { mostrarSecao, secaoAtual, aoMudarSecao } from './secoes.js';
 
 export const campo = (rotulo, html) => (html ? `<div class="campo"><dt>${rotulo}</dt><dd>${html}</dd></div>` : '');
 export const grupo = (nome, html) => (html ? `<div class="grupo">${nome}</div>${html}` : '');
 export const paragrafos = texto => esc(texto).replace(/\n/g, '<br>');
 
-// The picture of a finished video. With no MP4 any more (the student moved the file) there is only the box.
-export const enderecoDaImagem = v => `/api/videos/${encodeURIComponent(v.id)}/miniatura.jpg?v=${v.exportadoEm}`;
-export const imagem = v => (v.exportadoEm ? `<img src="${enderecoDaImagem(v)}" alt="" loading="lazy">` : '');
+// The picture of a finished video, or the cover of a carousel. With no file any more (the student moved it) there is only the box.
+export const enderecoDoSlide = (id, slide, digital) => `/api/carrosseis/${encodeURIComponent(id)}/slides/${encodeURIComponent(slide)}.png?v=${encodeURIComponent(digital)}`;
+export const enderecoDaImagem = v => (ehCarrossel(v) ? enderecoDoSlide(v.id, v.capa, v.capaEm) : `/api/videos/${encodeURIComponent(v.id)}/miniatura.jpg?v=${v.exportadoEm}`);
+export const imagem = v => ((ehCarrossel(v) ? v.capaEm : v.exportadoEm) ? `<img src="${esc(enderecoDaImagem(v))}" alt="" loading="lazy">` : '');
+export const seloDoTipo = v => selo(ehCarrossel(v) ? 'Carrossel' : 'Vídeo');
 
 // A folder on the list. `espera` paints it as waiting for the student.
 export function pasta({ id, nome, etapa = '', sobre = '', conta = '', img = '', espera = false }) {

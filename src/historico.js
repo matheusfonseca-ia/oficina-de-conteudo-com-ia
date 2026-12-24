@@ -1,15 +1,17 @@
-// The history: every video that was exported, with a player, the caption to copy, the links and the numbers. The player
+// The history: every video that was exported and every approved carousel, with a player (or the slides), the caption to copy, the links and the numbers. The player
 // lives apart from the rest, so a new reading of the state never stops what is playing.
 import { escolhidaDaPostagem, legendaInteira, opcoesDaPostagem } from '../lib/postagem.mjs';
-import { SEQUENCIA } from '../lib/ficha.mjs';
+import { SEQUENCIA, SEQUENCIA_CARROSSEL, ehCarrossel } from '../lib/ficha.mjs';
+import { api } from './api.js';
 import { agir } from './acoes.js';
-import { enderecoDaImagem, imagem } from './cartoes.js';
+import { enderecoDaImagem, enderecoDoSlide, imagem, seloDoTipo } from './cartoes.js';
 import { linksDosPosts, quandoSai } from './publicar.js';
 import { numerosHtml } from './analise.js';
 import { $, esc, pintar, diaTexto, plural } from './util.js';
 
-const EXPORTADO = SEQUENCIA.indexOf('exportando');
-export const jaExportado = v => !!v.exportadoEm || SEQUENCIA.indexOf(v.etapa) > EXPORTADO;
+const EXPORTADO = SEQUENCIA.indexOf('exportando'), APROVADO = SEQUENCIA_CARROSSEL.indexOf('aprovacao-pacote');
+// A carousel is only ready after its single approval: until then the slides can still change.
+export const jaExportado = v => (ehCarrossel(v) ? SEQUENCIA_CARROSSEL.indexOf(v.etapa) > APROVADO : !!v.exportadoEm || SEQUENCIA.indexOf(v.etapa) > EXPORTADO);
 const quando = v => v.exportadoEm || v.atualizadaEm;
 export const prontos = estado => estado.videos.filter(v => jaExportado(v)).sort((a, b) => quando(b) - quando(a));
 
@@ -23,17 +25,31 @@ export function situacao(v) {
 
 let aberto = null, tocando = null; // the video on screen; "<id>-<when it was exported>" of the one in the player
 function lista(videos) {
-  return videos.map(v => `<button class="item${v.id === aberto ? ' aqui' : ''}" data-ver="${esc(v.id)}" data-foco="ver-${esc(v.id)}"${v.id === aberto ? ' aria-current="true"' : ''}><span class="mini">${imagem(v)}</span><span><b>${esc(v.tema || v.id)}</b><small>${esc(diaTexto(quando(v)))}</small><small>${esc(situacao(v))}</small></span></button>`).join('');
+  return videos.map(v => `<button class="item${v.id === aberto ? ' aqui' : ''}" data-ver="${esc(v.id)}" data-foco="ver-${esc(v.id)}"${v.id === aberto ? ' aria-current="true"' : ''}><span class="mini">${imagem(v)}</span><span><b>${esc(v.tema || v.id)}</b><small>${ehCarrossel(v) ? 'Carrossel' : 'Vídeo'} · ${esc(diaTexto(quando(v)))}</small><small>${esc(situacao(v))}</small></span></button>`).join('');
 }
 function dados(v) {
   const o = opcoesDaPostagem(v.postagem)[escolhidaDaPostagem(v.postagem)], leituras = v.analise?.leituras?.length;
   const legenda = o ? `<div class="grupo">Legenda<button class="forte" data-acao="copiar">Copiar legenda</button></div><div class="legenda inteira">${esc(legendaInteira(o))}</div>`
-    : `<div class="grupo">Legenda</div><div class="etapa">${v.etapa === 'postagem' ? 'A Postagem está escrevendo. Ela aparece aqui.' : 'Este vídeo não tem legenda guardada.'}</div>`;
-  return `<h2>${esc(v.tema || v.id)}</h2><div class="etapa">Exportado em ${esc(diaTexto(quando(v)))} · ${esc(situacao(v))}</div>
-    <div class="acoes">${v.exportadoEm ? `<a class="botao" download href="/api/videos/${encodeURIComponent(v.id)}/final.mp4">Baixar vídeo</a>` : ''}<button data-acao="salvar-estilo">${v.estiloSalvo ? 'Atualizar o estilo guardado' : 'Guardar este estilo de edição'}</button><button data-acao="editar-de-novo">Editar de novo</button></div>
-    ${legenda}${linksDosPosts(v)}${leituras ? `<div class="grupo">Resultado</div>${numerosHtml(v.analise.leituras.at(-1))}<div class="acoes"><button data-acao="relatorio">Ver o relatório</button></div>` : ''}`;
+    : `<div class="grupo">Legenda</div><div class="etapa">${v.etapa === 'postagem' ? 'A Postagem está escrevendo. Ela aparece aqui.' : `Este ${ehCarrossel(v) ? 'carrossel' : 'vídeo'} não tem legenda guardada.`}</div>`;
+  const topo = ehCarrossel(v) ? `<div class="etapa">${plural(v.carrossel?.slides || 0, 'slide', 'slides')} · ${esc(diaTexto(quando(v)))} · ${esc(situacao(v))}</div>
+    <div class="acoes"><a class="botao" download href="/api/carrosseis/${encodeURIComponent(v.id)}/baixar.zip">Baixar os slides</a></div>` : `<div class="etapa">Exportado em ${esc(diaTexto(quando(v)))} · ${esc(situacao(v))}</div>
+    <div class="acoes">${v.exportadoEm ? `<a class="botao" download href="/api/videos/${encodeURIComponent(v.id)}/final.mp4">Baixar vídeo</a>` : ''}<button data-acao="salvar-estilo">${v.estiloSalvo ? 'Atualizar o estilo guardado' : 'Guardar este estilo de edição'}</button><button data-acao="editar-de-novo">Editar de novo</button></div>`;
+  return `<div class="topo-cartao"><h2>${esc(v.tema || v.id)}</h2>${seloDoTipo(v)}</div>${topo}${legenda}${linksDosPosts(v)}${leituras ? `<div class="grupo">Resultado</div>${numerosHtml(v.analise.leituras.at(-1))}<div class="acoes"><button data-acao="relatorio">Ver o relatório</button></div>` : ''}`;
+}
+// The slides, one at a time. `naTela` stays where the student left it while nothing changes.
+let slides = [], naTela = 0;
+function mostrarSlide(v) {
+  const s = slides[naTela], seta = (d, texto, rotulo) => `<button class="seta" data-passar="${d}"${slides[naTela + d] ? '' : ' disabled'} aria-label="${rotulo}" title="${rotulo}">${texto}</button>`;
+  $('#hist-video').innerHTML = !s ? '' : `<div class="slides-prontos">${s.pronta ? `<img src="${esc(enderecoDoSlide(v.id, s.id, s.digital))}" alt="Slide ${naTela + 1}">` : '<div class="falta"><span>A imagem deste slide não está mais na pasta da Oficina.<br><br><button data-acao="refazer-imagens">Refazer as imagens</button></span></div>'}<div class="passar">${seta(-1, '‹', 'Slide anterior')}<span>${naTela + 1} de ${slides.length}</span>${seta(1, '›', 'Próximo slide')}</div></div>`;
+}
+async function passarSlides(v) {
+  const chave = `${v.id}-${v.carrossel?.revisao}-${v.capaEm}`; if (chave === tocando) return;
+  tocando = chave; slides = []; naTela = 0; $('#hist-video').querySelector('video')?.pause(); $('#hist-video').innerHTML = '';
+  try { const c = await api.get(`/api/carrosseis/${encodeURIComponent(v.id)}`); if (tocando !== chave) return; slides = c.slides; mostrarSlide(v); }
+  catch (e) { if (tocando === chave) { tocando = null; $('#hist-video').innerHTML = `<div class="sem-video">${esc(e.message)}</div>`; } }
 }
 function tocar(v) {
+  if (ehCarrossel(v)) return void passarSlides(v);
   const chave = `${v.id}-${v.exportadoEm}`; if (chave === tocando) return;
   tocando = chave; const el = $('#hist-video'); el.querySelector('video')?.pause();
   if (!v.exportadoEm) { el.innerHTML = '<div class="sem-video">O arquivo deste vídeo não está mais na pasta da Oficina.</div>'; return; }
@@ -45,8 +61,8 @@ export function atualizarHistorico(estado) {
   const videos = prontos(estado), v = videos.find(x => x.id === aberto) || videos[0];
   if (!v) return fecharHistorico();
   aberto = v.id;
-  $('#hist-conta').textContent = plural(videos.length, 'vídeo', 'vídeos');
-  pintar($('#hist-lista'), lista(videos)); $('#hist-dados').dataset.id = v.id; pintar($('#hist-dados'), dados(v)); tocar(v);
+  $('#hist-conta').textContent = plural(videos.length, 'conteúdo', 'conteúdos');
+  pintar($('#hist-lista'), lista(videos)); $('#hist-dados').dataset.id = v.id; $('#hist-video').dataset.id = v.id; pintar($('#hist-dados'), dados(v)); tocar(v);
 }
 export function abrirHistorico(id = null) {
   aberto = id; $('#historico').classList.add('aberta'); atualizarHistorico(window.ESC.ultimoEstado);
@@ -63,6 +79,7 @@ export function iniciarHistorico() {
     if (e.target === e.currentTarget) return void fecharHistorico();
     const b = e.target.closest('button'); if (!b || b.disabled) return;
     if (b.dataset.ver) { aberto = b.dataset.ver; atualizarHistorico(window.ESC.ultimoEstado); $('#hist-detalhe').scrollTop = 0; }
+    else if (b.dataset.passar) { naTela += Number(b.dataset.passar); mostrarSlide(window.ESC.ultimoEstado.videos.find(x => x.id === aberto)); $(`#hist-video [data-passar="${b.dataset.passar}"]:not(:disabled)`)?.focus({ preventScroll: true }); }
     else if (b.dataset.acao) agir(b);
   });
   // Before the scene's own Esc (which would also move the camera).

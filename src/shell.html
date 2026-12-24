@@ -111,7 +111,7 @@
   }
   body.limpo #painel, body.limpo .badge, body.limpo .pill { display: none !important; }
   .portas { display: flex; gap: 8px; margin-bottom: 14px; }
-  .portas button { flex: 1; }
+  .portas button { flex: 1 1 auto; padding: 9px 8px; white-space: nowrap; }
   button, a.botao, label.botao {
     font: 600 13px var(--ui); border-radius: 7px; border: 1px solid var(--hairline); background: var(--surface-soft); color: var(--ink);
     padding: 9px 12px; cursor: pointer; text-decoration: none; display: inline-block;
@@ -271,7 +271,21 @@
   .legenda.inteira { max-height: none; font-size: 14px; line-height: 1.5; padding: 12px; }
   @media (max-width: 860px) { #hist-corpo { grid-template-columns: 1fr; grid-template-rows: 150px minmax(0, 1fr); } #hist-lista { border-right: 0; border-bottom: 1px solid var(--hairline); } }
   .jeito { border: 1px solid var(--hairline); border-radius: 12px; padding: 13px 14px; margin-top: 12px; } .jeito h3 { margin: 0 0 3px; font-size: 15px; }
-  #guardar-estilo, #outra-versao { z-index: 65; }
+  #guardar-estilo, #outra-versao, #pedir-carrossel { z-index: 65; }
+  /* a new carousel: the window that asks for it, and the finished slides in Prontos */
+  .pilulas { display: flex; flex-wrap: wrap; gap: 7px; }
+  .perguntas .pilulas label { display: flex; align-items: center; gap: 7px; margin: 0; padding: 9px 13px; border: 1px solid var(--hairline); border-radius: 99px; background: #15161A; cursor: pointer; }
+  .perguntas .pilulas label:hover { border-color: rgba(236,234,227,.35); } .perguntas .pilulas label:has(input:checked) { border-color: #D1DECD; background: rgba(209,222,205,.08); } .perguntas .pilulas label:has(input:focus-visible) { box-shadow: 0 0 0 3px rgba(209,222,205,.2); }
+  .pilulas input { accent-color: #D1DECD; margin: 0; }
+  .titulo-campo { font-size: 13px; font-weight: 600; margin: 18px 0 8px; }
+  .opcoes.tres-lado { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  #pedir-carrossel .caixa { width: min(620px, 94vw); padding: 22px; } #pedir-carrossel #nc-origem { margin-top: 14px; } #nc-erro { color: #F2A0A0; font-size: 13px; min-height: 18px; margin-top: 10px; }
+  #pedir-carrossel .acoes { justify-content: flex-end; }
+  .slides-prontos { width: min(400px, 78vw); } .slides-prontos img { display: block; width: 100%; aspect-ratio: 4 / 5; border-radius: 12px; background: #0F1013; }
+  .slides-prontos .falta { aspect-ratio: 4 / 5; border-radius: 12px; background: #0F1013; display: grid; place-items: center; text-align: center; padding: 24px; font-size: 13px; color: var(--grey); }
+  .passar { display: flex; align-items: center; justify-content: center; gap: 14px; margin-top: 10px; font-size: 13px; color: var(--grey); }
+  .topo-cartao { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; } .topo-cartao .selo-ideia { flex-shrink: 0; } .mini.slide::after { display: none; } .mini.slide { height: 80px; }
+  @media (max-width: 560px) { .opcoes.tres-lado { grid-template-columns: 1fr; } }
   #aviso { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); z-index: 80; display: flex; align-items: center; gap: 12px; max-width: min(560px, 92vw); background: var(--ink); color: #15161A; border-radius: 12px; padding: 11px 14px; font-size: 14px; font-weight: 600; box-shadow: 0 14px 40px rgba(0,0,0,.45); }
   #aviso button { background: #15161A; color: var(--ink); border: 0; flex-shrink: 0; }
   :is(button, a, summary):focus-visible { outline: 2px solid #D1DECD; outline-offset: 2px; }
@@ -335,9 +349,10 @@
 <aside id="painel">
   <div class="portas">
     <button id="tenho-ideia">Tenho uma ideia</button>
+    <button id="novo-carrossel">Novo carrossel</button>
     <button id="ja-gravei" class="forte">Já gravei</button>
   </div>
-  <div id="secoes" role="tablist"><button data-secao="videos" class="ativa" role="tab" aria-selected="true">Vídeos <span class="conta" hidden></span></button><button data-secao="ideias" role="tab" aria-selected="false">Ideias <span class="conta" hidden></span></button><button data-secao="roteiros" role="tab" aria-selected="false">Roteiros <span class="conta" hidden></span></button><button data-secao="edicao" role="tab" aria-selected="false">Edição <span class="conta" hidden></span></button><button data-secao="postagem" role="tab" aria-selected="false">Postagem <span class="conta" hidden></span></button><button data-secao="analise" role="tab" aria-selected="false">Análise <span class="conta" hidden></span></button></div>
+  <div id="secoes" role="tablist"><button data-secao="videos" class="ativa" role="tab" aria-selected="true">Conteúdos <span class="conta" hidden></span></button><button data-secao="ideias" role="tab" aria-selected="false">Ideias <span class="conta" hidden></span></button><button data-secao="roteiros" role="tab" aria-selected="false">Roteiros <span class="conta" hidden></span></button><button data-secao="edicao" role="tab" aria-selected="false">Edição <span class="conta" hidden></span></button><button data-secao="postagem" role="tab" aria-selected="false">Postagem <span class="conta" hidden></span></button><button data-secao="analise" role="tab" aria-selected="false">Análise <span class="conta" hidden></span></button></div>
   <input id="arquivo" type="file" accept="video/*" hidden>
   <div id="sec-videos" role="tabpanel"><div id="lista"></div></div>
   <div id="sec-ideias" role="tabpanel" hidden></div>
@@ -417,9 +432,22 @@
   <div id="previa-corpo"><div id="previa-video"></div><div id="previa-dados"></div></div>
 </div></div>
 <div id="historico" class="janela" role="dialog" aria-modal="true" aria-labelledby="hist-titulo"><div class="caixa">
-  <div id="hist-topo"><h2 id="hist-titulo">Vídeos prontos</h2><span id="hist-conta" class="etapa"></span><button type="button" id="hist-fechar">Fechar</button></div>
+  <div id="hist-topo"><h2 id="hist-titulo">Prontos</h2><span id="hist-conta" class="etapa"></span><button type="button" id="hist-fechar">Fechar</button></div>
   <div id="hist-corpo"><div id="hist-lista"></div><div id="hist-detalhe"><div id="hist-video"></div><div id="hist-dados"></div></div></div>
 </div></div>
+<div id="pedir-carrossel" class="janela" role="dialog" aria-modal="true" aria-labelledby="nc-titulo"><form class="caixa perguntas" novalidate>
+  <h2 id="nc-titulo"></h2><p class="dica" id="nc-sobre"></p>
+  <div id="nc-origem">
+    <div class="pilulas"><label><input type="radio" name="nc-de" value="tema" data-de="tema">Escrever um tema</label><label><input type="radio" name="nc-de" value="texto" data-de="texto">Colar um texto</label></div>
+    <textarea id="nc-tema" rows="2" placeholder="Ex.: como organizar a semana em 20 minutos" aria-label="Tema do carrossel"></textarea>
+    <textarea id="nc-texto" rows="7" placeholder="Cole aqui o texto que vai virar carrossel: um artigo, uma legenda, anotações" aria-label="Texto que vai virar carrossel" hidden></textarea>
+  </div>
+  <div class="titulo-campo">O que você quer com ele?</div><div class="opcoes tres-lado" id="nc-objetivos"></div>
+  <div class="titulo-campo">No fim, a pessoa faz o quê?</div><div class="pilulas" id="nc-chamadas"></div>
+  <label id="nc-da-palavra" hidden>Qual palavra ela comenta?<input type="text" id="nc-palavra" placeholder="Ex.: GUIA" autocomplete="off"></label>
+  <div id="nc-erro" role="alert"></div>
+  <div class="acoes"><button type="button" data-cancelar>Cancelar</button><button class="forte" id="nc-criar"></button></div>
+</form></div>
 <div id="guardar-estilo" class="janela" role="dialog" aria-modal="true" aria-labelledby="estilo-titulo"><form class="caixa">
   <h2 id="estilo-titulo"></h2><div class="etapa" id="estilo-explica"></div>
   <label>Nome do estilo<input type="text" id="estilo-nome" maxlength="60" placeholder="Ex.: Reels rápido com letra amarela"></label>

@@ -1,4 +1,4 @@
-// The sections of the panel: Vídeos, Ideias, Roteiros, Edição, Postagem and Análise. One at a time; the counts say where something waits.
+// The sections of the panel: Conteúdos (key: videos), Ideias, Roteiros, Edição, Postagem and Análise. One at a time; the counts say where something waits.
 import { $ } from './util.js';
 
 const SECOES = ['videos', 'ideias', 'roteiros', 'edicao', 'postagem', 'analise'];

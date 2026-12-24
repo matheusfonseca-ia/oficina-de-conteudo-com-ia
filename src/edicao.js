@@ -79,7 +79,7 @@ function html(s, e) {
       <input type="text" inputmode="url" data-rascunho="estilo-link" placeholder="Link do Reels, TikTok ou YouTube" aria-label="Link do vídeo de referência" autocomplete="off" spellcheck="false">
       ${sugestoes.length ? `<div class="sugestoes"><small>Das referências do seu perfil:</small>${sugestoes.map(l => `<button type="button" data-sugestao="${esc(l)}">${esc(l.replace(/^https?:\/\/(www\.)?/i, '').slice(0, 34))}</button>`).join('')}</div>` : ''}
       <div class="acoes"><button class="forte">Aprender este estilo</button><label class="botao">Mandar o arquivo<input type="file" accept="video/*" data-arquivo-estilo hidden></label></div></form>`
-    + pedidos() + grupo('Estilos guardados', guardados.length ? pastas(guardados) : '<div class="etapa explica">Nenhum ainda. Você também pode guardar a edição de um vídeo seu: abra ele em <b>Vídeos prontos</b> e clique em <b>Guardar este estilo de edição</b>.</div>');
+    + pedidos() + grupo('Estilos guardados', guardados.length ? pastas(guardados) : '<div class="etapa explica">Nenhum ainda. Você também pode guardar a edição de um vídeo seu: abra ele em <b>Prontos</b> e clique em <b>Guardar este estilo de edição</b>.</div>');
 }
 
 async function ler() {
