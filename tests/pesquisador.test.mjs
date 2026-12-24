@@ -66,7 +66,7 @@ test('approving one idea creates one video and leaves the others alone', async t
 test('closed between creating the video and marking the idea: approving again finds the same video', async t => {
   const { p, banco, ideias, store } = await comIdeias(t);
   const f = p.aprovar(ideias()[0].id);
-  banco.mudarIdeia(ideias()[0].id, { status: 'nova', videoId: null });
+  banco.mudarIdeia(ideias()[0].id, { status: 'nova', destinos: { video: null, carrossel: null } });
   assert.equal(p.aprovar(ideias()[0].id).id, f.id);
   assert.equal(store.listar().length, 1); assert.equal(ideias()[0].status, 'aprovada');
 });
@@ -195,4 +195,34 @@ test('rev changes with every step, so the page knows when to read again', async 
   const { p } = montar(t); const vistos = new Set([p.rev]);
   p.pesquisar({ texto: 'x' }); vistos.add(p.rev); await p.esperarOcioso(); vistos.add(p.rev);
   assert.equal(vistos.size, 3);
+});
+
+// ---- one idea, two destinations ----
+import { Carrosseis } from '../lib/carrosseis.mjs';
+import { Marca } from '../lib/marca.mjs';
+const PEDIDO = { tipo: 'carrossel', objetivo: 'contato', chamada: { para: 'comentar', palavra: 'GUIA' } };
+async function comDestinos(t, runners) {
+  const m = await comIdeias(t, runners), marca = new Marca(m.dados); m.cs = new Carrosseis({ store: m.store, marca, cerebroDir: m.store.cerebroDir }); m.marca = marca;
+  m.p.fazerCarrossel = pedido => m.cs.novo(pedido); m.id = m.ideias()[0].id; return m;
+}
+test('os dois destinos, nas duas ordens; clique duplo por tipo não duplica', async t => {
+  const { p, cs, ideias, store, marca, criadas, id } = await comDestinos(t), outra = ideias()[1].id;
+  const c1 = p.aprovar(id, PEDIDO), c2 = p.aprovar(id, PEDIDO), v = p.aprovar(id); assert.equal(c1.id, c2.id); assert.notEqual(v.id, c1.id); assert.equal(p.aprovar(id).id, v.id); assert.equal(store.listar().length, 2);
+  assert.deepEqual([c1.tipo, c1.ideiaId, c1.tema, c1.referencia.porQueFuncionou, v.tipo], ['carrossel', id, 'A', 'porque', undefined]); assert.deepEqual(ideias()[0].destinos, { video: v.id, carrossel: c1.id }); assert.equal(ideias()[0].status, 'aprovada');
+  const v2 = p.aprovar(outra), c3 = p.aprovar(outra, PEDIDO); assert.deepEqual(ideias()[1].destinos, { video: v2.id, carrossel: c3.id }); assert.deepEqual(criadas, [c1.id, v.id, v2.id, c3.id]);
+  const c = cs.exigir(c1.id); assert.deepEqual([c.de, c.objetivo, c.chamada.palavra], ['ideia', 'contato', 'GUIA']); assert.match(cs.origem(c1.id), /A[\s\S]*Abre A[\s\S]*serve/); assert.equal(marca.ler().palavra, 'GUIA');
+});
+test('fechou no meio: o carrossel criado é achado e a ideia volta a apontar pra ele', async t => {
+  const { p, ideias, banco, store, id } = await comDestinos(t), c = p.aprovar(id, PEDIDO); banco.mudarIdeia(id, { status: 'nova', destinos: { video: null, carrossel: null } }); assert.equal(p.aprovar(id, PEDIDO).id, c.id); assert.equal(store.listar().length, 1); assert.equal(ideias()[0].destinos.carrossel, c.id);
+});
+test('ideia usada num destino não pode ser modificada nem recusada', async t => {
+  const { p, id } = await comDestinos(t); p.aprovar(id, PEDIDO); assert.throws(() => p.modificar(id, 'x'), /já virou carrossel/); assert.throws(() => p.recusar(id), /já virou carrossel/); p.aprovar(id); assert.throws(() => p.recusar(id), /já virou vídeo e carrossel/);
+});
+test('carrossel com pedido errado não cria nada', async t => {
+  const { p, store, id } = await comDestinos(t); for (const [d, m] of [[{ ...PEDIDO, objetivo: 'xx' }, /objetivo/], [{ ...PEDIDO, chamada: { para: 'comentar' } }, /palavra/], [{ tipo: 'podcast' }, /vídeo ou carrossel/]]) assert.throws(() => p.aprovar(id, d), e => e.status === 400 && m.test(e.message)); assert.equal(store.listar().length, 0);
+});
+test('roteiro de vídeo já escrito vai como material, e o que está sendo escrito não é jogado fora', async t => {
+  let soltar; const { p, cs, ideias, id } = await comDestinos(t, { escrever: ({ tema }) => new Promise(r => { soltar = () => r(ROT(tema)); }) }); p.pedirRoteiro(id); await ate(() => soltar);
+  const c = p.aprovar(id, PEDIDO); assert.doesNotMatch(cs.origem(c.id), /G A/); soltar(); await p.esperarOcioso(); assert.equal(ideias()[0].roteiro.gancho, 'G A'); assert.equal(p.aprovar(id).etapa, 'aprovacao-roteiro');
+  const b = ideias()[1].id; soltar = null; p.pedirRoteiro(b); await ate(() => soltar); soltar(); await p.esperarOcioso(); assert.match(cs.origem(p.aprovar(b, PEDIDO).id), /G B/);
 });

@@ -15,7 +15,7 @@ const base = { pastas: PASTAS, perfil: 'Falo de IA', pastaTrabalho: '.', config,
 
 test('web answer: numbers written by the AI are thrown away and the profile link is built from the @', () => {
   const [i] = lerRespostaIdeias(J({ ideias: [X({ referencia: { ...REF, views: 999, vezesAMedia: 50 } })] }), { pastas: PASTAS });
-  assert.deepEqual(i, { pastaId: 'p1', titulo: 'Ideia', abertura: 'Abre assim', porQueDeuCerto: 'p', porQueServe: 's', referencia: { ...REF, perfil: 'https://www.instagram.com/a/', views: null, vezesAMedia: null } });
+  assert.deepEqual(i, { pastaId: 'p1', titulo: 'Ideia', abertura: 'Abre assim', porQueDeuCerto: 'p', porQueServe: 's', objetivo: 'ensinar', referencia: { ...REF, formato: 'video', perfil: 'https://www.instagram.com/a/', views: null, vezesAMedia: null } });
 });
 
 test('unsafe or missing links, repeated references and incomplete ideas are dropped; an unknown folder is the first one', () => {
@@ -64,7 +64,7 @@ test('lerFrases falls back to the request', () => { assert.deepEqual(lerFrases('
 
 test('modify: the reference and its numbers stay unless another one comes', async () => {
   const ideia = { titulo: 'T', abertura: 'A', referencia: { ...REF, perfil: null, views: 5, vezesAMedia: 2 }, porQueDeuCerto: 'velho', porQueServe: 'v' };
-  assert.deepEqual(lerModificada(J({ ideia: 'N', abertura: 'B', referencia: 'mesma' }), ideia), { titulo: 'N', abertura: 'B', porQueDeuCerto: 'velho', porQueServe: 'v', referencia: ideia.referencia });
+  assert.deepEqual(lerModificada(J({ ideia: 'N', abertura: 'B', referencia: 'mesma' }), ideia), { titulo: 'N', abertura: 'B', porQueDeuCerto: 'velho', porQueServe: 'v', objetivo: null, referencia: ideia.referencia });
   assert.equal(lerModificada(J({ ideia: 'N', abertura: 'B', referencia: { ...REF, views: 9e9 } }), ideia).referencia.views, 5); // same link: same numbers
   assert.deepEqual(lerModificada(J({ ideia: 'N', abertura: 'B', referencia: { ...REF, url: 'https://x.com/n', views: 9 } }), ideia).referencia.views, null);
   assert.throws(() => lerModificada('{}', ideia), /não devolveu/);
@@ -77,4 +77,16 @@ test('folders: names cleaned, repeated ones dropped, too few is an error', () =>
   assert.match(montarPromptPastas('perfil'), /PASTAS DE CONTEÚDO/);
   assert.deepEqual(lerRespostaPastas(J({ pastas: [{ nome: ' A  b ', sobre: 'x' }, { nome: 'a B' }, { nome: '' }, { nome: 'C' }] })), [{ nome: 'A b', sobre: 'x' }, { nome: 'C', sobre: '' }]);
   assert.throws(() => lerRespostaPastas(J({ pastas: [{ nome: 'A' }] })), /não devolveu/);
+});
+
+test('ideia nova traz objetivo; fora da lista vira "ensinar"', () => {
+  const ler = xs => lerRespostaIdeias(J({ ideias: xs.map((x, i) => X({ ...x, referencia: { ...REF, url: 'https://x.com/' + i } })) }), { pastas: PASTAS }); assert.deepEqual(ler([{ objetivo: 'vender' }, { objetivo: 'viralizar' }, {}]).map(i => i.objetivo), ['vender', 'ensinar', 'ensinar']);
+  assert.match(montarPromptIdeias({ ...base, recusadas: [], existentes: [] }), /ensinar.*vender.*contato/); assert.match(montarPromptIdeias({ ...base, recusadas: [], existentes: [], candidatos: CAND }), /"objetivo"/);
+  assert.equal(lerModificada(J({ ideia: 'N', abertura: 'B', referencia: 'mesma' }), { titulo: 'x', referencia: REF, objetivo: 'vender' }).objetivo, 'vender'); assert.equal(lerModificada(J({ ideia: 'N', abertura: 'B', referencia: 'mesma', objetivo: 'contato' }), { titulo: 'x', referencia: REF, objetivo: 'vender' }).objetivo, 'contato');
+});
+test('pesquisa na web aceita carrossel como referência, sem número', () => {
+  const web = montarPromptIdeias({ ...base, recusadas: [], existentes: [] }); assert.match(web, /vídeo curto ou carrossel/); assert.match(web, /"formato": "video\|carrossel"/);
+  const ler = formato => lerRespostaIdeias(J({ ideias: [X({ referencia: { ...REF, formato, views: 900 } })] }), { pastas: PASTAS })[0]; const i = ler('carrossel');
+  assert.equal(i.referencia.formato, 'carrossel'); assert.equal(i.referencia.views, null); assert.equal(ler(undefined).referencia.formato, 'video'); assert.equal(ler('podcast').referencia.formato, 'video');
+  const apify = montarPromptIdeias({ ...base, recusadas: [], existentes: [], candidatos: CAND }); assert.doesNotMatch(apify, /ou carrossel que/); assert.match(apify, /inspirada num vídeo que já deu certo/);
 });

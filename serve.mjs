@@ -79,8 +79,9 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
   const marca = new Marca(config.dados), fotos = new Fotos({ dados: config.dados, config });
   const desenhista = new Desenhista({ banco: new BancoDeEstilosDeCarrossel(config.dados), marca, fotos, cerebroDir: store.cerebroDir, config, limite: orquestrador.limites.carrossel, runners: { edicao: runners?.estiloDeCarrossel, renderizar: runners?.renderizar }, aoAprovar: () => orquestrador.acordar() });
   const carrosseis = new Carrosseis({ store, desenhista, fotos, marca, cerebroDir: store.cerebroDir, renderizar: runners?.renderizar });
+  pesquisador.fazerCarrossel = pedido => carrosseis.novo(pedido);
   orquestrador.ligarCarrosseis({ carrosseis, desenhista, fotos, marca });
-  const rotasDeEstilosDeCarrossel = criarRotasDeEstilosDeCarrossel({ desenhista, marca, fotos }), rotasCarrossel = criarRotasCarrossel({ store, orquestrador, carrosseis, marca, pular: salasInativas(salas) });
+  const rotasDeEstilosDeCarrossel = criarRotasDeEstilosDeCarrossel({ desenhista, marca, fotos }), rotasCarrossel = criarRotasCarrossel({ store, orquestrador, carrosseis, pular: salasInativas(salas) });
   // What the page needs to know of a carousel at every lap. One broken folder must not take the whole page down.
   const doCarrossel = f => {
     if (!ehCarrossel(f)) return {};

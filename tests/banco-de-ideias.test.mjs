@@ -90,3 +90,10 @@ test('a bank that exists but cannot be read now is never replaced by an empty on
   mock.mock.restore();
   assert.equal(fs.readFileSync(b.arquivo, 'utf8'), antes);
 });
+
+test('banco de antes: videoId vira destino de vídeo e o carrossel continua disponível', () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'ofc-banco-')); fs.mkdirSync(path.join(d, 'pesquisa'));
+  fs.writeFileSync(path.join(d, 'pesquisa', 'banco.json'), JSON.stringify({ versao: 1, rev: 4, pastas: [{ id: 'p', nome: 'Vendas', sobre: '' }], ideias: [{ id: 'i1', titulo: 'A', status: 'aprovada', videoId: 'v1' }, { id: 'i2', titulo: 'B', status: 'nova', videoId: null }] }));
+  const b = new BancoDeIdeias(d); assert.deepEqual(b.ideia('i1').destinos, { video: 'v1', carrossel: null }); assert.deepEqual(b.ideia('i2').destinos, { video: null, carrossel: null }); assert.equal(b.ideia('i2').objetivo, null);
+  b.mudarIdeia('i1', { destinos: { video: 'v1', carrossel: 'c1' } }); const outro = new BancoDeIdeias(d); assert.deepEqual(outro.ideia('i1').destinos, { video: 'v1', carrossel: 'c1' }); assert.ok(!('videoId' in outro.ideia('i1')));
+});
