@@ -104,5 +104,6 @@ if (typeof window !== 'undefined') addEventListener('keydown', e => {
   if (c && e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); c.fechar?.(); return; }
   const el = c?.el() || document.querySelector('.palco-caixa:not([hidden])'); if (!el || e.key !== 'Tab') return; // the guide and the onboarding hold the Tab too
   const lista = focaveis(el), agora = document.activeElement;
-  if (!el.contains(agora) || agora === (e.shiftKey ? lista[0] : lista.at(-1))) { e.preventDefault(); (e.shiftKey ? lista.at(-1) : lista[0])?.focus(); }
+  const naPonta = e.shiftKey ? !lista.some(c => c.compareDocumentPosition(agora) & Node.DOCUMENT_POSITION_FOLLOWING) : agora === lista.at(-1); // going back, from the first or from a neutral place before it
+  if (!el.contains(agora) || naPonta) { e.preventDefault(); (e.shiftKey ? lista.at(-1) : lista[0])?.focus(); }
 }, true);

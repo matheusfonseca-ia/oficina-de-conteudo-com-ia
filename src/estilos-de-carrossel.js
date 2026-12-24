@@ -23,7 +23,7 @@ function carregarFontes() {
 }
 function daMarca() {
   const { marca, fontes } = dados, cores = [...marca.cores, ...(novaCor ? [''] : [])];
-  const cor = (c, i) => `<div class="cor" data-id="cor:${esc(c)}"><input type="color" data-cor="${i}" value="${esc(c || '#888888')}" aria-label="Escolher a cor ${i + 1}"><input type="text" data-cor-texto="${i}" data-rascunho="cor-${i}" value="${esc(c)}" placeholder="#1A2B3C" maxlength="7" spellcheck="false" autocomplete="off" aria-label="Código da cor ${i + 1}"><button data-tirar-cor="${i}" aria-label="Tirar a cor ${i + 1}" title="Tirar">×</button></div>`;
+  const cor = (c, i) => `<div class="cor"><input type="color" data-cor="${i}" value="${esc(c || '#888888')}" aria-label="Escolher a cor ${i + 1}"><input type="text" data-cor-texto="${i}" data-rascunho="cor-${i}" value="${esc(c)}" placeholder="#1A2B3C" maxlength="7" spellcheck="false" autocomplete="off" aria-label="Código da cor ${i + 1}"><button data-tirar-cor="${i}" aria-label="Tirar a cor ${i + 1}" title="Tirar">×</button></div>`;
   const fonte = (id, nome) => `<label class="fonte"><input type="radio" name="marca-fonte" data-fonte="${esc(id)}" data-foco="fonte-${esc(id)}"${(marca.fonte || '') === id ? ' checked' : ''}><span${id ? ` style="font-family:'ofc-${esc(id)}'"` : ''}>${esc(nome)}</span></label>`;
   return `<div class="ficha marca"><h3>Sua marca</h3><div class="etapa">Preencha o que tiver. O que faltar, a Edição propõe a partir do seu perfil.</div>
     <div class="titulo-campo">Cores</div>${cores.map(cor).join('')}${cores.length < MAX_CORES ? `<button data-carrossel="nova-cor">${cores.length ? 'Mais uma cor' : 'Escolher uma cor'}</button>` : ''}
@@ -144,7 +144,11 @@ const CLIQUES = {
 // true: the click was from here.
 export function cliqueNosEstilosDeCarrossel(d, b) {
   if (d.foto) { fotoAberta = fotoAberta === d.foto ? null : d.foto; s.desenhar(); }
-  else if (d.tirarCor !== undefined) { const i = Number(d.tirarCor); if (i < dados.marca.cores.length) salvarMarca({ cores: dados.marca.cores.filter((_, n) => n !== i) }); else { novaCor = false; esquecer(`cor-${i}`); s.desenhar(); } }
+  else if (d.tirarCor !== undefined) {
+    // The next colour takes this place, and its × too: the same key again would take it away. So the focus waits in the field, or in "Mais uma cor".
+    const i = Number(d.tirarCor), campo = () => s.el.querySelector(`[data-cor-texto="${i}"]`), seguir = () => { if (!campo()) s.el.querySelector('[data-carrossel="nova-cor"]')?.focus({ preventScroll: true }); }; campo().focus({ preventScroll: true });
+    if (i < dados.marca.cores.length) salvarMarca({ cores: dados.marca.cores.filter((_, n) => n !== i) }).then(seguir); else { novaCor = false; esquecer(`cor-${i}`); s.desenhar(); seguir(); }
+  }
   else if (d.carrossel) CLIQUES[d.carrossel]?.(b, aberto());
   else return false;
   return true;

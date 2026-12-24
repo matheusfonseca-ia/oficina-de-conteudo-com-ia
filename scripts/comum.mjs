@@ -135,8 +135,9 @@ export function ferramentas({ nome, store, ok, ate, url }) {
   const aberta = p => p.evaluate(() => document.querySelector('#sala.aberta')?.dataset.sala || null);
   const caixa = (p, s) => p.locator(s).first().boundingBox();
   const COLUNAS = '#sala-corpo, #sala-corpo .lado-lista, #sala-corpo .lado-detalhe, #sala-corpo .rolagem';
-  // Nothing wider than its column: neither for who scrolls nor cut at the edge of the window.
-  const cabe = async (p, msg) => ok(await p.evaluate(s => [...document.querySelectorAll(s)].every(c => c.scrollWidth <= c.clientWidth) && [...document.querySelectorAll('#sala-corpo *')].filter(c => c.checkVisibility()).every(c => c.getBoundingClientRect().right <= document.querySelector('#sala-corpo').getBoundingClientRect().right + 1), COLUNAS), `${msg}: nada passa da largura`);
+  // Nothing wider than its column: neither for who scrolls nor cut at the edge of the window. The bar that only moves runs past the end of its
+  // own box, which hides it, for a part of each turn.
+  const cabe = async (p, msg) => ok(await p.evaluate(s => [...document.querySelectorAll(s)].every(c => c.scrollWidth <= c.clientWidth) && [...document.querySelectorAll('#sala-corpo :not(.barra b)')].filter(c => c.checkVisibility()).every(c => c.getBoundingClientRect().right <= document.querySelector('#sala-corpo').getBoundingClientRect().right + 1), COLUNAS), `${msg}: nada passa da largura`);
   // Read from the first to the last line: nothing between the text and its column hides a piece of it, and the end can be scrolled to.
   const inteiro = (p, sala, s) => p.evaluate(([sec, alvo]) => {
     const texto = document.querySelector(`${sec} ${alvo}`), rola = texto.closest('.rolagem') || texto.closest('.lado-detalhe');

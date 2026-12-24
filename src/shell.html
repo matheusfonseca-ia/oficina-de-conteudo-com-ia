@@ -523,15 +523,15 @@
   <button id="zOut" title="afastar (−)">−</button>
   <button id="zHome" title="visão geral (0)">⌂</button>
 </div>
-<div id="modal"><div class="caixa"><div class="topo"><span>Escolha formato e estilo do vídeo</span><span><a id="modal-aba" target="_blank" rel="noopener">abrir em outra aba</a> · <button id="modal-fechar">Fechar</button></span></div><iframe title="Painel da Máquina de Edição"></iframe></div></div>
-<div id="ideia" class="janela"><form id="ideia-form" class="caixa">
-  <h2>Tenho uma ideia</h2>
+<div id="modal" role="dialog" aria-modal="true" aria-labelledby="modal-titulo"><div class="caixa"><div class="topo"><span id="modal-titulo">Escolha formato e estilo do vídeo</span><span><a id="modal-aba" target="_blank" rel="noopener">abrir em outra aba</a> · <button id="modal-fechar">Fechar</button></span></div><iframe title="Painel da Máquina de Edição"></iframe></div></div>
+<div id="ideia" class="janela" role="dialog" aria-modal="true" aria-labelledby="ideia-titulo"><form id="ideia-form" class="caixa">
+  <h2 id="ideia-titulo">Tenho uma ideia</h2>
   <div class="etapa">A Pesquisa acha vídeos que já funcionaram e traz três ideias em cima da sua.</div>
   <label>Qual é a ideia do vídeo?<textarea id="ideia-tema" rows="3" maxlength="300" placeholder="Ex.: 3 jeitos de usar IA pra responder cliente no WhatsApp"></textarea></label>
   <label class="checar"><input type="checkbox" id="ideia-pular"> Já sei o que quero: pular a pesquisa</label>
   <div class="acoes"><button type="button" id="ideia-cancelar">Cancelar</button><button type="submit" id="ideia-enviar" class="forte">Começar</button></div>
 </form></div>
-<div id="cerebro" class="janela"><div class="caixa">
+<div id="cerebro" class="janela" role="dialog" aria-modal="true" aria-label="O que a Oficina sabe sobre você"><div class="caixa">
   <div class="abas" role="tablist"><button type="button" class="aba ativa" data-aba="perfil" role="tab">Perfil</button><button type="button" class="aba" data-aba="pastas" role="tab">Pastas</button><button type="button" class="aba" data-aba="conexoes" role="tab">Conexões</button></div>
   <form id="cerebro-form" data-painel="perfil" aria-label="Perfil" novalidate>
     <div class="blocos" id="cerebro-blocos"></div>
@@ -606,11 +606,11 @@
   <div class="jeito"><h3>Fazer de outro jeito</h3><div class="etapa">Volta pra sua gravação. Você escolhe outro formato, outro visual ou o estilo de outro vídeo.</div><div class="acoes"><button id="versao-refazer">Escolher outro jeito</button></div></div>
   <div class="acoes"><button type="button" data-cancelar>Deixar como está</button></div>
 </form></div>
-<div id="leitura" class="janela"><div class="caixa">
+<div id="leitura" class="janela" role="dialog" aria-modal="true" aria-labelledby="leitura-titulo"><div class="caixa">
   <div class="acoes" style="justify-content:space-between;align-items:center;margin:0"><h2 id="leitura-titulo"></h2><button type="button" id="leitura-fechar">Fechar</button></div>
   <div id="leitura-texto" tabindex="0"></div>
 </div></div>
-<div id="destino" class="janela"><div class="caixa"><h2>De qual vídeo é esta gravação?</h2><div class="etapa" id="destino-arquivo"></div><div id="destino-lista"></div></div></div>
+<div id="destino" class="janela" role="dialog" aria-modal="true" aria-labelledby="destino-titulo"><div class="caixa"><h2 id="destino-titulo">De qual vídeo é esta gravação?</h2><div class="etapa" id="destino-arquivo"></div><div id="destino-lista"></div></div></div>
 <div id="envio" hidden></div>
 <div id="aviso" role="status" hidden></div>
 <div id="soltar">Solte o vídeo bruto aqui</div>
