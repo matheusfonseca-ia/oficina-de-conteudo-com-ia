@@ -43,3 +43,7 @@ test('quantia vaga é marcada, inteira', () => {
 test('não trava com texto enorme', () => {
   for (const parte of ['duzentos e ', 'trezentos e duzentos e vinte e ', 'mil ', 'cento e ', 'um milhão e ', '200 milhões e ', 'dois vírgula zero ', 'por cento ', 'e ', ' ']) { const texto = parte.repeat(Math.ceil(300_000 / parte.length)), inicio = performance.now(); lerNumeros(texto); assert.ok(performance.now() - inicio < 2000, `${parte}: ${Math.round(performance.now() - inicio)} ms`); }
 });
+test('depois da escala, unidade só entra no número quando é dele', () => {
+  for (const [texto, quais] of [['5 mil e uma semana', [5000, 1]], ['5 mil e dois', [5000, 2]], ['5 mil e vinte', [5000, 20]], ['3 mil e cem', [3100]], ['3 mil e cento e vinte', [3120]], ['1 milhão e cinco mil', [1_005_000]], ['dez mil e um mês depois', [10_000, 1]], ['um milhão e uma equipe nova', [1e6, 1]],
+    ['mil e uma noites', [1001]], ['dois mil e um reais', [2001]], ['dois mil e um', [2001]], ['dois mil e um.\n\nDepois', [2001]], ['mil e um por cento', [1001]], ['ano de dois mil e um abri', [2001]], ['mil cento e um cliente', [1101]]]) assert.deepEqual(valores(texto), quais, texto);
+});

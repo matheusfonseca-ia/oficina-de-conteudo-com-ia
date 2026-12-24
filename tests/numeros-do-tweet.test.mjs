@@ -93,3 +93,7 @@ test('de um valor a outro são dois números, com a unidade dita duas vezes', ()
   assert.deepEqual(afirma('Vale R$ 1 milhão', 'Entre cem mil e um milhão.'), []); for (const x of ['Vale R$ 100 mil', 'Vale R$ 200 mil']) assert.deepEqual(afirma(x, 'Entre cem mil e duzentos mil.'), [], x);
   assert.deepEqual(afirma('Foram 3 mil e duzentos', 'Foram três mil e duzentos.'), []); assert.deepEqual(afirma('Foram R$ 2,5 mil', 'Foram dois vírgula cinco mil reais.'), []);
 });
+test('"e uma semana" depois de um valor não é mais uma unidade dele', () => {
+  for (const [texto, fonte] of [['Gastou R$ 5 mil e uma semana inteira', 'Gastei R$ 5 mil no curso.'], ['Investiu R$ 2 mil e um fim de semana', 'Investi 2 mil reais e o sábado.'], ['Vendeu 1 milhão e uma equipe nasceu', 'Vendeu 1 milhão.'], ['Gastou R$ 5 mil', 'Gastei R$ 5 mil e uma semana inteira.'], ['Faturou R$ 10 mil', 'Faturei R$ 10 mil e dois meses depois dobrei.'], ['Faturou R$ 10 mil', 'Faturei dez mil e um mês depois dobrei.'], ['Gastou R$ 10 mil', 'Gastei dez mil e uma semana.'], ['Foram 3.200', 'Foram 3 mil e duzentos.'], ['Em 2001 abriu', 'Em dois mil e um abri a loja.']]) assert.deepEqual(afirma(texto, fonte), [], `${texto} <- ${fonte}`);
+  assert.deepEqual(afirma('Gastou R$ 5 mil e uma semana inteira'), ['R$ 5 mil']);
+});
