@@ -54,6 +54,13 @@ test('até onde o trabalho chegou fica com a medida: vale depois de fechar, e n�
   assert.deepEqual(abrir().marca('v'), { vistos: ['som'], usados: null, progresso: 0, desde: 0 });
 });
 
+test('desligado de uma vez, o que já tinha andado até a última marca não se perde', () => {
+  const dir = pasta(); let t = 0; const abrir = () => new Cronometro(dir, { agora: () => t }), c = abrir();
+  c.comecar('v', 'edicao'); t = 15 * MIN; c.anotar('v', { progresso: 0.5, desde: 15 * MIN }); t = 16 * MIN; assert.equal(c.andando('v').ms, 16 * MIN); // it goes on counting
+  const d = abrir(); t = 500 * MIN; d.comecar('v', 'edicao'); assert.deepEqual([d.andando('v').ms, d.marca('v').desde], [15 * MIN, 15 * MIN]);
+  c.pausar('v'); c.anotar('v', { progresso: 0.6 }); t = 900 * MIN; assert.equal(c.andando('v').ms, 500 * MIN); // paused, a mark does not start it
+});
+
 test('cada tipo tem a sua conta, e o descarte de um não passa pro outro', () => {
   let t = 0; const c = new Cronometro(pasta(), { agora: () => t });
   c.comecar('v', 'ajuste'); c.descartar('v');

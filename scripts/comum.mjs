@@ -41,7 +41,9 @@ export async function abrirNaSala(page, sala, item = null) {
   const naLista = `${sec} [data-pasta="${item}"]`, naTela = ([s, i]) => { const ve = c => !!c?.checkVisibility(); return ve(document.querySelector(`${s} [data-id="${i}"]`)) || (ve(document.querySelector(`${s} .lado-detalhe`)) && !!document.querySelector(`${s} [data-pasta="${i}"].aqui`)); };
   if (!item || await page.evaluate(naTela, [sec, item])) return;
   if (!await page.locator(naLista).first().isVisible() && await page.locator(`${sec} .voltar`).first().isVisible()) await page.click(`${sec} .voltar`);
-  await page.click(naLista); await page.waitForFunction(naTela, [sec, item]);
+  // The list rolls by itself to show what is going to be clicked, so this may be the same point of the click before: in less than 600 ms that is a
+  // double click, which the room holds (src/cliques.js).
+  await page.waitForTimeout(620); await page.click(naLista); await page.waitForFunction(naTela, [sec, item]);
 }
 export const fecharASala = async page => { if (await page.locator('#sala.aberta').count()) await page.click('#sala-fechar'); };
 // Clicks on `onde` and chooses in the window of the system, like a person. `arquivos`: what to choose or a function, for what happens while that window is open.

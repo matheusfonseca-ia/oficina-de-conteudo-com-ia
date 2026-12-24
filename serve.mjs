@@ -449,6 +449,6 @@ if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
     if (process.argv.includes('--abrir')) abrirNavegador(url);
   });
   // Espera os filhos morrerem antes de sair: no Windows o taskkill é filho deste processo e morreria junto.
-  let saindo = false;
-  for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => { if (saindo) return; saindo = true; app.fechar().finally(() => process.exit(0)); });
+  let saindo = false; // SIGHUP: the window of the Terminal was closed
+  for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(s, () => { if (saindo) return; saindo = true; app.fechar().finally(() => process.exit(0)); });
 }

@@ -57,7 +57,7 @@ export const emOutraParte = (quem, serve) => (quem?.marcado ? oUnico(iguais(docu
 // ---- the scroll ----
 // What is drawn again may be taller, or shorter, above what the person is looking at. `segurar(el)`, before, takes note of where things are in
 // each column that scrolls; what it answers, after, puts one of them back where it was: what has the focus of the keyboard, when it is in
-// view, or the first thing in view that is still there. Reading from the top there is nothing to hold: what is new shows up there.
+// view, or the first thing in view that is still there, on the side where the mouse is (two pieces side by side share one scroll). Reading from the top there is nothing to hold: what is new shows up there.
 // Nothing moved, nothing is touched: writing the scroll would stop the one the person is in the middle of.
 const ROLAM = '.rolagem, .lado-detalhe, .lado-lista, #sala-corpo', COISAS = 'button, a, input, textarea, select, summary, label, h2, h3, h4, p, li, dd, img';
 const nomeDa = c => (c.dataset.foco ? c.tagName + c.dataset.foco : c.outerHTML), topoDe = c => c.getBoundingClientRect().top;
@@ -68,13 +68,14 @@ function segurar(el) {
   const foco = document.activeElement, colunas = [...el.querySelectorAll(ROLAM), el.closest(ROLAM)].filter(r => r?.clientHeight && /auto|scroll/.test(getComputedStyle(r).overflowY)).map(r => {
     const { top, bottom } = r.getBoundingClientRect(), naVista = (c, desde) => { const b = c.getBoundingClientRect(); return b.height > 0 && b.top < bottom && desde(b) >= top - 1; };
     const comFoco = foco.closest(ROLAM) === r && foco.matches(':focus-visible') && naVista(foco, b => b.bottom) && !preso(foco, r) ? topoDe(foco) : null;
-    return { r, comFoco, vistas: r.scrollTop > 0 ? [...daColuna(r)].filter(([, c]) => c && naVista(c, b => b.top) && !preso(c, r)).map(([nome, c]) => ({ nome, c, y: topoDe(c) })) : [] };
+    const lado = [...r.querySelectorAll('[data-parte]:hover')].at(-1); // the innermost
+    return { r, comFoco, vistas: r.scrollTop > 0 ? [...daColuna(r)].filter(([, c]) => c && naVista(c, b => b.top) && !preso(c, r)).map(([nome, c]) => ({ nome, c, y: topoDe(c), doLado: !!lado?.contains(c) })) : [] };
   });
   return () => { for (const { r, comFoco, vistas } of colunas) {
     if (!r.isConnected) continue; // something else was opened there
     const agora = foco.isConnected ? foco : document.activeElement; let anda = comFoco !== null && r.contains(agora) && agora.checkVisibility() ? topoDe(agora) - comFoco : null;
     if (anda === null && vistas.length) {
-      const novas = daColuna(r), ficaram = vistas.map(v => ({ ...v, c: v.c.isConnected ? v.c : novas.get(v.nome) })).filter(v => v.c?.checkVisibility());
+      const novas = daColuna(r), todas = vistas.map(v => ({ ...v, c: v.c.isConnected ? v.c : novas.get(v.nome) })).filter(v => v.c?.checkVisibility()), doLado = todas.filter(v => v.doLado), ficaram = doLado.length ? doLado : todas;
       // One that went to another place of the list is not to be followed: the first one that keeps its order among the others is.
       const certas = ficaram.map((v, i) => ficaram.filter((o, k) => k !== i && vemAntes(o.c, v.c) === k < i).length), v = ficaram[certas.indexOf(Math.max(...certas))]; if (v) anda = topoDe(v.c) - v.y;
     }
@@ -100,7 +101,8 @@ export function pintar(el, html, arrumar = () => {}) {
   arrumar(); soltar(); return true;
 }
 // Something written and not sent yet, on the screen or kept for when its window opens again.
-export const temTextoDigitado = () => [...rascunhos.values()].some(t => t?.trim()) || [...document.querySelectorAll('textarea, input[type="text"], input[type="password"], input[type="email"]')].some(c => c.checkVisibility() && c.value.trim() && c.value !== c.defaultValue);
+const GUARDAM = '#ideia-tema, #nc-tema, #nc-texto'; // out of the rooms, the fields that keep the text with their window closed
+export const temTextoDigitado = () => [...rascunhos.values()].some(t => t?.trim()) || [...document.querySelectorAll('textarea, input[type="text"], input[type="password"], input[type="email"]')].some(c => (c.matches(GUARDAM) || c.checkVisibility()) && c.value.trim() && c.value !== c.defaultValue);
 export const guardarRascunhos = el => el.addEventListener('input', e => { const c = e.target.dataset?.rascunho; if (c) rascunhos.set(c, e.target.value); });
 
 // "Enviando…" while a file goes up.
