@@ -1,0 +1,64 @@
+// The measuring of the slides against the real HyperFrames: a good style in the eight kinds (nothing to complain about),
+// slides spoiled on purpose (each one must be caught for its own reason) and the two inputs that usually break things.
+// node scripts/conferir-medicao.mjs [folder to keep the pictures in]
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { limparSlide, TIPOS } from '../lib/carrossel.mjs';
+import { lerEstilo } from '../lib/pagina-de-slides.mjs';
+import { lerPNG } from '../lib/png.mjs';
+import { renderizar } from '../lib/render-slides.mjs';
+import { fazerPNG } from '../tests/fixtures/png.mjs';
+
+const raiz = fs.mkdtempSync(path.join(os.tmpdir(), 'ofc-medicao-')), imagens = path.join(raiz, 'imagens'), pastaEstilo = path.join(raiz, 'estilo'), pastaSaida = process.argv[2] ? path.resolve(process.argv[2]) : path.join(raiz, 'slides');
+let falhas = 0; const ok = (certo, nome, extra = '') => { console.log(`${certo ? '✓' : '✗'} ${nome}${certo ? '' : ` ${extra}`}`); if (!certo) falhas++; };
+try {
+  // ---- Images: a wide one, a small one, and a photo lying down that says "turn me 90°" (as phones write it)
+  fs.mkdirSync(imagens, { recursive: true });
+  fs.writeFileSync(path.join(imagens, 'larga.png'), fazerPNG(1400, 1000, (x, y) => [60 + (x >> 4), 90 + (y >> 5), 120]));
+  fs.writeFileSync(path.join(imagens, 'pequena.png'), fazerPNG(200, 200, x => [x, 120, 90]));
+  // As stored: left half red, right half blue. Turned 90° clockwise: red on top, blue at the bottom.
+  const deitada = path.join(raiz, 'deitada.png'); fs.writeFileSync(deitada, fazerPNG(1600, 1200, x => (x < 800 ? [220, 20, 20] : [20, 20, 220])));
+  const jpg = path.join(raiz, 'deitada.jpg'); spawnSync('ffmpeg', ['-y', '-v', 'error', '-i', deitada, '-q:v', '2', jpg]);
+  const tiff = Buffer.from('4d4d002a00000008000101120003000000010006000000000000', 'hex'), exif = Buffer.concat([Buffer.from('Exif\0\0', 'latin1'), tiff]), app1 = Buffer.alloc(4); app1.writeUInt16BE(0xffe1, 0); app1.writeUInt16BE(exif.length + 2, 2);
+  const cru = fs.readFileSync(jpg); fs.writeFileSync(path.join(imagens, 'celular.jpg'), Buffer.concat([cru.subarray(0, 2), app1, exif, cru.subarray(2)]));
+
+  // ---- The style of the tests, and rules that spoil only the slides that ask for them
+  fs.cpSync(path.join(import.meta.dirname, '..', 'tests', 'fixtures', 'estilo-de-carrossel'), pastaEstilo, { recursive: true });
+  fs.appendFileSync(path.join(pastaEstilo, 'estilo.css'), `
+.frase.alinhar-direita .texto { margin-top: -110px; }
+.frase.alinhar-centro .texto { font-size: 20px; }
+.foto.alinhar-direita .visual { transform: scaleX(1.3); }
+.frase.alinhar-esquerda .fio { position: absolute; top: 80px; left: 60px; width: 900px; height: 700px; z-index: 2; background: var(--cor-fundo); }`);
+  const dados = JSON.parse(fs.readFileSync(path.join(pastaEstilo, 'estilo.json'), 'utf8'));
+  dados.combinacoes.push({ nome: 'Apagada', fundo: '#f4efe4', texto: '#b9b2a4', destaque: '#1c1a17', apoio: '#f4efe4' });
+  fs.writeFileSync(path.join(pastaEstilo, 'estilo.json'), JSON.stringify(dados));
+  const { estilo, recusados } = lerEstilo(pastaEstilo);
+  ok(!recusados.length, 'o estilo de teste passa no limpador', recusados.join('\n'));
+
+  const foto = (arquivo, largura, altura) => ({ arquivo, largura, altura }), { exemplos } = estilo.dados, desenho = '<svg viewBox="0 0 400 200"><rect x="20" y="90" width="80" height="90" fill="var(--cor-destaque)"/><rect x="140" y="50" width="80" height="130" fill="var(--cor-texto)"/><rect x="260" y="20" width="80" height="160" fill="var(--cor-destaque)"/></svg>';
+  const casos = [
+    ...Object.keys(TIPOS).map(tipo => ({ nome: `${tipo}, certo`, slide: { tipo, campos: exemplos[tipo], ...(tipo === 'foto' ? { imagem: foto('larga.png', 1400, 1000) } : tipo === 'numero' ? { desenho } : {}), ajustes: { cor: ['frase', 'chamada'].includes(tipo) ? 1 : 0 } } })),
+    { nome: 'título comprido demais', espera: 'cortado', slide: { tipo: 'capa', campos: { titulo: 'Um título que não acaba nunca '.repeat(16) } } },
+    { nome: 'autor em cima da frase', espera: 'sobreposto', slide: { tipo: 'frase', campos: exemplos.frase, ajustes: { alinhamento: 'direita' } } },
+    { nome: 'letra de 20 px', espera: 'letra-pequena', slide: { tipo: 'frase', campos: exemplos.frase, ajustes: { alinhamento: 'centro' } } },
+    { nome: 'letra clara em fundo claro', espera: 'contraste', slide: { tipo: 'capa', campos: exemplos.capa, ajustes: { cor: 2 } } },
+    { nome: 'imagem esticada', espera: 'imagem-esticada', slide: { tipo: 'foto', campos: exemplos.foto, imagem: foto('larga.png', 1400, 1000), ajustes: { alinhamento: 'direita' } } },
+    { nome: 'imagem pequena', espera: 'imagem-pequena', slide: { tipo: 'foto', campos: exemplos.foto, imagem: foto('pequena.png', 200, 200) } },
+    { nome: 'bloco na frente da frase', espera: 'sobreposto', slide: { tipo: 'frase', campos: exemplos.frase, ajustes: { alinhamento: 'esquerda' } } },
+    { nome: 'link de 90 letras sem espaço', espera: 'cortado', slide: { tipo: 'capa', campos: { titulo: `https://exemplo.com/${'a'.repeat(70)}` } } },
+    { nome: 'texto com cara de código e emoji', slide: { tipo: 'frase', campos: { frase: '<script>x</script> 🚀 & "aspas"' } } },
+    { nome: 'foto de celular deitada', slide: { tipo: 'foto', campos: exemplos.foto, imagem: foto('celular.jpg', 1200, 1600) } },
+  ];
+  const slides = casos.map((c, i) => limparSlide(c.slide, `s${i}`)), t0 = Date.now();
+  const r = await renderizar({ estilo, slides, fixos: { arroba: '@ana.teste', logo: null }, posicoes: slides.map((_, i) => i + 1), total: slides.length, pastaSaida, pastaImagens: imagens });
+  casos.forEach((c, i) => { const codigos = [...new Set(r[i].defeitos.map(d => d.codigo))].join(); ok(codigos === (c.espera || ''), `${c.nome}: ${c.espera || 'nenhum defeito'}`, JSON.stringify(r[i].defeitos)); });
+  const png = lerPNG(fs.readFileSync(path.join(pastaSaida, `${r.at(-1).digital}.png`)));
+  ok(png.largura === 1080 && png.altura === 1350, 'imagem com 1080 × 1350');
+  const ponto = (x, y) => [...png.dados.subarray((y * png.largura + x) * png.canais, (y * png.largura + x) * png.canais + 3)];
+  ok(ponto(100, 110)[0] > 180 && ponto(100, 110)[2] < 80, 'foto deitada pela marcação do celular sai em pé', JSON.stringify(ponto(100, 110)));
+  console.log(`${slides.length} slides em ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+  if (process.argv[2]) r.forEach((x, i) => fs.renameSync(path.join(pastaSaida, `${x.digital}.png`), path.join(pastaSaida, `${String(i + 1).padStart(2, '0')}.png`)));
+} finally { fs.rmSync(raiz, { recursive: true, force: true }); }
+if (falhas) { console.error(`${falhas} conferência(s) falharam.`); process.exit(1); }

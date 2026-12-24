@@ -1,0 +1,21 @@
+{
+  "nome": "Caderno de campo",
+  "resumo": "Papel claro, título grande à esquerda e um fio grosso marcando a leitura.",
+  "fonteTitulo": "archivo-black",
+  "fonteTexto": "inter",
+  "combinacoes": [
+    { "nome": "Papel", "fundo": "#f4efe4", "texto": "#1c1a17", "destaque": "#b3361b", "apoio": "#ded5c2" },
+    { "nome": "Noite", "fundo": "#1c1a17", "texto": "#f4efe4", "destaque": "#ffb454", "apoio": "#38332c" }
+  ],
+  "limites": { "capa": { "titulo": 60 }, "frase": { "frase": 140 } },
+  "exemplos": {
+    "capa": { "titulo": "Sua agenda vive cheia e o caixa não", "apoio": "Três contas simples que mostram onde o dinheiro some" },
+    "lista": { "titulo": "O que olhar antes de aceitar", "itens": ["Quantas horas o serviço toma de verdade", "Quem aprova e em quanto tempo responde", "O que acontece se o prazo escorregar"] },
+    "numero": { "numero": "37%", "titulo": "do seu dia vai embora em mensagem", "texto": "Anote por uma semana e compare com o que você imaginava." },
+    "comparacao": { "titulo": "Mesmo preço, semanas bem diferentes", "ladoA": "Sem combinado", "itensA": ["Pedido chega a qualquer hora", "Refaz três vezes"], "ladoB": "Com combinado", "itensB": ["Pedido só até quarta", "Uma rodada de ajuste"] },
+    "passos": { "titulo": "Como fechar o mês em meia hora", "passos": ["Separe o que entrou do que foi prometido", "Some o que sai todo mês", "Divida o que sobrou pelas horas"] },
+    "frase": { "frase": "Cobrar por hora pune quem aprendeu a fazer rápido.", "autor": "Caderno de campo" },
+    "foto": { "titulo": "Minha mesa numa terça comum", "texto": "Dois cadernos, um para cliente e outro para conta." },
+    "chamada": { "titulo": "Quer a planilha dessas três contas?", "texto": "Eu mando no direct com um exemplo preenchido.", "acao": "Comente CONTA" }
+  }
+}
