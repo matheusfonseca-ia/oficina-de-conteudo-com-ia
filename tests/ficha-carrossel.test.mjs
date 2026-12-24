@@ -73,7 +73,7 @@ test('aprovado pra postar na mão ainda volta, até marcar "Já postei"', () => 
 });
 test('vídeo não ganha os eventos do carrossel, carrossel não ganha os do vídeo', () => {
   assert.throws(() => aplicar(video('aprovacao-pacote'), { tipo: 'recusou-carrossel' }));
-  for (const tipo of ['pedir-nos-slides', 'buscar-imagem', 'trocou-objetivo', 'refazer-legendas', 'mudou-slides', 'desfez', 'estilo-aprovado', 'virou-tweet']) assert.throws(() => aplicar(video('aprovacao-pacote'), { tipo, texto: 'x', carrossel: r }), /carrossel/);
+  for (const tipo of ['pedir-nos-slides', 'buscar-imagem', 'trocou-objetivo', 'refazer-legendas', 'mudou-slides', 'desfez', 'estilo-aprovado', 'virou-tweet', 'trocou-visual', 'outra-historia']) assert.throws(() => aplicar(video('aprovacao-pacote'), { tipo, texto: 'x', carrossel: r }), /carrossel/);
   assert.throws(() => aplicar(video('pronto-pra-postar'), { tipo: 'voltar-pra-aprovacao' }));
   assert.throws(() => aplicar(emRoteiro, { tipo: 'pular', sala: 'postagem' }), /única aprovação/);
   assert.throws(() => aplicar(emRoteiro, { tipo: 'pular', sala: 'roteiro' }));
@@ -96,4 +96,14 @@ test('buscar outra imagem: vai direto pra montagem e volta pra aprovação com a
 test('quem espera um estilo pode virar Tweet: volta pro Roteiro, e só dali', () => {
   const espera = concluir(emRoteiro, { carrossel: r, semEstilo: true }), f = aplicar(espera, { tipo: 'virou-tweet' }); assert.equal(f.etapa, 'roteiro'); assert.equal(f.carrossel, null, 'o resumo era dos slides de antes'); assert.ok(emTrabalho(f));
   for (const x of [emRoteiro, aprovando, aplicar(espera, { tipo: 'estilo-aprovado' })]) assert.throws(() => aplicar(x, { tipo: 'virou-tweet' }), /não está esperando o estilo/);
+});
+test('trocar o visual refaz tudo a partir do Roteiro; desfazer e tentar de novo valem se cair no meio', () => {
+  const f = aplicar(aprovando, { tipo: 'trocou-visual', visual: 'tweet' }); assert.equal(f.etapa, 'roteiro'); assert.equal(f.trocaDeVisual, 'tweet'); assert.equal(f.postagem, null); assert.ok(emTrabalho(f));
+  const caiu = aplicar(f, { tipo: 'falhou', mensagem: 'x' }); assert.equal(aplicar(caiu, { tipo: 'tentar-de-novo' }).trocaDeVisual, 'tweet'); assert.equal(podeDesfazer(caiu), true); const d = aplicar(caiu, { tipo: 'desfez', carrossel: r, postagem: aprovando.postagem }); assert.equal(d.trocaDeVisual, null); assert.deepEqual(d.postagem, aprovando.postagem);
+  const m = concluir(f, { carrossel: r, semEstilo: false }); assert.equal(m.etapa, 'montando-carrossel'); assert.equal(m.trocaDeVisual, null); assert.equal(concluir(m, { carrossel: r }).etapa, 'postagem'); for (const x of [emRoteiro, f, m]) assert.throws(() => aplicar(x, { tipo: 'trocou-visual', visual: 'tweet' }), /tela de aprovação/);
+});
+test('outra história: as legendas só saem quando ela é achada; sem achar, volta pra aprovação como estava', () => {
+  const f = aplicar(aprovando, { tipo: 'outra-historia', dica: ' a do Nubank ' }, 77); assert.equal(f.etapa, 'roteiro'); assert.deepEqual(f.outraHistoria, { dica: 'a do Nubank', em: 77 }); assert.deepEqual(f.postagem, aprovando.postagem); assert.equal(aplicar(aprovando, { tipo: 'outra-historia' }).outraHistoria.dica, '');
+  const nada = concluir(f, { carrossel: r, semMudar: true }); assert.equal(nada.etapa, 'aprovacao-pacote'); assert.deepEqual(nada.postagem, aprovando.postagem); assert.equal(nada.outraHistoria, null);
+  const achou = concluir(f, { carrossel: r }); assert.equal(achou.etapa, 'montando-carrossel'); assert.equal(achou.postagem, null); assert.equal(achou.outraHistoria, null); assert.throws(() => aplicar(emRoteiro, { tipo: 'outra-historia' }), /tela de aprovação/);
 });

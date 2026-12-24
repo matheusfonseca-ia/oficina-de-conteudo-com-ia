@@ -289,3 +289,7 @@ test('o aprendizado diz de que tipo de post veio', () => {
   assert.deepEqual(fs.readFileSync(path.join(dir, 'o-que-funcionou.md'), 'utf8').split('\n').filter(l => l.startsWith('- ')), ['- 2026-11-01: Linha antiga', '- 2026-12-23 [carrossel]: Capa com número', '- 2026-12-23 [vídeo]: Gancho curto']);
   fs.rmSync(dir, { recursive: true, force: true });
 });
+test('o aprendizado de carrossel diz o visual, e a média continua de todos os carrosséis', () => {
+  const dir = tmp(), quando = new Date('2026-12-24T10:00:00Z'); registrarOQueFuncionou(dir, ['A'], 'https://x/1', quando, 'carrossel', 'tweet'); registrarOQueFuncionou(dir, ['B'], null, quando, 'carrossel', 'estilo'); registrarOQueFuncionou(dir, ['C'], null, quando, 'carrossel', null);
+  assert.deepEqual(fs.readFileSync(path.join(dir, 'o-que-funcionou.md'), 'utf8').split('\n').filter(l => l.startsWith('- ')), ['- 2026-12-24 [carrossel, tweet]: A (https://x/1)', '- 2026-12-24 [carrossel, meu estilo]: B', '- 2026-12-24 [carrossel]: C']); fs.rmSync(dir, { recursive: true, force: true });
+});

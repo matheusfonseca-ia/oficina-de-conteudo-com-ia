@@ -168,18 +168,18 @@ test('outra história: a de antes entra na lista das já contadas, sem repetir',
   const { cs } = comCarrossel(t); assert.deepEqual(cs.guardarFatos(id, guardada('A')).anteriores, []); cs.guardarFatos(id, guardada('B')); assert.deepEqual(cs.fatos(id), { ...guardada('B'), anteriores: ['A'] });
   cs.guardarFatos(id, NADA); assert.deepEqual(cs.fatos(id).anteriores, ['A', 'B']); assert.deepEqual(cs.guardarFatos(id, guardada('A')).anteriores, ['B']);
 });
-test('desfazer devolve os fatos daquele momento', t => {
+test('desfazer devolve os fatos daquele momento, e a história desfeita continua entre as já contadas', t => {
   const { cs, arquivo } = comCarrossel(t); cs.guardarFatos(id, guardada('A')); const antes = cs.fatos(id);
-  cs.guardarAntes(id, 'historia', null); cs.guardarFatos(id, guardada('B')); cs.desfazer(id); assert.deepEqual(cs.fatos(id), antes);
-  cs.guardarAntes(id, 'historia', null); fs.rmSync(arquivo); cs.desfazer(id); assert.deepEqual(cs.fatos(id), antes, 'mesmo que o arquivo tenha sumido');
+  cs.guardarAntes(id, 'historia', null); cs.guardarFatos(id, guardada('B')); cs.desfazer(id); assert.deepEqual(cs.fatos(id), { ...antes, anteriores: ['B'] });
+  cs.guardarAntes(id, 'historia', null); fs.rmSync(arquivo); cs.desfazer(id); assert.deepEqual(cs.fatos(id), { ...antes, anteriores: ['B'] }, 'mesmo que o arquivo tenha sumido');
 });
 test('desfazer num carrossel que não tinha fatos volta a não ter, também com o "antes" da 0.8.0', t => {
   const { cs, arquivo } = comCarrossel(t);
   for (const velho of [false, true]) {
     cs.guardarAntes(id, 'visual', null); if (velho) { const a = cs.pasta(id, 'antes.json'), { apuracao, ...resto } = JSON.parse(fs.readFileSync(a, 'utf8')); fs.writeFileSync(a, JSON.stringify(resto)); }
-    cs.guardarFatos(id, guardada('A')); cs.desfazer(id); assert.equal(cs.fatos(id), null); assert.equal(fs.existsSync(arquivo), false);
+    cs.guardarFatos(id, guardada('A')); cs.desfazer(id); assert.equal(cs.fatos(id), null); assert.deepEqual(cs.historiasContadas(id), ['A']);
   }
-  cs.guardarAntes(id, 'pedido', null); cs.desfazer(id); assert.equal(cs.fatos(id), null);
+  fs.rmSync(arquivo); cs.guardarAntes(id, 'pedido', null); cs.desfazer(id); assert.equal(cs.fatos(id), null); assert.equal(fs.existsSync(arquivo), false);
 });
 test('arquivo de fatos quebrado vale como nenhum e não derruba o carrossel', t => {
   const { cs, arquivo } = comCarrossel(t);

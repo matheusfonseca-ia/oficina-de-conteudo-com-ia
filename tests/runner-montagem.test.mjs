@@ -374,9 +374,19 @@ test('buscar outra: as duas do par que saiu ficam entre as opções', async t =>
   const m = comTweet(t, { por: { BUSCAR: [busca(['s2', de('a'), de('b')]), busca(['s2', de('c'), de('d')])], ARTE: [entra(['s2', [WA, WB]]), entra(['s2', [WC], ['web-dddddddddddd']])] } }); await m.rodar(); m.cs.guardar(id, c => { c.slides[1].opcoes = []; }); await buscando(m, 's2', 'x'); assert.deepEqual(noSlide(m, 's2'), [WC, null]); assert.deepEqual(m.slide('s2').opcoes, [WC, WA, WB]);
 });
 test('buscar outra: o estilo não tem lugar pra imagem naquele slide, e é isso que o aluno lê, sem gastar o Claude', async t => {
-  for (const espaco of [[0, 0], [900, 40]]) { const m = montar(t, { caixa: x => (x.id === 's2' ? espaco : null) }); await m.rodar(); const antes = m.slide('s2'), n = m.pedidos.length; await buscando(m, 's2', 'x'); assert.equal(m.pedidos.length, n); assert.deepEqual(m.slide('s2'), antes); assert.equal(m.cs.ler(id).recado, 'Neste estilo, esse tipo de slide não tem lugar pra imagem. Troque o tipo do slide ou o estilo.'); }
+  for (const espaco of [[0, 0], [900, 40]]) { const m = montar(t, { caixa: x => (x.id === 's2' ? espaco : null) }); await m.rodar(); const antes = m.slide('s2'), n = m.pedidos.length; await buscando(m, 's2', 'x'); assert.equal(m.pedidos.length, n); assert.deepEqual(m.slide('s2'), antes); assert.equal(m.cs.ler(id).recado, 'Neste slide não sobra lugar pra imagem. Encurte o texto ou troque o estilo.'); }
 });
 test('buscar outra num par: a que fica leva o recorte dela, mesmo mudando de lado ou já fora da coleção de fotos', async t => {
   const m = comTweet(t, { baixar: baixarFalso({ [de('c')]: { largura: 600 } }), por: { BUSCAR: [{ slides: [] }, busca(['s2', de('c')])], ARTE: [entra(['s2', ['f1', 'f2'], null, { enquadramento: { x: 10 }, enquadramentoDaSegunda: { x: 90 } }]), entra(['s2', [WC, 'f1']])] } }); await m.rodar(); m.fotos.excluir('f1'); await buscando(m, 's2', 'x');
   assert.deepEqual(noSlide(m, 's2'), [WC, 'f1']); assert.deepEqual([m.slide('s2').ajustes.enquadramento.x, m.slide('s2').ajustes.enquadramentoDaSegunda.x], [50, 10]); assert.equal(m.cs.pendente(id), false);
+});
+test('imagem aproveitada do visual de antes: entra nas candidatas, antes das achadas; em "Meu estilo", a que ficaria sem nitidez não chega na arte', async t => {
+  const deAntes = (m, medidas = {}) => { for (const [ref, l] of [[WA, 1600], [WB, 600]]) { fs.mkdirSync(path.join(m.pasta, 'imagens'), { recursive: true }); fs.writeFileSync(path.join(m.pasta, 'imagens', `${ref}.png`), ref); m.cs.guardarDaWeb(id, { arquivo: `${ref}.png`, largura: l, altura: l, pagina: 'https://x.example/', titulo: '', ...medidas[ref] }); } m.cs.guardar(id, c => { c.candidatas = { s1: [WA, WB], s2: [WB] }; }); };
+  const listadas = m => [...m.pedido('ARTE').prompt.matchAll(/^- (s\d+): (web-\w+),/gm)].map(x => `${x[1]} ${x[2][4]}`);
+  const e = montar(t, { por: { BUSCAR: [busca(['s1', de('c')])], ARTE: [arte(['s1', WA])] }, caixa: () => [900, 700] }); deAntes(e); await e.rodar(); assert.deepEqual(listadas(e), ['s1 a', 's1 c']); assert.equal(e.slide('s1').imagem.fotoId, WA); assert.deepEqual(e.cs.ler(id).candidatas, {});
+  const grande = montar(t, { caixa: () => [900, 700], comFotos: false }); deAntes(grande, { [WA]: { largura: 820, altura: 300 } }); await grande.rodar(); assert.deepEqual(listadas(grande), [], 'cresceria mais de 20%');
+  const w = comTweet(t, { por: { ARTE: [{ slides: [{ id: 's1', imagens: [WA, WB] }] }] } }); deAntes(w); await w.rodar(); assert.deepEqual(listadas(w), ['s1 a', 's1 b', 's2 b']); assert.deepEqual([w.slide('s1').imagem.fotoId, w.slide('s1').segunda.fotoId], [WA, WB]);
+});
+test('número que estava na tela quando o visual foi trocado não é apontado no Tweet', async t => {
+  const m = comTweet(t); m.cs.guardar(id, c => { c.slides[1].campos.texto = 'Foram 347 bolos'; c.slides[2].campos.texto = 'Foram 512 bolos'; c.convertido = 'Foram 347 bolos'; }); await m.rodar(); assert.equal((m.cs.avisos(id).s2 || []).some(a => a.codigo === 'sem-fonte'), false); assert.equal(m.cs.avisos(id).s3.some(a => a.codigo === 'sem-fonte'), true);
 });

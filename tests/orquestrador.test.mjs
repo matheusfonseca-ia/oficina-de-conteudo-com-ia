@@ -568,3 +568,11 @@ test('tempo: carrossel não é medido', async () => {
   const { o, novo, etapa } = comCarrosseis(), vistos = []; const montagem = o.runners.montagem; o.runners.montagem = a => { vistos.push(o.tempo('c'), o.cronometro.andando('c')); return montagem(a); };
   novo('c'); o.acordar(); await o.esperarOcioso(); assert.equal(etapa('c'), 'aprovacao-pacote'); assert.deepEqual(vistos, [null, null]);
 });
+test('aprendizado aprovado num carrossel diz o visual dele; sem os slides no disco, só que é carrossel', async () => {
+  const { o, novo, store } = comCarrosseis(), cs = o.carrosseis, arq = path.join(store.cerebroDir, 'o-que-funcionou.md');
+  for (const [id, visual] of [['a', 'tweet'], ['b', 'estilo'], ['d', null]]) {
+    novo(id); if (visual) cs.guardar(id, c => { c.visual = visual; }); else fs.rmSync(cs.pasta(id), { recursive: true }); store.salvar({ ...store.carregar(id), etapa: 'concluido', analise: { proxima: null, leituras: [{ ...LEITURA_7D, aprendizado: `Lição ${id}`, decisao: null }] } });
+    o.evento(id, { tipo: 'decidiu-aprendizado', marco: '7d', decisao: 'aprovar' });
+  }
+  const texto = fs.readFileSync(arq, 'utf8'); for (const x of [/\[carrossel, tweet\]: Lição a/, /\[carrossel, meu estilo\]: Lição b/, /\[carrossel\]: Lição d/]) assert.match(texto, x);
+});

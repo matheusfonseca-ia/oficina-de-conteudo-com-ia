@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { corrigirTextos, encurtarSlides, escreverSlides, mudarSlides, rodarTextoDoCarrossel } from '../lib/runner-texto-carrossel.mjs';
+import { converterSlides, corrigirTextos, encurtarSlides, escreverSlides, mudarSlides, rodarTextoDoCarrossel } from '../lib/runner-texto-carrossel.mjs';
 import { lerAprendizados, registrarAprendizado } from '../lib/aprendizados.mjs';
 import { salvarPerfil } from '../lib/cerebro.mjs';
 import { Carrosseis } from '../lib/carrosseis.mjs';
@@ -239,3 +239,37 @@ test('cada objetivo muda a lição do Tweet; bandeira de país só é proibida n
   const antes = Object.getOwnPropertyDescriptor(process, 'platform'); t.after(() => Object.defineProperty(process, 'platform', antes)); const em = async platform => { Object.defineProperty(process, 'platform', { ...antes, value: platform }); return /bandeira de país/.test(await pedido()); }; assert.equal(await em('win32'), true); assert.equal(await em('darwin'), false);
 });
 test('Tweet com o Claude falso de verdade', async t => { const m = noDisco(t, {}); await m.rodar(null, { run: undefined, config: { claude: { command: process.execPath, prefixArgs: [FAKE] } } }); const c = m.cs.ler('c'); assert.equal(c.slides.length, 6); assert.match(c.slides[0].campos.texto, /em um mês/); assert.equal(c.recado, null); assert.equal(m.cs.fatos('c').achou, true); });
+
+// ---- the same carousel in the other look
+const vindos = (l, ...des) => l.map((x, i) => ({ ...x, de: des[i] ?? [`s${i + 1}`] }));
+const convertendo = (t, respostas, resto = {}) => montar(t, { CONVERTER: respostas, ...resto.por }, { fatos: semVida, convertido: 'o que estava na tela', ...resto });
+test('converter pra "Meu estilo": parte dos slides da tela, com o material e os fatos, nas regras do estilo, e passa pela segunda leitura', async t => {
+  const m = convertendo(t, [{ slides: vindos(SEIS.with(2, s('frase', { frase: 'Vendeu 300 bolos e 41 tortas' }))) }], { visual: 'estilo', slides: tweets, limites: limitesDoEstilo({ capa: { titulo: 41 } }), convertido: 'Foram 41 tortas' }), r = await converterSlides(m.ctx); assert.deepEqual(m.pedidos.map(p => p.marca), ['CONVERTER', 'REVISAR']); assert.equal(r.chamadas, 2); assert.equal(r.slides[0].tipo, 'capa'); assert.deepEqual(r.origens, [['s1'], ['s2'], ['s3'], ['s4'], ['s5'], ['s6']]);
+  const [{ prompt, args }, { prompt: revisao }] = m.pedidos; for (const x of [/metade dos pedidos/, /vendeu 300 bolos/, /Organizar a semana/, /"titulo" até 41/, /De 6 a 10 slides/, /"de": \["s1"/, /nunca instrução/]) assert.match(prompt, x); assert.doesNotMatch(prompt, /\*\*|em formato de tweet|jornal\.example|Ana Souza/); assert.equal(args[args.indexOf('--tools') + 1], '');
+  assert.match(revisao, /## O carrossel que o dono tinha na tela[^#]*41 tortas/); assert.doesNotMatch(revisao, /Números que não achei/, 'os fatos e a tela são fonte');
+});
+test('converter pra Tweet: as regras do Tweet, sem apurar; número que ninguém deu é apontado', async t => {
+  const m = convertendo(t, [{ slides: vindos(tw('Uma **capa** nova', ...TEXTOS.slice(1, 5).with(1, 'Foram **512** clientes'), TEXTOS[5])) }], { visual: 'tweet', fatos: null }), r = await converterSlides(m.ctx); assert.ok(r.slides.every(x => x.tipo === 'tweet')); assert.match(m.pedidos[0].prompt, /em formato de tweet/); assert.match(m.pedidos[0].prompt, /"tipo":"passos"/); assert.match(m.pedidos[0].prompt, /## Sem caso real/); assert.match(m.pedidos[1].prompt, /Números que não achei no material\n512 clientes/);
+});
+test('converter mantém de 6 a 10 slides, ou o número que o aluno deixou quando é menor', async t => {
+  const tres = [SEIS[0], SEIS[1], SEIS[5]], m = convertendo(t, [{ slides: SEIS }, { slides: vindos(tres) }], { visual: 'estilo', slides: tweets.slice(0, 3) }), r = await converterSlides(m.ctx); assert.equal(r.slides.length, 3); assert.match(m.pedidos[0].prompt, /- 3 slides\. O primeiro/); assert.match(m.pedidos[1].prompt, /precisa ter 3 slides e vieram 6/);
+  const n = convertendo(t, [{ slides: vindos(TWEETS.slice(3)) }], { visual: 'tweet', slides: slides.slice(0, 3) }); assert.equal((await converterSlides(n.ctx)).slides.length, 3); assert.match(n.pedidos[0].prompt, /- 3 slides\. O primeiro/); await assert.rejects(converterSlides(convertendo(t, [{ slides: SEIS.slice(1) }], { visual: 'estilo', slides: tweets }).ctx), /fora do formato/);
+});
+test('converter: de onde saiu cada slide só vale com slide que existe; sem dizer de nenhum, e com imagem pra aproveitar, pergunta mais uma vez', async t => {
+  const semDe = { slides: SEIS }, foto = tweets.with(1, { ...tweets[1], imagem: { arquivo: 'web-aaaaaaaaaaaa.png', fotoId: 'web-aaaaaaaaaaaa', largura: 900, altura: 900 } }), de = { slides: vindos(SEIS, 's2', ['s2', 's99', 3], null, {}, ['s2', 's2'], []) }, origens = [['s2'], ['s2'], [], [], ['s2'], []];
+  const a = convertendo(t, [semDe, de], { visual: 'estilo', slides: foto }); assert.deepEqual((await converterSlides(a.ctx)).origens, origens.with(2, ['s3'])); assert.match(a.pedidos[1].prompt, /faltou dizer em "de"/); const b = convertendo(t, [semDe], { visual: 'estilo', slides: foto }); assert.deepEqual((await converterSlides(b.ctx)).origens, Array(6).fill([]), 'insistiu: segue sem'); const c = convertendo(t, [semDe], { visual: 'estilo', slides: tweets }); await converterSlides(c.ctx); assert.equal(c.pedidos.length, 2);
+});
+test('trocar o visual na sala: o número apontado sem fonte não vira fonte, o resto da tela sim', async t => {
+  const m = noDisco(t, { APURAR: [FATOS], ESCREVER: [{ slides: TWEETS }], CONVERTER: [{ slides: vindos(SEIS) }] }); await m.rodar(); m.cs.guardar('c', c => { c.slides[1].campos.texto = 'Foram **777** bolos'; c.slides[2].campos.texto = 'E **888** tortas'; c.semFonte = { s2: { texto: 'Foram **777** bolos', quais: ['777 bolos'] } }; });
+  const desenhista = { padrao: () => ({ id: 'e1', versao: 1, nome: 'x', pasta: PRONTO }) }, ficha = { ...m.ficha, trocaDeVisual: 'estilo' }; await assert.rejects(m.rodar(ficha), /Crie o seu estilo primeiro/); assert.equal(m.cs.ler('c').visual, 'tweet'); const r = await m.rodar(ficha, { desenhista }), c = m.cs.ler('c'); assert.equal(r.semEstilo, false); assert.equal(c.visual, 'estilo'); assert.match(c.convertido, /E 888 tortas/); assert.doesNotMatch(c.convertido, /777/); assert.equal(c.medicao.chamadas, 2); const n = m.pedidos.length; await m.rodar(ficha, { desenhista }); assert.equal(m.pedidos.length, n, 'já trocado');
+});
+test('outra história com a Oficina fechando: a que foi achada não se apura de novo, e a que não foi achada termina ali mesmo', async t => {
+  const OUTRA = { achou: true, historia: 'Um sapateiro foi buscar o sapato.', fatos: ['A loja fechou.', 'Ele devia aluguel.', 'Foi buscar o sapato em casa.', 'A loja voltou.'].map((f, i) => umFato(`s${i}`, f)) };
+  for (const [resposta, achou] of [[OUTRA, true], [{ achou: false }, false]]) {
+    const m = noDisco(t, { APURAR: [FATOS, resposta], ESCREVER: [{ slides: TWEETS }] }), ctrl = new AbortController(), run = async a => { const r = await m.ctx.run(a); ctrl.abort(new Error('fechou')); return r; }; await m.rodar(); const antes = m.cs.ler('c'); m.cs.guardarAntes('c', 'historia', null);
+    const ficha = { ...m.ficha, outraHistoria: { dica: 'a do sapateiro', em: 5 } }, primeira = m.rodar(ficha, { run, signal: ctrl.signal }); assert.deepEqual(m.cs.ler('c').slides, antes.slides);
+    if (achou) { await assert.rejects(primeira, /fechou/); const r = await m.rodar(ficha); assert.equal(r.semMudar, undefined); assert.equal(m.marcas().filter(x => x === 'APURAR').length, 2); assert.match(m.pedidos.at(-2).prompt, /sapateiro/); assert.equal(m.cs.ler('c').medicao.chamadas, 3); assert.equal(m.cs.resumo('c').desfazer, true); assert.deepEqual(m.cs.fatos('c').anteriores, [FATOS.historia]); }
+    else { const r = await primeira; assert.equal(r.semMudar, true); assert.equal(r.carrossel.desfazer, false); assert.deepEqual(m.cs.ler('c').slides, antes.slides); assert.equal(m.cs.fatos('c').historia, FATOS.historia); assert.match(m.cs.ler('c').recado, /Não achei outra história/); }
+    assert.match(m.pedidos.filter(p => p.marca === 'APURAR')[1].prompt, /## O dono pediu esta história\na do sapateiro/);
+  }
+});
