@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { estimar, textoDaMedia, textoDoTempo, numerosDaEdicao } from '../lib/estimativa.mjs';
+import { estimar, textoPorVideo, textoDoTempo, numerosDaEdicao } from '../lib/estimativa.mjs';
 import { aplicar, criarCarrossel, criarFicha, separarVersao } from '../lib/ficha.mjs';
 
 const a = (min, seg) => ({ ms: min * 60e3, gravacaoSeg: seg });
@@ -67,13 +67,13 @@ test('noMes: primeira exportação de cada vídeo, versão nova conta, carrossel
   assert.equal(noMes({ id: 'sem-historico', etapa: 'concluido' }), 0);
 });
 
-test('mediaMs: média das 10 edições mais novas, a mesma janela da estimativa; sem nenhuma, null', () => {
-  const media = amostras => numerosDaEdicao({ fichas: [], amostras, agora: dia(24) }).mediaMs;
-  assert.equal(media([]), null); assert.equal(media([a(10, 60), a(20, 60), a(60, 60)]), 30 * 60e3);
-  assert.equal(media([...Array.from({ length: 10 }, () => a(10, 60)), a(500, 60)]), 600e3);
+test('porVideoMs: mediana das 10 edições mais novas, a mesma janela da estimativa; sem nenhuma, null', () => {
+  const porVideo = amostras => numerosDaEdicao({ fichas: [], amostras, agora: dia(24) }).porVideoMs;
+  assert.equal(porVideo([]), null); assert.equal(porVideo([a(10, 60), a(20, 60), a(60, 60)]), 20 * 60e3); assert.equal(porVideo([a(10, 60), a(20, 60)]), 15 * 60e3);
+  assert.equal(porVideo([...Array.from({ length: 10 }, () => a(10, 60)), ...Array.from({ length: 30 }, () => a(90, 60))]), 600e3);
 });
 
-test('textoDaMedia: em palavras que se entende, e null sem nenhuma edição medida', () => {
-  const de = min => textoDaMedia(min === null ? null : min * 60e3);
+test('textoPorVideo: em palavras que se entende, e null sem nenhuma edição medida', () => {
+  const de = min => textoPorVideo(min === null ? null : min * 60e3);
   assert.deepEqual([null, 0.4, 1, 24.4, 59.6, 60, 65, 125].map(de), [null, 'menos de 1 min', '1 min', '24 min', '1h', '1h', '1h05', '2h05']);
 });

@@ -8,9 +8,8 @@ import { campo, selo } from './cartoes.js';
 import { $, avisar, esc, guardarRascunhos, pintar, plural, preencherRascunho, rascunho, urlSegura } from './util.js';
 
 // ---- what a card says, in the gallery and here ----
-export const nomeDoEstilo = c => (c.tipo === 'video' ? c.nome.replace(/^o de "(.*)"$/, '$1') : c.nome);
 export const comoFica = c => [c.formato?.nome || 'Do zero', c.visual?.nome].filter(Boolean).join(' + ');
-const falado = c => (c.tipo === 'ultima' ? 'a mesma escolha do último vídeo' : c.tipo === 'video' ? `o estilo do vídeo “${nomeDoEstilo(c)}”` : `o estilo “${c.nome}”`);
+const falado = c => (c.tipo === 'ultima' ? 'a mesma escolha do último vídeo' : c.tipo === 'video' ? `o estilo do vídeo “${c.nome}”` : `o estilo “${c.nome}”`);
 export const videoDo = c => (c.videoId && window.ESC.ultimoEstado?.videos.find(v => v.id === c.videoId)) || null;
 // The colours in the place of a picture that is gone: a frame of a video, with a card and a caption.
 export const amostra = c => `<span class="amostra" style="${Object.entries(c).map(([k, v]) => `--${esc(k)}:${esc(v)}`).join(';')}"><i></i><b></b><b></b></span>`;
@@ -82,7 +81,7 @@ const oQueDeu = ({ aplicados, pulados }) => `<div class="o-que-deu" role="status
 function desenhar() {
   if (!aberto) return false;
   const c = aberto.cartao; acompanhar(sala.esperando());
-  $('#ver-estilo-titulo').textContent = c.tipo === 'video' ? `Estilo do vídeo “${nomeDoEstilo(c)}”` : nomeDoEstilo(c); pintar($('#ver-estilo-selo'), `${c.ultimo ? selo('Último') : ''}${c.tipo === 'guardado' ? selo('Guardado') : ''}`);
+  $('#ver-estilo-titulo').textContent = c.tipo === 'video' ? `Estilo do vídeo “${c.nome}”` : c.nome; pintar($('#ver-estilo-selo'), `${c.ultimo ? selo('Último') : ''}${c.tipo === 'guardado' ? selo('Guardado') : ''}`);
   mostrar(aberto);
   const mudou = pintar($('#ver-estilo-dados'), `<div data-id="${esc(c.videoId || '')}">${resultado ? oQueDeu(resultado) : dados(aberto)}</div>`);
   const outroPe = pintar($('#ver-estilo-pe'), `${erro ? `<p class="erro" role="alert">${esc(erro)}</p>` : ''}${resultado ? `<div>${botao('entendi', 'Entendi', { forte: true, classe: 'fim' })}</div>` : pe(aberto)}`);

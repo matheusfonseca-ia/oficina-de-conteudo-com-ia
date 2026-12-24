@@ -825,7 +825,7 @@ test('editar de novo pela página: ajuste continua do projeto, outro jeito volta
 
 test('/api/estado: tempo de cada vídeo e os números da Edição', { timeout: 20000 }, async t => {
   let soltar = null; const s = await subir(t, { runners: { edicao: async ({ comando }) => { if (comando === 'ESCOLHAS_PRONTAS') await new Promise(r => { soltar = r; }); return { estado: {}, sessao: 'S' }; }, previa: async ({ pastaVideo }) => fs.writeFileSync(path.join(pastaVideo, 'edit', 'previa.mp4'), 'v') } });
-  assert.deepEqual((await s.estado()).edicao, { noMes: 0, mediaMs: null, naFila: 0, medidas: 0 });
+  assert.deepEqual((await s.estado()).edicao, { noMes: 0, porVideoMs: null, naFila: 0, medidas: 0 });
   const { store, cronometro } = s.app.orquestrador;
   for (const id of ['a', 'b']) {
     fs.mkdirSync(path.join(store.pasta(id), 'edit'), { recursive: true }); fs.writeFileSync(path.join(store.pasta(id), 'edit', 'painel-contexto.json'), JSON.stringify({ videos: [{ duracao: 60 }] }));
@@ -836,7 +836,7 @@ test('/api/estado: tempo de cada vídeo e os números da Edição', { timeout: 2
   let e = await s.ate(() => soltar && true); const de = (e, id) => e.videos.find(v => v.id === id);
   e = await s.estado(); const [fazendo, espera] = de(e, 'a').naFila ? ['b', 'a'] : ['a', 'b'];
   assert.deepEqual(de(e, fazendo).tempo, { texto: 'Faltam uns 10 min' }); assert.equal(de(e, espera).tempo, null);
-  assert.deepEqual(e.edicao, { noMes: 0, mediaMs: 600e3, naFila: 1, medidas: 1 });
+  assert.deepEqual(e.edicao, { noMes: 0, porVideoMs: 600e3, naFila: 1, medidas: 1 });
   const um = soltar; um(); await s.ate(() => soltar !== um); soltar(); e = await s.ate(e => e.videos.every(v => v.etapa === 'aprovacao-video' && !v.trabalhando));
   assert.deepEqual([e.edicao.naFila, e.edicao.medidas, ...e.videos.map(v => v.tempo)], [0, 3, null, null]);
 });

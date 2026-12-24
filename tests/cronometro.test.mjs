@@ -35,9 +35,9 @@ test('Oficina fechada do jeito certo: ao abrir, continua de onde parou e vira am
 test('erro ou cancelamento descarta, e tentar de novo também não vira amostra', () => {
   const dir = pasta(); let t = 0; const c = new Cronometro(dir, { agora: () => t });
   c.comecar('v', 'edicao'); t = MIN; c.descartar('v'); t = 9 * MIN;
-  assert.deepEqual(c.andando('v'), { tipo: 'edicao', ms: MIN }); // stopped: it does not go on counting
+  assert.deepEqual(c.andando('v'), { tipo: 'edicao', ms: 0 }); // stopped, and what it took does not count for the next try
   const depois = new Cronometro(dir, { agora: () => t }); // remembered after closing too
-  depois.comecar('v', 'edicao'); t = 10 * MIN; depois.terminar('v', { gravacaoSeg: 60 });
+  depois.comecar('v', 'edicao'); t = 10 * MIN; assert.deepEqual(depois.andando('v'), { tipo: 'edicao', ms: MIN }); depois.terminar('v', { gravacaoSeg: 60 });
   assert.deepEqual(depois.amostras('edicao'), []); assert.equal(depois.andando('v'), null);
   c.descartar('n'); c.comecar('n', 'edicao'); c.terminar('n'); assert.deepEqual(c.amostras('edicao'), []); // cancelled before it started
 });

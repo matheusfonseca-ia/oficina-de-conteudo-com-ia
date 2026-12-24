@@ -44,7 +44,7 @@ test('um cartão por estilo: mesmas escolhas juntam, com o vídeo mais novo na f
   const m = montar(); m.video('a', { dia: 1 }); m.video('b', { dia: 3, cores: { destaque: '#ff0000' }, gosto: 'legenda maior' }); m.video('c', { dia: 2, escolhas: reels(NEON) });
   const lista = m.galeria.listar();
   assert.deepEqual(lista.map(c => [c.id, c.usos]), [['video:b', 2], ['video:c', 1]]);
-  assert.deepEqual(lista[0], { id: 'video:b', tipo: 'video', nome: 'o de "B"', ultimo: false, usos: 2, videoId: 'b', imagem: `/api/videos/b/miniatura.jpg?v=${Date.UTC(2026, 10, 3)}`, formato: { id: 'reels-de-negocio', nome: 'Reels de Negócio' }, visual: { id: 'pixelado', nome: 'Pixelado' }, cores: { destaque: '#FF0000' }, regras: 'legenda maior', origem: 'video', motivo: null });
+  assert.deepEqual(lista[0], { id: 'video:b', tipo: 'video', nome: 'B', ultimo: false, usos: 2, videoId: 'b', imagem: `/api/videos/b/miniatura.jpg?v=${Date.UTC(2026, 10, 3)}`, formato: { id: 'reels-de-negocio', nome: 'Reels de Negócio' }, visual: { id: 'pixelado', nome: 'Pixelado' }, cores: { destaque: '#FF0000' }, regras: 'legenda maior', origem: 'video', motivo: null });
 });
 
 test('ajustes de gosto diferentes não separam; música ou cor diferentes separam', () => {
