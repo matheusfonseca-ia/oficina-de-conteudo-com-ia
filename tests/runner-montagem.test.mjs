@@ -101,3 +101,13 @@ test('a conferência só aponta o que o dono consegue ver errado: vazio vem com 
   const m = montar(t); await m.rodar(); const p = m.pedidos.find(x => /CARROSSEL: OLHAR/.test(typeof x === 'string' ? x : JSON.stringify(x))), texto = typeof p === 'string' ? p : JSON.stringify(p);
   assert.match(texto, /Espaço vazio só é problema/);
 });
+test('desenho e foto que o Claude manda dentro de "ajustes" valem igual', async t => {
+  const m = montar(t, { por: { ARTE: [{ slides: [{ id: 's1', opcoes: ['f1'] }, { id: 's2', ajustes: { desenho: QUADRADO } }] }], OLHAR: [{ problemas: [{ slide: 's1', de: 'arte', motivo: 'A foto não combina.', ajustes: { opcoes: [], desenho: QUADRADO, titulo: 'maior' } }] }, { problemas: [] }] } }); const r = await m.rodar();
+  assert.match(m.slide('s2').desenho, /rect/); assert.equal(m.slide('s1').imagem, null); assert.match(m.slide('s1').desenho, /rect/); assert.equal(m.slide('s1').ajustes.titulo, 'maior'); assert.equal(r.carrossel.avisos, 0);
+  assert.match(m.pedidos.find(p => p.marca === 'OLHAR').prompt, /fora de "ajustes"/);
+});
+test('desenho novo dentro de "ajustes" não é apagado pelo defeito que ele veio resolver', async t => {
+  const NOVO = svg('<circle cx="50" cy="50" r="40" fill="var(--cor-texto)"/>'), m = montar(t, { defeitos: x => (x.desenho?.includes('rect') ? [{ codigo: 'contraste', campo: 'desenho', motivo: 'Um texto do desenho está difícil de ler.' }] : []),
+    por: { ARTE: [{ slides: [{ id: 's3', desenho: QUADRADO }] }], OLHAR: [{ problemas: [{ slide: 's3', de: 'arte', motivo: 'x', ajustes: { cor: 1 } }] }, { problemas: [{ slide: 's3', de: 'arte', motivo: 'x', ajustes: { desenho: NOVO } }] }] } });
+  await m.rodar(); assert.match(m.slide('s3').desenho || '', /circle/);
+});
