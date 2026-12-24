@@ -30,9 +30,9 @@ const EVENTOS = { postado: 'postado', tentar: 'tentar-de-novo', 'voltar-pra-apro
 // same button of something else (the next network, another video). Only what goes on without asking and has no way back is held.
 const SEM_VOLTA = ['aprovar', 'aprovar-estilo', 'publicar', 'postado', 'postar-na-mao', 'tentar-rede', 'pular-postagem', 'pular-pesquisa'], PRESSA = 600;
 const oQueDecide = b => (b ? [b.dataset.acao, b.dataset.conta, b.closest('[data-id]')?.dataset.id].join('|') : null);
-let rajada = null; // clicks in a row on the same point: what the first one decided
+let rajada = null; // clicks in a row on the same point: what the first one decided. The time is the one of the click, not of when a busy page got to it
 if (typeof document !== 'undefined') document.addEventListener('click', e => {
-  const quando = performance.now(), segue = rajada && quando - rajada.quando < PRESSA && Math.hypot(e.clientX - rajada.x, e.clientY - rajada.y) < 12;
+  const quando = e.timeStamp, segue = rajada && quando - rajada.quando < PRESSA && Math.hypot(e.clientX - rajada.x, e.clientY - rajada.y) < 12;
   if (e.detail) rajada = { quando, x: e.clientX, y: e.clientY, em: segue ? rajada.em : oQueDecide(e.target.closest?.('button')), segue }; else rajada = null; // the keyboard
 }, true);
 const semQuerer = b => SEM_VOLTA.includes(b.dataset.acao) && !!rajada?.segue && rajada.em !== oQueDecide(b);

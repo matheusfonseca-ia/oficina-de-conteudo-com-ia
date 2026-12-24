@@ -23,7 +23,8 @@ export function pasta({ id, nome, etapa = '', sobre = '', conta = '', img = '', 
   return `<button class="pasta${espera ? ' espera' : ''}${img ? ' com-imagem' : ''}${aqui ? ' aqui' : ''}" data-pasta="${esc(id)}" data-foco="pasta-${esc(id)}"${aqui ? ' aria-current="true"' : ''}>${img ? `<span class="mini">${img}</span>` : ''}<span class="pasta-topo"><b>${esc(nome)}</b>${conta ? `<span class="conta">${esc(conta)}</span>` : ''}</span>${sobre ? `<small>${esc(sobre)}</small>` : ''}${etapa ? `<span class="etapa">${esc(etapa)}</span>` : ''}</button>`;
 }
 export const pastas = lista => (lista.length ? `<div class="pastas">${lista.map(pasta).join('')}</div>` : '');
-export const voltar = (nome, sobre = '', para = '') => `<button class="link voltar" data-pasta="${esc(para)}" data-foco="voltar">‹ Voltar</button><h2 class="nome-pasta">${esc(nome)}</h2>${sobre ? `<div class="etapa">${esc(sobre)}</div>` : ''}`;
+// `para`: back to a place of the right side itself, so the button also shows in the wide window.
+export const voltar = (nome, sobre = '', para = '') => `<button class="link voltar${para ? ' dentro' : ''}" data-pasta="${esc(para)}" data-foco="voltar">‹ Voltar</button><h2 class="nome-pasta">${esc(nome)}</h2>${sobre ? `<div class="etapa">${esc(sobre)}</div>` : ''}`;
 
 // ---- the two columns ----
 // `lista` and `detalhe` are redrawn apart (pintar). `aberto` only counts under 900 px, where one of them shows at a time and Voltar
@@ -34,6 +35,19 @@ export const itemInicial = (ids, aberta) => (ids.includes(aberta) ? aberta : ids
 // Nothing chosen yet: what this place is for and where to start.
 export const nadaAberto = (titulo, texto, botao = '') => `<div class="nada-aberto"><h2>${esc(titulo)}</h2><p>${texto}</p>${botao}</div>`;
 export const comecarPor = (lista, texto = lista.length === 1 ? 'Abrir' : 'Começar pelo primeiro') => `<button class="forte" data-pasta="${esc(lista[0].id)}">${texto}</button>`;
+
+// An item with one thing to do now: it scrolls, and the bar with the main button stays under it, always in view (`barra`: '' for none).
+export const comBarra = (id, corpo, barra) => `<div class="post"${id ? ` data-id="${esc(id)}"` : ''}><div class="rolagem">${corpo}</div><div class="barra-do-post" data-parte="barra">${barra}</div></div>`;
+
+// ---- a player inside a room (.post-midia) ----
+// `dica`: what to do when the browser cannot play it.
+export function cuidarDosPlayers(s, dica = '') {
+  s.el.addEventListener('error', e => { if (e.target.matches?.('.post-midia video')) { e.target.hidden = true; e.target.insertAdjacentHTML('afterend', `<div class="sem-video nao-tocou">O navegador não conseguiu tocar este vídeo.${dica}</div>`); } }, true);
+  // Until it knows its own size, Chrome draws the player with none: src/shell.html keeps the place.
+  s.el.addEventListener('loadedmetadata', e => { e.target.dataset.tamanho = 'sabe'; }, true);
+  // Every way into the room is another try for a player that failed.
+  aoMudarSala(() => { for (const v of s.el.querySelectorAll('.post-midia video[hidden]')) { v.parentElement.querySelector('.nao-tocou')?.remove(); v.hidden = false; v.load(); } });
+}
 
 // ---- a script, to be read whole ----
 export const folha = r => `<article class="folha"><h3>${esc(r.titulo)}</h3><h4>Gancho</h4><p>${paragrafos(r.gancho)}</p><h4>Desenvolvimento</h4><ol>${r.desenvolvimento.map(b => `<li>${paragrafos(b)}</li>`).join('')}</ol>${r.cta ? `<h4>Chamada</h4><p>${paragrafos(r.cta)}</p>` : ''}</article>`;
@@ -51,7 +65,8 @@ export function trilha(v) {
     return `<i class="${cls}" title="${NOMES[s]}"></i>`;
   }).join('') + '</div>';
 }
-export const barra = v => (v.andamento ? `<div class="barra"><b style="width:${Math.round(v.andamento.progresso * 100)}%"></b></div>` : '');
+// Working without saying how much is done (a carousel, or a step that just began) is not zero: the bar only moves.
+export const barra = v => (v.andamento ? (v.andamento.progresso ? `<div class="barra"><b style="width:${Math.round(v.andamento.progresso * 100)}%"></b></div>` : '<div class="barra sem-conta"><b></b></div>') : '');
 export const ajuste = (v, dica) => `<textarea data-campo="revisao" data-rascunho="revisao-${esc(v.id)}" placeholder="${dica}" aria-label="O que mudar"></textarea>`;
 export const trabalho = v => `<div class="trabalho">${esc(v.andamento?.mensagem || textoDaEspera(v))}…</div>${barra(v)}`;
 // What went wrong and every way out of it.

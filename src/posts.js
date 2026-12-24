@@ -6,9 +6,9 @@ import { esperaNaPostagem, mudandoSlides, temFalha } from '../lib/esperando.mjs'
 import { comoEditarDeNovo, ehCarrossel, salaDaEtapa, textoDaEspera } from '../lib/ficha.mjs';
 import { escolhidaDaPostagem, opcoesDaPostagem } from '../lib/postagem.mjs';
 import { agir } from './acoes.js';
-import { blocoDeErro, comecarPor, criarSecao, duas, enderecoDaImagem, nadaAberto, pastas, voltar, leitor, grupo, decisao, campo, imagem, paragrafos } from './cartoes.js';
+import { blocoDeErro, comBarra, comecarPor, criarSecao, cuidarDosPlayers, duas, enderecoDaImagem, nadaAberto, pastas, voltar, leitor, grupo, decisao, campo, imagem, paragrafos } from './cartoes.js';
 import { agendado, barraPublicar, blocoPublicar, levarAoQueFalta, linksDosPosts, mudouPublicar, pintarPublicar, quandoCarregarContas, quandoSai, redesDaPublicacao } from './publicar.js';
-import { aoAbrirItem, aoMudarSala } from './janela.js';
+import { aoAbrirItem } from './janela.js';
 import { esc, avisar, tirarAvisoDe, dois, plural, rascunho, esquecer, horaTexto, diaTexto } from './util.js';
 
 const DA_SALA = ['postagem', 'aprovacao-pacote', 'pronto-pra-postar', 'publicando', 'agendado'];
@@ -42,7 +42,7 @@ function cartoesDe(s, v, mexer) {
 }
 
 // The finished video, ready to play. The address only changes with a new export, so a reading of the state never touches the player.
-const SEM_ARQUIVO = '<div class="sem-video">O arquivo deste vídeo não está mais na pasta da Oficina.</div>', NAO_TOCOU = '<div class="sem-video nao-tocou">O navegador não conseguiu tocar este vídeo. Baixe pra assistir.</div>';
+const SEM_ARQUIVO = '<div class="sem-video">O arquivo deste vídeo não está mais na pasta da Oficina.</div>';
 function doVideo(v) {
   if (!v.exportadoEm) return SEM_ARQUIVO;
   const base = `/api/videos/${encodeURIComponent(v.id)}`;
@@ -97,8 +97,8 @@ function doPost(s, v, pfm) {
     : !mexer || mudandoAqui || (carrossel && imagensFalharam(v)) ? '' : !cartoes.length ? daBarra('Falta uma legenda pra aprovar.', '<button class="forte" data-post="ir-pras-outras">Pedir outras legendas</button>')
     : daBarra(carrossel ? `Os slides e a ${legenda}` : `Vai com a ${legenda}`, pfm ? barraPublicar(v) : `<button class="forte" data-acao="aprovar"${carrossel ? ' data-trava' : ''}>Aprovar</button>`);
   // Pieces, each redrawn on its own: a new caption does not touch the video. data-opcao: which caption the approval is about.
-  return `<div class="post" data-id="${esc(v.id)}"><div class="rolagem"><div data-parte="topo">${voltar(v.tema || v.id, resumoDoPost(v))}</div><div class="post-lados${carrossel ? ' de-slides' : ''}"><div class="post-midia" data-parte="midia">${slides}</div>
-    <div data-parte="texto"><div${cartoes.length ? ` data-opcao="${esc(vista)}"` : ''}>${extra}${textos}${velhas}${carrossel && cartoes.length ? grupo('Legendas', leitor(cartoes, vista)) : leitor(cartoes, vista)}${sugestao}${aprovar}</div></div></div></div><div class="barra-do-post" data-parte="barra">${barra && `<div${cartoes.length ? ` data-opcao="${esc(vista)}"` : ''}>${barra}</div>`}</div></div>`;
+  return comBarra(v.id, `<div data-parte="topo">${voltar(v.tema || v.id, resumoDoPost(v))}</div><div class="post-lados${carrossel ? ' de-slides' : ''}"><div class="post-midia" data-parte="midia">${slides}</div>
+    <div data-parte="texto"><div${cartoes.length ? ` data-opcao="${esc(vista)}"` : ''}>${extra}${textos}${velhas}${carrossel && cartoes.length ? grupo('Legendas', leitor(cartoes, vista)) : leitor(cartoes, vista)}${sugestao}${aprovar}</div></div></div>`, barra && `<div${cartoes.length ? ` data-opcao="${esc(vista)}"` : ''}>${barra}</div>`);
 }
 
 // The posts that already went out stay here too.
@@ -141,11 +141,7 @@ export function iniciarPosts() {
       s.fazer(async () => { await evento(v.id, { tipo: 'revisar', texto: texto || 'Quero outras opções, diferentes destas.' }); esquecer(chave); s.naTela.delete(v.id); }, form.querySelector('button'));
     } });
   aoAbrirItem('postagem', ({ item, chave }) => { s.chegar(item, chave); });
-  s.el.addEventListener('error', e => { if (e.target.matches?.('.post-midia video')) { e.target.hidden = true; e.target.insertAdjacentHTML('afterend', NAO_TOCOU); } }, true);
-  // Until it knows its own size, Chrome draws the player with none: src/shell.html keeps the place.
-  s.el.addEventListener('loadedmetadata', e => { e.target.dataset.tamanho = 'sabe'; }, true);
-  // Every way into the room is another try for a player that failed.
-  aoMudarSala(() => { for (const v of s.el.querySelectorAll('.post-midia video[hidden]')) { v.parentElement.querySelector('.nao-tocou')?.remove(); v.hidden = false; v.load(); } });
+  cuidarDosPlayers(s, ' Baixe pra assistir.');
   iniciarCarrossel(s);
   quandoCarregarContas(s.desenhar);
   const mudou = e => { const campo = e.target.closest?.('.publicar input'), v = oPost(); if (campo && v) mudouPublicar(campo, s.el, v); };

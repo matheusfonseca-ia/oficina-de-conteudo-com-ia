@@ -25,7 +25,7 @@ try {
   passo = 'do carrossel que espera pro estilo';
   await abrirNaSala(page, 'edicao'); await page.click(`${E} [data-acao="estilo-de-carrossel"]`); await page.waitForSelector(`${E} .nome-pasta:text-is("Estilos de carrossel")`);
   ok(true, 'o carrossel que espera leva pros estilos de carrossel');
-  await page.click(`${E} .voltar`); ok(await visivel(`${E} .pasta.espera:has-text("Organizar a semana")`), 'a Edição mostra o carrossel esperando');
+  ok(await visivel(`${E} .pasta.espera:has-text("Organizar a semana")`), 'a Edição mostra o carrossel esperando');
   await page.click(`${E} .pasta:has-text("Organizar a semana")`); ok(await visivel(`${E} button:text-is("Cancelar este carrossel")`), 'dá pra abrir ele e cancelar por ali');
   await page.click(`${E} button:text-is("Criar o meu estilo")`); await page.waitForSelector(`${E} .nome-pasta:text-is("Estilos de carrossel")`);
 
@@ -52,7 +52,7 @@ try {
   await page.fill(`${E} .foto-aberta textarea`, 'Minha mesa com o caderno aberto'); await page.waitForTimeout(1800); ok(await page.inputValue(`${E} .foto-aberta textarea`) === 'Minha mesa com o caderno aberto', 'a leitura do estado não apaga o que você digita');
   await page.click(`${E} [data-carrossel="descrever"]`); await esperar(async () => (await (await fetch('/api/fotos')).json())[0].descricao === 'Minha mesa com o caderno aberto'); ok(true, 'a descrição corrigida fica guardada');
   await captar('fotos');
-  app.fotos.config.motor = 'codex'; await page.click(`${E} .voltar`);
+  app.fotos.config.motor = 'codex';
   app.fotos.giro++; await page.waitForTimeout(1800); await page.click(`${E} [data-pasta="carrossel"]`);
   ok(await visivel(`${E} :text("não enxerga")`), 'com um agente que não enxerga, a Oficina pede a descrição pra você'); app.fotos.config.motor = 'claude'; app.fotos.giro++;
 

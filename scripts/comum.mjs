@@ -142,7 +142,12 @@ export function ferramentas({ nome, store, ok, ate, url }) {
     ok(!!r && r.vista && !r.cobre && r.foco && r.fortes === 1, `${nome} ${onde}: o botão principal fica à vista, é o único forte e não cobre nada (${JSON.stringify(r)})`);
   }
   // Two clicks on the same point, the way a person double clicks: whatever is under the mouse gets the second one.
-  async function clicarDuasVezes(p, s, intervalo) { await p.locator(s).first().click({ trial: true }); const c = await caixa(p, s), x = c.x + c.width / 2, y = c.y + c.height / 2; await p.mouse.click(x, y); await p.waitForTimeout(intervalo); await p.mouse.down({ clickCount: 2 }); await p.mouse.up({ clickCount: 2 }); }
+  // The interval is written on the clicks: a busy page answers the first one late, and the second would only be sent after that.
+  async function doisCliques(p, x, y, intervalo) {
+    const cdp = await p.context().newCDPSession(p), t = Date.now(), manda = (type, clickCount, depois) => cdp.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount, timestamp: (t + depois) / 1000 });
+    await p.mouse.move(x, y); await manda('mousePressed', 1, 0); await manda('mouseReleased', 1, 0); await p.waitForTimeout(intervalo); await manda('mousePressed', 2, intervalo); await manda('mouseReleased', 2, intervalo); await cdp.detach();
+  }
+  async function clicarDuasVezes(p, s, intervalo) { await p.locator(s).first().click({ trial: true }); const c = await caixa(p, s); await doisCliques(p, c.x + c.width / 2, c.y + c.height / 2, intervalo); }
   const passo = async (parte, fn, p) => { try { await p.goto(url); await p.waitForSelector('#lista [data-abrir]'); await fn(p); } catch (e) { ok(false, `parou em "${parte}": ${String(e.message || e).split(/\r?\n/)[0]}`); await captar(p, `erro-${parte}`).catch(() => {}); } };
-  return { captar, nota, chamar, etapaNaTela, acao, visivel, clicar, noAviso, aceitar, foco, aberta, caixa, cabe, inteiro, conferirBarra, clicarDuasVezes, passo };
+  return { captar, nota, chamar, etapaNaTela, acao, visivel, clicar, noAviso, aceitar, foco, aberta, caixa, cabe, inteiro, conferirBarra, clicarDuasVezes, doisCliques, passo };
 }

@@ -1,7 +1,7 @@
 // Reads the state every 1.5 s, moves the scene and tells everyone: the column, the open room, Prontos, the preview.
 import { api } from './api.js';
-import { ehCarrossel, salaDaEtapa } from '../lib/ficha.mjs';
-import { contarPorSala, salaDoVideo } from '../lib/esperando.mjs';
+import { ehCarrossel, salaDaEtapa, textoDaEspera } from '../lib/ficha.mjs';
+import { contarPorSala, fazendoNaEdicao, salaDoVideo } from '../lib/esperando.mjs';
 import { camadaDeCima } from './camadas.js';
 import { criarPacotes } from './pacote.js';
 import { calcularMovimentos } from './movimentos.js';
@@ -30,8 +30,9 @@ export function aplicarEstado(ESC, estado, pacotes) {
   for (const s of estado.salas) {
     const sala = ESC.salas[s.chave]; if (!sala) continue;
     sala.estado = s.estado;
-    const emAndamento = estado.videos.find(v => v.trabalhando && !v.naFila && salaDaEtapa(v.etapa) === s.chave);
-    sala.tela.desenhar({ titulo: s.nome, linha: emAndamento?.andamento?.mensagem || s.texto, progresso: emAndamento?.andamento ? emAndamento.andamento.progresso : null });
+    // The TV of the Edição says the same as the "Agora" of its window: which video, what is being done and how long is left.
+    const daEdicao = s.chave === 'edicao', v = daEdicao ? fazendoNaEdicao(estado.videos)[0] : estado.videos.find(x => x.trabalhando && !x.naFila && salaDaEtapa(x.etapa) === s.chave);
+    sala.tela.desenhar({ titulo: daEdicao && v ? v.tema || v.id : s.nome, linha: v?.andamento?.mensagem || (daEdicao && v ? textoDaEspera(v) : s.texto), progresso: v?.andamento?.progresso ?? null, tempo: v?.tempo?.texto ?? null });
     pacotes.fila(s.chave, Math.max(0, Math.min(4, s.fila - 1)));
   }
   for (const m of calcularMovimentos(ultimaSala, estado.videos, salaDaEtapa, Object.keys(ESC.salas))) pacotes.aoMudar(m.id, m.de, m.para);

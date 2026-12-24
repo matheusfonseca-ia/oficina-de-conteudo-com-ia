@@ -2,7 +2,7 @@
 // what to do with them. The brand saves itself; it only goes into the next style that is drawn.
 import { api } from './api.js';
 import { TIPOS } from '../lib/carrossel.mjs';
-import { campo, decisao, grupo, leitor, pastas, voltar } from './cartoes.js';
+import { campo, comBarra, decisao, grupo, leitor, pastas, voltar } from './cartoes.js';
 import { avisar, esc, esquecer, preencherRascunho, rascunho } from './util.js';
 
 export const PASTA = 'carrossel';
@@ -61,28 +61,35 @@ function htmlDoEstilo(e) {
   if (r?.estado === 'erro') topo += `<div class="ficha"><div class="erro">${esc(r.erro)}</div>${pedido}<div class="acoes"><button class="forte" data-carrossel="tentar">Tentar de novo</button><button data-carrossel="recusar">${e.versao ? 'Desistir da mudança' : 'Desistir'}</button></div></div>`;
   if (!e.exemplos) return topo;
   if (s.modificando.has(id)) acoes = `<div class="mudanca"><textarea data-rascunho="${esc(id)}" rows="4" maxlength="1000" placeholder="O que mudar no estilo? Ex.: fundo mais escuro, título menor, menos enfeite" aria-label="O que mudar no estilo"></textarea><div class="acoes"><button data-desistir="${esc(id)}">Cancelar</button><button class="forte" data-carrossel="modificar">Pedir a mudança</button></div></div>`;
-  else if (novo) acoes = `${pedido}${decisao(['<button class="forte" data-carrossel="aprovar">Aprovar</button>', `<button data-modificar="${esc(id)}">Pedir mudança</button>`, '<button data-carrossel="recusar">Recusar</button>'])}${e.versao ? '<div class="etapa explica">Até você aprovar, vale o estilo de antes.</div>' : ''}`;
+  else if (novo) acoes = `${pedido}${decisao([`<button data-modificar="${esc(id)}">Pedir mudança</button>`, '<button data-carrossel="recusar">Recusar</button>'])}${e.versao ? '<div class="etapa explica">Até você aprovar, vale o estilo de antes.</div>' : ''}`;
   else if (!r) acoes = decisao([...(e.padrao ? [] : ['<button class="forte" data-carrossel="padrao">Usar como padrão</button>']), `<button data-modificar="${esc(id)}">Pedir mudança</button>`, '<button data-carrossel="excluir">Excluir</button>']);
   const cartoes = Object.entries(TIPOS).map(([tipo, t], i) => ({ id: tipo, numero: i + 1, nome: t.nome, corpo: `<img class="slide-exemplo" src="${esc(imagemDo(e, tipo))}" alt="Exemplo de slide: ${esc(t.nome)}">`, acoes }));
-  return `${topo}${leitor(cartoes, s.naTela.get(doEstilo(e.id)))}<div class="ficha"><dl>${campo('Como é', esc(e.resumo))}${campo('Combinações de cor', combinacoes(e.combinacoes))}</dl></div>`;
+  const corpo = `${topo}${leitor(cartoes, s.naTela.get(doEstilo(e.id)))}<div class="ficha"><dl>${campo('Como é', esc(e.resumo))}${campo('Combinações de cor', combinacoes(e.combinacoes))}</dl></div>`;
+  return novo && !s.modificando.has(id) ? comBarra(null, corpo, '<div><span>Passe pelos oito slides. Gostou?</span><button class="forte" data-carrossel="aprovar">Aprovar</button></div>') : corpo;
 }
 
 // ---- the folder ----
 const aberto = () => (s.aberta?.startsWith(`${PASTA}:`) ? dados?.estilos.find(e => doEstilo(e.id) === s.aberta) : null);
+export const dosEstilosDeCarrossel = id => id === PASTA || !!id?.startsWith(`${PASTA}:`);
+// The style being drawn now (missing `passo`: it waits for its turn).
+export const estiloAndando = () => { const e = (dados?.estilos || []).find(x => x.rascunho?.estado === 'desenhando' && x.rascunho.passo); return e ? { id: doEstilo(e.id), nome: e.nome, passo: e.rascunho.passo } : null; };
 // null: what is open does not belong here.
 export function htmlDosEstilosDeCarrossel() {
-  if (s.aberta !== PASTA && !s.aberta?.startsWith(`${PASTA}:`)) return null;
+  if (!dosEstilosDeCarrossel(s.aberta)) return null;
   if (!dados) return voltar('Estilos de carrossel', 'Abrindo…');
   const e = aberto(); if (e) return htmlDoEstilo(e);
   s.aberta = PASTA; carregarFontes();
   const { estilos } = dados, lista = estilos.map(x => ({ id: doEstilo(x.id), nome: x.nome, sobre: x.padrao && x.versao ? 'Padrão' : '', etapa: situacao(x), espera: ['pra-ver', 'erro'].includes(x.rascunho?.estado), img: x.exemplos ? `<img src="${esc(imagemDo(x, 'capa'))}" alt="">` : '' }));
-  return `<div class="de-carrossel">${voltar('Estilos de carrossel', 'A cara dos seus carrosséis, feita a partir da sua marca.')}${grupo('Seus estilos', pastas(lista))}${daMarca()}${dasFotos()}
-    <div class="ficha"><h3>${estilos.length ? 'Outro estilo' : 'Agora é com a Edição'}</h3><div class="etapa">Ela desenha oito tipos de slide, testa todos e mostra pra você aprovar.${estilos.length ? ' O que você mudou na marca entra no próximo estilo ou na próxima mudança que você pedir.' : ''}</div><div class="acoes"><button class="${estilos.length ? '' : 'forte'}" data-carrossel="criar">${estilos.length ? 'Criar outro estilo' : 'Criar meu estilo'}</button></div></div></div>`;
+  // The first style: creating it is what there is to do here, unless a photo is being described.
+  const criar = estilos.length ? '' : `<button${fotoAberta ? '' : ' class="forte"'} data-carrossel="criar">Criar meu estilo</button>`;
+  const corpo = `<div class="de-carrossel">${voltar('Estilos de carrossel', 'A cara dos seus carrosséis, feita a partir da sua marca.')}${grupo('Seus estilos', pastas(lista))}${daMarca()}${dasFotos()}
+    <div class="ficha"><h3>${estilos.length ? 'Outro estilo' : 'Agora é com a Edição'}</h3><div class="etapa">Ela desenha oito tipos de slide, testa todos e mostra pra você aprovar.${estilos.length ? ' O que você mudou na marca entra no próximo estilo ou na próxima mudança que você pedir.' : ''}</div>${criar ? '' : '<div class="acoes"><button data-carrossel="criar">Criar outro estilo</button></div>'}</div></div>`;
+  return criar ? comBarra(null, corpo, `<div><span>Preencha o que tiver da sua marca. O resto a Edição propõe.</span>${criar}</div>`) : corpo;
 }
 // The folder on the first screen of the room.
 export function pastaDosEstilosDeCarrossel() {
   const l = dados?.estilos || [], padrao = l.find(e => e.padrao && e.exemplos), espera = l.find(e => ['pra-ver', 'erro'].includes(e.rascunho?.estado)), andando = l.find(e => e.rascunho?.estado === 'desenhando');
-  return pastas([{ id: PASTA, nome: 'Estilos de carrossel', etapa: espera || andando ? situacao(espera || andando) : padrao ? `Padrão: ${padrao.nome}` : 'Crie o seu a partir da sua marca', espera: !!espera, img: padrao ? `<img src="${esc(imagemDo(padrao, 'capa'))}" alt="">` : '' }]);
+  return pastas([{ id: PASTA, nome: 'Estilos de carrossel', etapa: espera || andando ? situacao(espera || andando) : padrao ? `Padrão: ${padrao.nome}` : 'Crie o seu a partir da sua marca', espera: !!espera, aqui: dosEstilosDeCarrossel(s.aberta), img: padrao ? `<img src="${esc(imagemDo(padrao, 'capa'))}" alt="">` : '' }]);
 }
 // Where the style that waits for the student is (`estado`: 'pra-ver' or 'erro').
 export const estiloQuePede = estado => { const e = (dados?.estilos || []).find(x => x.rascunho?.estado === estado); return e ? doEstilo(e.id) : PASTA; };

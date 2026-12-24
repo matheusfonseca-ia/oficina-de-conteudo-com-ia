@@ -23,6 +23,12 @@ if (modo === 'lento') { /* sem resposta */ } else if (cmd) {
   const etapa = { PREPARAR: 'aguardando-escolhas', ESCOLHAS_PRONTAS: 'revisao', 'REVISAR:': 'revisao', EXPORTAR: 'exportado', CRIAR_ESTILO: 'estilo-pronto', CRIAR_ESTILO_CARROSSEL: 'estilo-pronto', CORRIGIR_ESTILO_CARROSSEL: 'estilo-pronto' }[cmd];
   const estado = modo === 'erro' ? { etapa: 'erro', erro: 'Falta instalar o FFmpeg', progresso: 0, mensagem: '' }
     : { etapa, progresso: 1, mensagem: 'ok', erro: null };
+  // OFC_TEST_ANDAR: a JSON file with { passo, passos, progresso, mensagem }. While it is there the edit goes on, saying what the file says.
+  const andar = process.env.OFC_TEST_ANDAR;
+  for (let antes = ''; andar && cmd !== 'PREPARAR' && fs.existsSync(andar); await new Promise(r => setTimeout(r, 60))) {
+    let agora = ''; try { agora = fs.readFileSync(andar, 'utf8'); JSON.parse(agora); } catch { continue; } // caught in the middle of a write
+    if (agora !== antes) fs.writeFileSync(path.join(edit, 'estado.json'), JSON.stringify({ etapa: 'editando', erro: null, ...JSON.parse(antes = agora) }));
+  }
   if (modo === 'corrompido') fs.writeFileSync(path.join(edit, 'estado.json'), '{');
   else if (modo !== 'sem-estado') fs.writeFileSync(path.join(edit, 'estado.json'), JSON.stringify(estado));
   // OFC_TEST_CONTEXTO: what the engine would have found out about the recording (orientation, formats, looks).

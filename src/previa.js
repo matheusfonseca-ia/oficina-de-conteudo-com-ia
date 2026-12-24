@@ -6,10 +6,6 @@ import { $, esc, guardarRascunhos, pintar } from './util.js';
 
 let aberto = null, tocando = null; // the video on screen; "<id>-<when>" of the preview in the player
 
-// The button of the cards. Without a preview (it failed), the way to try again.
-export const botaoDaPrevia = (v, classe = '') => (v.previaEm ? `<button class="forte ${classe}" data-acao="previa">Assistir a prévia</button>`
-  : `<div class="etapa">Não consegui montar a prévia.</div><button class="${classe}" data-acao="montar-previa">Tentar montar de novo</button>`);
-
 function dados(v) {
   return `${v.notaEdicao ? `<div class="grupo">Recado da Edição</div><div class="etapa">${esc(v.notaEdicao)}</div>` : ''}
     <div class="grupo">Quer mudar algo?</div><textarea data-campo="revisao" data-rascunho="revisao-${esc(v.id)}" placeholder="Ex.: legenda maior, tira a música" aria-label="O que mudar no vídeo"></textarea>
