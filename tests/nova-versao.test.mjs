@@ -78,7 +78,7 @@ test('ajuste: a versão guardada leva a fala dela, pra ainda poder virar carross
 });
 test('ajuste: fala que é atalho pra fora, pasta ou arquivo sem leitura não impede nada', { skip: process.platform === 'win32' }, t => {
   t.mock.method(console, 'error', () => {}); const fora = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ofc-fora-')), 'segredo.md'); fs.writeFileSync(fora, 'segredo');
-  for (const estragar of [arq => fs.symlinkSync(fora, arq), arq => fs.mkdirSync(arq), arq => { fs.writeFileSync(arq, 'x'); fs.chmodSync(arq, 0); }, arq => fs.symlinkSync(path.join(path.dirname(fora), 'nada'), arq)]) for (const n of ['transcricao.md', 'work/transcript.json']) {
-    const m = montar(), arq = path.join(m.store.pasta(m.id), 'edit', n); fs.mkdirSync(path.dirname(arq), { recursive: true }); estragar(arq); const g = guardar(m); assert.equal(g.etapa, 'concluido'); assert.equal(m.ler(g.id, 'edit/final.mp4'), 'versão 1'); if (process.getuid?.() !== 0) assert.equal(fs.existsSync(path.join(m.store.pasta(g.id), 'edit', n)), false, `${estragar} ${n}`);
+  for (const estragar of [arq => fs.symlinkSync(fora, arq), arq => fs.mkdirSync(arq), arq => { fs.writeFileSync(arq, 'x'); fs.chmodSync(arq, 0); }, arq => fs.symlinkSync(path.join(path.dirname(fora), 'nada'), arq)]) for (const n of ['transcricao.md', 'work/transcript.json', 'resumo.md']) {
+    const m = montar(), arq = path.join(m.store.pasta(m.id), 'edit', n); fs.mkdirSync(path.dirname(arq), { recursive: true }); fs.rmSync(arq, { force: true }); estragar(arq); const g = guardar(m); assert.equal(g.etapa, 'concluido'); assert.equal(m.ler(g.id, 'edit/final.mp4'), 'versão 1'); if (process.getuid?.() !== 0) assert.equal(fs.existsSync(path.join(m.store.pasta(g.id), 'edit', n)), false, `${estragar} ${n}`);
   }
 });

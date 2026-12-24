@@ -73,3 +73,16 @@ test('número por extenso não prova o que não disse', () => {
 test('uma fala enorme cheia de números por extenso não trava', () => {
   const fonte = 'duzentos e vinte e cinco mil e trezentos e quarenta e '.repeat(3000) + 'mil '.repeat(5000) + 'cento e '.repeat(5000), inicio = performance.now(); assert.deepEqual(afirma('Foram 225.340 e 77 bolos', fonte), ['77 bolos']); assert.ok(performance.now() - inicio < 3000, `${Math.round(performance.now() - inicio)} ms`);
 });
+test('"por cento" é porcentagem, mesmo com outro número logo depois', () => {
+  for (const [fonte, avisa, quieto] of [['A taxa foi de vinte por cento e trinta por cento.', 'Subiu 130%', ['Subiu 20%', 'Subiu 30%']], ['Dez por cento e vinte clientes entraram.', 'Foram 120 clientes', ['Subiu 10%', 'Foram 20 clientes']], ['São cinco por cento e trinta reais de taxa.', 'Custa R$ 130', ['Subiu 5%', 'Custa R$ 30']], ['Foram 30 por cento e dois meses depois parou.', 'Foram 102 dias', ['Subiu 30%']],
+    ['Dois vírgula cinco por cento e vinte clientes.', 'Foram 120 clientes', ['Subiu 2,5%']], ['Três e meio por cento e vinte clientes.', 'Foram 120 clientes', ['Foram 20 clientes']], ['Foram 2,5 por\ncento e vinte clientes.', 'Foram 120 clientes', ['Subiu 2,5%']]]) { assert.equal(afirma(avisa, fonte).length, 1, `${avisa} <- ${fonte}`); for (const x of quieto) assert.deepEqual(afirma(x, fonte), [], `${x} <- ${fonte}`); }
+  assert.deepEqual(afirma('Custa R$ 120', 'Vendi por cento e vinte reais.'), []); assert.deepEqual(afirma('Foram 120 mil', 'Passou por cento e vinte mil pessoas.'), []);
+});
+test('milhão e bilhão valem pelo número inteiro, por extenso e em algarismos', () => {
+  for (const fonte of ['Faturou um milhão e duzentos mil reais.', 'Faturou 1 milhão e 200 mil reais.', 'Faturou 1 milhão e duzentos mil reais.', 'Faturou R$ 1 milhão e 200 mil.', 'Faturou um milhão duzentos mil reais.']) {
+    for (const x of ['Faturou R$ 1,2 milhão', 'Faturou R$ 1.200.000', 'Faturou R$ 1 milhão e 200 mil', 'Faturou 1 milhão e 200 mil reais', 'Mais de R$ 1 milhão']) assert.deepEqual(afirma(x, fonte), [], `${x} <- ${fonte}`); for (const x of ['Faturou R$ 200 mil', 'Faturou R$ 1 milhão', 'Foram 200 mil']) assert.equal(afirma(x, fonte).length, 1, `${x} <- ${fonte}`);
+  }
+  for (const [texto, fonte] of [['Vale 2,3 bilhões', 'Vale dois bilhões e trezentos milhões.'], ['Vale 2.300.040.005', 'Dois bilhões, isto é, dois bilhões trezentos milhões quarenta mil e cinco.'], ['Fez 2,5 milhões', 'Fez dois milhões e meio.'], ['Fez 2 milhões e meio', 'Fez dois milhões e meio.'], ['Fez 2,5 milhões', 'Fez 2 milhões e meio.'], ['Fez 25 milhões', 'Fez vinte e cinco milhões.'], ['Vale 2 bilhões e 300 milhões', 'Vale 2,3 bi.']]) assert.deepEqual(afirma(texto, fonte), [], `${texto} <- ${fonte}`);
+  for (const [texto, fonte] of [['Fez 300 bolos', 'Fez dois milhões e trezentos.'], ['Fez 2 milhões', 'Fez dois milhões e meio.'], ['Vale 300 milhões', 'Vale dois bilhões e trezentos milhões.']]) assert.equal(afirma(texto, fonte).length, 1, `${texto} <- ${fonte}`);
+  assert.deepEqual(afirma('Fez 1 milhão e 200 mil vendas'), ['1 milhão e 200 mil vendas']); assert.deepEqual(afirma('Fez 2 milhões, 300 mil por mês'), ['2 milhões', '300 mil']); assert.deepEqual(numerosSemFonte('10 mil e 12%', []), ['10 mil', '12%']);
+});

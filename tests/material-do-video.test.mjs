@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { arquivosDaFala, materialDoVideo, temMaterial } from '../lib/material-do-video.mjs';
+import { arquivosDoMaterial, materialDoVideo, temMaterial } from '../lib/material-do-video.mjs';
 
 const ROTEIRO = { titulo: 'Bolo por encomenda', gancho: 'Perdi metade dos pedidos.', desenvolvimento: ['Anotei tudo num caderno.'], cta: 'Comenta BOLO', duracaoSegundos: 40 };
 const palavras = (...l) => JSON.stringify(l.map((text, i) => ({ id: `w${i}`, text, start: i, end: i + 1 })));
@@ -41,11 +41,12 @@ test('fala curta pede de 4 a 6 slides, como o resumo', t => {
 });
 test('marca de som não é fala', t => {
   for (const marca of ['[Music]', '[Música]', '(risos)', '[MÚSICA DE FUNDO]', '(Aplausos)', '[BLANK_AUDIO]', '[ Risos ]']) { assert.equal(de(pasta(t, { 'edit/transcricao.md': `${marca}\n\n${marca}`, 'edit/work/transcript.json': palavras(...marca.split(' ')) })), null, marca); assert.equal(de(pasta(t, { 'edit/transcricao.md': `Oi, gente. ${marca}\n\n${marca}\n\nTchau.` })).texto, 'Oi, gente.\n\nTchau.', marca); }
-  assert.equal(de(pasta(t, { 'edit/work/transcript.json': palavras('Oi', '[', 'Music', ']', 'gente.') })).texto, 'Oi gente.'); const normal = 'Música boa (a do João) e [entre colchetes]  fim.'; assert.equal(de(pasta(t, { 'edit/transcricao.md': normal })).texto, normal);
+  assert.equal(de(pasta(t, { 'edit/work/transcript.json': palavras('Oi', '[', 'Music', ']', 'gente.') })).texto, 'Oi gente.'); for (const x of ['[Música de fundo]', '[MUSIC PLAYING]', '(Risos e aplausos)', '(risos.)']) assert.equal(de(pasta(t, { 'edit/transcricao.md': `Oi. ${x}` })).texto, 'Oi.', x);
+  for (const normal of ['Música boa (a do João) e [entre colchetes]  fim.', 'Fui lá (Palmas, no Tocantins).', 'Parei (pausa pro café, que eu adoro).', 'Ouvi (som de carro velho).', 'Ri (risos que não acabavam).']) assert.equal(de(pasta(t, { 'edit/transcricao.md': normal })).texto, normal);
 });
-test('arquivosDaFala: a fala final e a transcrição escolhida, só arquivo de verdade de dentro do vídeo', t => {
-  const dir = pasta(t, { ...TODOS, 'edit/work/pk/transcript.json': palavras(...fala(300)) }), nomes = () => arquivosDaFala(dir).map(x => x.nome.split(path.sep).join('/')); assert.deepEqual(nomes(), ['transcricao.md', 'work/pk/transcript.json']);
-  fs.rmSync(path.join(dir, 'edit/transcricao.md')); fs.mkdirSync(path.join(dir, 'edit/transcricao.md')); fs.rmSync(path.join(dir, 'edit/work'), { recursive: true }); assert.deepEqual(nomes(), []);
+test('arquivosDoMaterial: a fala final, a transcrição escolhida e o resumo, só arquivo de verdade de dentro do vídeo', t => {
+  const dir = pasta(t, { ...TODOS, 'edit/work/pk/transcript.json': palavras(...fala(300)) }), nomes = () => arquivosDoMaterial(dir).map(x => x.nome.split(path.sep).join('/')); assert.deepEqual(nomes(), ['transcricao.md', 'work/pk/transcript.json', 'resumo.md']);
+  fs.rmSync(path.join(dir, 'edit/transcricao.md')); fs.mkdirSync(path.join(dir, 'edit/transcricao.md')); fs.rmSync(path.join(dir, 'edit/work'), { recursive: true }); fs.rmSync(path.join(dir, 'edit/resumo.md')); assert.deepEqual(nomes(), []);
 });
 test('arquivo vazio, quebrado ou em outro formato passa pra próxima fonte', t => {
   for (const ruim of ['', '{', 'null', '[]', '{"segments":[{"text":"oi"}]}', '["oi"]', '[null,3,{"text":7},{"texto":"oi"}]', palavras(' ', '...', '♪')]) assert.equal(de(pasta(t, { ...TODOS, 'edit/transcricao.md': ' \n', 'edit/work/transcript.json': ruim })).de, 'resumo', ruim);
