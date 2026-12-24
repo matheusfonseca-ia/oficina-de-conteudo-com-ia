@@ -180,6 +180,23 @@ test('o tema que pergunta tem resposta quando um fato sustenta; sem ela, fica di
   assert.deepEqual(await caso({ achou: false, pergunta: true, resposta: RESPOSTA, provas: { resposta: [1] }, fatosDeApoio: [fato(20)] }), [true, RESPOSTA]); assert.deepEqual(await caso({ achou: false, pergunta: true, resposta: null, fatosDeApoio: [fato(20)] }), [true, undefined]);
   const { r } = await depois([usou(achada(fatos(4), { obstaculo: '', pergunta: true, resposta: RESPOSTA, provas: { ...PROVAS, resposta: [2] }, fatosDeApoio: [fato(20)] }), ...abertas)])(); assert.deepEqual([r.achou, r.resposta, r.fatos.map(f => f.fato)], [false, RESPOSTA, [fato(2).fato, fato(20).fato]], 'a história caiu, e o fato que responde fica');
 });
+// The words are the ones of the seventh real run: "a garden in the yard, for who has no time" told the begonia of an apartment.
+test('história que não cobre todas as palavras do tema não é a deste tema: segue sem ela, com os fatos que respondem', async () => {
+  const PALAVRAS = ['quintal', 'sem tempo'], apoio = [fato(20)], caso = async resto => { const { r, pedidos } = await depois([usou(achada(fatos(4), { fatosDeApoio: apoio, palavrasDoTema: PALAVRAS, ...resto }), ...[...fatos(4), ...apoio].map(f => abriu(f.link)))])(); assert.equal(pedidos.length, 1); return r; };
+  const r = await caso({ ondeNoTema: { quintal: [1], 'sem tempo': [2, 3] } }); assert.equal(r.achou, true); assert.deepEqual(r.palavrasDoTema, PALAVRAS); assert.ok(!('ondeNoTema' in r)); assert.equal((await caso({ ondeNoTema: { ' Quintal': 1, 'SEM  TEMPO': ['2'] } })).achou, true, 'a mesma palavra, escrita de outro jeito');
+  for (const ondeNoTema of [{ quintal: [1] }, { quintal: [1], 'sem tempo': [] }, { quintal: [1], 'sem tempo': null }, { quintal: [1], 'sem tempo': [9] }, {}]) { const x = await caso({ ondeNoTema }); assert.deepEqual([x.achou, x.motivo, x.fatos, x.palavrasDoTema], [false, 'nao-achou', apoio, PALAVRAS], JSON.stringify(ondeNoTema)); }
+  assert.equal((await caso({ palavrasDoTema: undefined })).achou, true, 'sem as palavras não há o que conferir');
+});
+test('esqueceu "ondeNoTema" inteiro: o fato que mostra cada palavra é achado por ela', async () => {
+  const caso = async palavrasDoTema => (await depois([achada(CENAS, { ...PECAS, provas: PROVAS, palavrasDoTema })])()).r.achou; assert.equal(await caso(['caderno', 'por quê']), true); assert.equal(await caso(['caderno', 'quintal']), false);
+});
+test('palavra do tema cujo fato a página não tem também derruba a história', async () => {
+  const falsa = daqui('Ela fazia tudo sozinha no quintal.', 'Ela fazia tudo sozinha no quintal da casa'), pecas = { provas: { queria: [1], obstaculo: [2], fez: [3], fim: [4] }, palavrasDoTema: ['quintal'] }; assert.equal((await lendo(achada([...VERDADES, falsa], { ...pecas, ondeNoTema: { quintal: [5] } }))).achou, false); assert.equal((await lendo(achada([...VERDADES, falsa], { ...pecas, ondeNoTema: { quintal: [5, 1] } }))).achou, true);
+});
+test('o tema vem antes da graça: as palavras dele são ditas antes das candidatas, e a história parecida se declara', async () => {
+  const { run, pedidos } = falso(achada(fatos(4), { parecida: true })), r = await pedir(run), { entrada } = pedidos[0]; assert.equal(r.parecida, true); for (const parecida of [false, undefined, 'sim']) assert.ok(!('parecida' in (await depois([achada(fatos(4), { parecida })])()).r));
+  for (const l of entrada.split('\n').filter(x => x.startsWith('{'))) assert.ok(l.startsWith('{"palavrasDoTema"'), l.slice(0, 40)); for (const x of [/"ondeNoTema"/, /"parecida"/, /cobr\p{L}+ TODAS/u, /às vezes/]) assert.match(entrada, x); assert.ok(entrada.indexOf('## Primeiro, o tema') < entrada.indexOf('## Que história procurar'));
+});
 test('peça que perdeu o fato na página também cai', async () => {
   const falsa = daqui('Ela pegou um empréstimo no banco.', 'Ela pegou um empréstimo no banco da cidade'), r = await lendo(achada([falsa, ...VERDADES], { provas: { queria: [1], obstaculo: [2], fez: [4], fim: [5] } })); assert.equal(r.achou, false); assert.equal((await lendo(achada([falsa, ...VERDADES], { provas: { queria: [1, 3], obstaculo: [2], fez: [4], fim: [5] } }))).achou, true); assert.ok(!('n' in r) && !('provas' in r));
 });

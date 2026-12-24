@@ -14,6 +14,7 @@ import { digital } from '../lib/pagina-de-slides.mjs';
 import { gravarInteiro } from '../lib/gravar.mjs';
 import { salvarPerfil } from '../lib/cerebro.mjs';
 import { limparSlide } from '../lib/carrossel.mjs';
+import { criarCarrossel } from '../lib/ficha.mjs';
 import { fazerPNG } from './fixtures/png.mjs';
 import { PERFIL } from './fixtures/perfil.mjs';
 
@@ -246,6 +247,12 @@ test('as histórias já contadas só crescem: o Desfazer devolve os fatos e não
   const { cs } = await comTweet(t), f = historia => ({ achou: true, historia, fatos: [{ fato: historia, link: 'https://x.example/', pagina: 'x' }], motivo: null }); assert.deepEqual(cs.historiasContadas(T), []);
   cs.guardarFatos(T, f('A')); cs.guardarAntes(T, 'historia', postagem); cs.guardarFatos(T, f('B')); assert.deepEqual(cs.historiasContadas(T), ['A', 'B']); cs.desfazer(T); assert.equal(cs.fatos(T).historia, 'A'); assert.deepEqual(cs.fatos(T).anteriores, ['B']); cs.guardarFatos(T, f('C')); assert.deepEqual(cs.fatos(T).anteriores, ['B', 'A']);
   cs.gravarFatos(T, null); cs.guardarAntes(T, 'historia', postagem); cs.guardarFatos(T, f('D')); cs.desfazer(T); assert.equal(cs.fatos(T), null, 'nunca apurado'); assert.deepEqual(cs.historiasContadas(T), ['D']);
+});
+test('as histórias dos outros carrosséis: quem e uma linha, a mais nova primeiro, no máximo 30; recusado, sem história ou quebrado não entra', async t => {
+  const { cs } = await comTweet(t), { store } = cs, outro = (nome, criadaEm, f, etapa) => { store.salvar({ ...criarCarrossel({ id: nome, tema: 'x' }), criadaEm, ...(etapa && { etapa }) }); cs.criar(nome, { de: 'tema', texto: 'x', objetivo: 'ensinar', chamada: { para: 'seguir' }, visual: 'tweet' }); if (f) cs.gravarFatos(nome, { achou: true, fatos: [], ...f }); };
+  const nova = (nome, ...r) => { fs.mkdirSync(store.pasta(nome), { recursive: true }); outro(nome, ...r); }; assert.deepEqual(cs.historiasDosOutros(T), []);
+  nova('o1', 1, { quem: 'Adrielle Oliveira, que estava em home office', historia: 'A begônia morreu duas vezes.' }); nova('o2', 2, { quem: 'uma confeiteira', historia: 'Uma confeiteira trocou o balcão.' }); nova('o3', 3, { historia: 'Sem dizer quem.' }); nova('o4', 4, { achou: false, historia: '' }); nova('o5', 5, { quem: 'Zé', historia: 'Recusada.' }, 'cancelado'); nova('o6', 6, null); nova('o7', 7, { historia: 'x' }); fs.writeFileSync(cs.pasta('o7', 'apuracao.json'), '{');
+  cs.guardarFatos(T, { achou: true, historia: 'A deste.', fatos: [], motivo: null }); assert.deepEqual(cs.historiasDosOutros(T), ['Sem dizer quem.', 'Uma confeiteira trocou o balcão.', 'Adrielle Oliveira: A begônia morreu duas vezes.']); for (let i = 10; i < 45; i++) nova(`p${i}`, i, { historia: `H${i}` }); const l = cs.historiasDosOutros(T); assert.equal(l.length, 30); assert.equal(l[0], 'H44');
 });
 test('converter pra Tweet: a imagem do último slide passa pro anterior, porque a chamada não ganha imagem', async t => {
   const { cs, pasta } = await montar(t); cs.guardarDaWeb(id, baixada(pasta, WA)); cs.guardar(id, c => { c.slides[4].imagem = cs.imagemPraSlide(id, WA); c.slides[3].imagem = cs.imagemPraSlide(id, 'f1'); });
