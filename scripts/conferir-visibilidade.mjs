@@ -5,6 +5,7 @@
 // - the contrast of a text straight over a picture or a video of the student (its size still counts): there is no colour to compare with. With
 //   something of ours in between, even half transparent, it counts, over black and over white;
 // - the contrast of what is turned off (a disabled button and its label): it is not there to be used, and the rule of the 4,5 leaves it out too;
+// - what is behind a text that a box of its own cuts whole (the lines after the "…"): only its parents count. How many is said at the end;
 // - the panel of choices of the engine (#modal iframe): another page, from the Máquina de Edição;
 // - what is drawn inside the 3D (the monitors, the boards): decoration, the same words are on the cards;
 // - the colours while the mouse is over something. Card over card at every zoom is in scripts/fumaca-convite.mjs.
@@ -29,12 +30,13 @@ const TAMANHOS = [[1440, 900], [1280, 720]], MODOS = ['escuro', 'claro'];
 // ---- something of everything ----
 const V = {
   referencia: por('Escolher a referência', 'escolha-referencia', { pesquisa: { referencias } }), semPesquisa: por('Pesquisa que falhou', 'pesquisa', { erro: falha('pesquisa') }),
-  roteiro: por('Roteiro pra aprovar', 'aprovacao-roteiro', { roteiro }), gravar: por('Esperando gravar', 'aguardando-gravacao', { roteiro }),
+  roteiro: por('Roteiro pra aprovar', 'aprovacao-roteiro', { roteiro }), roteiroB: por('Outro roteiro pra aprovar', 'aprovacao-roteiro', { roteiro }), gravar: por('Esperando gravar', 'aguardando-gravacao', { roteiro }),
   escolher: por('Escolher o estilo', 'escolhas-edicao'), outroEscolher: por('Outro sem estilo', 'escolhas-edicao'), assistir: por('Editado pra assistir', 'aprovacao-video', { notaEdicao: 'Cortei os erros.' }, { previa: true, escolhido: true }),
   quebrou: por('Edição que falhou', 'editando', { erro: falha('edicao') }), cancelado: por('Vídeo cancelado', 'cancelado', { canceladoDe: 'editando' }), slides: por('Carrossel sem estilo', 'esperando-estilo', { tipo: 'carrossel', bruto: null }),
   legenda: por('Post pra aprovar', 'aprovacao-pacote', { postagem }), postar: por('Falta só postar', 'pronto-pra-postar', { postagem: { ...postagem, horario: '2020-01-01T18:00:00-03:00' } }), agendado: por('Post agendado', 'agendado', { postagem, publicacao: publicacao({ spc_yt: conta('esperando') }) }),
   rede: por('Rede que falhou', 'aguardando-numeros', { postagem, analise: { proxima: null, leituras: [] }, publicacao: publicacao({ spc_yt: conta('falhou', { erro: 'Vídeo curto' }), spc_ig: conta('publicado', { plataforma: 'instagram', link: 'https://example.com/ig' }) }, { publicadoEm: new Date().toISOString() }) }),
-  numeros: por('Post com relatório', 'concluido', { postagem, analise: { proxima: null, leituras: [leitura('48h'), leitura('7d', { aprendizado: 'Comece com um número.', decisao: null })] } }), pronto: por('Vídeo pronto', 'concluido', { postagem }),
+  numeros: por('Post com relatório', 'concluido', { postagem, analise: { proxima: null, leituras: [leitura('48h'), leitura('7d', { aprendizado: 'Comece com um número.', decisao: null })] } }), pronto: por('Vídeo pronto', 'concluido', { postagem }), prontoB: por('Outro vídeo pronto', 'concluido', { postagem }),
+  outraPrevia: por('Outra prévia', 'aprovacao-video', {}, { previa: true }), canceladoB: por('Outro cancelado', 'cancelado', { canceladoDe: 'editando' }), vai: ['editar-de-novo', 'copiar', 'salvar-estilo'].map(a => por(`Vai embora ${a}`, 'concluido', { postagem })),
 };
 const banco = app.pesquisador.banco, pastaId = banco.pastas()[0].id, nova = titulo => ({ pastaId, titulo, abertura: 'Você ainda faz isso?', porQueDeuCerto: 'Fala de um erro comum.', porQueServe: 'O seu público vive isso.', referencia: { titulo: 'Referência', url: 'https://example.com/a', criador: '@a', views: 170000, vezesAMedia: 8.5 } });
 const [ideia, recusada, comErro, feita] = banco.entregar(banco.criarPedido({ tipo: 'ideias', pastaId, texto: 'x' }).id, ['Ideia nova', 'Ideia recusada', 'Ideia com erro', 'Ideia aprovada'].map(nova));
@@ -65,12 +67,12 @@ async function pagina([width, height] = TAMANHOS[0], { calma = false, cena = fal
 const trocar = (p, rota, fn) => p.route(rota, async x => { try { const j = await (await x.fetch()).json(); fn(j); await x.fulfill({ json: j }); } catch { await x.abort().catch(() => {}); } });
 const quieta = p => p.waitForFunction(() => window.ESC.parada()), lerDeNovo = p => p.evaluate(() => window.ESC.lerEstado());
 const tema = (p, modo) => p.evaluate(m => window.ESC.tema(m === 'claro'), modo);
-let medidos = 0, sobreFoto = 0;
+let medidos = 0, sobreFoto = 0, cortados = 0;
 // One screen in the two modes: only what is on top is read.
 async function tela(p, nome, ...raizes) {
   const { width, height } = p.viewportSize();
   for (const modo of MODOS) {
-    await tema(p, modo); const r = await p.evaluate(l => window.__olho.medir(l), raizes); medidos += r.quantos; sobreFoto += r.sobreFigura;
+    await tema(p, modo); const r = await p.evaluate(l => window.__olho.medir(l), raizes); medidos += r.quantos; sobreFoto += r.sobreFigura; cortados += r.soPais;
     ok(r.quantos > 0 && !r.ruins.length, `${nome}, ${modo}, ${width}x${height}: ${r.quantos} textos${r.ruins.map(x => `\n    ${x.regra}: ${x.onde} “${x.texto}” tem ${x.medida}, pede ${x.pede}`).join('')}`);
   }
 }
@@ -161,7 +163,8 @@ async function porTeclado(p, nome, abre, raiz, { dentro = null, fechar = 'Escape
   await ate(foco(p, abre), `${nome}: fechar devolve o foco pra quem abriu`);
 }
 const TECLADO = {
-  async salas(p) {
+  async salas(p, modo) {
+    const doModo = modo === 'claro' ? V.roteiroB : V.roteiro; // each page changes a video of its own
     for (const s of ['pesquisa', 'roteiro', 'edicao', 'postagem', 'analise']) await porTeclado(p, s, `.badge[data-sala="${s}"] .b-abrir`, '#sala');
     for (const [s, i] of [['edicao', V.assistir], ['edicao', V.escolher], ['roteiro', V.gravar], ['postagem', slides]]) await porTeclado(p, `${s} pela coluna`, `#lista [data-item="${i}"]`, '#sala', { fechar: '#sala-fechar' });
     await abrirNaSala(p, 'edicao', 'carrossel'); await p.focus('#sala-fechar'); await volta(p, 'edicao: a marca e as fotos', '#sala'); await fecharASala(p); await quieta(p); await p.waitForTimeout(60);
@@ -170,14 +173,47 @@ const TECLADO = {
     await porTeclado(p, 'ler o roteiro de uma ideia', `#sec-pesquisa .ideia[data-id="${ideia.id}"] [data-ideia="ler"]`, '#leitura', { gira: false }); await porTeclado(p, 'ideia que vira carrossel', `#sec-pesquisa .ideia[data-id="${ideia.id}"] [data-ideia="carrossel"]`, '#pedir-carrossel');
     await abrirNaSala(p, 'roteiro', `modelo:${modelo.id}`); await porTeclado(p, 'ler um modelo', '#sec-roteiro [data-modelo="ler"]', '#leitura');
     // Closed the reading, the card changes by itself: the focus stays on the same button, and it opens again.
-    await abrirNaSala(p, 'roteiro', V.roteiro); await porTeclado(p, 'ler um roteiro', '#sec-roteiro [data-acao="ler"]', '#leitura', { gira: false }); store.salvar({ ...store.carregar(V.roteiro), tema: 'Roteiro com outro nome' });
+    await abrirNaSala(p, 'roteiro', doModo); await porTeclado(p, 'ler um roteiro', '#sec-roteiro [data-acao="ler"]', '#leitura', { gira: false }); store.salvar({ ...store.carregar(doModo), tema: 'Roteiro com outro nome' });
     await p.waitForFunction(() => document.querySelector('#sec-roteiro .nome-pasta').textContent === 'Roteiro com outro nome'); await ate(foco(p, '#sec-roteiro [data-acao="ler"]'), 'o cartão mudou depois de fechar: o foco continua no mesmo botão');
   },
-  async porCima(p) {
+  // Two buttons that say the same and belong to different things: what had the focus goes away, and it must not end on the other one.
+  async gemeos(p) {
+    const guardar = () => p.evaluate(() => window.__olho.guardar()), certo = async msg => { const r = await p.evaluate(() => window.__olho.noGemeo()); ok(!r, `${msg}: o foco não vai pro botão igual de outro${r ? ` (foi pra ${r})` : ''}`); }, dentro = async (raiz, msg) => ok(await p.evaluate(s => document.querySelector(s).contains(document.activeElement), raiz), `${msg}: e continua dentro da janela`);
+    // Conexões: one Enter, one service.
+    const con = { postForMe: true, apify: true }, apagou = []; p.mexer = j => { j.conexoes = { ...j.conexoes, ...con }; }; await lerDeNovo(p);
+    await p.route('**/api/conexoes/*', async x => { const s = x.request().url().split('/').at(-1); apagou.push(`${x.request().method()} ${s}`); con[s] = false; await x.fulfill({ json: { conexoes: { ...con } } }); });
+    await p.click('.do-chefe'); await p.click('#cerebro [data-aba="conexoes"]'); const b = '#conexoes [data-servico="apify"] [data-con="desconectar"]'; await p.waitForSelector(b, { state: 'visible' }); await p.waitForTimeout(300); await p.focus(b); await guardar(); await p.keyboard.press('Enter'); await p.waitForSelector(b, { state: 'hidden' });
+    await lerDeNovo(p); await p.waitForTimeout(100); await certo('Conexões'); await dentro('#cerebro', 'Conexões'); await p.keyboard.press('Enter'); await p.waitForTimeout(400); ok(apagou.join() === 'DELETE apify', `dois Enter em Desconectar desligam um serviço só (${apagou})`);
+    // Waiting for the network, it does not go to the other service either.
+    let soltar; await p.route('**/api/conexoes', async x => { await new Promise(k => { soltar = k; }); await x.fulfill({ status: 400, json: { erro: 'Chave errada.' } }); }); con.postForMe = false; await lerDeNovo(p); await p.click('#cerebro [data-aba="perfil"]'); await p.click('#cerebro [data-aba="conexoes"]');
+    const c = '#conexoes [data-servico="apify"] [data-con="conectar"]'; await p.waitForSelector(c, { state: 'visible' }); await p.waitForTimeout(300); await p.focus(c); await guardar(); await p.keyboard.press('Enter'); await p.waitForTimeout(100); await lerDeNovo(p); await p.waitForTimeout(100); await certo('Conectar esperando a rede'); soltar(); await p.waitForSelector('#conexoes-erro:not(:empty)'); await lerDeNovo(p); await ate(foco(p, c), 'e volta pro mesmo Conectar quando a resposta chega'); await p.keyboard.press('Escape'); await quieta(p);
+    // Prontos: the open video leaves the list by itself.
+    const foi = new Set(); p.mexer = j => { j.videos = j.videos.filter(v => !foi.has(v.id)); }; await p.focus('[data-acao-lista="historico"]'); await p.keyboard.press('Enter'); await p.waitForSelector('#historico.aberta');
+    for (const [i, acao] of ['editar-de-novo', 'copiar', 'salvar-estilo'].entries()) { const id = V.vai[i], nome = store.carregar(id).tema; await p.click(`#hist-lista [data-ver="${id}"]`); await p.waitForFunction(n => document.querySelector('#hist-dados h2').textContent === n, nome); await p.focus(`#hist-dados [data-acao="${acao}"]`); await guardar(); foi.add(id); await p.waitForFunction(n => document.querySelector('#hist-dados h2').textContent !== n, nome); await p.waitForTimeout(100); await certo(`Prontos, ${acao}`); await dentro('#historico', `Prontos, ${acao}`); }
+    await p.keyboard.press('Escape'); await quieta(p);
+    // The preview of another video opens in the place of this one, by its notice.
+    p.mexer = j => { j.videos.find(v => v.id === V.outraPrevia).previaEm = null; }; await p.reload(); await p.waitForFunction(() => !!window.ESC?.ultimoEstado); await quieta(p); await abrirNaSala(p, 'edicao', V.assistir); await p.click('#sec-edicao [data-acao="previa"]'); await p.waitForSelector('#previa.aberta'); await p.focus('#previa-dados [data-acao="aprovar"]'); await guardar();
+    p.mexer = () => {}; await p.waitForFunction(() => /Outra prévia/.test(document.querySelector('#aviso').textContent) && !document.querySelector('#aviso').hidden); await p.evaluate(() => document.querySelector('#aviso button').click()); await p.waitForFunction(() => document.querySelector('#previa-titulo').textContent === 'Outra prévia'); await p.waitForTimeout(100); await certo('prévia trocada'); await dentro('#previa', 'prévia trocada'); await p.keyboard.press('Escape');
+    // In a room: one of two that say "Voltar pra edição" leaves.
+    await abrirNaSala(p, 'edicao', 'cancelados'); await p.focus(`#sec-edicao .ficha[data-id="${V.cancelado}"] [data-acao="voltar-pra-edicao"]`); await guardar(); p.mexer = j => { j.videos = j.videos.filter(v => v.id !== V.cancelado); }; await p.waitForSelector(`#sec-edicao .ficha[data-id="${V.cancelado}"]`, { state: 'detached' }); await p.waitForTimeout(100); await certo('Cancelados'); await dentro('#sala', 'Cancelados');
+  },
+  // Esc in full screen only leaves the full screen. Alone, at the end: Chrome gives it to one page at a time.
+  async telaCheia(p) {
+    await p.bringToFront();
+    await abrirNaSala(p, 'edicao', V.assistir); await p.click('#sec-edicao [data-acao="previa"]'); await p.waitForFunction(() => document.querySelector('#previa video')?.readyState >= 1); const aberta = () => p.evaluate(() => document.querySelector('#previa').classList.contains('aberta'));
+    for (const [nome, chegar] of [['no botão do player', async () => { await p.focus('#previa-fechar'); await p.keyboard.press('Tab'); await p.keyboard.press('Tab'); }], ['no próprio vídeo', () => p.focus('#previa video')], ['fora do player', () => p.focus('#previa-dados textarea')]]) {
+      await chegar(); await p.evaluate(() => document.querySelector('#previa video').requestFullscreen()); await p.waitForFunction(() => !!document.fullscreenElement); await p.waitForTimeout(150); await p.keyboard.press('Escape'); await p.waitForTimeout(250);
+      const cheia = await p.evaluate(() => !!document.fullscreenElement); ok(await aberta() && !cheia, `Esc em tela cheia, com o foco ${nome}, sai da tela cheia e deixa a prévia aberta (cheia: ${cheia})`);
+      if (cheia) await p.evaluate(() => document.exitFullscreen()); if (!await aberta()) { await p.click('#sec-edicao [data-acao="previa"]'); await p.waitForFunction(() => document.querySelector('#previa video')?.readyState >= 1); }
+      await p.waitForTimeout(700); await chegar(); await p.keyboard.press('Escape'); await p.waitForTimeout(250); ok(!await aberta(), `e o Esc seguinte fecha a prévia (${nome})`); if (await aberta()) await p.keyboard.press('Escape'); await p.click('#sec-edicao [data-acao="previa"]'); await p.waitForFunction(() => document.querySelector('#previa video')?.readyState >= 1);
+    }
+  },
+  async porCima(p, modo) {
+    const doModo = modo === 'claro' ? V.prontoB : V.pronto;
     await porTeclado(p, 'Prontos', '[data-acao-lista="historico"]', '#historico', { async dentro() {
-      await p.focus(`#hist-lista [data-ver="${V.pronto}"]`); await p.keyboard.press('Enter'); await p.waitForSelector(`#hist-dados[data-id="${V.pronto}"]`, { state: 'attached' }); await ate(foco(p, `#hist-lista [data-ver="${V.pronto}"]`), 'Prontos: escolher um mantém o foco nele');
+      await p.focus(`#hist-lista [data-ver="${doModo}"]`); await p.keyboard.press('Enter'); await p.waitForSelector(`#hist-dados [data-id="${doModo}"]`, { state: 'attached' }); await ate(foco(p, `#hist-lista [data-ver="${doModo}"]`), 'Prontos: escolher um mantém o foco nele');
       for (const [acao, janela] of [['salvar-estilo', '#guardar-estilo'], ['editar-de-novo', '#outra-versao']]) await porTeclado(p, `Prontos, ${acao}`, `#hist-dados [data-acao="${acao}"]`, janela);
-      store.salvar({ ...store.carregar(V.pronto), tema: 'Vídeo com outro nome' }); await p.waitForFunction(() => document.querySelector('#hist-dados h2').textContent === 'Vídeo com outro nome'); await ate(foco(p, '#hist-dados [data-acao="editar-de-novo"]'), 'Prontos: o vídeo mudou e o foco continua no mesmo botão');
+      store.salvar({ ...store.carregar(doModo), tema: 'Vídeo com outro nome' }); await p.waitForFunction(() => document.querySelector('#hist-dados h2').textContent === 'Vídeo com outro nome'); await ate(foco(p, '#hist-dados [data-acao="editar-de-novo"]'), 'Prontos: o vídeo mudou e o foco continua no mesmo botão');
       await p.focus('#hist-dados [data-acao="copiar"]'); await p.keyboard.press('Enter'); await p.waitForTimeout(300); await ate(foco(p, '#hist-dados [data-acao="copiar"]'), 'Prontos: copiar a legenda não perde o foco');
     } });
     // Asked for another version from there: Prontos leaves, the Edição opens and the keyboard goes along.
@@ -186,7 +222,7 @@ const TECLADO = {
     await abrirNaSala(p, 'edicao', V.assistir); await porTeclado(p, 'prévia', '#sec-edicao [data-acao="previa"]', '#previa'); await abrirNaSala(p, 'edicao', V.escolher); await porTeclado(p, 'estilo', '#sec-edicao .lado-detalhe .estilo', '#ver-estilo'); await fecharASala(p); await quieta(p);
     await porTeclado(p, 'chefe', '.do-chefe', '#cerebro', { async dentro() { for (const [aba, nome] of [['conexoes', 'chefe: conexões'], ['pastas', 'chefe: pastas']]) { await p.focus(`#cerebro [data-aba="${aba}"]`); await p.keyboard.press('Enter'); await p.waitForSelector(`#cerebro [data-painel="${aba}"]`, { state: 'visible' }); await p.waitForTimeout(80); await volta(p, nome, '#cerebro'); } } });
     for (const [nome, abre, raiz, fechar] of [['Dúvidas', '#ver-duvidas', '#duvidas'], ['tenho uma ideia', '#tenho-ideia', '#ideia'], ['novo carrossel', '#novo-carrossel', '#pedir-carrossel'], ['guia', '#ver-guia', '#guia', '#guia-fechar']]) await porTeclado(p, nome, abre, raiz, { fechar });
-    p.mexer = j => { j.inicio.onboarding = j.cerebro.completo = false; }; await p.reload(); await p.waitForSelector('#onboarding:not([hidden])'); await p.waitForTimeout(150); await volta(p, 'onboarding', '#onboarding');
+    p.mexer = j => { j.inicio.onboarding = j.cerebro.completo = false; }; await p.reload(); await p.waitForSelector('#onboarding:not([hidden])'); await tema(p, modo); await p.waitForTimeout(150); await volta(p, 'onboarding', '#onboarding');
   },
 };
 
@@ -204,6 +240,10 @@ async function provas(p) {
   ok((await girar('<button onfocus="document.querySelector(\'#ver-guia\').focus()">Foge</button>')).fora.length > 0, 'prova: acusa o foco que sai da janela');
   ok((await girar('<button id="apagado">Sem sinal</button>', '#apagado:focus-visible { outline: none; }')).apagados.some(x => /destaque/.test(x)), 'prova: acusa o foco que não aparece');
   ok((await girar('<span style="position:relative"><button>Debaixo</button><i style="position:absolute;inset:0;background:var(--ink)"></i></span>')).apagados.some(x => /coberto/.test(x)), 'prova: acusa o foco coberto');
+  // Two that say the same, with nothing to tell them apart. The one with the focus goes away: the Oficina does not choose the other, and the check
+  // that looks for that (noGemeo) sees when somebody does.
+  await p.evaluate(() => { document.querySelector('#duvidas-topo').insertAdjacentHTML('beforeend', '<span id="plantado"><button>Desligar</button><button>Desligar</button></span>'); }); await p.focus('#plantado button'); await p.evaluate(() => { window.__olho.guardar(); document.querySelector('#plantado button').remove(); }); await lerDeNovo(p);
+  const sozinha = await p.evaluate(() => [window.__olho.noGemeo(), document.activeElement.id]); ok(!sozinha[0] && sozinha[1] === 'duvidas-fechar', `prova: de dois botões iguais, some o do foco e ele vai pro Fechar (${sozinha})`); await p.focus('#plantado button'); ok(/Desligar/.test(await p.evaluate(() => window.__olho.noGemeo())), 'prova: acusa o foco que foi pro botão igual'); await p.evaluate(() => document.querySelector('#plantado').remove()); await p.focus('#duvidas-fechar');
   await p.keyboard.press('Escape'); await p.evaluate(() => document.activeElement.blur()); ok(!await foco(p, '#ver-duvidas').then(() => true, () => false), 'prova: acusa o foco que não voltou');
 }
 
@@ -211,8 +251,10 @@ const pedidas = process.argv.find(a => a.startsWith('--partes='))?.slice(9).spli
 const parte = async (nome, fn, ...com) => { let p; try { p = await pagina(...com); await fn(p); } catch (e) { ok(false, `parou em "${nome}": ${String(e.message || e).split(/\r?\n/).slice(0, 3).join(' ')}`); if (p) await captar(p, `erro-${nome}`).catch(() => {}); } await p?.unrouteAll({ behavior: 'ignoreErrors' }); await p?.close(); };
 const t0 = Date.now(); await page.close();
 await Promise.all([...Object.entries(LEITURAS).filter(([n]) => quer(n)).flatMap(([n, fn]) => TAMANHOS.map(t => parte(n, fn, t, { cena: n === 'cena' }))), ...(quer('provas') ? [parte('provas', provas)] : [])]);
-console.log(`${medidos} textos medidos (${sobreFoto} direto sobre imagem, só no tamanho) em ${Math.round((Date.now() - t0) / 1000)} s`);
+console.log(`${medidos} textos medidos (${sobreFoto} direto sobre imagem, só no tamanho; ${cortados} cortados, só com o fundo dos pais) em ${Math.round((Date.now() - t0) / 1000)} s`);
 // Apart from the others: here some videos change of name.
-await Promise.all(Object.entries(TECLADO).filter(([n]) => quer(n)).map(([n, fn], i) => parte(n, async p => { await tema(p, MODOS[i % 2]); await fn(p); }, TAMANHOS[i % 2], { calma: true })));
+// How the focus shows depends on the mode, so what goes around with Tab runs in the two, each at one size. The rest is the same in both.
+const { telaCheia, ...juntas } = TECLADO; await Promise.all(Object.entries(juntas).filter(([n]) => quer(n)).flatMap(([n, fn], i) => (['salas', 'porCima'].includes(n) ? MODOS : MODOS.slice(0, 1)).map((modo, j) => parte(`${n}, ${modo}`, async p => { await tema(p, modo); await fn(p, modo); }, TAMANHOS[(i + j) % 2], { calma: true }))));
+if (quer('telaCheia')) await parte('telaCheia', telaCheia, TAMANHOS[0], { calma: true });
 console.log(`tudo em ${Math.round((Date.now() - t0) / 1000)} s`);
 await terminar();

@@ -1,6 +1,6 @@
 // What is on top: every window is a layer. One Esc closes only the top one, Tab goes around inside it, and whoever had the
 // focus before gets it back. The guide and the onboarding are not layers ("palco" has its own keys).
-import { osMesmos, quemE } from './util.js';
+import { emOutraParte, oMesmo, quemE } from './util.js';
 
 const camadas = [], anteriores = new Map(); // id -> who had the focus before it opened
 
@@ -22,12 +22,9 @@ const focaveis = el => [...el.querySelectorAll('a[href], button, input, textarea
 const naTela = c => !!c?.isConnected && c !== document.body && c.checkVisibility({ visibilityProperty: true });
 
 // Who opened, and how to find the same button again after a repaint.
-const lembrar = quem => ({ quem, como: quemE(quem), raiz: quem?.parentElement?.closest('[id]')?.id });
-// The opener, or whatever stands in its place now (the one in the same part of the page first).
-function achar({ quem, como, raiz }) {
-  const fora = c => (raiz && c.closest(`#${CSS.escape(raiz)}`) ? 0 : 1);
-  return [quem, ...osMesmos(document, como).sort((a, b) => fora(a) - fora(b))].filter(naTela);
-}
+const lembrar = quem => ({ quem, como: quemE(quem) });
+// The opener, or whatever stands in its place now (in the same part of the page first).
+const achar = ({ quem, como }) => [quem, oMesmo(document, como), emOutraParte(como, naTela)].filter(naTela);
 
 // Right after the window shows up. A window with a better first field focuses it afterwards. `quem`: the opener, for who
 // disables its button before the window shows up (a disabled button loses the focus).
@@ -64,24 +61,36 @@ export function aoFechar(id) {
 // more, from the first of the window. `desligado`: the same one is off for good. Otherwise it is only working, and comes back soon.
 let comFoco = null;
 export function cuidarDoFoco(desligado = false) {
-  const c = camadaDeCima(), agora = document.activeElement; if (!c || c.id === 'sala' || !comFoco || (agora && agora !== document.body)) return;
-  const mesmos = osMesmos(c.el(), comFoco).filter(naTela), alvo = mesmos.find(x => !x.disabled);
-  if (alvo || !mesmos.length || desligado) (alvo || focaveis(c.el())[0])?.focus({ preventScroll: true });
+  const c = camadaDeCima(), agora = document.activeElement; if (!c || c.id === 'sala' || comFoco === null || (agora && agora !== document.body)) return;
+  const mesmo = [oMesmo(c.el(), comFoco.quem)].find(naTela);
+  if (!mesmo || !mesmo.disabled || desligado) (mesmo && !mesmo.disabled ? mesmo : focaveis(c.el())[0])?.focus({ preventScroll: true });
 }
-let vigia = null;
+// The Esc that leaves the full screen of a player is only for that. It may get here before or after the page is told, and the browser may
+// or may not have left by itself.
+let cheia = false, saiuDaCheia = -Infinity, vigia = null;
+function escDaTelaCheia() {
+  if (document.fullscreenElement) { document.exitFullscreen().catch(() => {}); return true; }
+  return cheia || performance.now() - saiuDaCheia < 500;
+}
+// The buttons inside a player keep every key to themselves. There, only the browser can tell that Esc was pressed (Chrome and Edge).
+function vigiar() {
+  vigia = new CloseWatcher();
+  vigia.onclose = () => { vigia = null; if (escDaTelaCheia()) vigiar(); else camadaDeCima()?.fechar?.(); };
+}
 if (typeof window !== 'undefined') {
   addEventListener('pointerdown', () => { comFoco = null; }, true); // a click on nothing takes the focus away on purpose
   addEventListener('focusin', e => {
-    comFoco = quemE(e.target); vigia?.destroy(); vigia = null;
-    // The buttons inside a player keep every key to themselves. There, only the browser can tell that Esc was pressed (Chrome and Edge).
-    if (e.target.tagName === 'VIDEO' && window.CloseWatcher && camadaDeCima()?.fechar) { vigia = new CloseWatcher(); vigia.onclose = () => { vigia = null; camadaDeCima()?.fechar?.(); }; }
+    comFoco = { quem: quemE(e.target) }; vigia?.destroy(); vigia = null;
+    if (e.target.tagName === 'VIDEO' && window.CloseWatcher && camadaDeCima()?.fechar) vigiar();
   }, true);
+  document.addEventListener('fullscreenchange', () => { if (cheia && !document.fullscreenElement) saiuDaCheia = performance.now(); cheia = !!document.fullscreenElement; });
 }
 
 // Before any other key listener: what a layer handles never reaches the scene.
 if (typeof window !== 'undefined') addEventListener('keydown', e => {
   if (e.key !== 'Tab' && (e.key !== 'Escape' || e.isComposing)) return;
   const c = camadaDeCima();
+  if (e.key === 'Escape' && escDaTelaCheia()) { e.stopImmediatePropagation(); return; }
   if (c && e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); c.fechar?.(); return; }
   const el = c?.el() || document.querySelector('.palco-caixa:not([hidden])'); if (!el || e.key !== 'Tab') return; // the guide and the onboarding hold the Tab too
   const lista = focaveis(el), agora = document.activeElement;

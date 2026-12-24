@@ -31,6 +31,12 @@ export function olho() {
     }
     return fundo;
   }
+  // Where a text can really be seen: the start, the middle and the end of its first and of its last line. The boxes that scroll bring it into
+  // view first. Empty: a box of its own cuts all of it, and then only its parents are known.
+  function pontosDe(el, onde) {
+    const procurar = () => { const l = onde(); return [...new Set([l[0], l.at(-1)])].filter(Boolean).flatMap(r => [Math.min(r.width / 2, 8), r.width / 2, r.width - Math.min(r.width / 2, 8)].map(x => [r.left + x, r.top + r.height / 2])).filter(([x, y]) => x >= 0 && y >= 0 && x < innerWidth && y < innerHeight && document.elementsFromPoint(x, y).includes(el)); };
+    const ja = procurar(); if (ja.length) return ja; el.scrollIntoView({ block: 'center', inline: 'nearest' }); return procurar();
+  }
   // Everything under a point of `el`, from the bottom up: who is behind without being its parent counts too.
   function atras(el, x, y) {
     const pilha = document.elementsFromPoint(x, y), i = pilha.indexOf(el), donos = []; for (let c = el; c; c = c.parentElement) donos.push(c);
@@ -47,14 +53,14 @@ export function olho() {
   const nome = el => { const um = c => (c.id ? `#${c.id}` : c.tagName.toLowerCase() + [...c.classList].slice(0, 2).map(k => `.${k}`).join('')), l = []; for (let c = el; c && c !== document.body && l.length < 4; c = c.parentElement) { l.unshift(um(c)); if (c.id) break; } return l.join(' > '); };
   function escala(el) { let k = 1; for (let c = el; c; c = c.parentElement) { const s = getComputedStyle(c); if (s.transform !== 'none') { const m = new DOMMatrix(s.transform); k *= Math.min(Math.hypot(m.a, m.b), Math.hypot(m.c, m.d)); } if (s.scale !== 'none') k *= parseFloat(s.scale); if (s.zoom) k *= +s.zoom; } return k; }
   const visivel = el => el.checkVisibility({ visibilityProperty: true, opacityProperty: true }), desligado = el => !!el.closest(':disabled, [aria-disabled="true"]') || !!el.closest('label')?.querySelector(':disabled');
-  const caixa = no => { const r = document.createRange(); r.selectNodeContents(no); return [...r.getClientRects()].find(c => c.width > 1 && c.height > 1); };
+  const linhas = no => { const r = document.createRange(); r.selectNodeContents(no); return [...r.getClientRects()].filter(c => c.width > 1 && c.height > 1); };
   function* textos(raiz) {
     const w = document.createTreeWalker(raiz, NodeFilter.SHOW_TEXT);
-    while (w.nextNode()) { const no = w.currentNode, el = no.parentElement; if (no.data.trim() && !el.matches('script, style, textarea, option') && visivel(el) && Math.min(el.offsetWidth || 9, el.offsetHeight || 9) > 1 && caixa(no)) yield { el, texto: no.data.trim(), onde: () => caixa(no) }; }
+    while (w.nextNode()) { const no = w.currentNode, el = no.parentElement; if (no.data.trim() && !el.matches('script, style, textarea, option') && visivel(el) && Math.min(el.offsetWidth || 9, el.offsetHeight || 9) > 1 && linhas(no).length) yield { el, texto: no.data.trim(), onde: () => linhas(no) }; }
     for (const el of raiz.querySelectorAll('input:not([type=radio], [type=checkbox], [type=color], [type=file]), textarea, select')) if (visivel(el)) {
-      const cheio = el.value; if (cheio || el.placeholder) yield { el, texto: cheio || el.placeholder, pseudo: cheio ? null : '::placeholder', onde: () => el.getBoundingClientRect() };
+      const cheio = el.value; if (cheio || el.placeholder) yield { el, texto: cheio || el.placeholder, pseudo: cheio ? null : '::placeholder', onde: () => [el.getBoundingClientRect()] };
     }
-    for (const el of raiz.querySelectorAll('*')) for (const pseudo of ['::before', '::after']) { const c = getComputedStyle(el, pseudo).content; if (/^".*\S.*"$/.test(c) && c !== '"\u00a0"' && visivel(el)) yield { el, texto: c.slice(1, -1), pseudo, onde: () => el.getBoundingClientRect() }; }
+    for (const el of raiz.querySelectorAll('*')) for (const pseudo of ['::before', '::after']) { const c = getComputedStyle(el, pseudo).content; if (/^".*\S.*"$/.test(c) && c !== '"\u00a0"' && visivel(el)) yield { el, texto: c.slice(1, -1), pseudo, onde: () => [el.getBoundingClientRect()] }; }
   }
   // Everything still, each animation where it fades the most; the mouse and the clicks that go through count as what is painted.
   function parar() {
@@ -65,16 +71,15 @@ export function olho() {
   // → { quantos, ruins: [{ onde, texto, regra, medida, pede }] }
   function medir(raizes) {
     const soltar = parar(), ruins = new Map(), falha = (el, texto, regra, medida, pede) => { const onde = nome(el), k = `${regra} ${onde} ${medida}`; if (!ruins.has(k)) ruins.set(k, { onde, texto: texto.replace(/\s+/g, ' ').slice(0, 50), regra, medida, pede }); };
-    let quantos = 0, sobreFigura = 0;
+    let quantos = 0, sobreFigura = 0, soPais = 0;
     for (const raiz of raizes.flatMap(r => [...document.querySelectorAll(r)])) for (const { el, texto, pseudo, onde } of textos(raiz)) {
       quantos++; const s = getComputedStyle(el, pseudo), letra = +(parseFloat(s.fontSize) * escala(el)).toFixed(2), pede = minimo(el);
       if (letra < pede - 0.01) falha(el, texto, 'letra', `${letra} px`, `${pede} px`);
       if (desligado(el)) continue;
-      let r = onde(); if (r.top < 0 || r.bottom > innerHeight || r.left < 0 || r.right > innerWidth) { el.scrollIntoView({ block: 'center', inline: 'nearest' }); r = onde(); }
-      const x = r.left + Math.min(r.width / 2, 12), y = r.top + r.height / 2, cor = ler(s.webkitTextFillColor || s.color), d = destaque(el, cor, atras(el, x, y));
-      if (d.figura) sobreFigura++; else if (d.valor < 4.5) falha(el, texto, 'contraste', (Math.floor(d.valor * 100) / 100).toFixed(2), '4.5');
+      const pontos = pontosDe(el, onde), cor = ler(s.webkitTextFillColor || s.color), l = (pontos.length ? pontos : [[-1, -1]]).map(([x, y]) => destaque(el, cor, atras(el, x, y))), contam = l.filter(d => !d.figura), valor = Math.min(...contam.map(d => d.valor));
+      if (!pontos.length) soPais++; if (!contam.length) sobreFigura++; else if (valor < 4.5) falha(el, texto, 'contraste', (Math.floor(valor * 100) / 100).toFixed(2), '4.5');
     }
-    soltar(); return { quantos, sobreFigura, ruins: [...ruins.values()] };
+    soltar(); return { quantos, sobreFigura, soPais, ruins: [...ruins.values()] };
   }
   // The cards, the names, the button of the boss and the balloon: two on the same place (px of the smaller overlap).
   function batem(seletor) {
@@ -98,11 +103,20 @@ export function olho() {
   }
   // Follows the Tab inside `raiz`: who got the focus, how it shows and if it ever left.
   let volta = null;
-  const igual = (c, el) => c === el || (!c.isConnected && c.tagName === el.tagName && c.textContent === el.textContent && JSON.stringify(c.dataset) === JSON.stringify(el.dataset)); // a reading of the state drew it again
+  // A reading of the state may draw one of them again, with another count or another name, or take it away: then there was nowhere to stop.
+  const semNumero = c => c.textContent.replace(/\d+/g, ''), igual = (c, el) => c === el || (!c.isConnected && c.tagName === el.tagName && JSON.stringify(c.dataset) === JSON.stringify(el.dataset) && (Object.keys(c.dataset).length > 0 || semNumero(c) === semNumero(el)));
+  const aindaLa = c => [...volta.raiz.querySelectorAll(c.tagName)].some(x => igual(c, x) && !x.disabled && x.checkVisibility({ visibilityProperty: true }));
   addEventListener('keyup', e => { if (!volta || e.key !== 'Tab') return; const el = document.activeElement, i = volta.lista.findIndex(c => igual(c, el));
     if (!volta.raiz.contains(el)) volta.fora.push(el === document.body ? 'body' : nome(el)); else if (i >= 0 && !volta.vistos.has(i)) { volta.vistos.add(i); const c = comoAparece(el); if (c.forca < 3 || c.vistos < 3) volta.apagados.push(`${nome(el)} “${(el.innerText || el.ariaLabel || el.placeholder || '').slice(0, 30)}” (${c.forca < 3 ? `destaque ${c.forca}, pede 3` : `coberto: ${c.vistos} de 5 pontos à vista`})`); } }, true);
   const seguir = s => { const raiz = document.querySelector(s); volta = { raiz, lista: paradas(raiz), vistos: new Set(), fora: [], apagados: [], comeco: raiz.contains(document.activeElement) }; return volta.lista.length; };
-  const faltam = () => volta.lista.length - volta.vistos.size;
-  const chegou = () => { const v = volta; volta = null; return { total: v.lista.length, comeco: v.comeco, fora: [...new Set(v.fora)], apagados: v.apagados, perdidos: v.lista.filter((c, i) => !v.vistos.has(i)).map(c => `${nome(c)} “${(c.innerText || c.ariaLabel || c.placeholder || '').slice(0, 30)}”`) }; };
-  window.__olho = { medir, batem, seguir, faltam, chegou };
+  const perdidos = () => volta.lista.filter((c, i) => !volta.vistos.has(i) && aindaLa(c)), faltam = () => perdidos().length;
+  const chegou = () => { const v = volta, sem = perdidos(); volta = null; return { total: v.lista.length, comeco: v.comeco, fora: [...new Set(v.fora)], apagados: v.apagados, perdidos: sem.map(c => `${nome(c)} “${(c.innerText || c.ariaLabel || c.placeholder || '').slice(0, 30)}”`) }; };
+  // After something changed by itself: did the focus end on the button that says the same but belongs to something else? One Enter there would
+  // do it to the wrong one. `guardar()` while it is on the right one.
+  let antes = null;
+  const deQuem = c => { const d = c.closest('[data-id], [data-servico]'); return d ? d.dataset.id || d.dataset.servico : null; }, oQueDiz = c => `${c.tagName} ${(c.innerText || c.ariaLabel || c.placeholder || '').trim()}`;
+  const guardar = () => { const el = document.activeElement; antes = { diz: oQueDiz(el), dono: deQuem(el), gemeos: [...document.querySelectorAll(el.tagName)].filter(c => c !== el && oQueDiz(c) === oQueDiz(el)) }; return `${antes.diz} (${antes.dono})`; };
+  // → null when it is fine; otherwise, whose button it is.
+  const noGemeo = () => { const el = document.activeElement; return antes.gemeos.includes(el) || (oQueDiz(el) === antes.diz && deQuem(el) !== antes.dono) ? `${oQueDiz(el)} (${deQuem(el)})` : null; };
+  window.__olho = { guardar, noGemeo, medir, batem, seguir, faltam, chegou };
 }

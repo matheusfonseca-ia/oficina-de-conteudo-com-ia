@@ -82,9 +82,9 @@ const oQueDeu = ({ aplicados, pulados }) => `<div class="o-que-deu" role="status
 function desenhar() {
   if (!aberto) return false;
   const c = aberto.cartao; acompanhar(sala.esperando());
-  $('#ver-estilo-titulo').textContent = c.tipo === 'video' ? `Estilo do vídeo “${nomeDoEstilo(c)}”` : nomeDoEstilo(c); pintar($('#ver-estilo-selo'), `${c.ultimo ? selo('Último') : ''}${c.tipo === 'guardado' ? selo('Guardado') : ''}`); $('#ver-estilo-dados').dataset.id = c.videoId || '';
+  $('#ver-estilo-titulo').textContent = c.tipo === 'video' ? `Estilo do vídeo “${nomeDoEstilo(c)}”` : nomeDoEstilo(c); pintar($('#ver-estilo-selo'), `${c.ultimo ? selo('Último') : ''}${c.tipo === 'guardado' ? selo('Guardado') : ''}`);
   mostrar(aberto);
-  const mudou = pintar($('#ver-estilo-dados'), resultado ? oQueDeu(resultado) : dados(aberto));
+  const mudou = pintar($('#ver-estilo-dados'), `<div data-id="${esc(c.videoId || '')}">${resultado ? oQueDeu(resultado) : dados(aberto)}</div>`);
   const outroPe = pintar($('#ver-estilo-pe'), `${erro ? `<p class="erro" role="alert">${esc(erro)}</p>` : ''}${resultado ? `<div>${botao('entendi', 'Entendi', { forte: true, classe: 'fim' })}</div>` : pe(aberto)}`);
   if (!fazendo) cuidarDoFoco(true); // the video that had it may be off the list
   return outroPe || mudou;

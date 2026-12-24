@@ -4,7 +4,7 @@ import { escolhidaDaPostagem, legendaInteira, opcoesDaPostagem } from '../lib/po
 import { SEQUENCIA, SEQUENCIA_CARROSSEL, ehCarrossel } from '../lib/ficha.mjs';
 import { api } from './api.js';
 import { agir } from './acoes.js';
-import { registrarCamada, aoAbrir, aoFechar } from './camadas.js';
+import { registrarCamada, aoAbrir, aoFechar, cuidarDoFoco } from './camadas.js';
 import { enderecoDaImagem, enderecoDoSlide, imagem, seloDoTipo } from './cartoes.js';
 import { linksDosPosts, quandoSai } from './publicar.js';
 import { numerosHtml } from './analise.js';
@@ -63,7 +63,7 @@ export function atualizarHistorico(estado) {
   if (!v) return fecharHistorico();
   aberto = v.id;
   $('#hist-conta').textContent = plural(videos.length, 'conteúdo', 'conteúdos');
-  pintar($('#hist-lista'), lista(videos)); $('#hist-dados').dataset.id = v.id; $('#hist-video').dataset.id = v.id; pintar($('#hist-dados'), dados(v)); tocar(v);
+  pintar($('#hist-lista'), lista(videos)); pintar($('#hist-dados'), `<div data-id="${esc(v.id)}">${dados(v)}</div>`); $('#hist-video').dataset.id = v.id; tocar(v); cuidarDoFoco();
 }
 export function abrirHistorico(id = null) {
   aberto = id; $('#historico').classList.add('aberta'); aoAbrir('historico'); atualizarHistorico(window.ESC.ultimoEstado);
