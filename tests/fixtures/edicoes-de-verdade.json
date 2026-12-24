@@ -1,0 +1,26 @@
+{
+  "oQueE": "Two real edits (24/12/2026), reduced to what changed: [seconds of work, etapa, progresso, passo] of edit/estado.json. ms: the whole edit, up to the preview. passos was always the six.",
+  "edicao1": { "gravacaoSeg": 30, "ms": 1801794, "linha": [
+    [0,null,null,null],
+    [9,"montando",0.02,null],
+    [454,"montando",0.2,"cortes"],
+    [568,"montando",0.28,"cortes"],
+    [703,"montando",0.38,"graficos"],
+    [1723,"montando",0.9,"conferencia"],
+    [1771,"revisao",1,"conferencia"],
+    [1783,"previa",null,null]
+  ] },
+  "edicao2": { "gravacaoSeg": 75, "ms": 1081971, "linha": [
+    [0,null,null,null],
+    [6,"montando",0.02,null],
+    [39,"montando",0.05,"transcricao"],
+    [120,"montando",0.12,"cortes"],
+    [243,"montando",0.2,"cortes"],
+    [285,"montando",0.28,"som"],
+    [441,"montando",0.4,"graficos"],
+    [796,"montando",0.6,"conferencia"],
+    [955,"montando",0.8,"conferencia"],
+    [1045,"revisao",1,"conferencia"],
+    [1063,"previa",null,null]
+  ] }
+}

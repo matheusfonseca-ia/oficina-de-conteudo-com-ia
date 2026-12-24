@@ -65,7 +65,7 @@ Cada sala abre numa janela grande: a lista fica na esquerda e o que você escolh
 
 No topo da sala **Edição** aparece o vídeo que está sendo editado, em que passo ele está (Transcrição, Cortes, Gráficos, Legendas, Som e Conferência) e quanto falta. Embaixo, três números: quantos vídeos você editou no mês, quantos estão na fila e quanto tempo cada um costuma levar.
 
-O tempo é um palpite. A Oficina mede quanto demoram as suas edições e aprende com elas, por isso a primeira não mostra quanto falta. Se passar do previsto, aparece "Está demorando mais que o costume", e a edição continua normalmente. Com o Codex ou o OpenCode, os passos podem não aparecer.
+O tempo é um palpite. A Oficina mede quanto demoram as suas edições e aprende com elas, por isso a primeira não mostra quanto falta. Ela conta com o tamanho da gravação e com o que a barra já andou. Se passar do previsto, aparece "Está demorando mais que o costume", e a edição continua normalmente. Com o Codex ou o OpenCode, os passos podem não aparecer.
 
 ## Carrosséis
 

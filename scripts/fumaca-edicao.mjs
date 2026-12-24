@@ -44,7 +44,7 @@ try {
   await p.waitForSelector(`${E} [data-pasta="${id}"]`); await ate(naTela('Mandar gravação'), 'com algo esperando, ainda dá pra mandar outra gravação'); await abrirNaSala(p, 'edicao', id);
   await p.waitForSelector(`${E} .estilo`); ok(await fortes() === '' && await visivel(p, acao('edicao', 'painel')), `esperando a escolha, os cartões vêm primeiro e Escolher do zero fica à vista (${await fortes()})`);
   const ultimo = async () => { await clicarNoEstilo(p, `${E} .estilo:has(.ultimo)`); await clicarNoEstilo(p, '#ver-estilo [data-ve="usar"]'); }; await ultimo(); await ate(naTela('Colocando os gráficos na tela'), 'começou: o Agora mostra a mensagem'); await captar(p, 'primeira');
-  ok(/3 automações pra loja/.test(await texto(agora)), 'e o nome do vídeo'); ok(await passos() === 'Transcrição:feito Cortes:feito Gráficos:agora Legendas:falta Conferência:falta', `os passos, com o atual marcado e sem o que o formato não usa (${await passos()})`);
+  ok(/3 automações pra loja/.test(await texto(agora)), 'e o nome do vídeo'); ok(await passos() === 'Transcrição:falta Cortes:falta Gráficos:agora Legendas:falta Conferência:falta', `os passos, com o atual marcado, sem o que o formato não usa e sem ✓ no que o motor não fez (${await passos()})`);
   ok(await p.locator(`${agora} .barra b`).getAttribute('style') === 'width:42%', 'e a barra'); ok(/Sua primeira edição medida: depois dela eu consigo estimar/.test(await texto(agora)), 'sem amostra, diz por que não mostra o tempo');
   ok(await daTv() === JSON.stringify({ titulo: '3 automações pra loja', linha: 'Colocando os gráficos na tela', progresso: 0.42, tempo: null }), `a TV da cena mostra o mesmo (${await daTv()})`);
 
@@ -52,13 +52,13 @@ try {
   await abrirNaSala(p, 'edicao', 'estilos'); await p.fill(`${E} [data-rascunho="estilo-link"]`, 'https://www.inst'); await p.evaluate(() => { document.querySelector('#sec-edicao [data-rascunho="estilo-link"]').dataset.eu = '1'; });
   andar({ passo: 'legendas', progresso: 0.6, mensagem: 'Colocando as legendas' }); await naTela('Colocando as legendas');
   ok(await p.evaluate(() => { const c = document.activeElement; return c.dataset.eu === '1' && c.value === 'https://www.inst'; }), 'a barra andou e o campo que você está digitando é o mesmo');
-  andar({ passo: 'cortes', progresso: 0.62, mensagem: 'Corrigindo um corte' }); await naTela('Corrigindo um corte'); ok(/Gráficos:feito Legendas:agora/.test(await passos()), 'o motor voltou um passo: a mensagem muda e as marcas ficam');
+  andar({ passo: 'graficos', progresso: 0.5, mensagem: 'Corrigindo um gráfico' }); await naTela('Corrigindo um gráfico'); ok(/Cortes:falta Gráficos:feito Legendas:agora/.test(await passos()), 'o motor voltou um passo: a mensagem muda e as marcas ficam');
   { const antes = await tv(); await p.waitForTimeout(3300); ok(await tv() === antes, 'duas leituras iguais não redesenham a TV'); }
 
   passo = 'com o tempo';
-  amostras(9 * 60e3, 8.5 * 60e3); await ate(naTela('Faltam uns 9 min'), 'com amostras, diz quanto falta'); ok(!/primeira edição/.test(await texto(agora)), 'e a frase da primeira edição some');
-  ok(JSON.parse(await daTv()).tempo === 'Faltam uns 9 min', 'a TV também'); ok(/9 min por vídeo/.test(await numeros()), `o tempo médio em palavras (${await numeros()})`);
-  amostras(1); await ate(naTela('Está demorando mais que o costume'), 'passou do estimado: diz que está demorando'); amostras(9 * 60e3, 8.5 * 60e3);
+  amostras(22 * 60e3, 22 * 60e3); await ate(naTela('Faltam uns 9 min'), 'com amostras, diz quanto falta: a parte que a barra ainda não andou, contando do ponto mais longe'); ok(!/primeira edição/.test(await texto(agora)), 'e a frase da primeira edição some');
+  ok(JSON.parse(await daTv()).tempo === 'Faltam uns 9 min', 'a TV também'); ok(/22 min por vídeo/.test(await numeros()), `o tempo médio em palavras (${await numeros()})`);
+  amostras(1); await ate(naTela('Está demorando mais que o costume'), 'passou do estimado: diz que está demorando'); amostras(22 * 60e3, 22 * 60e3);
 
   passo = 'vídeo e carrossel ao mesmo tempo';
   estiloPronto(app, 'Caderno'); render.esperar = 60_000; const slides = (await chamar('api/carrosseis', { de: 'tema', texto: 'Organizar a semana', objetivo: 'ensinar', chamada: { para: 'seguir' } })).id;

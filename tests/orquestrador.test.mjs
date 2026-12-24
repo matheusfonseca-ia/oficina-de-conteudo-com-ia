@@ -433,7 +433,7 @@ test('andamento de uma edição completa diz os passos, e o que já foi marcado 
   nova('a', 'editando'); o.acordar(); await respiro();
   assert.equal(sala.comando, 'ESCOLHAS_PRONTAS');
   sala.diz({}); assert.deepEqual(o.andamento('a'), { progresso: 0.5, mensagem: 'Cortando' });
-  sala.diz({ passo: 'legendas', passos: ['transcricao', 'cortes', 'graficos', 'legendas'] });
+  for (const passo of ['transcricao', 'cortes', 'graficos', 'legendas']) { sala.diz({ passo, passos: ['transcricao', 'cortes', 'graficos', 'legendas'] }); o.andamento('a'); }
   assert.deepEqual(marcas(o.andamento('a')), ['Transcrição:feito', 'Cortes:feito', 'Gráficos:feito', 'Legendas:agora']);
   // Back to fix a cut, and the list changes halfway: what was marked stays.
   sala.diz({ passo: 'cortes', passos: ['transcricao', 'cortes', 'som'], mensagem: 'Ajustando um corte' });
@@ -453,7 +453,7 @@ test('uma escrita sem passos vale a última lista dita pelo motor, sem marcar pa
   const passos = ['transcricao', 'cortes', 'legendas'], tres = ['Transcrição:feito', 'Cortes:feito', 'Legendas:agora'];
   // The list may come before the first step.
   sala.diz({ passos }); assert.equal(o.andamento('a').passos, undefined);
-  sala.diz({ passo: 'cortes' });
+  sala.diz({ passo: 'transcricao' }); o.andamento('a'); sala.diz({ passo: 'cortes' });
   assert.deepEqual(marcas(o.andamento('a')), ['Transcrição:feito', 'Cortes:agora', 'Legendas:falta']);
   sala.diz({ passo: 'legendas', passos }); assert.deepEqual(marcas(o.andamento('a')), tres);
   sala.diz({}); assert.deepEqual(marcas(o.andamento('a')), tres, 'sem passo nem passos');
@@ -470,6 +470,15 @@ test('preparar, ajuste, prévia e exportação mostram só a mensagem e a barra'
     sala.diz({ passo: 'cortes', passos: ['cortes'] });
     assert.deepEqual(o.andamento(id), { progresso: 0.5, mensagem: 'Cortando' }, comando);
     sala.soltar('chega'); await o.esperarOcioso();
+  }
+});
+
+test('o motor terminou e a prévia ainda não começou: a sala já diz que está montando, igual na prévia', async () => {
+  const sala = motorNaMao(); let soltar; const { store, o, nova } = montar({ edicao: sala.edicao, previa: async ({ pastaVideo }) => { await new Promise(r => { soltar = r; }); fs.writeFileSync(arqPrevia(pastaVideo), 'v'); }, postagem: async () => ({ legenda: 'L' }) });
+  for (const [id, extra] of [['a', {}], ['b', { revisao: 'legenda maior' }]]) {
+    store.salvar({ ...nova(id, 'editando'), ...extra }); o.acordar(); await respiro();
+    sala.diz({ etapa: 'revisao', progresso: 1, mensagem: 'Pronto pra você assistir', passo: 'conferencia' }); const antes = o.andamento(id);
+    assert.deepEqual(antes, { progresso: 0, mensagem: 'Montando a prévia pra você assistir' }); sala.soltar(); await respiro(); assert.deepEqual(o.andamento(id), antes); soltar(); await o.esperarOcioso();
   }
 });
 
@@ -568,9 +577,19 @@ test('tempo: o texto anda durante a edição e a prévia, sem ler o disco a cada
   const previa = o.runners.previa; o.runners.edicao = async () => { await espera(); return { estado: {}, sessao: 'S' }; }; o.runners.previa = async a => { await espera(); return previa(a); };
   o.evento('v', { tipo: 'escolhas-prontas' }); await respiro();
   const ler = fs.readFileSync; let leituras = 0; fs.readFileSync = (...a) => { leituras++; return ler(...a); };
-  try { assert.deepEqual(o.tempo('v'), { texto: 'Faltam uns 6 min' }); m.anda(2); assert.deepEqual(o.tempo('v'), { texto: 'Faltam uns 4 min' }); assert.equal(leituras, 0); } finally { fs.readFileSync = ler; }
-  soltar(); await respiro(); m.anda(1); assert.deepEqual(o.tempo('v'), { texto: 'Faltam uns 3 min' });
-  m.anda(9); assert.deepEqual(o.tempo('v'), { texto: 'Está demorando mais que o costume' }); soltar(); await o.esperarOcioso(); assert.equal(o.tempo('v'), null);
+  try { assert.deepEqual(o.tempo('v'), { texto: 'Faltam uns 10 min' }); m.anda(2); assert.deepEqual(o.tempo('v'), { texto: 'Faltam uns 9 min' }); assert.equal(leituras, 0); } finally { fs.readFileSync = ler; }
+  m.anda(9); assert.deepEqual(o.tempo('v'), { texto: 'Está demorando mais que o costume' });
+  soltar(); await respiro(); for (const min of [1, 9]) { m.anda(min); assert.deepEqual(o.tempo('v'), { texto: 'Falta menos de 1 min' }); } // the preview: it is almost there soltar(); await o.esperarOcioso(); assert.equal(o.tempo('v'), null);
+});
+
+test('tempo: segue a barra, só anda pra frente, e fechar no meio não perde nem a barra nem os passos', async () => {
+  const sala = motorNaMao(), m = comTempo({ edicao: sala.edicao }), diz = (progresso, passo) => { sala.diz({ progresso, passo }); return [marcas(o.andamento('v')).filter(x => !x.endsWith('falta')).join(' '), o.tempo('v').texto]; };
+  let o = m.abrir(); m.nova('v'); o.cronometro.feitas.edicao = [{ ms: 40 * MIN, gravacaoSeg: 60 }]; o.evento('v', { tipo: 'escolhas-prontas' }); await respiro();
+  assert.equal(o.tempo('v').texto, 'Faltam uns 40 min'); assert.deepEqual(diz(0.25, 'cortes'), ['Cortes:agora', 'Faltam uns 30 min']); m.anda(5); assert.deepEqual(diz(0.25, 'cortes'), ['Cortes:agora', 'Faltam uns 25 min']);
+  assert.deepEqual(diz(0.5, 'som'), ['Cortes:feito Som:agora', 'Faltam uns 20 min']); assert.deepEqual(diz(0.1, 'graficos'), ['Cortes:feito Gráficos:agora Som:feito', 'Faltam uns 20 min']); m.anda(10); // the bar went back: what it had reached counts
+  const parar = o.pararTudo(); sala.soltar('fechada'); await parar; m.anda(600);
+  o = m.abrir(); o.retomar(); await respiro(); assert.equal(o.tempo('v').texto, 'Faltam uns 10 min', 'before the engine says anything'); m.anda(2); assert.deepEqual(diz(0.4, 'graficos'), ['Cortes:feito Gráficos:agora Som:feito', 'Faltam uns 8 min']);
+  assert.deepEqual(diz(0.75, 'conferencia')[1], 'Faltam uns 10 min'); sala.diz({ progresso: 40 }); o.andamento('v'); assert.equal(o.tempo('v').texto, 'Faltam uns 10 min', 'a progress that is not one'); sala.soltar(); await o.esperarOcioso();
 });
 
 test('tempo: carrossel não é medido', async () => {
