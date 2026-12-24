@@ -6,7 +6,7 @@ import { agir } from './acoes.js';
 import { registrarCamada, aoAbrir, aoFechar, cuidarDoFoco } from './camadas.js';
 import { campo, selo } from './cartoes.js';
 import { cliqueSemQuerer, telaQueMuda } from './cliques.js';
-import { $, avisar, comeco, esc, guardarRascunhos, pintar, plural, preencherRascunho, primeiraFrase, rascunho, urlSegura } from './util.js';
+import { $, avisar, comeco, esc, guardarRascunhos, pintar, plural, preencherRascunho, rascunho, regraNaTela, urlSegura } from './util.js';
 
 // ---- what a card says, in the gallery and here ----
 export const comoFica = c => [c.formato?.nome || 'Do zero', comeco(c.visual?.nome)].filter(Boolean).join(' + ');
@@ -16,8 +16,8 @@ export const videoDo = c => (c.videoId && window.ESC.ultimoEstado?.videos.find(v
 export const amostra = c => `<span class="amostra" style="${Object.entries(c).map(([k, v]) => `--${esc(k)}:${esc(v)}`).join(';')}"><i></i><b></b><b></b></span>`;
 const NOME_COR = { fundo: 'Fundo', destaque: 'Destaque', texto: 'Texto', card: 'Cards' };
 const cores = c => (c ? `<div class="cores">${Object.entries(c).map(([k, v]) => `<span><i style="background:${esc(v)}"></i>${NOME_COR[k] || esc(k)}</span>`).join('')}</div>` : '');
-// What the edit receives is the whole rule; after its first sentence come the notes of the engine about that video (sizes, checks).
-const lista = texto => (texto ? `<ul>${texto.split('\n').filter(Boolean).map(x => `<li>${esc(primeiraFrase(x))}</li>`).join('')}</ul>` : '');
+// What the edit receives is the whole rule; after its first sentence come the notes of the engine about that video (sizes, checks). `dele`: the ones he wrote.
+const lista = (texto, dele = []) => (texto ? `<ul>${texto.split('\n').filter(Boolean).map(x => `<li>${esc(regraNaTela(x, dele.includes(x)))}</li>`).join('')}</ul>` : '');
 const semHttp = l => l.replace(/^https?:\/\/(www\.)?/i, '').replace(/\?.*$/, '');
 
 // Set by the room: `achar(id, video)` → the card as it is now; `guardado(id)` → what the bank knows about a saved style;
@@ -64,7 +64,7 @@ function dados({ cartao: c, video, fila }) {
   const escolher = fila && !c.motivo ? `<div class="em-qual"><h3>Usar em qual vídeo?</h3>${fila.map(daFila).join('')}</div>` : '';
   const veio = g?.link ? `<a href="${urlSegura(g.link) || '#'}" target="_blank" rel="noopener noreferrer">${esc(semHttp(g.link))}</a>` : g?.origem === 'referencia' ? 'Um arquivo que você mandou' : g && videoDo(c) ? `O seu vídeo ${nomeDele(videoDo(c))}` : '';
   const mexer = video ? '' : g ? botao('mudar', 'Mudar nome e regras') + botao('excluir', 'Excluir') : c.tipo === 'video' ? `<button data-ve="guardar" data-acao="salvar-estilo" data-foco="ve-guardar">Guardar com um nome</button>` : '';
-  return `${naoServe}${escolher}<dl>${campo('Formato', esc(c.formato?.nome || 'Do zero, sem formato pronto'))}${campo('Visual', esc(comeco(c.visual?.nome)))}${campo('Como fica', g?.origem === 'referencia' ? esc(g.resumo || '') : '')}${campo('Cores', cores(c.cores))}${campo('O que ele sempre faz', lista(c.regras))}${campo('De onde veio', veio)}${campo('Usado em', c.usos ? plural(c.usos, 'vídeo', 'vídeos') : '')}</dl>
+  return `${naoServe}${escolher}<dl>${campo('Formato', esc(c.formato?.nome || 'Do zero, sem formato pronto'))}${campo('Visual', esc(comeco(c.visual?.nome)))}${campo('Como fica', g?.origem === 'referencia' ? esc(g.resumo || '') : '')}${campo('Cores', cores(c.cores))}${campo('O que ele sempre faz', lista(c.regras, g?.regrasDele))}${campo('De onde veio', veio)}${campo('Usado em', c.usos ? plural(c.usos, 'vídeo', 'vídeos') : '')}</dl>
     ${c.tipo === 'ultima' ? '<div class="etapa explica">É a escolha que você fez no último vídeo: o mesmo formato, visual, música e efeitos.</div>' : ''}${(g?.avisos || []).map(a => `<div class="aviso-sala">${esc(a)}</div>`).join('')}
     ${mexer ? `<div class="acoes">${mexer}</div>` : ''}${c.tipo === 'video' && !c.ultimo ? botao('esconder', 'Não mostrar este', { classe: 'link' }) : ''}`;
 }

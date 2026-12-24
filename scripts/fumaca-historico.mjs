@@ -52,8 +52,8 @@ try {
   await ate(page.waitForSelector('#ver-estilo.aberta #ver-estilo-titulo:text-is("Meu jeito")'), 'o aviso leva até o estilo, na sala Edição');
   ok(!(await visivel('#historico')) && await visivel('#sec-edicao .nome-pasta:text-is("Estilos de vídeo")'), 'o histórico sai da frente');
   ok(/Legenda 10% maior/.test(await page.innerText('#ver-estilo-dados')), 'o estilo traz os ajustes de gosto pedidos no vídeo');
-  await page.click('#ver-estilo [data-ve="mudar"]'); await page.fill('#ver-estilo .mudanca textarea', 'Legenda bem grande\nSem música'); await page.click('#ver-estilo [data-ve="salvar"]');
-  await ate(page.waitForSelector('#ver-estilo li:has-text("Sem música")'), 'dá pra mudar as regras do estilo');
+  await page.click('#ver-estilo [data-ve="mudar"]'); await page.fill('#ver-estilo .mudanca textarea', 'Legenda bem grande\nSem música. Nem no final.'); await page.click('#ver-estilo [data-ve="salvar"]');
+  await ate(page.waitForSelector('#ver-estilo li:has-text("Sem música")'), 'dá pra mudar as regras do estilo'); ok(/Sem música\. Nem no final\./.test(await page.innerText('#ver-estilo-dados')), 'e a que o aluno escreveu aparece inteira');
   await page.keyboard.press('Escape'); ok(await page.locator('#sec-edicao .estilo').count() === 1 && /Meu jeito/.test(await page.innerText('#sec-edicao .estilo')), 'os dois vídeos com as mesmas escolhas são um cartão só, com o nome que você deu');
 
   passo = 'estilo de um link';

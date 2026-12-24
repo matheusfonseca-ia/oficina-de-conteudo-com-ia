@@ -214,3 +214,10 @@ test('excluir um estilo que herdou o visual espera o vídeo que está sendo edit
   // A look of the Máquina is nobody's: a video edited with it holds no style.
   video(m, 'p', 'concluido'); const p = await m.e.salvarDoVideo('p', 'P'); video(m, 'q', 'editando'); m.e.excluir(p.id); assert.equal(m.banco.estilo(p.id), null);
 });
+
+test('o banco lembra quais regras o dono escreveu, e não só a última que ele mexeu', () => {
+  const b = new BancoDeEstilos(tmp('regras')), regras = 'Corte a cada 2 s. Mede no áudio.\nLegenda com 2 palavras'; b.guardar({ id: 'a', nome: 'A', regras });
+  assert.equal(b.modificar('a', { nome: 'B' }).regrasDele, undefined, 'só o nome'); assert.deepEqual(b.modificar('a', { regras }).regrasDele, []);
+  assert.deepEqual(b.modificar('a', { regras: `${regras}\n- Sem música. Nunca.` }).regrasDele, ['Sem música. Nunca.']);
+  assert.deepEqual(b.modificar('a', { regras: 'Corte a cada 3 s. Mede no áudio.\nSem música. Nunca.' }).regrasDele, ['Corte a cada 3 s. Mede no áudio.', 'Sem música. Nunca.']);
+});

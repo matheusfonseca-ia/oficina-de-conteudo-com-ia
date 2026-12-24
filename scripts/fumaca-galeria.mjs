@@ -48,7 +48,7 @@ try {
 
   passo = 'ver um estilo';
   await abrirCartao('3 automações pra loja'); await ate(p.waitForFunction(() => { const v = document.querySelector('#ver-estilo-video video'); return v && !v.paused && v.currentTime > 0; }, null, { timeout: 5000 }), 'clicar no cartão toca o vídeo'); const texto = await p.innerText(`${J}-dados`);
-  ok(/Reels de Negócio/.test(texto) && /Pixelado/.test(texto) && /Legenda 10% maior\./.test(texto) && !/65 px/.test(texto) && await p.locator(`${J} .cores span`).count() === 3, 'e mostra formato, visual, cores e o que ele sempre faz, sem as notas técnicas'); ok(etapa(novo) === 'escolhas-edicao', 'ver não começa nada');
+  ok(/Reels de Negócio/.test(texto) && /Pixelado/.test(texto) && /Legenda 10% maior…/.test(texto) && !/65 px/.test(texto) && await p.locator(`${J} .cores span`).count() === 3, 'e mostra formato, visual, cores e o que ele sempre faz, sem as notas técnicas'); ok(etapa(novo) === 'escolhas-edicao', 'ver não começa nada');
   ok(!(await p.locator(ve('esconder')).count()), 'o Último não tem "Não mostrar este"'); ok(await p.locator(`${J} .forte`).allInnerTexts().then(l => l.join()) === 'Usar este estilo' && /Gravação nova/.test(await p.innerText(`${J}-pe`)), 'o botão forte é Usar este estilo, e diz em qual vídeo');
   await p.evaluate(() => { const v = document.querySelector('#ver-estilo-video video'); v.muted = true; v.loop = true; v.dataset.eu = '1'; window.__pausas = 0; v.addEventListener('pause', () => window.__pausas++); return v.play(); }); await p.waitForTimeout(3300);
   ok(await p.evaluate(() => { const v = document.querySelector('#ver-estilo-video video'); return v.dataset.eu === '1' && !v.paused && !window.__pausas; }), 'a tela se atualiza sem parar o vídeo');

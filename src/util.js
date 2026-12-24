@@ -15,6 +15,8 @@ export function primeiraFrase(texto) {
   }
   return t;
 }
+// A rule of a style, in one line: whole when the owner wrote it (`dele`); of the others only the first sentence, which says that something was left out.
+export function regraNaTela(regra, dele = false) { const r = String(regra ?? '').trim(), f = primeiraFrase(r); return dele || f === r ? r : /[^.]\.$/.test(f) ? `${f.slice(0, -1)}…` : `${f.replace(/…$/, '')} …`; }
 
 export const dois = n => String(n).padStart(2, '0');
 export const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
