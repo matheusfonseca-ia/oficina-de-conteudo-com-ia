@@ -4,7 +4,7 @@ import { api } from './api.js';
 import { coresDaSala, ROBOS } from './layout.js';
 import { $ } from './util.js';
 
-const ABRIR = 'Clique na sala pra abrir.'; // the boss is not a room: he says it his own way
+const ABRIR = 'Depois do guia, clique na sala pra abrir.'; // during it the camera is locked and a room does not open. The boss is not a room: he says it his own way
 export const PASSOS = [
   { sala: 'cerebro', nome: 'Chefe', titulo: 'Eu cuido de tudo por aqui', texto: 'Guardo o que você me contou e passo pra cada agente. É por isso que o roteiro sai com o seu jeito e a pesquisa procura o que combina com você.', voce: 'Clique em mim quando quiser mudar o seu perfil, as suas pastas ou ligar outros serviços.' },
   { sala: 'pesquisa', titulo: 'Eu acho as ideias', texto: 'Procuro o que já deu certo no seu assunto e transformo em ideias. Cada uma vem com a abertura, a referência e o motivo de ter funcionado, e pode virar vídeo, carrossel ou os dois.', voce: `${ABRIR} Escolha se a ideia vira vídeo ou carrossel, peça pra mudar ou recuse. As outras continuam guardadas na pasta.` },

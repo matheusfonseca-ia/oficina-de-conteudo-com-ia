@@ -165,5 +165,5 @@ export function iniciarEstilosDeCarrossel(secao) {
   campoDeArquivo('logo', { aceita: 'image/*', enviar: ([f]) => fazer(() => api.uploadLogo(f)) });
   campoDeArquivo('fotos', { aceita: 'image/*', varios: true, enviar: mandarFotos });
   // Enter in a colour: the browser only tells about the change when the field loses the focus.
-  s.el.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset?.corTexto !== undefined) { e.preventDefault(); e.target.dispatchEvent(new Event('change', { bubbles: true })); } });
+  s.el.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset?.corTexto !== undefined) { e.preventDefault(); if (e.target.value !== e.target.defaultValue) e.target.dispatchEvent(new Event('change', { bubbles: true })); } });
 }

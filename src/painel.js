@@ -215,7 +215,8 @@ export function iniciarPainel(ESC) {
   ligarCaminhos({ estiloDeCarrossel: abrirEstilosDeCarrossel, historico: abrirHistorico, previa: abrirPrevia, estilo: irProEstilo });
   $('#novidade').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
-    $(b.dataset.novidade === 'guia' ? '#ver-guia' : '#tenho-ideia').focus(); // the keyboard goes on from what stays there
+    // The keyboard goes on from what stays there. After "Entendi", from the column itself: no key acts on it, so the same one again opens nothing.
+    const segue = $(b.dataset.novidade === 'guia' ? '#ver-guia' : '#painel'); if (segue.tabIndex < 0) segue.tabIndex = -1; segue.focus({ preventScroll: true });
     novidadeVista = true; $('#novidade').hidden = true; api.post('/api/novidade').catch(err => console.warn('novidade:', err.message));
     if (b.dataset.novidade === 'guia') $('#ver-guia').click();
   });

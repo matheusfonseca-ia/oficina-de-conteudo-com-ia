@@ -98,6 +98,7 @@
   /* the invitation, until the first room opens; its tip points to the card */
   #convite { position: absolute; left: 0; top: 0; padding: 0; border: 0; background: none; pointer-events: auto; will-change: transform; }
   #convite span { position: relative; display: block; margin: 14px 0; padding: 10px 16px; border-radius: 10px; background: var(--ink); color: var(--cream); font-size: 14px; font-weight: 700; line-height: 1.4; white-space: nowrap; animation: acena 1.3s ease-in-out infinite alternate; }
+  @media (max-width: 899px) { #convite span { width: 132px; padding: 10px 12px; text-align: center; white-space: normal; text-wrap: balance; } }
   #convite span::after { content: ''; position: absolute; left: calc(50% + var(--seta, 0px)); top: -5px; width: 14px; height: 14px; margin-left: -7px; background: inherit; border-radius: 2px; transform: rotate(45deg); } #convite.acima span::after { top: auto; bottom: -5px; }
   @keyframes acena { to { transform: translateY(5px); } }
   /* next to the mouse, over a room */

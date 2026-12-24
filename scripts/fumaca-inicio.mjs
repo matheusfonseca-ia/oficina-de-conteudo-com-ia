@@ -49,7 +49,7 @@ try {
   ok(!(await visivel('#guia-fechar')), 'guia da primeira vez não tem Fechar');
   const focos = [], ensina = [];
   for (let i = 0; i < 7; i++) {
-    focos.push(await page.evaluate(() => window.ESC.focada())); ensina.push(/Clique na sala pra abrir/.test(await page.innerText('#guia-corpo')));
+    focos.push(await page.evaluate(() => window.ESC.focada())); ensina.push(/Depois do guia, clique na sala pra abrir\./.test(await page.innerText('#guia-corpo')));
     await page.keyboard.press('Escape'); await page.mouse.click(60, 60);
     if (!(await visivel('#guia'))) break;
     if (i < 6) await page.click('#guia-seguir');
@@ -169,8 +169,10 @@ try {
   await page.reload(); await page.waitForSelector('#lista .linha, #lista .grupo'); await page.waitForTimeout(400); ok(!(await visivel('#novidade')) && !(await visivel('#guia')), 'e não volta');
   passo = 'entendi';
   await page.setViewportSize({ width: 1440, height: 900 }); await chegar({ ...VIU, novidade: '0.8.0' }); await page.waitForSelector(oAviso, { state: 'visible' }); await page.screenshot({ path: captura('fumaca-novidade') });
-  await page.focus('#novidade button:text-is("Entendi")'); await page.keyboard.press('Enter'); ok(!(await visivel('#novidade')), 'Entendi fecha na hora');
-  ok(await page.evaluate(() => document.activeElement?.closest('#painel') !== null), 'e o teclado continua na coluna');
+  const janelas = () => page.locator('.janela.aberta, #sala.aberta, #guia:not([hidden])').count(), naColuna = () => page.evaluate(() => !!document.activeElement?.closest('#painel'));
+  await page.focus('#novidade button:text-is("Entendi")'); await page.keyboard.press('Enter'); ok(!(await visivel('#novidade')), 'Entendi fecha na hora'); ok(await naColuna(), 'e o teclado continua na coluna');
+  for (const tecla of ['Enter', 'Space']) { await page.keyboard.press(tecla); await page.waitForTimeout(150); } ok(await janelas() === 0 && await naColuna(), `apertar de novo não abre nada (${await janelas()} janelas)`);
+  await page.keyboard.press('Tab'); ok(await page.evaluate(() => document.activeElement?.id) === 'tenho-ideia', 'e o Tab segue pro primeiro botão da coluna');
   for (let i = 0; i < 100 && JSON.parse(fs.readFileSync(path.join(dados, 'inicio.json'), 'utf8')).novidade === '0.8.0'; i++) await page.waitForTimeout(50);
   await page.reload(); await page.waitForSelector('#lista .linha, #lista .grupo'); await page.waitForTimeout(400); ok(!(await visivel('#novidade')), 'Entendi também vale pra sempre');
   await page.click('#ver-guia'); for (let i = 0; i < 6; i++) { await page.click('#guia-seguir'); if (i === 2) { await page.waitForTimeout(500); await page.screenshot({ path: captura('fumaca-guia-edicao') }); } } await page.waitForTimeout(500); await page.screenshot({ path: captura('fumaca-guia-fim') });
