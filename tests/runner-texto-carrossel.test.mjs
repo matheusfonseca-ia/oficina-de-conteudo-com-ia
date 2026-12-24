@@ -400,3 +400,12 @@ test('trocar o visual de um carrossel com fatos confere nos dois sentidos; caiu 
   await assert.rejects(m.rodar(ficha, { desenhista }), /logged in/); assert.equal(m.cs.ler('c').visual, 'estilo'); const n = m.marcas().length; await m.rodar(ficha, { desenhista }); assert.deepEqual(m.marcas().slice(n), ['CONFERIR', 'CORRIGIR', 'REVISAR']); assert.equal(m.cs.ler('c').slides[1].campos.titulo, 'Certo');
   const s = noDisco(t, { ESCREVER: [{ slides: TWEETS }], CONVERTER: [{ slides: vindos(SEIS) }] }, { de: 'texto' }); await s.rodar(); await s.rodar({ ...s.ficha, trocaDeVisual: 'estilo' }, { desenhista }); assert.equal(s.marcas().includes('CONFERIR'), false, 'sem fatos não muda');
 });
+test('trocar o objetivo e contar outra história: as fotos do aluno, no slide ou nas opções, vão adiante e o arquivo fica', async t => {
+  const OUTRA = { achou: true, historia: 'Um sapateiro foi buscar o sapato.', fatos: ['A loja fechou.', 'Ele devia aluguel.', 'Foi buscar o sapato em casa.', 'A loja voltou.'].map((f, i) => umFato(`s${i}`, f)) };
+  for (const como of ['objetivo', 'historia']) {
+    const m = noDisco(t, { APURAR: [FATOS, OUTRA], ESCREVER: [{ slides: TWEETS }] }); await m.rodar(); const pasta = m.cs.pasta('c', 'imagens'), foto = (ref, x) => ({ arquivo: `foto-${x.repeat(12)}.png`, fotoId: ref, largura: 9, altura: 9 }); fs.mkdirSync(pasta, { recursive: true }); for (const x of 'abcd') fs.writeFileSync(path.join(pasta, `foto-${x.repeat(12)}.png`), x);
+    m.cs.guardar('c', c => { c.slides[1].imagem = foto('f1', 'a'); c.slides[1].opcoes = ['f1', 'f2', 'f9', 'web-aaaaaaaaaaaa']; c.deAntes = { f2: foto('f2', 'b') }; c.slides[5].imagem = foto('f3', 'c'); }); m.cs.guardarAntes('c', como, null); fs.rmSync(m.cs.pasta('c', 'antes.json'));
+    await m.rodar(como === 'historia' ? { ...m.ficha, outraHistoria: { dica: '', em: 5 } } : undefined); const c = m.cs.ler('c'), ids = c.slides.map(x => x.id); assert.deepEqual(c.candidatas, { [ids[1]]: ['f1', 'f2'], [ids[4]]: ['f3'] }, como); assert.deepEqual(c.soOpcoes, ['f1', 'f2', 'f3']); assert.deepEqual(Object.keys(c.deAntes).sort(), ['f1', 'f2', 'f3']);
+    m.cs.limpar('c'); assert.deepEqual(fs.readdirSync(pasta).sort(), ['foto-aaaaaaaaaaaa.png', 'foto-bbbbbbbbbbbb.png', 'foto-cccccccccccc.png']);
+  }
+});
