@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { escolherImagens, pedidoDaArte, pedidoDoOlhar, vaiEmPar, vaiSozinha } from '../lib/arte-do-tweet.mjs';
+import { escolherImagens, pedidoDaArte, pedidoDeNovo, pedidoDoOlhar, vaiEmPar, vaiSozinha } from '../lib/arte-do-tweet.mjs';
 import { limparSlide } from '../lib/carrossel.mjs';
 
 const W = 'web-aaaaaaaaaaaa';
@@ -16,11 +16,19 @@ test('em par, cada uma enche um quadro em pé: também se julga pelo quanto cres
   assert.equal(escolhe([W, 'web-bbbbbbbbbbbb']), 'b', 'a pequena sai, e a outra vai inteira'); assert.equal(escolhe(['web-bbbbbbbbbbbb', 'web-cccccccccccc']), 'bc'); assert.equal(escolhe([W], ['web-cccccccccccc']), 'c');
 });
 const arte = resto => pedidoDaArte({ slides: 'x', fotos: '', daWeb: ['- s1: web'], abrir: true, notas: null, atuais: [], aprendizados: '', ...resto });
-test('o pedido da arte: capa que mostra o que diz, par em que as duas têm a ver, e nada com cara de IA ou de banco de imagem', () => {
-  const p = arte(); for (const x of [/[Dd]o primeiro slide mostra o que o texto dele diz/, /as duas têm a ver com o texto daquele slide/, /feita por IA/, /banco de imagem/, /contradiz o texto/]) assert.match(p, x); assert.doesNotMatch(p, /coisa do próprio dono/);
-  const olhar = pedidoDoOlhar({ fotosDosSlides: 'x', slides: 'x', dele: [], tema: '', fatos: '', achados: [], pedido: null, daWeb: [], fotos: '' }); for (const x of [/feita por IA/, /contradiz o texto/]) assert.match(olhar, x);
+const olhar = resto => pedidoDoOlhar({ fotosDosSlides: 'x', slides: 'x', dele: [], tema: '', fatos: '', achados: [], pedido: null, daWeb: ['- s1: web'], fotos: '', ...resto });
+test('o pedido da arte: a capa escolhe antes, entre todas; foto comum da própria coisa serve, a que engana não', () => {
+  const p = arte(); for (const x of [/primeiro slide sempre ganha imagem[^\n]*antes dos outros[^\n]*a pessoa, a coisa ou o lugar da história/, /qualquer uma pode ir em qualquer slide/, /as duas têm a ver com o texto daquele slide/, /feita por IA/, /contradiz o texto/]) assert.match(p, x); assert.doesNotMatch(p, /coisa do próprio dono|só serve no slide em que está listada/);
+  for (const x of [p, olhar(), pedidoDeNovo({ capa: true, quais: ['s1'], slides: 'x', fatos: '', fotos: '', daWeb: ['- s1: web'], motivos: [] })]) for (const y of [/até de banco de imagens, serve quando mostra a própria coisa/, /outra pessoa no lugar da personagem/, /outra língua/, /assinatura/, /Tamanho não é motivo/]) assert.match(x, y);
+  assert.doesNotMatch(arte({ notas: [{ slide: 's2', nota: 'x' }] }), /antes dos outros/, 'num pedido, só o slide pedido');
 });
-test('slide com coisa do próprio dono: só foto dele', () => { const p = arte({ doDono: { s8: 'o kit' } }); assert.match(p, /## Slides que mostram coisa do próprio dono\n- s8: o kit\n[^#]*só foto dele/); });
+test('o olhar: capa sem imagem é problema e vem com a troca; num pedido por escrito, não se fala disso', () => {
+  const p = olhar(); for (const x of [/primeiro slide sem imagem/, /mesmo que ela esteja em outro slide/, /Antes de tirar uma imagem, procure outra/]) assert.match(p, x); assert.doesNotMatch(p, /só serve no slide/); const q = olhar({ pedido: 'tira a imagem da capa' }); assert.doesNotMatch(q, /primeiro slide sem imagem|mesmo que ela esteja em outro/);
+});
+test('slide com coisa do próprio dono: só foto dele, menos na capa, que aceita o mesmo objeto comum', () => {
+  const p = arte({ doDono: { s8: 'o kit' }, capa: 's1' }); assert.match(p, /## Slides que mostram coisa do próprio dono\n- s8: o kit\n[^#]*só foto dele/); assert.doesNotMatch(p, /objeto igual/);
+  const q = arte({ doDono: { s1: 'a sacola' }, capa: 's1' }); assert.match(q, /No primeiro slide[^#]*objeto igual[^#]*nunca de pessoa/); assert.doesNotMatch(q, /deixe sem/);
+});
 test('o lembrete de foto fica no Tweet e não existe nos outros slides', () => {
   assert.equal(limparSlide({ tipo: 'tweet', campos: { texto: 'a' }, fotoSua: 'o kit' }, 's1').fotoSua, 'o kit'); assert.equal('fotoSua' in limparSlide({ tipo: 'tweet', campos: { texto: 'a' }, fotoSua: 7 }, 's1'), false); assert.equal('fotoSua' in limparSlide({ tipo: 'frase', campos: { frase: 'a' }, fotoSua: 'o kit' }, 's1'), false);
 });
