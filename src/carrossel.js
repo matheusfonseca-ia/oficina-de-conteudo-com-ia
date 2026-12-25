@@ -4,7 +4,7 @@
 // two pictures (src/imagens-do-slide.js), the story behind it and its warnings (src/de-onde-veio.js); what is seldom used is folded (`dobra`).
 import { api } from './api.js';
 import { botaoDeArquivo } from './arquivo.js';
-import { CHAMADAS, MAX_SLIDES, MIN_SLIDES, OBJETIVOS, TIPOS, VISUAIS, letras, tipoDe } from '../lib/carrossel.mjs';
+import { CHAMADAS, limparCampos, MAX_SLIDES, MIN_SLIDES, OBJETIVOS, TIPOS, VISUAIS, letras, tipoDe } from '../lib/carrossel.mjs';
 import { mudandoSlides } from '../lib/esperando.mjs';
 import { ehCarrossel, podeDesfazer } from '../lib/ficha.mjs';
 import { letrasDoTweet, limparTweet } from '../lib/tweet.mjs';
@@ -17,18 +17,23 @@ import { cliqueNasImagens, enviarNasImagens, enviandoImagem, guardarPonto, image
 import { alternarNegrito, estaEmNegrito } from './negrito.js';
 import { perguntarCarrossel } from './novo-carrossel.js';
 import { perfilGuardado, temFoto } from './perfil-do-tweet.js';
-import { avisar, comeco, esc, esquecer, plural, rascunho, temRascunho } from './util.js';
+import { avisar, comeco, copiar, esc, esquecer, plural, rascunho, tambemGuarda, temRascunho } from './util.js';
 
 const ESPERA_DA_DIGITACAO = 600, NOVA_TENTATIVA = 3000;
 const cada = id => `/api/carrosseis/${encodeURIComponent(id)}`;
 let s = null, dados = null, lidoEm = null, lendo = false, falhou = null; // `dados`: what the server says about the open carousel
 let alcance = 'slide';
-const dobras = new Set(), lidos = new Map(); // the folded parts that are open; carousel → the message of the Oficina he said he has read
-const naTela = new Map(), ultimas = new Map(), digitados = new Map(); // carousel → slide · slide → last picture seen · field → text not saved yet
-const naoFoi = new Set(); // the fields whose text the server refused and that nobody is sending any more: only this page has it
+const dobras = new Set(), lidos = new Set(); // the folded parts that are open; the messages of the Oficina he said he has read (doRecado)
+const naTela = new Map(), ultimas = new Map(); // carousel → slide · slide → last picture seen
+// Field → { id, slide, campo, lista, valor }, a text that only this page has. `digitados`: on its way to the server. `naoFoi`: the carousel left the approval
+// before it got there; it goes back to the way when the carousel is back. Both hold the approval, whatever the slide on the screen is.
+const digitados = new Map(), naoFoi = new Map();
+const semLugar = new Map(); // carousel → field → the text whose slide (or field) is gone, for her to copy
+tambemGuarda(() => semLugar.size > 0);
 let relogio = null, salvando = null;
 
-export const travado = v => ehCarrossel(v) && (dados?.id !== v.id || dados.pendente || !!dados.erro || digitados.size > 0 || !!salvando || imagemOcupada());
+const soAqui = id => [digitados, naoFoi].some(l => [...l.values()].some(d => d.id === id));
+export const travado = v => ehCarrossel(v) && (dados?.id !== v.id || dados.pendente || !!dados.erro || soAqui(v.id) || !!salvando || imagemOcupada());
 export const imagensFalharam = v => dados?.id === v.id && !!dados.erro; // "Tentar de novo" is what there is to do
 const slideAtual = () => dados?.slides.find(x => x.id === naTela.get(dados.id)) || dados?.slides[0];
 const ehTweet = () => dados?.visual === 'tweet';
@@ -60,13 +65,14 @@ function textoNoCampo(x) { const k = chaveDo(x.id, 'texto'); if (!noCampo.has(k)
 // What she typed is kept, or is not worth any more: from here on the field shows what the server has.
 const soltarCampo = k => { esquecer(k); noCampo.delete(k); naoFoi.delete(k); };
 // The HTML of the field may be the same as before with another text in it (typed, saved and then undone), so its text is looked at after every drawing:
-// what is on the screen is what is kept. A text that could not be kept goes to the server again before anything can be approved; one that already
-// was, and is another there now, was changed somewhere else (a second tab, the phone): sending it back would never end between the two pages.
+// what is on the screen is what is kept, or on its way there. A text that already was kept, and is another there now, was changed somewhere else (a
+// second tab, the phone): sending it back would never end between the two pages.
+const noTexto = v => (Array.isArray(v) ? v.join('\n') : v), proServidor = (lista, valor) => (lista ? valor.split('\n') : valor);
 function conferirCampo(c) {
-  const x = dados.slides.find(y => y.id === c.dataset.doSlide), k = c.dataset.rascunho; if (!x || k !== chaveDo(x.id, 'texto') || digitados.has(k) || salvando) return;
-  if (temRascunho(k)) { if (limparTweet(c.value) === x.campos.texto) return void naoFoi.delete(k); if (naoFoi.has(k)) return digitou(c); soltarCampo(k); }
-  if (c.value === x.campos.texto) return;
-  const { selectionStart: a, selectionEnd: b } = c, comFoco = document.activeElement === c; c.value = x.campos.texto; if (comFoco) c.setSelectionRange(a, b);
+  const { rascunho: k, campoSlide: campo } = c.dataset, x = dados.slides.find(y => y.id === c.dataset.doSlide); if (!x || k !== chaveDo(x.id, campo) || x.campos[campo] === undefined || digitados.has(k) || naoFoi.has(k) || salvando) return;
+  const guardado = noTexto(x.campos[campo]); if (temRascunho(k)) { if (noTexto(limparCampos(x.tipo, { [campo]: proServidor(Array.isArray(x.campos[campo]), c.value) })[campo]) === guardado) return; soltarCampo(k); }
+  if (c.value === guardado) return;
+  const { selectionStart: a, selectionEnd: b } = c, comFoco = document.activeElement === c; c.value = guardado; if (comFoco) c.setSelectionRange(a, b);
 }
 // One text, with its paragraphs. The ** stay in it: what is between them is bold on the slide.
 const textoDoTweet = x => `<div class="campo-do-slide do-tweet-inteiro"><div class="ferramentas-do-texto"><button data-slide-acao="negrito" aria-pressed="false" title="Negrito (${ATALHO})"><b>Negrito</b></button><i class="conta-letras" data-max="${x.limites.texto}" data-tweet></i></div>
@@ -103,7 +109,8 @@ function doConjunto(v) {
     ${linha('Visual', linhaDoVisual())}${linha('Objetivo', doObjetivo())}</div>`;
 }
 // What the server has to say about the whole Tweet, with the way to what it talks about.
-const recadosAbertos = () => (dados.recado && lidos.get(dados.id) !== dados.recado ? recadosDeAgora(dados) : []);
+// The same words, said again, are news (`ditos`: when each one was last said). The ones he has read do not come back because another one came.
+const doRecado = t => `${dados.id}/${dados.ditos?.[t] ?? 0}/${t}`, recadosAbertos = () => recadosDeAgora(dados).filter(t => !lidos.has(doRecado(t)));
 function botoesDoRecado(t, i) {
   const n = Number(/ponha no slide (\d+)/.exec(t)?.[1]), alvo = n && dados.slides[n - 1];
   return [dados.podeContarOutra && /Contar outra história|qual história você quer|pesquisa de outra história/.test(t) && `<button data-slide-acao="outra-historia" data-foco="recado-historia-${i}">Contar outra história</button>`,
@@ -122,26 +129,30 @@ export function oQueAnda(v) {
     : v.trocaDeVisual ? `Passando pro visual ${VISUAIS[v.trocaDeVisual]}. Costuma levar de 5 a 8 minutos, e até lá os slides daqui ficam como estão.` : '';
   return t ? `<div class="etapa andando">${esc(t)}</div>` : '';
 }
+// The slide she was writing in is gone, taken out in another page: what she wrote has nowhere to go, and it is said once, with the text.
+function textoSemLugar() {
+  const l = [...(semLugar.get(dados?.id)?.values() || [])]; if (!l.length) return '';
+  return `<div class="recado-geral sem-lugar" role="alert"><span>${l.length > 1 ? 'Os slides em que você escreveu foram tirados ou mudaram em outra página, e estes textos não foram guardados.' : 'O slide em que você escreveu foi tirado ou mudou em outra página, e este texto não foi guardado.'} Copie, se ainda precisar.</span><blockquote>${l.map(t => esc(t)).join('\n\n')}</blockquote><div class="acoes"><button data-slide-acao="copiar-sem-lugar">Copiar o texto</button><button data-slide-acao="fechar-sem-lugar">Fechar</button></div></div>`;
+}
 // → { geral, slides, textos }: what is about all of it, over the two sides. `mexer`: the carousel waits for the approval. Without it the slides are only to be seen.
 export function doCarrossel(secao, v, mexer) {
-  s = secao; const so = slides => ({ slides, textos: '' });
+  s = secao; const so = slides => ({ geral: dados?.id === v.id ? textoSemLugar() : '', slides, textos: '' });
   if (dados?.id !== v.id) return so(falhou === v.id ? '<div class="ficha"><div class="erro">Não consegui abrir os slides.</div><div class="acoes"><button data-slide-acao="abrir-de-novo">Tentar de novo</button></div></div>' : '<div class="ficha"><div class="trabalho">Abrindo os slides…</div></div>');
   if (!dados.slides.length) return so('');
   const x = slideAtual(), i = dados.slides.indexOf(x);
   const recado = dados.recado && mexer && !ehTweet() ? `<div class="aviso-sala">${esc(dados.recado)}${dados.recadoDoEstilo ? `<div class="acoes"><button data-acao="estilo-de-carrossel" data-estilo="${esc(dados.estilo?.id || '')}">Mudar o estilo</button></div>` : ''}</div>` : '';
   const erro = dados.erro && mexer ? `<div class="ficha"><div class="erro">${esc(dados.erro)}</div><div class="acoes"><button class="forte" data-acao="refazer-imagens">Tentar de novo</button></div></div>` : '';
-  if (!mexer) lidos.delete(v.id); // the room is at it: what it says after that is news, even in the same words
   if (!mexer) return so(`<div class="slides-do-post${ehTweet() ? ' de-tweet' : ''}">${mostrador(v, x, i)}${tira(v, x)}${v.etapa === 'aprovacao-pacote' || mudandoSlides(v) || v.etapa === 'postagem' ? '' : '<div class="acoes"><button data-acao="baixar-slides">Baixar os slides</button></div>'}</div>`);
   const slides = `<div class="slides-do-post${ehTweet() ? ' de-tweet' : ''}">${mostrador(v, x, i, ehTweet() ? '' : undefined)}${tira(v, x)}</div><div class="ficha"><h3>Este slide</h3>${ordemDo(x, i)}</div>${doConjunto(v)}`, veio = deOndeVeio(dados, dobras.has('veio'));
   // In a Tweet the warnings are next to the text they are about: over the picture they would move the arrows from under the mouse of who goes through the slides.
-  if (ehTweet()) return { geral: recadoDoTweet(), slides, textos: `${erro}<div class="ficha do-texto"><div data-parte="avisos">${avisosDo(x)}</div><h3>Texto do slide ${i + 1}</h3><div data-parte="campo">${textoDoTweet(x)}</div><div data-parte="tarefa">${tarefaDe(dados)?.slide === x.id ? daTarefa(dados) : ''}${fotoSua(x)}</div><div data-parte="imagens">${imagensDoTweet(x)}</div></div><div data-parte="veio">${veio}</div>` };
-  return { slides, textos: `${recado}${erro}<div class="ficha"><h3>${i ? `Textos do slide ${i + 1}` : 'Textos da capa'}</h3>${camposDo(x)}${imagemDoEstilo(x)}</div>${veio}` };
+  if (ehTweet()) return { geral: textoSemLugar() + recadoDoTweet(), slides, textos: `${erro}<div class="ficha do-texto"><div data-parte="avisos">${avisosDo(x)}</div><h3>Texto do slide ${i + 1}</h3><div data-parte="campo">${textoDoTweet(x)}</div><div data-parte="tarefa">${tarefaDe(dados)?.slide === x.id ? daTarefa(dados) : ''}${fotoSua(x)}</div><div data-parte="imagens">${imagensDoTweet(x)}</div></div><div data-parte="veio">${veio}</div>` };
+  return { geral: textoSemLugar(), slides, textos: `${recado}${erro}<div class="ficha"><h3>${i ? `Textos do slide ${i + 1}` : 'Textos da capa'}</h3>${camposDo(x)}${imagemDoEstilo(x)}</div>${veio}` };
 }
 export function avisosDosSlides() { const n = (dados?.slides || []).filter(x => x.avisos.length).length; return n ? `<div class="etapa explica">${plural(n, 'slide tem um aviso', 'slides têm aviso')} em amarelo. Dá pra aprovar assim mesmo.</div>` : ''; }
 // After every drawing: what is locked and the count of letters do not go into the HTML that the section compares.
 export function pintarCarrossel(el, v) {
   if (!v || !ehCarrossel(v)) return;
-  const doTweet = el.querySelector('.do-tweet-inteiro textarea'); if (doTweet && dados?.id === v.id) conferirCampo(doTweet);
+  if (dados?.id === v.id) { if (voltarPraFila()) salvarTextos(); for (const c of el.querySelectorAll('[data-campo-slide]')) conferirCampo(c); }
   const t = travado(v); for (const b of el.querySelectorAll('[data-trava]')) { b.disabled = t; b.title = t ? 'Espere a imagem nova dos slides ficar pronta' : ''; }
   for (const c of el.querySelectorAll('[data-campo-slide]')) contar(c);
   pintarPonto(el); pintarNegrito();
@@ -172,23 +183,32 @@ export async function atualizarCarrossel(estado, id) {
 // ---- texts ----
 const travar = () => { for (const b of s.el.querySelectorAll('[data-trava]')) b.disabled = true; };
 function digitou(c) {
-  naoFoi.delete(c.dataset.rascunho); digitados.set(c.dataset.rascunho, { id: dados.id, slide: c.dataset.doSlide, campo: c.dataset.campoSlide, valor: c.value }); contar(c); travar();
+  naoFoi.delete(c.dataset.rascunho); digitados.set(c.dataset.rascunho, { id: dados.id, slide: c.dataset.doSlide, campo: c.dataset.campoSlide, lista: !!tipoDe(dados.slides.find(x => x.id === c.dataset.doSlide)?.tipo)?.campos[c.dataset.campoSlide]?.lista, valor: c.value }); contar(c); travar();
   clearTimeout(relogio); relogio = setTimeout(salvarTextos, ESPERA_DA_DIGITACAO);
 }
+const naAprovacao = id => window.ESC.ultimoEstado?.videos.find(x => x.id === id)?.etapa === 'aprovacao-pacote';
+// What could not be kept goes to the server again as soon as its carousel is back, whatever the slide on the screen is. → was there any?
+function voltarPraFila() { const l = [...naoFoi].filter(([, d]) => naAprovacao(d.id)); for (const [k, d] of l) { naoFoi.delete(k); if (!digitados.has(k)) digitados.set(k, d); } return l.length > 0; }
 // Saves what was typed. One sending at a time; what is typed meanwhile goes in the next one.
 export function salvarTextos() {
-  clearTimeout(relogio);
+  clearTimeout(relogio); voltarPraFila();
   return (salvando ||= (async () => {
-    while (digitados.size) {
-      const lote = [...digitados.entries()], porSlide = new Map();
-      for (const [, d] of lote) { const k = `${d.id}/${d.slide}`; if (!porSlide.has(k)) porSlide.set(k, { ...d, campos: {} }); const { tipo } = dados.slides.find(x => x.id === d.slide) || {}; porSlide.get(k).campos[d.campo] = tipoDe(tipo)?.campos[d.campo]?.lista ? d.valor.split('\n') : d.valor; }
-      for (const d of porSlide.values()) receber(await api.post(`${cada(d.id)}/mudar`, { tipo: 'texto', slide: d.slide, campos: d.campos }));
-      for (const [k, d] of lote) if (digitados.get(k) === d) { digitados.delete(k); if (document.activeElement?.dataset?.rascunho !== k) soltarCampo(k); } // in the field, what was typed rules (a space at the end)
+    const falhou = new Map(); let proximo, perdeu = false; // `falhou`: of this time, text → why. The others still go
+    while ((proximo = [...digitados].find(([, d]) => !falhou.has(d)))) {
+      const [k, d] = proximo;
+      try {
+        const r = await api.post(`${cada(d.id)}/mudar`, { tipo: 'texto', slide: d.slide, campos: { [d.campo]: proServidor(d.lista, d.valor) } }); if (dados?.id === d.id) receber(r);
+        if (digitados.get(k) === d) { digitados.delete(k); if (document.activeElement?.dataset?.rascunho !== k) soltarCampo(k); } // in the field, what was typed rules (a space at the end)
+      } catch (e) {
+        // The slide, or the field, is not there any more: trying again would never work.
+        if (e.status === 404) { const { id, valor } = digitados.get(k) || d; perdeu = true; digitados.delete(k); soltarCampo(k); if (valor.trim()) semLugar.set(id, new Map(semLugar.get(id)).set(k, valor)); }
+        else if (naAprovacao(d.id)) falhou.set(d, e.message);
+        else if (digitados.get(k) === d) { digitados.delete(k); naoFoi.set(k, d); avisar('Seu último texto ainda não foi guardado, porque o carrossel saiu da aprovação. Se ele voltar pra lá, a Oficina guarda.'); }
+      }
     }
-  })().catch(e => {
-    avisar(e.message); const v = window.ESC.ultimoEstado?.videos.find(x => x.id === dados?.id);
-    if (v?.etapa === 'aprovacao-pacote') relogio = setTimeout(salvarTextos, NOVA_TENTATIVA); else { for (const k of digitados.keys()) naoFoi.add(k); digitados.clear(); }
-  }).finally(() => { salvando = null; s?.desenhar(); }));
+    if (perdeu) await ler(dados.id).catch(() => {}); // the slides of now
+    if (falhou.size) { avisar([...falhou.values()][0]); relogio = setTimeout(salvarTextos, NOVA_TENTATIVA); }
+  })().finally(() => { salvando = null; s?.desenhar(); }));
 }
 // ---- bold ----
 const campoDoTweet = () => s?.el.querySelector('.do-tweet-inteiro textarea');
@@ -202,12 +222,12 @@ function negritar() {
   if (!document.execCommand(novo ? 'insertText' : 'delete', false, novo) || c.value !== r.texto) { c.value = r.texto; c.dispatchEvent(new Event('input', { bubbles: true })); }
   c.setSelectionRange(r.de, r.ate); pintarNegrito();
 }
-function esquecerTextos() { digitados.clear(); for (const x of dados?.slides || []) for (const k of Object.keys(tipoDe(x.tipo).campos)) soltarCampo(chaveDo(x.id, k)); }
+function esquecerTextos() { for (const l of [digitados, naoFoi]) for (const [k, d] of l) if (d.id === dados?.id) { l.delete(k); soltarCampo(k); } for (const x of dados?.slides || []) for (const k of Object.keys(tipoDe(x.tipo).campos)) soltarCampo(chaveDo(x.id, k)); }
 
 // ---- clicks ----
 // What was typed goes first; then the change, and the screen shows it right away.
 // What was typed in this carousel is kept before anything takes it out of the approval.
-export async function guardarDigitado(id) { if (dados?.id !== id) return; await salvarTextos(); await guardarPonto(); if (digitados.size) throw new Error('O último texto ainda não foi guardado. Tente de novo.'); }
+export async function guardarDigitado(id) { if (dados?.id !== id) return; await salvarTextos(); await guardarPonto(); if ([...digitados.values()].some(d => d.id === id)) throw new Error('O último texto ainda não foi guardado. Tente de novo.'); }
 const fazer = (fn, b = null) => s.fazer(async () => { await guardarDigitado(dados?.id); await fn(); }, b);
 const mudar = (corpo, b) => fazer(async () => { receber(await api.post(`${cada(dados.id)}/mudar`, corpo)); }, b);
 const irProSlide = id => { naTela.set(dados.id, id); s.desenhar(); s.el.querySelector('.rolagem').scrollTop = 0; };
@@ -216,7 +236,8 @@ const CLIQUES = {
   negrito: negritar, 'dispensar-foto': (b, x) => mudar({ tipo: 'dispensar-foto', slide: x.id }, b),
   // The new slide opens with the same button under the mouse: the second click of a double one is not another slide.
   novo: async (b, x) => { if (criando || segueNoMesmoPonto()) return; criando = true; const tinha = new Set(dados.slides.map(y => y.id)); try { if (!await mudar({ tipo: 'novo', depois: x.id }, b)) return; } finally { criando = false; } const novo = dados.slides.find(y => !tinha.has(y.id)); if (novo) irProSlide(novo.id); campoDoTweet()?.focus(); },
-  'li-o-recado': () => { lidos.set(dados.id, dados.recado); s.desenhar(); },
+  'li-o-recado': () => { for (const t of recadosAbertos()) lidos.add(doRecado(t)); s.desenhar(); },
+  'copiar-sem-lugar': async b => { try { await copiar([...semLugar.get(dados.id).values()].join('\n\n')); avisar('Texto copiado.'); } catch (e) { avisar(e.message); } }, 'fechar-sem-lugar': () => { semLugar.delete(dados.id); s.desenhar(); },
   'ver-veio': () => { dobras.add('veio'); s.desenhar(); const d = s.el.querySelector('[data-dobra="veio"]'); d?.scrollIntoView({ block: 'start' }); d?.querySelector('summary').focus({ preventScroll: true }); },
   'outra-historia': async b => { const { id } = dados, chave = `dica-${id}`;
     await conferir({ quem: b, titulo: 'Contar outra história', corpo: '<p>A Oficina procura outro caso real, sem repetir o de agora, e refaz o texto, as imagens e as legendas.</p><p><b>Usa o Claude e costuma levar uns 10 minutos.</b> Dá pra desfazer.</p>', botao: 'Contar outra história', desiste: 'Deixar como está',
@@ -231,7 +252,7 @@ const CLIQUES = {
   pedir: (b, x) => { const chave = `pedido-${dados.id}`, texto = rascunho(chave).trim(); if (!texto) return avisar('Escreva o que mudar nos slides.');
     fazer(async () => { receber(await api.post(`${cada(dados.id)}/pedir`, { texto, ...(alcance === 'slide' ? { slides: [x.id] } : {}) })); esquecerTextos(); esquecer(chave); s.modificando.delete(`slides-${dados.id}`); }, b); },
   objetivo: async () => { const { id, objetivo, chamada } = dados;
-    await perguntarCarrossel({ chave: id, comVisual: false, titulo: 'Trocar o objetivo ou a chamada', sobre: 'Usa o Claude: refaz os textos, as imagens e as legendas. Dá pra desfazer.', objetivo, chamada, botao: 'Refazer o carrossel', enviar: async pedido => { await salvarTextos(); receber(await api.post(`${cada(id)}/objetivo`, pedido)); esquecerTextos(); } }); await window.ESC.lerEstado(); },
+    await perguntarCarrossel({ chave: id, comVisual: false, titulo: 'Trocar o objetivo ou a chamada', sobre: 'Usa o Claude: refaz os textos, as imagens e as legendas. Dá pra desfazer.', objetivo, chamada, botao: 'Refazer o carrossel', enviar: async pedido => { await guardarDigitado(id); receber(await api.post(`${cada(id)}/objetivo`, pedido)); esquecerTextos(); } }); await window.ESC.lerEstado(); },
 };
 // true: the click was from here.
 export function cliqueNoCarrossel(d, b) {

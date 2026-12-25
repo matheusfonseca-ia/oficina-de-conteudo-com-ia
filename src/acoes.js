@@ -11,18 +11,11 @@ import { perguntarCarrossel } from './novo-carrossel.js';
 import { perfilGuardado } from './perfil-do-tweet.js';
 import { pedidoDePublicacao } from './publicar.js';
 import { escolhidaDaPostagem, legendaInteira, opcoesDaPostagem } from '../lib/postagem.mjs';
-import { $, avisar, comeco, esquecer } from './util.js';
+import { $, avisar, comeco, copiar, esquecer } from './util.js';
 
 const ir = {}; // where the other places open: set by the panel, which knows them all
 export const ligarCaminhos = caminhos => Object.assign(ir, caminhos);
 
-// The clipboard only answers while the page has the focus; the old way works for the rest.
-async function copiar(texto) {
-  try { await navigator.clipboard.writeText(texto); return; } catch {}
-  const t = document.createElement('textarea'); t.value = texto; t.style.cssText = 'position:fixed;opacity:0'; (document.querySelector('.janela.aberta') || document.body).append(t);
-  t.select(); const deu = document.execCommand('copy'); t.remove();
-  if (!deu) throw new Error('O navegador não deixou copiar. Selecione o texto e copie na mão.');
-}
 export async function copiarLegenda(btn, opcao) {
   await copiar(legendaInteira(opcao));
   const texto = btn.textContent; btn.textContent = 'Copiada!'; setTimeout(() => { if (btn.isConnected) btn.textContent = texto; }, 1600);

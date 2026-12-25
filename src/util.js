@@ -116,6 +116,14 @@ export async function comAviso(nome, fn) {
   try { return await fn(); } finally { el.hidden = true; }
 }
 
+// The clipboard only answers while the page has the focus; the old way works for the rest.
+export async function copiar(texto) {
+  try { await navigator.clipboard.writeText(texto); return; } catch {}
+  const t = document.createElement('textarea'); t.value = texto; t.style.cssText = 'position:fixed;opacity:0'; (document.querySelector('.janela.aberta') || document.body).append(t);
+  t.select(); const deu = document.execCommand('copy'); t.remove();
+  if (!deu) throw new Error('O navegador não deixou copiar. Selecione o texto e copie na mão.');
+}
+
 // A short notice at the bottom of the screen, with an optional button.
 let sumir;
 // `de`: what it is about; opening that takes the notice out of the way.
