@@ -1,16 +1,16 @@
 # Oficina de Conteúdo com IA
 
-Uma oficina que roda no seu computador: cinco salas com agentes de IA que levam o seu vídeo do bruto até o post pronto, usando a Máquina de Edição, e o seu carrossel do tema até o post. Você vê tudo numa cena 3D no navegador e só é chamado quando precisa decidir alguma coisa.
+Uma oficina que roda no seu computador: cinco salas com agentes de IA que levam o seu vídeo do bruto até o post pronto, usando a Máquina de Edição, e o seu carrossel, de um tema ou de um vídeo pronto, até o post. Você vê tudo numa cena 3D no navegador e só é chamado quando precisa decidir alguma coisa.
 
 ## As cinco salas
 
 1. **Pesquisa** (funciona): traz ideias pro seu conteúdo, cada uma com a abertura pronta e um vídeo que já deu certo como referência. A mesma ideia pode virar vídeo e carrossel
-2. **Roteiro** (funciona): escreve o roteiro no seu tom de voz pra você gravar lendo, e aprende com os roteiros que você aprova como estilo. No carrossel, escreve o texto dos slides
-3. **Edição** (funciona): edita o vídeo com a Máquina de Edição e aprende os estilos de edição que você gosta. No carrossel, desenha o seu estilo, monta e confere cada slide
+2. **Roteiro** (funciona): escreve o roteiro no seu tom de voz pra você gravar lendo, e aprende com os roteiros que você aprova como estilo. No carrossel, escreve o texto dos slides e, no visual Tweet, procura antes uma história real na internet
+3. **Edição** (funciona): edita o vídeo com a Máquina de Edição e aprende os estilos de edição que você gosta. No carrossel, escolhe as imagens, monta e confere cada slide, e desenha o seu estilo se você quiser um
 4. **Postagem** (funciona): escreve três legendas pra você escolher; com o Post for Me, publica ou agenda nas suas redes
 5. **Análise** (funciona, com o Post for Me): lê os números de 48 horas e 7 dias, conta o que funcionou e faz um resumo por semana
 
-Você pode começar de três jeitos. **Tenho uma ideia**: a Pesquisa traz de 3 a 5 ideias com referência, você lê o roteiro das que quiser, aprova a melhor, grava lendo e manda a gravação pelo próprio cartão. As outras ideias continuam guardadas. **Novo carrossel**: você escreve um tema ou cola um texto e só volta no fim, pra ver os slides e aprovar. **Já gravei**: você joga o vídeo e ele vai direto pra Edição. Nos vídeos, você escolhe o formato e o estilo, aprova o vídeo e escolhe uma das três legendas.
+Você pode começar de três jeitos. **Tenho uma ideia**: a Pesquisa traz de 3 a 5 ideias com referência, você lê o roteiro das que quiser, aprova a melhor, grava lendo e manda a gravação pelo próprio cartão. As outras ideias continuam guardadas. **Novo carrossel**: você escreve um tema ou cola um texto e só volta no fim, pra conferir os slides e aprovar. **Já gravei**: você joga o vídeo e ele vai direto pra Edição. Nos vídeos, você escolhe o formato e o estilo, aprova o vídeo e escolhe uma das três legendas.
 
 Se você conectar o Post for Me, a Postagem publica (ou agenda) nas suas redes e a Análise volta nos posts depois de 48 horas e de 7 dias pra ler os números e contar o que funcionou. Sem o Post for Me, você copia a legenda, baixa o vídeo ou os slides e posta na mão; a Análise fica parada, porque não tem de onde ler os números.
 
@@ -22,6 +22,10 @@ Se você conectar o Post for Me, a Postagem publica (ou agenda) nas suas redes e
 - **yt-dlp** (opcional): só pra Edição aprender um estilo pelo link de um vídeo. No Mac, `brew install yt-dlp`; no Windows, `winget install yt-dlp`. Sem ele, você manda o arquivo do vídeo
 - **Post for Me** (opcional): só pra publicar daqui e pra Análise ler os números. Veja em Conexões.
 - **Apify** (opcional): só pra Pesquisa mostrar quantas views cada referência teve. Veja em Conexões.
+
+## Onde esta versão foi testada
+
+A 0.9.0 foi testada no Mac, com o Chrome. **Windows, Safari e Firefox: não testados nesta versão.** Se algo sair estranho no Safari ou no Firefox, abra o mesmo endereço no Chrome.
 
 ## Instalar
 
@@ -69,17 +73,31 @@ O tempo é um palpite. A Oficina mede quanto demoram as suas edições e aprende
 
 ## Carrosséis
 
-Clique em **Novo carrossel**, escreva um tema (ou cole um texto seu), escolha o objetivo e pra onde a chamada leva. Uma ideia guardada também vira carrossel: abra a ideia e clique em **Fazer carrossel**.
+Clique em **Novo carrossel**, escolha o visual, escreva um tema (ou cole um texto seu) e diga o objetivo e o que a pessoa faz no fim. Um carrossel também pode partir de:
 
-O Roteiro escreve de 6 a 10 slides, a Edição monta e confere cada um e a Postagem escreve três legendas. Você só é chamado no fim, numa tela só, onde dá pra:
+- **uma ideia guardada:** abra a ideia e clique em **Fazer carrossel**
+- **um vídeo que você já editou:** abra o vídeo em **Prontos** e clique em **Fazer carrossel**. O texto parte do que você fala nele. Se quiser, escreva qual parte usar
+
+São dois visuais:
+
+- **Tweet:** cara de post do X, com a sua foto, o seu nome e uma história. Não precisa criar nada antes. Com um tema ou uma ideia, a Oficina procura na internet uma história real de gente e confere o texto nas páginas. Se não achar uma que combine, avisa e escreve sem ela. Com texto colado ou vídeo, a história é a sua.
+- **Meu estilo:** slides com a sua marca. Precisa de um estilo aprovado, e o carrossel espera por ele.
+
+O texto costuma ter de 6 a 10 slides (menos, se o vídeo for curto). A Edição escolhe as imagens, monta e confere cada slide, e a Postagem escreve três legendas. Você só é chamado no fim, numa tela só, onde dá pra:
 
 - corrigir qualquer texto ali mesmo (a imagem se refaz sozinha)
-- trocar a imagem de um slide, mudar a ordem, tirar ou acrescentar slides
-- pedir uma mudança por escrito, no slide da tela ou no carrossel inteiro, e **desfazer** se não gostar
-- trocar o estilo, o objetivo ou a chamada
-- aprovar tudo de uma vez, baixar os slides ou recusar
+- trocar a imagem de um slide por outra das opções, por uma foto sua ou pelo link de uma página, ou clicar em **Buscar outra**
+- mudar a ordem, tirar ou acrescentar slides
+- pedir uma mudança por escrito, no slide da tela ou no carrossel inteiro
+- clicar em **Contar outra história** (no Tweet feito de um tema ou de uma ideia), **Trocar o visual** ou **Trocar o objetivo ou a chamada**
+- desfazer a última dessas mudanças grandes
+- ver, em **De onde veio**, o link de cada fato e a página de cada imagem
 
-**O seu estilo.** No primeiro carrossel, a Oficina pede pra criar o seu estilo, na sala **Edição**, em **Estilos de carrossel**. Mande as cores, a fonte, o logo e as fotos que tiver; o que faltar, ela propõe a partir do seu perfil. Você vê oito tipos de slide e aprova, pede mudança ou recusa. Dá pra ter mais de um estilo.
+**Confira antes de postar.** O texto é um rascunho bom, que você ajusta, e é comum trocar um ou outro slide. A Oficina confere os fatos nas páginas, mas pode errar. As histórias são de gente de verdade e as imagens da internet são de quem fez: quem decide se usa é você.
+
+**Quanto demora.** Nos nossos testes, um Tweet feito de um tema levou de 4 a 9 minutos; de um texto colado ou de um vídeo, de 3 a 5; criar um estilo, de 7 a 10; contar outra história, até 10. No seu computador pode mudar. Tudo usa o limite do seu plano, e o Tweet com história é o que mais gasta.
+
+**O seu estilo.** Na sala **Edição**, abra **Estilos de carrossel** e clique em **Criar meu estilo**. Dá pra partir **da sua marca** (mande as cores, a fonte, o logo e as fotos que tiver; o que faltar, ela propõe a partir do seu perfil) ou **de um carrossel que você admira** (mande de 3 a 10 prints dele; a Edição segue o jeito, e o logo, as fotos e o texto da outra pessoa ficam de fora). Você vê oito tipos de slide e aprova, pede mudança ou recusa. Dá pra ter mais de um estilo.
 
 **As suas fotos.** O Claude olha cada foto e escreve o que aparece nela, pra saber onde usar, e você pode corrigir. Vale JPG, PNG e WEBP. Foto do iPhone em HEIC precisa ser convertida antes.
 
@@ -93,7 +111,7 @@ Todo vídeo exportado e todo carrossel aprovado ficam em **Prontos**, no fim da 
 - copia a legenda, mesmo depois de postar
 - vê os links do post e os números, se ele saiu pelo Post for Me
 - guarda o estilo de edição de um vídeo
-- clica em **Editar de novo**, nos vídeos
+- clica em **Editar de novo** ou em **Fazer carrossel**, nos vídeos
 
 **Editar de novo** faz outra versão sem apagar a que existe. Dá pra pedir **uma mudança só** (a Edição continua do mesmo vídeo e mexe no que você pediu) ou fazer **de outro jeito** (volta pra sua gravação e você escolhe outro formato, outro visual ou o estilo de outro vídeo). A legenda que você já tinha vai junto, então ninguém escreve tudo de novo.
 
@@ -138,7 +156,7 @@ Os valores aceitos são `claude`, `codex` e `opencode`. Pra escolher o modelo de
 - **OpenCode** (versão 2 ou mais nova): abre com `@oficina-de-conteudo` no chat, ou com `npm start`. Precisa de um provedor seu conectado (`opencode auth login`): os modelos grátis do OpenCode não funcionam com a Oficina.
 - **Freebuff**: a Máquina de Edição funciona nele pelo chat, mas a Oficina não, porque o Freebuff não tem um jeito de ser chamado por outro programa.
 
-Nem todo agente enxerga imagens. Quando ele não enxerga, você escreve o que aparece em cada foto sua, e os slides são conferidos só pela medição da Oficina, sem o olhar da IA.
+Nem todo agente enxerga imagens. Quando ele não enxerga, você escreve o que aparece em cada foto sua, não dá pra criar um estilo a partir de prints, e os slides são conferidos só pela medição da Oficina, sem o olhar da IA.
 
 A qualidade da edição depende do modelo. A Oficina foi criada e testada no Claude Code; com outros agentes, comece por um vídeo curto pra ver como fica.
 
@@ -150,7 +168,9 @@ Tudo fica na pasta `~/.oficina-de-conteudo` (na pasta do seu usuário), fora des
 
 Na primeira vez que você abre a Oficina, o chefe pergunta quem você é, o que a sua empresa faz, pra quem você fala, por que faz isso, os seus 3 pontos fortes e 3 fracos, a sua personalidade, até 3 referências de cada tipo e os seus produtos. No fim ele sugere as pastas de conteúdo, e você muda o que quiser. Pesquisa, Roteiro e Postagem usam isso. As referências de edição que forem link de um vídeo aparecem na sala **Edição**, em **Estilos de vídeo**, prontas pra virar estilo. As de design ficam guardadas no seu perfil, mas nenhuma sala usa ainda.
 
-O seu nome e o seu e-mail ficam só no seu computador: não vão pra IA nem pra mais ninguém.
+O seu e-mail fica só no seu computador. O seu nome e a sua foto de perfil só saem dele se você fizer um Tweet, porque aparecem na imagem dos slides, que a IA olha pra conferir.
+
+Nenhum campo de texto tem limite de letras. No slide de Tweet, a conta “65 de 400” mostra quanto cabe no desenho, e não trava nada.
 
 Pra mudar depois, clique no **chefe**, no meio da Oficina, nas abas **Perfil** e **Pastas**. Se você já usava a Oficina antes, essas perguntas aparecem uma vez, com o que você já tinha respondido.
 
@@ -180,4 +200,4 @@ Se você baixou com git, dentro da pasta rode `git pull` e depois o instalador d
 
 ## O que vem nas próximas versões
 
-Carrossel a partir de um vídeo pronto, imagens da internet nos slides, calendário e números sem o Post for Me.
+Calendário e números sem o Post for Me.
