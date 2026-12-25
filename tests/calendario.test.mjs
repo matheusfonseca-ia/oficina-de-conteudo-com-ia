@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { andar, comHora, dataDe, ESTADOS, estadoDe, mesDe, passouDoDia, podeMudarData, porDia, semanaDe } from '../lib/calendario.mjs';
+import { andar, comHora, comoEsta, dataDe, marcadosNaSemana, mesDe, passouDoDia, podeMudarData, porDia, semanaDe } from '../lib/calendario.mjs';
 import { criarCarrossel, criarFicha, ETAPAS } from '../lib/ficha.mjs';
 
 const em = (a, m, d, h = 12, min = 0) => new Date(a, m - 1, d, h, min).toISOString(), ms = (...a) => Date.parse(em(...a));
@@ -46,17 +46,39 @@ test('ficha da 0.10.0, sem o campo novo, abre igual', () => {
   const pronta = video('pronto-pra-postar', { postagem: { horario: em(2026, 12, 26, 18) } }); delete pronta.dataPlanejada; assert.equal(dataDe(pronta).de, 'sugestao');
 });
 
-// ---- the state ----
-test('estadoDe: toda etapa tem um dos seis nomes da tela', () => {
-  const DE = { 'aprovacao-pacote': 'aprovar', 'pronto-pra-postar': 'pronto', 'publicando': 'agendado', 'agendado': 'agendado', 'aguardando-numeros': 'no-ar', 'analise': 'no-ar', 'concluido': 'no-ar' };
-  for (const etapa of Object.keys(ETAPAS)) if (etapa !== 'cancelado') { assert.equal(estadoDe(video(etapa)), DE[etapa] || 'producao', etapa); assert.equal(estadoDe(video(etapa, { erro: { mensagem: 'x' } })), 'erro', etapa); }
-  assert.equal(estadoDe({ ...criarCarrossel({ id: 'c', tema: 'S', agora: 1 }), etapa: 'montando-carrossel' }), 'producao');
-  assert.deepEqual(ESTADOS, { producao: 'Em produção', aprovar: 'Falta aprovar', pronto: 'Pronto pra postar', agendado: 'Agendado', 'no-ar': 'No ar', erro: 'Deu erro' });
+// ---- what the card says ----
+const diz = (v, extra = {}, agora = AGORA) => { const { cor, texto, nota } = comoEsta(v, { agora, estilosDeCarrossel: { total: 0, desenhando: 0, praVer: 0 }, ...extra }); return [cor, texto, ...(nota ? [nota] : [])].join(' | '); };
+const roteiro = gancho => ({ gancho, desenvolvimento: ['b'] }), slides = (etapa, extra = {}) => ({ ...criarCarrossel({ id: 'c', tema: 'S', agora: 1 }), etapa, ...extra });
+test('comoEsta: o que espera a pessoa diz a chamada da tela inicial, e "Em produção" é só quando a sala trabalha', () => {
+  const DIZ = { 'escolha-referencia': 'Escolher referência', 'aprovacao-roteiro': 'Aprovar roteiro', 'aguardando-gravacao': 'Mandar gravação', 'escolhas-edicao': 'Escolher estilo', 'aprovacao-video': 'Aprovar vídeo', 'esperando-estilo': 'Criar estilo', 'aprovacao-pacote': 'Escolher legenda' };
+  const FORA = { 'pronto-pra-postar': 'pronto | Pronto pra postar', 'publicando': 'agendado | Enviando…', 'agendado': 'agendado | Agendado', 'aguardando-numeros': 'no-ar | No ar', 'analise': 'no-ar | No ar', 'concluido': 'no-ar | No ar' };
+  for (const etapa of Object.keys(ETAPAS)) if (etapa !== 'cancelado') assert.equal(diz(video(etapa)), FORA[etapa] ?? (DIZ[etapa] ? `espera | ${DIZ[etapa]}` : 'producao | Em produção'), etapa);
+  for (const etapa of Object.keys(DIZ)) assert.equal(diz(video(etapa, { trabalhando: true })), 'producao | Em produção', `${etapa}, com a sala trabalhando`);
+  assert.equal(diz(video('aprovacao-roteiro', { roteiros: [{ angulo: 'historia', roteiro: roteiro('a') }, { angulo: 'erro', roteiro: roteiro('b') }] })), 'espera | Escolher roteiro');
+  assert.equal(diz(slides('aprovacao-pacote')), 'espera | Aprovar carrossel'); assert.equal(diz(slides('esperando-estilo'), { estilosDeCarrossel: { total: 1, desenhando: 1, praVer: 0 } }), 'producao | Em produção', 'o estilo está sendo desenhado');
+  assert.equal(diz(slides('esperando-estilo'), { estilosDeCarrossel: { total: 1, desenhando: 0, praVer: 1 } }), 'espera | Ver estilo');
 });
-test('estadoDe: rede que falhou é "Deu erro", esperando, no ar ou de volta na aprovação', () => {
-  const umaFalhou = publicacao(em(2026, 12, 20), { a: conta('publicado'), b: conta('falhou') });
-  for (const etapa of ['agendado', 'aguardando-numeros', 'aprovacao-pacote']) assert.equal(estadoDe(video(etapa, { publicacao: umaFalhou })), 'erro', etapa);
-  assert.equal(estadoDe(video('concluido', { publicacao: umaFalhou })), 'no-ar', 'terminado, não há mais o que resolver');
+test('comoEsta: pronto pra postar com dia é "Você posta" e, na hora, "Hora de postar"', () => {
+  const pronto = extra => diz(video('pronto-pra-postar', extra));
+  assert.equal(pronto({ dataPlanejada: em(2026, 12, 23, 11) }), 'pronto | Você posta'); assert.equal(pronto({ postagem: { horario: em(2026, 12, 24) } }), 'pronto | Você posta', 'o dia sugerido também é um dia');
+  assert.equal(pronto({ dataPlanejada: em(2026, 12, 23, 9) }), 'espera | Hora de postar'); assert.equal(pronto({ dataPlanejada: em(2026, 12, 20) }), 'espera | Hora de postar'); assert.equal(pronto({}), 'pronto | Pronto pra postar');
+});
+test('comoEsta: o que deu errado; e o post que nenhuma rede aceitou "Não saiu"', () => {
+  const umaFalhou = publicacao(em(2026, 12, 20), { a: conta('publicado', { plataforma: 'youtube' }), b: conta('falhou') }), nenhuma = publicacao(em(2026, 12, 20), { a: conta('falhou') }, { erro: 'O Post for Me não conseguiu postar: x' });
+  for (const etapa of ['roteiro', 'editando', 'publicando']) assert.equal(diz(video(etapa, { erro: { mensagem: 'x' } })), 'erro | Deu erro', etapa);
+  for (const etapa of ['agendado', 'aguardando-numeros']) assert.equal(diz(video(etapa, { publicacao: umaFalhou })), 'erro | Deu erro', etapa);
+  assert.equal(diz(video('aprovacao-pacote', { publicacao: nenhuma })), 'erro | Não saiu'); assert.equal(diz(video('concluido', { publicacao: umaFalhou })), 'no-ar | No ar', 'terminado, não há mais o que resolver');
+});
+test('comoEsta: TikTok que só chegou como rascunho não está no ar', () => {
+  const saiu = contas => diz(video('aguardando-numeros', { publicacao: publicacao(em(2026, 12, 20), contas) })), yt = status => conta(status, { plataforma: 'youtube' });
+  assert.equal(saiu({ a: conta('publicado') }), 'pronto | Rascunho no TikTok'); assert.equal(saiu({ a: conta('publicado', { plataforma: 'tiktok_business' }) }), 'pronto | Rascunho no TikTok');
+  assert.equal(saiu({ a: conta('publicado'), b: yt('publicado') }), 'no-ar | No ar | Rascunho no TikTok'); assert.equal(saiu({ a: conta('publicado'), b: yt('manual') }), 'no-ar | No ar | Rascunho no TikTok', 'na mão também está no ar');
+  assert.equal(saiu({ a: conta('manual') }), 'no-ar | No ar', 'postado na mão, o TikTok está no ar'); assert.equal(saiu({ b: yt('publicado') }), 'no-ar | No ar');
+});
+test('marcadosNaSemana: com dia escolhido ou agendado, de hoje até sábado', () => {
+  const plano = (dia, etapa = 'editando') => video(etapa, { dataPlanejada: em(2026, 12, dia) }), n = videos => marcadosNaSemana(videos, AGORA);
+  assert.equal(n([plano(23), plano(26, 'aprovacao-pacote'), video('agendado', { publicacao: publicacao(em(2026, 12, 25)) })]), 3);
+  assert.equal(n([plano(22), plano(27), plano(24, 'cancelado'), video('editando'), video('pronto-pra-postar', { postagem: { horario: em(2026, 12, 24) } }), video('concluido', { publicacao: publicacao(null, {}, { publicadoEm: em(2026, 12, 23) }) })]), 0, 'passou, semana que vem, cancelado, sem dia, só sugestão e no ar');
 });
 
 // ---- the day that passed and what may change ----

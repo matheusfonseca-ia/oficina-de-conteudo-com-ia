@@ -126,12 +126,13 @@ export async function copiar(texto) {
 
 // A short notice at the bottom of the screen, with an optional button.
 let sumir, alto; // `alto`: how tall it is, for a window as tall as the screen to give it room (shell.html)
-// `de`: what it is about; opening that takes the notice out of the way.
+// `botao`: its text or, for more than one, a list of [text, what it does]. `de`: what it is about; opening that takes the notice out of the way.
 export function avisar(texto, botao = null, aoClicar = null, de = '') {
-  const el = $('#aviso'); clearTimeout(sumir); el.dataset.de = de;
-  el.innerHTML = `<span>${esc(texto)}</span>${botao ? `<button type="button">${esc(botao)}</button>` : ''}`;
-  if (botao) el.querySelector('button').addEventListener('click', () => { el.hidden = true; aoClicar(); });
+  const el = $('#aviso'), botoes = Array.isArray(botao) ? botao : botao ? [[botao, aoClicar]] : []; clearTimeout(sumir); el.dataset.de = de;
+  el.innerHTML = `<span>${esc(texto)}</span>${botoes.map(([nome]) => `<button type="button">${esc(nome)}</button>`).join('')}`;
+  el.querySelectorAll('button').forEach((b, i) => b.addEventListener('click', () => { el.hidden = true; botoes[i][1](); }));
   el.hidden = false; (alto ||= new ResizeObserver(() => document.documentElement.style.setProperty('--alto-do-aviso', `${el.offsetHeight}px`))).observe(el);
   sumir = setTimeout(() => { el.hidden = true; }, 7000);
 }
+export const tirarAviso = () => { $('#aviso').hidden = true; };
 export const tirarAvisoDe = id => { const el = $('#aviso'); if (id && el.dataset.de === id) el.hidden = true; };

@@ -1,14 +1,14 @@
 // The two windows of the calendar: "Programar conteúdo", which fills a day with what has no date, an idea of the Pesquisa or something new, and "Mudar data" of
 // one content. Both only write down a day: who publishes is the approval.
-import { comHora, dataDe, ESTADOS, estadoDe, podeMudarData, porDia } from '../lib/calendario.mjs';
+import { comHora, comoEsta, dataDe, podeMudarData, porDia } from '../lib/calendario.mjs';
 import { diaLocal } from '../lib/dia.mjs';
-import { ehCarrossel } from '../lib/ficha.mjs';
+import { ehCarrossel, semConfirmacao } from '../lib/ficha.mjs';
 import { api } from './api.js';
 import { atrasados, avisarMarcado, mudarData, porExtenso } from './calendario.js';
 import { aoAbrir, aoFechar, registrarCamada } from './camadas.js';
 import { grupo, imagem, selo } from './cartoes.js';
 import { cliqueNoFundo, segueNoMesmoPonto, segurarSegundoClique, telaQueMuda } from './cliques.js';
-import { aoMudarSala } from './janela.js';
+import { abrirSala, aoMudarSala } from './janela.js';
 import { coresDaSala } from './layout.js';
 import { perguntarCarrossel } from './novo-carrossel.js';
 import { paraCampo } from './publicar.js';
@@ -24,9 +24,9 @@ export const diaDaGravacao = () => comHora(dia(), null, Date.now()); // when the
 const oQueFaltaNoDia = () => (!dia() ? 'Escolha o dia.' : dia() < diaLocal() ? 'Escolha um dia de hoje em diante.' : '');
 const linha = ({ atributo, img = '', tipo = '', nome, sobre }) => `<button type="button" class="pra-programar" ${atributo}>${img ? `<span class="mini">${img}</span>` : tipo && selo(tipo)}<span><b>${esc(comeco(nome))}</b><small>${esc(sobre)}</small></span></button>`;
 function pintarLista() {
-  const { videos } = window.ESC.ultimoEstado, velhos = atrasados(videos, Date.now()), soltos = porDia(videos).semData.filter(v => !podeMudarData(v)), vista = todas ? ideias : ideias.slice(0, PRIMEIRAS), resto = ideias.length - vista.length;
-  const conteudo = (v, mais = '') => linha({ atributo: `data-solto="${esc(v.id)}"`, img: imagem(v), tipo: ehCarrossel(v) ? 'Carrossel' : 'Vídeo', nome: v.tema || v.id, sobre: ESTADOS[estadoDe(v)] + mais });
-  const mudou = pintar($('#programar-lista'), grupo('Passaram do dia', velhos.map(v => conteudo(v, ` · era pra ${horaTexto(dataDe(v).em)}`)).join('')) + grupo('Sem data', soltos.map(v => conteudo(v)).join(''))
+  const estado = window.ESC.ultimoEstado, { videos } = estado, velhos = atrasados(videos, Date.now()), soltos = porDia(videos).semData.filter(v => !podeMudarData(v)), vista = todas ? ideias : ideias.slice(0, PRIMEIRAS), resto = ideias.length - vista.length;
+  const conteudo = (v, mais = '') => linha({ atributo: `data-solto="${esc(v.id)}"`, img: imagem(v), tipo: ehCarrossel(v) ? 'Carrossel' : 'Vídeo', nome: v.tema || v.id, sobre: comoEsta(v, estado).texto + mais });
+  const mudou = pintar($('#programar-lista'), grupo('Passaram do dia', velhos.length ? `<p class="o-que-fazer">Escolha o dia e clique no conteúdo.</p>${velhos.map(v => conteudo(v, ` · era pra ${horaTexto(dataDe(v).em)}${semConfirmacao(v) ? ' · abra pra dizer se saiu' : ''}`)).join('')}` : '') + grupo('Sem data', soltos.map(v => conteudo(v)).join(''))
     + grupo('Ideias da Pesquisa', vista.map(i => linha({ atributo: `data-da-ideia="${esc(i.id)}"`, nome: i.titulo, sobre: 'Vira vídeo, e o Roteiro já começa a escrever' })).join('') + (resto ? `<button type="button" class="link" data-todas>Ver as outras ${resto}</button>` : ''))
     + (velhos.length || soltos.length || ideias.length ? '' : '<p class="etapa">Nada esperando uma data. Comece um novo aqui embaixo.</p>'));
   const falta = oQueFaltaNoDia(); $('#programar-nome-do-dia').textContent = falta ? '' : porExtenso(dia());
@@ -56,7 +56,8 @@ const JEITOS = {
   carrossel: () => fazer(async em => { let v; const pedido = await perguntarCarrossel({ comTexto: true, sobre: `Marcado pra ${porExtenso(dia())}. O Roteiro escreve, a Edição monta e você aprova tudo no fim.`, enviar: async p => { v = await api.post('/api/carrosseis', { ...p, dataPlanejada: em }); } }); if (!pedido) return false; await nasceu(v, 'O carrossel já está com o Roteiro, marcado pra'); }),
 };
 const daIdeia = id => fazer(async em => { const v = await api.post(`/api/ideias/${encodeURIComponent(id)}/aprovar`, { dataPlanejada: em }); await nasceu(v, 'A ideia virou vídeo, marcado pra'); });
-const oSolto = id => fazer(() => mudarData(id, comHora(dia(), window.ESC.ultimoEstado.videos.find(v => v.id === id), Date.now())));
+// One nobody knows if it went out gets no other day before she says it: that is in the post.
+const oSolto = id => { const v = window.ESC.ultimoEstado.videos.find(x => x.id === id); return v && semConfirmacao(v) ? abrirSala('postagem', { item: id }) : fazer(() => mudarData(id, comHora(dia(), v, Date.now()))); };
 
 // ---- Mudar data ----
 let deQuem = null; // the id of the content
@@ -66,7 +67,7 @@ export function abrirMudarData(v) {
   $('#mudar-data-titulo').textContent = quando ? 'Mudar data' : 'Marcar data'; $('#mudar-data-nome').textContent = comeco(v.tema || v.id); $('#mudar-data-erro').textContent = '';
   // One whose day is gone, or that has none, begins on tomorrow, at the hour it has.
   $('#mudar-data-quando').value = paraCampo(quando && new Date(quando.em) > new Date() ? quando.em : comHora(amanha(), v, Date.now()));
-  $('#mudar-data-explica').textContent = agendado ? 'Este post já está agendado: a data muda no Post for Me também. Pra tirar a data, abra o post e cancele o agendamento.' : 'O dia é só um plano: nada sai sem você aprovar.';
+  $('#mudar-data-explica').textContent = agendado ? 'Este post já está agendado: a data muda no Post for Me também. Pra tirar a data, cancele o agendamento primeiro.' : 'O dia é só um plano: nada sai sem você aprovar.';
   $('#mudar-data-tirar').hidden = quando?.de !== 'plano'; esperando(false); abrir(MUD); $('#mudar-data-quando').focus();
 }
 function esperando(sim) { for (const b of document.querySelectorAll(`${MUD} button:not([data-cancelar])`)) b.disabled = sim; $(`${MUD} .forte`).textContent = sim ? 'Mudando…' : 'Salvar'; }

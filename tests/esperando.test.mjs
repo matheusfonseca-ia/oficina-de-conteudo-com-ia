@@ -73,6 +73,16 @@ test('rede que falhou espera na Postagem; aprendizado por decidir, na Análise',
   assert.equal(salaDoVideo(video('publicando', { analise: licao() })), 'postagem'); // one more network being sent: the lesson does not take it out of there
 });
 
+test('o post que nenhuma rede aceitou diz "Não saiu", e é um problema da Postagem', () => {
+  for (const v of [video('aprovacao-pacote', { publicacao: { erro: 'O Post for Me não conseguiu postar: x', contas: { a: { status: 'falhou' } } } }), carrossel('aprovacao-pacote', { publicacao: { erro: 'A hora marcada já passou. Escolha outra.', contas: {} } })]) { const [i] = itensEsperando(estado([v])); assert.deepEqual([i.sala, i.falta, i.erro], ['postagem', 'Não saiu', true]); }
+  assert.equal(itensEsperando(estado([video('aprovacao-pacote', { publicacao: { erro: null, contas: {} } })]))[0].falta, 'Escolher legenda');
+});
+
+test('agendado sem confirmação espera na Postagem; com menos de uma hora, não', () => {
+  const v = min => itensEsperando(estado([video('agendado', { publicacao: { pedido: { contas: [], quando: new Date(Date.now() - min * 60_000).toISOString() }, contas: { a: { status: 'esperando', postId: 'p' } }, postIds: ['p'] } })]));
+  assert.deepEqual(linhas(v(61)), [['postagem', 'agendado', 'Sem confirmação']]); assert.deepEqual(v(50), []);
+});
+
 test('estilo de carrossel: sendo desenhado não chama; pronto pra ver ou com erro, chama', () => {
   const com = estilosDeCarrossel => itensEsperando(estado([carrossel('esperando-estilo')], { estilosDeCarrossel })), c = 'c-esperando-estilo';
   assert.deepEqual(linhas(com({ total: 0, desenhando: 0, praVer: 0, comErro: 0 })), [['edicao', c, 'Criar estilo']]);
