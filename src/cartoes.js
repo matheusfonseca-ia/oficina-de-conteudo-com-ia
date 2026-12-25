@@ -2,7 +2,7 @@
 // at a time, arrows and all the numbers on top. Each room says what its folders and cards are. Also what a video, or a script, shows
 // the same way wherever it is.
 import { $, comeco, esc, dois, oMesmo, pintar, quemE, guardarRascunhos, avisar } from './util.js';
-import { ETAPAS, ehCarrossel, podeDesfazer, podeVoltarPraAprovacao, salaDaEtapa, textoDaEspera } from '../lib/ficha.mjs';
+import { ETAPAS, ehCarrossel, podeDescartar, podeDesfazer, podeVoltarPraAprovacao, salaDaEtapa, textoDaEspera } from '../lib/ficha.mjs';
 import { salaDoVideo } from '../lib/esperando.mjs';
 import { NOMES, ORDEM } from './layout.js';
 import { camadaDeCima } from './camadas.js';
@@ -73,8 +73,8 @@ export function trilha(v) {
 export const barra = v => (v.andamento ? (v.andamento.progresso ? `<div class="barra"><b style="width:${Math.round(v.andamento.progresso * 100)}%"></b></div>` : '<div class="barra sem-conta"><b></b></div>') : '');
 export const ajuste = (v, dica) => `<textarea data-campo="revisao" data-rascunho="revisao-${esc(v.id)}" placeholder="${dica}" aria-label="O que mudar"></textarea>`;
 export const trabalho = v => `<div class="trabalho">${esc(v.andamento?.mensagem || textoDaEspera(v))}…</div>${barra(v)}`;
-// What went wrong and every way out of it.
-export const blocoDeErro = v => `<div class="erro">${esc(v.erro.mensagem)}</div><div class="acoes"><button class="forte" data-acao="tentar">Tentar de novo</button>${podeDesfazer(v) ? '<button data-acao="desfazer-carrossel">Desfazer</button>' : ''}${v.etapa === 'publicando' && podeVoltarPraAprovacao(v.publicacao) ? '<button data-acao="voltar-pra-aprovacao">Voltar pra aprovação</button>' : ''}${v.erro.sala === 'pesquisa' ? '<button data-acao="pular-pesquisa">Seguir sem pesquisa</button>' : ''}</div>`;
+// What went wrong and every way out of it. (A carousel in the Edição has "Cancelar este carrossel" right below.)
+export const blocoDeErro = v => `<div class="erro">${esc(v.erro.mensagem)}</div><div class="acoes"><button class="forte" data-acao="tentar">Tentar de novo</button>${podeDesfazer(v) ? '<button data-acao="desfazer-carrossel">Desfazer</button>' : ''}${v.etapa === 'publicando' && podeVoltarPraAprovacao(v.publicacao) ? '<button data-acao="voltar-pra-aprovacao">Voltar pra aprovação</button>' : ''}${podeDescartar(v) && salaDaEtapa(v.etapa) !== 'edicao' ? '<button data-acao="descartar-carrossel">Descartar</button>' : ''}${v.erro.sala === 'pesquisa' ? '<button data-acao="pular-pesquisa">Seguir sem pesquisa</button>' : ''}</div>`;
 // For any video that has not got to the Postagem yet.
 export const pularPostagem = v => (!ehCarrossel(v) && ORDEM.indexOf(salaDaEtapa(v.etapa)) < ORDEM.indexOf('postagem') && ETAPAS[v.etapa].tipo !== 'fim' && !v.pular.includes('postagem')
   ? '<div class="acoes"><button data-acao="pular-postagem">Pular postagem (eu mesmo posto)</button></div>' : '');

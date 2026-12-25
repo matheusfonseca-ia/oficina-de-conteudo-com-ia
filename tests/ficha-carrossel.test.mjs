@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { aplicar, comoEditarDeNovo, criarCarrossel, criarFicha, ehCarrossel, emTrabalho, jaEditado, podeDesfazer, salaDaEtapa, sequenciaDe, textoDaEspera, textoDaEtapa, porQueNaoVira, videoPronto, ETAPAS, SEQUENCIA, SEQUENCIA_CARROSSEL } from '../lib/ficha.mjs';
+import { aplicar, comoEditarDeNovo, criarCarrossel, criarFicha, ehCarrossel, emTrabalho, jaEditado, podeDescartar, podeDesfazer, salaDaEtapa, sequenciaDe, textoDaEspera, textoDaEtapa, porQueNaoVira, videoPronto, ETAPAS, SEQUENCIA, SEQUENCIA_CARROSSEL } from '../lib/ficha.mjs';
 
 const r = { slides: 7, revisao: 3, avisos: 0, desfazer: true, legendasVelhas: false, estilo: 'Meu estilo' };
 const chegou = { opcoes: ['A', 'B', 'C'].map(legenda => ({ angulo: '', titulo: 't', legenda, hashtags: [] })), horario: '2099-01-01T21:00:00.000Z', motivoHorario: 'm' };
@@ -65,6 +65,17 @@ test('mudança à mão só atualiza o resumo', () => {
 test('recusar o carrossel vai pros Cancelados e volta pra mesma tela', () => {
   const f = aplicar(aprovando, { tipo: 'recusou-carrossel' }); assert.equal(f.etapa, 'cancelado'); assert.equal(textoDaEspera(f), 'Carrossel recusado');
   const v = aplicar(f, { tipo: 'voltar-pra-edicao' }); assert.equal(v.etapa, 'aprovacao-pacote'); assert.deepEqual(v.postagem, aprovando.postagem);
+});
+test('carrossel parado num erro pode ser descartado, e volta com o mesmo erro: nada recomeça sozinho', () => {
+  for (const f of [emRoteiro, concluir(emRoteiro, { carrossel: r }), concluir(concluir(emRoteiro, { carrossel: r }), { carrossel: r })]) {
+    assert.throws(() => aplicar(f, { tipo: 'recusou-carrossel' }), 'trabalhando não'); assert.equal(podeDescartar(f), false);
+    const falhou = aplicar(f, { tipo: 'falhou', mensagem: 'Esse texto passou do que a IA consegue ler.' }); assert.equal(podeDescartar(falhou), true);
+    const fora = aplicar(falhou, { tipo: 'recusou-carrossel' }); assert.equal(fora.etapa, 'cancelado'); assert.equal(fora.erro, null); assert.equal(fora.canceladoDe, f.etapa);
+    const volta = aplicar(fora, { tipo: 'voltar-pra-edicao' }); assert.equal(volta.etapa, f.etapa); assert.deepEqual(volta.erro, falhou.erro); assert.equal(emTrabalho(volta), false); assert.equal('erroDeAntes' in volta, false);
+    assert.equal(aplicar(volta, { tipo: 'tentar-de-novo' }).erro, null);
+  }
+  const envio = { ...aprovando, etapa: 'publicando', erro: { sala: 'postagem', mensagem: 'x', em: 1 } }; assert.equal(podeDescartar(envio), false); assert.throws(() => aplicar(envio, { tipo: 'recusou-carrossel' }), 'o que pode ter saído numa rede não');
+  assert.equal(podeDescartar({ ...video('roteiro'), erro: { mensagem: 'x' } }), false);
 });
 test('aprovado pra postar na mão ainda volta, até marcar "Já postei"', () => {
   const pronto = aplicar(aprovando, { tipo: 'aprovou', opcao: 0 });

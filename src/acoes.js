@@ -61,6 +61,10 @@ export async function agir(btn) {
     else if (acao === 'virar-tweet') { await perfilGuardado(); await api.post(`/api/carrosseis/${encodeURIComponent(id)}/visual`, { visual: 'tweet' }); }
     else if (acao === 'baixar-slides') { const a = document.createElement('a'); a.href = `/api/carrosseis/${encodeURIComponent(id)}/baixar.zip`; a.download = ''; a.click(); return; }
     else if (acao === 'recusar-carrossel') { await evento({ tipo: 'recusou-carrossel' }); avisar('Carrossel recusado. Ele está em Cancelados.', 'Desfazer', () => evento({ tipo: 'voltar-pra-edicao' }).then(() => window.ESC.lerEstado()).then(() => abrirSala('postagem', { item: id })).catch(e => avisar(e.message))); }
+    else if (acao === 'descartar-carrossel') {
+      if (!confirm('Descartar este carrossel?\n\nEle fica guardado em Cancelados e você pode voltar quando quiser.')) return;
+      await evento({ tipo: 'recusou-carrossel' }); avisar('Carrossel descartado. Ele está em Cancelados.', 'Desfazer', () => evento({ tipo: 'voltar-pra-edicao' }).then(() => window.ESC.lerEstado()).then(() => ir.video(id)).catch(e => avisar(e.message)));
+    }
     else if (acao === 'montar-previa') await api.post(base + '/previa');
     else if (acao === 'revisar') { const texto = el.querySelector('[data-campo="revisao"]').value.trim(); if (!texto) { el.querySelector('[data-campo="revisao"]').focus(); throw new Error('Escreva o que mudar.'); } await evento({ tipo: 'revisar', texto }); }
     else if (acao === 'aprovar') await evento({ tipo: 'aprovou', ...opcao });
