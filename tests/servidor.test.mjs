@@ -368,9 +368,9 @@ test('cancelar com o Post for Me fora do ar é 502 e a ficha continua agendada',
   await app.orquestrador.esperarOcioso();
   await pfm.fechar();
   const r = await post(`/api/videos/${id}/cancelar`);
-  assert.equal(r.status, 502); assert.match((await r.json()).erro, /Não consegui falar com o Post for Me/);
+  assert.equal(r.status, 502); assert.match((await r.json()).erro, /Não consegui confirmar o cancelamento/);
   const v = (await (await fetch(base + '/api/estado')).json()).videos[0];
-  assert.equal(v.etapa, 'agendado'); assert.equal(v.publicacao.contas.spc_tt.status, 'esperando');
+  assert.equal(v.etapa, 'agendado'); assert.equal(v.publicacao.contas.spc_tt.status, 'esperando'); assert.ok(v.publicacao.cancelando);
 });
 
 test('cancelar um post que já saiu em alguma rede é 409 e não apaga nada', { timeout: 30000 }, async t => {
@@ -510,7 +510,7 @@ test('cancelar com dois posts, o primeiro já apagado: apaga o segundo e a ficha
   const { post, app, id, base } = await ateAprovacaoDoPostComPfm(t);
   await post(`/api/videos/${id}/evento`, { tipo: 'aprovou', publicar: { contas: [TT, YT], quando: amanha() } });
   await app.orquestrador.esperarOcioso();
-  await app.relogio.volta(); // tiktok saiu, youtube falhou
+  pfm.mudarPost('sp_1', { status: 'processed' }); await app.relogio.volta(); // tiktok saiu, youtube falhou
   await post(`/api/videos/${id}/evento`, { tipo: 'republicar', conta: 'spc_yt' }); // segundo post (sp_2), spc_yt esperando
   await app.orquestrador.esperarOcioso();
   // agora: spc_tt publicado (sp_1) e spc_yt esperando (sp_2); com um publicado o cancelamento é recusado, então desfaz o publicado
@@ -1014,15 +1014,16 @@ test('agendado sem nenhum post pra mudar: recusa e não escreve nada', async t =
 });
 
 test('a conferência da data recusada pelo serviço não segura o resultado do post', async t => {
-  const s = await agendadoNoFalso(t); s.app.orquestrador.evento(s.id, { tipo: 'remarcou', em: s.quando, conferir: 1 }); s.pfm.defeito = ({ caminho }) => (caminho.endsWith('/sp_1') ? { status: 500 } : undefined);
+  const s = await agendadoNoFalso(t); s.app.orquestrador.evento(s.id, { tipo: 'remarcou', em: s.quando, conferir: 1 }); s.pfm.mudarPost('sp_1', { status: 'processed' }); s.pfm.defeito = ({ caminho }) => (caminho.endsWith('/sp_1') ? { status: 500 } : undefined);
   await s.app.relogio.volta(); assert.equal(s.ficha().etapa, 'aguardando-numeros');
 });
 
 // ---------- O envio que foi feito e não foi anotado ----------
-// Answer lost on the first send, back to the approval; then `mudar(ficha)` and the new approval. Never two posts alive.
+// Answer lost on the first send, back to the approval; then `mudar(ficha)` and the new approval. Never two posts alive. The search in the background
+// (tests/envios.test.mjs) is off here: this is what the sending does by itself.
 async function envioPerdido(t, { quando = emDias(2), contas = [TT] } = {}) {
   const pfm = await comPostForMe(t), s = await ateAprovacaoDoPostComPfm(t), { orquestrador } = s.app, ev = async (tipo, mais) => { const r = await lerCorpo(await s.post(`/api/videos/${s.id}/evento`, { tipo, ...mais })); assert.equal(r.status, 200, r.erro); await orquestrador.esperarOcioso(); return orquestrador.store.carregar(s.id); };
-  pfm.defeito = ({ metodo, caminho }) => (metodo === 'POST' && caminho === '/v1/social-posts' ? 'faz-e-cai' : undefined); const f = await ev('aprovou', { publicar: { contas, quando } }); assert.ok(f.erro); pfm.defeito = null; assert.equal(pfm.vivos().length, 1);
+  pfm.defeito = ({ metodo, caminho }) => (metodo === 'POST' && caminho === '/v1/social-posts' ? 'faz-e-cai' : undefined); const f = await ev('aprovou', { publicar: { contas, quando } }); assert.ok(f.erro); pfm.defeito = null; assert.equal(pfm.vivos().length, 1); orquestrador.aoSobrarEnvio = null;
   return { ...s, pfm, ev, quando, voltar: () => ev('voltar-pra-aprovacao'), aprovar: (quando, contas = [TT]) => ev('aprovou', { publicar: { contas, quando } }), ficha: () => orquestrador.store.carregar(s.id), apagou: () => pfm.chamadas.filter(c => c.metodo === 'DELETE').length };
 }
 const deGrupo = p => [p.id, p.scheduled_at ?? null];
@@ -1042,7 +1043,7 @@ test('envio perdido, de volta na aprovação e aprovado igual: é outra aprovaç
     const s = await envioPerdido(t); await s.voltar(); s.pfm.defeito = ({ metodo, caminho }) => (metodo === 'POST' && caminho === '/v1/social-posts' ? 'faz-e-cai' : undefined); assert.ok((await s.aprovar(emDias(6))).erro); assert.equal(s.pfm.vivos().length, 1);
     s.pfm.defeito = null; const f = await s.ev('tentar-de-novo'); assert.equal(f.etapa, 'agendado'); assert.deepEqual(s.pfm.vivos().map(p => p.scheduled_at), [emDias(6)]); assert.equal(s.pfm.vivos()[0].id, f.publicacao.contas.spc_tt.postId);
   });
-  await t.test('aprovado na mão no meio', async t => { const s = await envioPerdido(t); await s.voltar(); let f = await s.ev('aprovou'); assert.equal(f.etapa, 'pronto-pra-postar'); assert.deepEqual(f.envioAnterior, { semResposta: true }); s.app.orquestrador.store.salvar({ ...f, etapa: 'aprovacao-pacote' }); f = await s.aprovar(s.quando); assert.deepEqual(s.pfm.vivos().map(p => p.id), ['sp_2']); });
+  await t.test('aprovado na mão no meio', async t => { const s = await envioPerdido(t); await s.voltar(); let f = await s.ev('aprovou'); assert.equal(f.etapa, 'pronto-pra-postar'); assert.equal(f.envioAnterior.semResposta, true); s.app.orquestrador.store.salvar({ ...f, etapa: 'aprovacao-pacote' }); f = await s.aprovar(s.quando); assert.deepEqual(s.pfm.vivos().map(p => p.id), ['sp_2']); });
   await t.test('ficha que voltou antes desta versão, sem a marca', async t => { const s = await envioPerdido(t), f = await s.voltar(); delete f.envioAnterior; delete f.publicacao.semResposta; s.app.orquestrador.store.salvar(f); await s.aprovar(s.quando); assert.deepEqual(s.pfm.vivos().map(p => p.id), ['sp_2']); });
 });
 test('o que se sabe do envio que falhou: sem resposta, com o de antes ainda lá, ou recusado com clareza', { timeout: 60000 }, async t => {
@@ -1054,8 +1055,8 @@ test('o que se sabe do envio que falhou: sem resposta, com o de antes ainda lá,
   assert.equal(await falhar(({ metodo }) => (metodo === 'DELETE' ? 'cai' : undefined)), true, 'não deu pra apagar: ele está lá'); assert.equal(pfm.vivos().length, 1);
   pfm.defeito = null; const f = await ev('aprovou', { publicar: { contas: [TT], quando: emDias(3) } }); assert.equal(f.etapa, 'agendado'); assert.equal('envioAnterior' in f, false); assert.equal(pfm.vivos().length, 1);
 });
-test('envio perdido e o mesmo pedido de novo: aproveita o que já está lá', { timeout: 40000 }, async t => {
-  const s = await envioPerdido(t); await s.ev('tentar-de-novo'); assert.equal(s.ficha().etapa, 'agendado'); assert.deepEqual(s.pfm.vivos().map(deGrupo), [['sp_1', s.quando]]); assert.equal(s.apagou(), 0);
+test('envio perdido e o mesmo pedido de novo: troca o que ficou lá, e continua um só', { timeout: 40000 }, async t => {
+  const s = await envioPerdido(t); await s.ev('tentar-de-novo'); assert.equal(s.ficha().etapa, 'agendado'); assert.deepEqual(s.pfm.vivos().map(deGrupo), [['sp_2', s.quando]]); assert.equal(s.apagou(), 1); assert.deepEqual(s.pfm.dobras, []);
 });
 test('envio perdido que já está saindo ou saiu: aproveita, e os resultados dizem', { timeout: 40000 }, async t => {
   const s = await envioPerdido(t); s.pfm.mudarPost('sp_1', { status: 'processed' }); await s.voltar(); const f = await s.aprovar(emDias(6)); assert.equal(f.publicacao.contas.spc_tt.postId, 'sp_1'); assert.equal(s.pfm.vivos().length, 1); assert.equal(s.apagou(), 0);
@@ -1085,7 +1086,7 @@ test('dois envios perdidos com o mesmo nome: a regra vale pra todos, e só se cr
   await t.test('os dois agendados saem do caminho', async t => { const s = await envioPerdido(t); await outroIgual(s.pfm); await s.voltar(); await s.aprovar(emDias(6)); assert.deepEqual(s.pfm.vivos().map(deGrupo), [['sp_3', emDias(6)]]); });
   await t.test('um já saiu: o agendado é apagado e nada novo é criado', async t => { const s = await envioPerdido(t); await outroIgual(s.pfm); s.pfm.mudarPost('sp_2', { status: 'processed' }); await s.voltar(); const f = await s.aprovar(emDias(6)); assert.deepEqual(s.pfm.vivos().map(p => p.id), ['sp_2']); assert.equal(f.publicacao.contas.spc_tt.postId, 'sp_2'); });
   await t.test('os dois saíram, cada um numa rede', async t => { const s = await envioPerdido(t); await outroIgual(s.pfm, { social_accounts: ['spc_yt'] }); for (const id of ['sp_1', 'sp_2']) s.pfm.mudarPost(id, { status: 'processed' }); await s.voltar(); const { contas, postIds } = (await s.aprovar(null, [TT, YT])).publicacao; assert.deepEqual([contas.spc_tt.postId, contas.spc_yt.postId, contas.spc_yt.status], ['sp_1', 'sp_2', 'esperando']); assert.deepEqual(postIds, ['sp_1', 'sp_2']); });
-  await t.test('na mesma aprovação fica um só', async t => { const s = await envioPerdido(t); await outroIgual(s.pfm); await s.ev('tentar-de-novo'); assert.deepEqual(s.pfm.vivos().map(p => p.id), ['sp_1']); });
+  await t.test('na mesma aprovação fica um só', async t => { const s = await envioPerdido(t); await outroIgual(s.pfm); await s.ev('tentar-de-novo'); assert.equal(s.pfm.vivos().length, 1); });
   await t.test('um deles saindo agora: nenhum é apagado', async t => { const s = await envioPerdido(t); await outroIgual(s.pfm, { scheduled_at: new Date(Date.now() + 60_000).toISOString() }); await s.voltar(); assert.match((await s.aprovar(emDias(6))).erro.mensagem, /está saindo agora/); assert.equal(s.apagou(), 0); });
   await t.test('o segundo não dá pra apagar: não cria', async t => { const s = await envioPerdido(t); await outroIgual(s.pfm); await s.voltar(); s.pfm.defeito = ({ metodo, caminho }) => (metodo === 'DELETE' && caminho.endsWith('sp_2') ? 'cai' : undefined); assert.match((await s.aprovar(emDias(6))).erro.mensagem, /Não consegui apagar/); assert.deepEqual(s.pfm.vivos().map(p => p.id), ['sp_2']); s.pfm.defeito = null; await s.ev('tentar-de-novo'); assert.equal(s.pfm.vivos().length, 1); assert.equal(s.pfm.vivos()[0].id, 'sp_3'); });
 });
@@ -1118,7 +1119,7 @@ test('a Oficina reaberta dias depois da hora marcada: não publica nem sobe nada
   const de = await subir(t, { env: { OFC_DATA: s.dados } }); await de.app.orquestrador.esperarOcioso(); let f = s.ficha(); assert.deepEqual([f.etapa, f.erro?.mensagem], ['publicando', PASSOU]); assert.deepEqual([s.pfm.posts.length, s.subidas()], [0, antes]);
   const ev = async (tipo, mais) => { await de.post(`/api/videos/${s.id}/evento`, { tipo, ...mais }); await de.app.orquestrador.esperarOcioso(); return s.ficha(); };
   f = await ev('tentar-de-novo', { agora: true }); assert.equal(f.erro?.mensagem, PASSOU, 'no primeiro envio, só a aprovação escolhe outra hora'); assert.equal(s.pfm.posts.length, 0);
-  f = await ev('voltar-pra-aprovacao'); assert.deepEqual([f.etapa, f.erro, f.dataPlanejada, f.publicacao.erro, f.envioAnterior], ['aprovacao-pacote', null, era, 'A hora marcada já passou. Escolha outra.', { semResposta: false }]);
+  f = await ev('voltar-pra-aprovacao'); assert.deepEqual([f.etapa, f.erro, f.dataPlanejada, f.publicacao.erro, f.envioAnterior.semResposta], ['aprovacao-pacote', null, era, 'A hora marcada já passou. Escolha outra.', false]);
   f = await ev('aprovou', { publicar: { contas: [TT], quando: emDias(3) } }); assert.equal(f.etapa, 'agendado'); assert.deepEqual(s.pfm.vivos().map(p => p.scheduled_at), [emDias(3)]); assert.deepEqual(s.pfm.publicadosNaHora, []);
 });
 test('até 10 minutos de atraso sai na hora; passou disso, não', { timeout: 60000 }, async t => {
@@ -1137,13 +1138,13 @@ test('a hora passou e havia um envio perdido: o que já existe é achado antes, 
   await t.test('na mesma aprovação, ele já tinha saído: é ele, sem outro e sem erro', async t => { const s = await envioPerdido(t); passar(s); s.pfm.mudarPost('sp_1', { status: 'processed' }); const f = await s.ev('tentar-de-novo'); assert.deepEqual([f.etapa, f.publicacao.contas.spc_tt.postId, s.pfm.posts.length], ['agendado', 'sp_1', 1]); });
   await t.test('depois de voltar: o de antes é apagado, e nada fica marcado sem ela saber', async t => {
     const s = await envioPerdido(t); await s.voltar(); s.pfm.defeito = ({ caminho }) => (caminho.includes('external_id') ? 'cai' : undefined); assert.ok((await s.aprovar(emDias(6))).erro); s.pfm.defeito = null; passar(s);
-    assert.equal((await s.ev('tentar-de-novo')).erro?.mensagem, PASSOU); assert.deepEqual(s.pfm.vivos(), []); assert.deepEqual((await s.voltar()).envioAnterior, { semResposta: false }); await s.aprovar(emDias(4)); assert.deepEqual(s.pfm.vivos().map(deGrupo), [['sp_2', emDias(4)]]);
+    assert.equal((await s.ev('tentar-de-novo')).erro?.mensagem, PASSOU); assert.deepEqual(s.pfm.vivos(), []); assert.equal((await s.voltar()).envioAnterior.semResposta, false); await s.aprovar(emDias(4)); assert.deepEqual(s.pfm.vivos().map(deGrupo), [['sp_2', emDias(4)]]);
   });
 });
 test('Tentar de novo numa rede, com a hora já passada: só sai com a confirmação, e na hora', { timeout: 60000 }, async t => {
   const umaFalhou = async t => {
     const pfm = await comPostForMe(t, { modo: 'falha-youtube' }), s = await ateAprovacaoDoPostComPfm(t), { orquestrador } = s.app, ficha = () => orquestrador.store.carregar(s.id), ev = async (tipo, mais) => { const r = await lerCorpo(await s.post(`/api/videos/${s.id}/evento`, { tipo, ...mais })); assert.equal(r.status, 200, r.erro); await orquestrador.esperarOcioso(); return ficha(); };
-    await ev('aprovou', { publicar: { contas: [TT, YT], quando: emDias(2) } }); await s.app.relogio.volta(); const f = ficha(), era = emDias(-1); f.publicacao.pedido.quando = era; orquestrador.store.salvar(f); assert.equal(f.publicacao.contas.spc_yt.status, 'falhou'); return { ...s, pfm, ev, era };
+    await ev('aprovou', { publicar: { contas: [TT, YT], quando: emDias(2) } }); pfm.mudarPost('sp_1', { status: 'processed' }); await s.app.relogio.volta(); const f = ficha(), era = emDias(-1); f.publicacao.pedido.quando = era; orquestrador.store.salvar(f); assert.equal(f.publicacao.contas.spc_yt.status, 'falhou'); return { ...s, pfm, ev, era };
   };
   await t.test('confirmou', async t => { const s = await umaFalhou(t), f = await s.ev('republicar', { conta: 'spc_yt', agora: true }); assert.deepEqual([f.etapa, f.publicacao.contas.spc_yt.status, f.publicacao.pedido.quando, 'publicarAgora' in f.publicacao], ['agendado', 'esperando', s.era, false]); assert.deepEqual([s.pfm.publicadosNaHora, s.pfm.posts[1].social_accounts], [['sp_2'], ['spc_yt']]); });
   await t.test('não confirmou: nada sai, e o Tentar de novo do erro confirma', async t => {
@@ -1160,7 +1161,7 @@ test('"Publicar agora" interrompido: retomado mais de 10 minutos depois não sai
   };
   await t.test('dias depois: nada sai nem sobe, e volta pra aprovação', async t => {
     const s = await reaberta(t, 2 * 86_400_000); assert.deepEqual([s.ficha().etapa, s.ficha().erro?.mensagem, s.pfm.posts.length, s.subiu()], ['publicando', INTERROMPIDO, 0, 0]);
-    const f = await s.ev('voltar-pra-aprovacao'); assert.deepEqual([f.publicacao.erro, f.envioAnterior], ['Este envio foi interrompido. Aprove de novo.', { semResposta: false }]); assert.equal((await s.ev('aprovou', { publicar: { contas: [TT], quando: null } })).etapa, 'agendado'); assert.deepEqual(s.pfm.publicadosNaHora, ['sp_1']);
+    const f = await s.ev('voltar-pra-aprovacao'); assert.deepEqual([f.publicacao.erro, f.envioAnterior.semResposta], ['Este envio foi interrompido. Aprove de novo.', false]); assert.equal((await s.ev('aprovou', { publicar: { contas: [TT], quando: null } })).etapa, 'agendado'); assert.deepEqual(s.pfm.publicadosNaHora, ['sp_1']);
   });
   await t.test('dias depois, e ela clica em Tentar de novo: sai', async t => { const s = await reaberta(t, 2 * 86_400_000); assert.equal(s.pfm.posts.length, 0); assert.equal((await s.ev('tentar-de-novo')).etapa, 'agendado'); assert.deepEqual(s.pfm.publicadosNaHora, ['sp_1']); });
   await t.test('9 minutos depois: continua', async t => { const s = await reaberta(t, 9 * MINUTO); assert.equal(s.ficha().etapa, 'agendado'); assert.deepEqual(s.pfm.publicadosNaHora, ['sp_1']); });

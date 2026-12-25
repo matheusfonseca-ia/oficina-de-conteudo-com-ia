@@ -1,8 +1,12 @@
 // Test fixture: a local stand-in for the Post for Me API. Never touches the network.
 // modo: 'ok' (every network posts fine), 'falha-youtube' (spc_yt fails with "Video too short"),
 //       'processando' (no results yet), 'sem-feed' (the feed has nothing),
-//       'filtro-ignorado' (GET /v1/social-posts ignores ?external_id= and the feed ignores ?platform_post_id=:
+//       'filtro-ignorado' (GET /v1/social-posts ignores ?external_id=, the results ignore ?post_id= and the feed ignores ?platform_post_id=:
 //       everything comes back, newest first in the feed — the client has to filter by itself).
+// Over time: a post scheduled ahead is 'scheduled' and has no results; when its hour comes each network answers, and a deleted post never does. An old
+// post goes on answering, with every network it had, for as long as it exists. `falso.adiantar(ms)`: the clock of the service goes ahead.
+// `falso.segurar(id, conta)` / `soltar`: that network has not answered yet / answers. `falso.falharEm(id, conta, texto)`: it refused the post.
+// `falso.dobras`: every time, looked at after each request, that one account of one ficha was in two living posts (a network that refused does not count).
 // `chamadas` records every request (metodo, caminho with query, comAutorizacao, cabecalhos, corpo) so tests
 // can assert what was NOT called. `publicadosNaHora` lists the posts that a creation or a change WITHOUT scheduled_at put on the air at once, as the
 // real one does. GET of one post brings `social_accounts` as objects; PUT replaces the whole body (what does not come is lost).
@@ -30,12 +34,26 @@ export async function iniciarPostForMeFalso({ modo = 'ok' } = {}) {
   const chamadas = [];
   const posts = [];
   const apagados = new Set(), publicadosNaHora = [], situacao = new Map(); // situacao: id → a status other than the one the date gives
+  const seguras = new Set(), falhas = new Map(), dobras = [], criados = new Map(); let adiantado = 0; // the keys are "post conta"
   let base;
   const idDoPost = i => `sp_${i + 1}`;
-  const statusDe = (id, dados) => situacao.get(id) ?? (dados.scheduled_at ? 'scheduled' : 'processing');
+  const daFrente = dados => !!dados.scheduled_at && Date.parse(dados.scheduled_at) > Date.now() + adiantado;
+  const statusDe = (id, dados) => situacao.get(id) ?? (daFrente(dados) ? 'scheduled' : 'processing');
+  const recusou = (id, conta) => falhas.get(`${id} ${conta}`) ?? (modo === 'falha-youtube' && conta === 'spc_yt' ? 'Video too short' : null);
+  // What each network said of a post until now.
+  const resultadosDe = (id, dados) => (apagados.has(id) || modo === 'processando' || statusDe(id, dados) === 'scheduled' ? [] : (dados.social_accounts || []).filter(conta => !seguras.has(`${id} ${conta}`)).map(conta => {
+    const error = recusou(id, conta), r = { id: `res_${conta}_${id}`, post_id: id, social_account_id: conta };
+    return error ? { ...r, success: false, error, platform_data: null } : { ...r, success: true, error: null, platform_data: { id: `rede_${conta}_${id}`, url: `https://exemplo.com/${conta}/${id}` } };
+  }));
+  function contarDobras(depoisDe) {
+    const por = new Map();
+    posts.forEach((dados, i) => { const id = idDoPost(i); if (!apagados.has(id) && dados.external_id) for (const c of dados.social_accounts || []) if (!recusou(id, c) || daFrente(dados)) { const k = `${dados.external_id.replace(/:\d+$/, '')} ${c}`; por.set(k, [...(por.get(k) || []), id]); } });
+    for (const [k, ids] of por) if (ids.length > 1) dobras.push(`${k}: ${ids.join(' e ')} depois de ${depoisDe}`);
+  }
   const inteiro = (id, dados) => ({ external_id: null, platform_configurations: null, account_configurations: [], ...dados, id, status: statusDe(id, dados), scheduled_at: dados.scheduled_at ?? null,
-    social_accounts: (dados.social_accounts || []).map(c => { const { platform = 'x', username = '' } = CONTAS.find(x => x.id === c) || {}; return { id: c, platform, username, status: 'connected' }; }), created_at: '2026-01-01T00:00:00.000Z', updated_at: '2026-01-01T00:00:00.000Z' });
-  const falso = { chamadas, posts, publicadosNaHora, defeito: null, vivos: () => posts.map((dados, i) => ({ ...dados, id: idDoPost(i), status: statusDe(idDoPost(i), dados) })).filter(p => !apagados.has(p.id)), mudarPost(id, { status, ...campos }) { Object.assign(posts[posts.findIndex((_, i) => idDoPost(i) === id)], campos); if (status) situacao.set(id, status); } };
+    social_accounts: (dados.social_accounts || []).map(c => { const { platform = 'x', username = '' } = CONTAS.find(x => x.id === c) || {}; return { id: c, platform, username, status: 'connected' }; }), created_at: criados.get(id), updated_at: criados.get(id) });
+  const falso = { chamadas, posts, publicadosNaHora, dobras, defeito: null, adiantar(ms) { adiantado += ms; }, segurar(id, conta) { seguras.add(`${id} ${conta}`); }, soltar(id, conta) { seguras.delete(`${id} ${conta}`); }, falharEm(id, conta, texto) { falhas.set(`${id} ${conta}`, texto); }, apagar(id) { apagados.add(id); },
+    vivos: () => posts.map((dados, i) => ({ ...dados, id: idDoPost(i), status: statusDe(idDoPost(i), dados) })).filter(p => !apagados.has(p.id)), mudarPost(id, { status, ...campos }) { Object.assign(posts[posts.findIndex((_, i) => idDoPost(i) === id)], campos); if (status) situacao.set(id, status); } };
   const server = http.createServer((req, res) => {
     let corpo = '';
     req.on('data', c => { corpo += c; });
@@ -47,6 +65,7 @@ export async function iniciarPostForMeFalso({ modo = 'ok' } = {}) {
       if (quebra?.status) return json(quebra.status, quebra.corpo ?? {});
       const url = new URL(req.url, 'http://x');
       const p = url.pathname;
+      queueMicrotask(() => contarDobras(`${req.method} ${req.url}`)); // the handling below is done in one go
       // The presigned upload URL takes no credentials, like the real one.
       if (req.method === 'PUT' && p.startsWith('/upload/')) { res.writeHead(200); return res.end(); }
       if (req.headers.authorization !== `Bearer ${CHAVE_PFM}`) return json(401, { message: 'Unauthorized' });
@@ -62,7 +81,7 @@ export async function iniciarPostForMeFalso({ modo = 'ok' } = {}) {
       }
       if (req.method === 'POST' && p === '/v1/social-posts') {
         let dados; try { dados = JSON.parse(corpo); } catch { return json(400, { error: ['invalid json'] }); }
-        posts.push(dados); if (!dados.scheduled_at) publicadosNaHora.push(idDoPost(posts.length - 1));
+        posts.push(dados); criados.set(idDoPost(posts.length - 1), new Date(Date.now() + adiantado).toISOString()); if (!dados.scheduled_at) publicadosNaHora.push(idDoPost(posts.length - 1));
         return json(200, { id: idDoPost(posts.length - 1), status: dados.scheduled_at ? 'scheduled' : 'processing' });
       }
       if (req.method === 'GET' && p === '/v1/social-posts') {
@@ -91,12 +110,7 @@ export async function iniciarPostForMeFalso({ modo = 'ok' } = {}) {
       }
       if (req.method === 'GET' && p === '/v1/social-post-results') {
         const idPost = url.searchParams.get('post_id');
-        const i = posts.findIndex((_, k) => idDoPost(k) === idPost);
-        if (i < 0 || modo === 'processando') return json(200, { data: [], meta: { total: 0 } });
-        const data = (posts[i].social_accounts || []).map(conta => {
-          if (modo === 'falha-youtube' && conta === 'spc_yt') return { id: `res_${conta}_${idPost}`, post_id: idPost, social_account_id: conta, success: false, error: 'Video too short', platform_data: null };
-          return { id: `res_${conta}_${idPost}`, post_id: idPost, social_account_id: conta, success: true, error: null, platform_data: { id: `rede_${conta}_${idPost}`, url: `https://exemplo.com/${conta}/${idPost}` } };
-        });
+        const data = posts.flatMap((dados, k) => (idDoPost(k) === idPost || modo === 'filtro-ignorado' ? resultadosDe(idDoPost(k), dados) : []));
         return json(200, { data, meta: { total: data.length } });
       }
       const mfeed = p.match(/^\/v1\/social-account-feeds\/([^/]+)$/);

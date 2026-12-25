@@ -142,8 +142,8 @@ test('resultados (ok) traz uma linha por conta com id e link da rede', async t =
   const c = cliente();
   const { id } = await c.criarPost({ caption: 'oi', social_accounts: ['spc_tt', 'spc_yt'] });
   assert.deepEqual(await c.resultados(id), [
-    { conta: 'spc_tt', ok: true, idNaRede: 'rede_spc_tt_sp_1', link: 'https://exemplo.com/spc_tt/sp_1', erro: null },
-    { conta: 'spc_yt', ok: true, idNaRede: 'rede_spc_yt_sp_1', link: 'https://exemplo.com/spc_yt/sp_1', erro: null },
+    { postId: 'sp_1', conta: 'spc_tt', ok: true, idNaRede: 'rede_spc_tt_sp_1', link: 'https://exemplo.com/spc_tt/sp_1', erro: null },
+    { postId: 'sp_1', conta: 'spc_yt', ok: true, idNaRede: 'rede_spc_yt_sp_1', link: 'https://exemplo.com/spc_yt/sp_1', erro: null },
   ]);
   assert.equal(pfm.chamadas.at(-1).caminho, `/v1/social-post-results?post_id=${id}&limit=100`);
 });
@@ -154,12 +154,12 @@ test('resultados (falha-youtube) mostra o erro do YouTube como texto', async t =
   const { id } = await c.criarPost({ caption: 'oi', social_accounts: ['spc_tt', 'spc_yt'] });
   const r = await c.resultados(id);
   assert.equal(r.find(x => x.conta === 'spc_tt').ok, true);
-  assert.deepEqual(r.find(x => x.conta === 'spc_yt'), { conta: 'spc_yt', ok: false, idNaRede: null, link: null, erro: 'Video too short' });
+  assert.deepEqual(r.find(x => x.conta === 'spc_yt'), { postId: 'sp_1', conta: 'spc_yt', ok: false, idNaRede: null, link: null, erro: 'Video too short' });
 });
 
 test('resultados: erro que não é texto vira JSON', async t => {
   const c = criarPostForMe({ chave: CHAVE_PFM, base: 'http://x', fetch: async () => respostaJson(200, { data: [{ social_account_id: 'spc_1', success: false, error: { code: 7 }, platform_data: null }] }) });
-  assert.deepEqual(await c.resultados('sp_1'), [{ conta: 'spc_1', ok: false, idNaRede: null, link: null, erro: '{"code":7}' }]);
+  assert.deepEqual(await c.resultados('sp_1'), [{ postId: 'sp_1', conta: 'spc_1', ok: false, idNaRede: null, link: null, erro: '{"code":7}' }]);
 });
 
 test('resultados (processando) vem vazio', async t => {
