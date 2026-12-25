@@ -5,7 +5,7 @@ Uma oficina que roda no seu computador: cinco salas com agentes de IA que levam 
 ## As cinco salas
 
 1. **Pesquisa** (funciona): traz ideias pro seu conteúdo, cada uma com a abertura pronta e um vídeo que já deu certo como referência. A mesma ideia pode virar vídeo e carrossel
-2. **Roteiro** (funciona): escreve o roteiro no seu tom de voz pra você gravar lendo, e aprende com os roteiros que você aprova como estilo. No carrossel, escreve o texto dos slides e, no visual Tweet, procura antes uma história real na internet
+2. **Roteiro** (funciona): escreve o roteiro no seu tom de voz pra você gravar lendo, e aprende com os roteiros que você aprova como estilo. No carrossel, escreve o texto dos slides e, num Tweet feito de um tema ou de uma ideia, procura antes uma história real na internet
 3. **Edição** (funciona): edita o vídeo com a Máquina de Edição e aprende os estilos de edição que você gosta. No carrossel, escolhe as imagens, monta e confere cada slide, e desenha o seu estilo se você quiser um
 4. **Postagem** (funciona): escreve três legendas pra você escolher; com o Post for Me, publica ou agenda nas suas redes
 5. **Análise** (funciona, com o Post for Me): lê os números de 48 horas e 7 dias, conta o que funcionou e faz um resumo por semana
@@ -25,7 +25,7 @@ Se você conectar o Post for Me, a Postagem publica (ou agenda) nas suas redes e
 
 ## Onde esta versão foi testada
 
-A 0.9.0 foi testada no Mac, com o Chrome. **Windows, Safari e Firefox: não testados nesta versão.** Se algo sair estranho no Safari ou no Firefox, abra o mesmo endereço no Chrome.
+A 0.9.0 foi testada no Mac, com o Chrome. **Windows, Linux, Safari e Firefox: não testados nesta versão.** Se algo sair estranho no Safari ou no Firefox, abra o mesmo endereço no Chrome.
 
 ## Instalar
 
@@ -95,7 +95,7 @@ O texto costuma ter de 6 a 10 slides (menos, se o vídeo for curto). A Edição 
 
 **Confira antes de postar.** O texto é um rascunho bom, que você ajusta, e é comum trocar um ou outro slide. A Oficina confere os fatos nas páginas, mas pode errar. As histórias são de gente de verdade e as imagens da internet são de quem fez: quem decide se usa é você.
 
-**Quanto demora.** Nos nossos testes, um Tweet feito de um tema levou de 4 a 9 minutos; de um texto colado ou de um vídeo, de 3 a 5; criar um estilo, de 7 a 10; contar outra história, até 10. No seu computador pode mudar. Tudo usa o limite do seu plano, e o Tweet com história é o que mais gasta.
+**Quanto demora.** Nos nossos testes, um Tweet feito de um tema levou de 5 a 9 minutos, e um chegou a 12; de um texto colado ou de um vídeo, de 3 a 5; criar um estilo, de 7 a 10; contar outra história, uns 10. No seu computador pode mudar. Tudo usa o limite do seu plano, e o Tweet com história é o que mais gasta.
 
 **O seu estilo.** Na sala **Edição**, abra **Estilos de carrossel** e clique em **Criar meu estilo**. Dá pra partir **da sua marca** (mande as cores, a fonte, o logo e as fotos que tiver; o que faltar, ela propõe a partir do seu perfil) ou **de um carrossel que você admira** (mande de 3 a 10 prints dele; a Edição segue o jeito, e o logo, as fotos e o texto da outra pessoa ficam de fora). Você vê oito tipos de slide e aprova, pede mudança ou recusa. Dá pra ter mais de um estilo.
 
@@ -168,9 +168,9 @@ Tudo fica na pasta `~/.oficina-de-conteudo` (na pasta do seu usuário), fora des
 
 Na primeira vez que você abre a Oficina, o chefe pergunta quem você é, o que a sua empresa faz, pra quem você fala, por que faz isso, os seus 3 pontos fortes e 3 fracos, a sua personalidade, até 3 referências de cada tipo e os seus produtos. No fim ele sugere as pastas de conteúdo, e você muda o que quiser. Pesquisa, Roteiro e Postagem usam isso. As referências de edição que forem link de um vídeo aparecem na sala **Edição**, em **Estilos de vídeo**, prontas pra virar estilo. As de design ficam guardadas no seu perfil, mas nenhuma sala usa ainda.
 
-O seu e-mail fica só no seu computador. O seu nome e a sua foto de perfil só saem dele se você fizer um Tweet, porque aparecem na imagem dos slides, que a IA olha pra conferir.
+O seu e-mail fica só no seu computador. O seu @ e o que você respondeu no perfil vão pra IA, porque as salas usam isso pra escrever. O seu nome e a sua foto de perfil só saem dele se você fizer um Tweet, porque aparecem na imagem dos slides, que a IA olha pra conferir.
 
-Nenhum campo de texto tem limite de letras. No slide de Tweet, a conta “65 de 400” mostra quanto cabe no desenho, e não trava nada.
+Nenhum campo de texto tem limite de letras. Nos slides, uma conta como “65 de 400” mostra quanto cabe no desenho, e não trava nada. Se passar, o slide ganha um aviso; se você não encurtar, parte do texto pode ficar fora da imagem.
 
 Pra mudar depois, clique no **chefe**, no meio da Oficina, nas abas **Perfil** e **Pastas**. Se você já usava a Oficina antes, essas perguntas aparecem uma vez, com o que você já tinha respondido.
 

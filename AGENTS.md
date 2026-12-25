@@ -91,6 +91,6 @@ Precisam do FFmpeg, do HyperFrames e do Chrome ou Edge. `page.waitForFunction` n
 
 O aceite dos carrosséis, `scripts/aceite-carrossel.mjs`, usa o Claude de verdade e gasta o plano de quem roda: só com o ok do Matheus, e nunca dentro da fumaça. `--falso` testa o próprio script de graça. `--tweets --so-texto` para no roteiro pronto (sem imagem, montagem nem legenda), com dois temas a mais por pessoa: é o jeito barato de ler o que um pedido novo produz, em `prontos/<pessoa>/<n>-<tipo>/texto.md`, e a pasta dele não serve pra rodada com imagens. Com `--temas-novos`, só os quatro temas novos de cada pessoa, com que ninguém ajustou os pedidos (`--temas-novos 3` e `2`, os das rodadas de antes). Depois de lida uma rodada, a lista passa pra trás e entra outra. O que ele ensinou: sem um sorteio de letras e fundo (`partida`, em `lib/desenhista.mjs`), o Claude dá o mesmo estilo pra todo mundo; e ele costuma pôr `desenho` e `opcoes` dentro de `ajustes`, o que `soltar()`, em `lib/runner-montagem.mjs`, aceita.
 
-**Onde a 0.9.0 foi testada:** no Mac, com o Chrome (as fumaças usam o Chrome ou o Edge instalado). Windows, Safari e Firefox: não testados nesta versão. O pedido longo pela entrada do programa ainda não passou num Windows de verdade.
+**Onde a 0.9.0 foi testada:** no Mac, com o Chrome (as fumaças usam o Chrome ou o Edge instalado). Windows, Linux, Safari e Firefox: não testados nesta versão. O pedido longo pela entrada do programa ainda não passou num Windows de verdade.
 
 No Windows, rode o `npm` pelo PowerShell: sob o Git Bash o cmd.exe não acha o `node`.

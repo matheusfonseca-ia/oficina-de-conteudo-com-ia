@@ -73,12 +73,21 @@ test('Dúvidas: as perguntas dos carrosséis da 0.9.0, com os números do códig
   assert.match(resposta('Preciso conferir antes de postar?'), /^Precisa\..*rascunho.*trocar um ou outro slide/);
   assert.ok(!DUVIDAS.flatMap(([, i]) => i).some(([p, r]) => /primeiro carrossel demora/.test(p) || /nome e o seu e-mail não vão/.test(r)), 'o Tweet não espera estilo, e o nome aparece na imagem que a IA olha');
 });
+test('Dúvidas: o que a revisão achou de falso ou incompleto não volta', () => {
+  const diz = (p, ...res) => { for (const re of res) assert.match(resposta(p), re, p); };
+  diz('Quanto tempo leva e quanto gasta?', /levou de 5 a 9 minutos, e um chegou a 12/); assert.doesNotMatch(resposta('Quanto tempo leva e quanto gasta?'), /uma vez só/);
+  diz('Os meus dados vão pra algum lugar?', /respondeu no perfil, com o seu @/, /vídeo inteiro só sai daqui se você publicar pelo Post for Me/);
+  for (const p of ['De onde vem a história do Tweet?', 'Posso usar qualquer imagem da internet?']) diz(p, /Antes de aprovar, .*<b>De onde veio<\/b>/); // the approved carousel does not show it any more
+  diz('De onde vem a história do Tweet?', /o carrossel fica como estava/); diz('Posso usar qualquer imagem da internet?', /<b>Colar um link<\/b>/);
+  diz('Posso usar a minha fonte, o meu logo e as minhas fotos?', /A fonte entra no próximo estilo/, /O logo novo já entra no próximo carrossel, se o estilo tiver lugar pra ele/);
+  diz('Quanto posso escrever nos campos?', /No <b>Meu estilo<\/b>, muda em cada campo/, /A letra não diminui/);
+});
 test('o aviso, o guia e as Dúvidas: sem travessão e sem promessa', () => {
   assert.match(AVISO, /<li>/);
   for (const t of [AVISO, ...DUVIDAS.flatMap(([, i]) => i.flat()), ...PASSOS.flatMap(p => [p.titulo, p.texto, p.voce || ''])]) assert.doesNotMatch(t, /[—–]|\bsempre\b|perfeit|garanti/i, t);
 });
 test('o guia não diz que o primeiro carrossel precisa de um estilo', () => {
-  const de = s => PASSOS.find(p => p.sala === s); assert.doesNotMatch(de('edicao').voce, /primeiro carrossel/); assert.match(de('edicao').voce, /prints/); assert.match(de('roteiro').texto, /Tweet.*história real/);
+  const de = s => PASSOS.find(p => p.sala === s); assert.doesNotMatch(de('edicao').voce, /primeiro carrossel/); assert.match(de('edicao').voce, /prints/); assert.match(de('roteiro').texto, /Tweet que parte de um tema ou de uma ideia, .*história real/); assert.match(PASSOS.at(-1).texto, /vídeo de Prontos também vira carrossel/);
 });
 test('o guia ensina a abrir cada sala', () => {
   for (const p of PASSOS.filter(x => x.sala && x.sala !== 'cerebro')) assert.match(p.voce, /^Depois do guia, clique na sala pra abrir\. /, p.sala);

@@ -10,7 +10,7 @@ const opcao = (nome, valor, titulo, texto = '') => `<label class="opcao"><input 
 export const ETAPAS = ['Você', 'Sua história', 'Referências', 'Produtos', 'Pastas'];
 // campos: the answers of the screen, with the names of validarPerfil's `campo`.
 export const TELAS = [
-  { etapa: 0, campos: ['nome', 'email', 'instagram'], titulo: 'Prazer, eu sou o chefe. E você?', dica: 'O seu e-mail fica só neste computador. O seu nome aparece nos slides se você fizer um carrossel no visual Tweet.',
+  { etapa: 0, campos: ['nome', 'email', 'instagram'], titulo: 'Prazer, eu sou o chefe. E você?', dica: 'O seu e-mail fica só neste computador. O seu nome e o seu @ podem aparecer nos seus carrosséis.',
     html: `<label>Nome${linha('nome', 'Como você se chama')}</label><label>E-mail${linha('email', 'voce@email.com', 'email')}</label><label>Instagram <small>(opcional)</small>${linha('instagram', '@seuperfil')}</label>` },
   { etapa: 1, campos: ['quem'], titulo: 'Quem é você?', dica: 'O que você faz e o que já viveu nessa área.', html: area('quem', 'Ex.: sou nutricionista há 8 anos e já atendi mais de mil mulheres') },
   { etapa: 1, campos: ['empresa'], titulo: 'O que a sua empresa faz?', dica: 'Se é só você, conte o que você oferece.', html: area('empresa', 'Ex.: consultoria de alimentação pra quem trabalha em escritório') },
