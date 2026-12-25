@@ -2,7 +2,7 @@
 // approve, change or refuse. What is on screen is the chosen one. Where and when to post comes right below.
 import { api } from './api.js';
 import { avisosDosSlides, cliqueNoCarrossel, doCarrossel, enviarNoCarrossel, guardarDigitado, imagensFalharam, iniciarCarrossel, oQueAnda, pintarCarrossel } from './carrossel.js';
-import { dataDe } from '../lib/calendario.mjs';
+import { dataDe, noutraConta } from '../lib/calendario.mjs';
 import { CHAMADAS, esperaNaPostagem, horaDePostar, mudandoSlides, naHora, naoSaiu, temFalha } from '../lib/esperando.mjs';
 import { comoEditarDeNovo, ehCarrossel, salaDaEtapa, textoDaEspera } from '../lib/ficha.mjs';
 import { escolhidaDaPostagem, opcoesDaPostagem } from '../lib/postagem.mjs';
@@ -75,9 +75,10 @@ function descansar(el, v) {
 
 // What is left of a send that got no answer: it went out after all, or the Oficina still does not know (the clock asks).
 const NO_PFM = '<a href="https://app.postforme.dev" target="_blank" rel="noopener">Post for Me</a>';
-function doEnvioAnterior({ envioAnterior: e }) {
+function doEnvioAnterior(v) {
+  const e = v.envioAnterior;
   if (e?.saiu) return `<div class="aviso-sala">O envio anterior saiu mesmo assim em ${esc(horaTexto(e.saiu.em))}. Veja no ${NO_PFM}.</div>`;
-  return e?.semResposta ? `<div class="aviso-sala">Pode haver um envio antigo no ${NO_PFM}. A Oficina está conferindo. Antes de postar na mão, veja lá se ele ficou agendado.</div>` : '';
+  return e?.semResposta ? `<div class="aviso-sala">Pode haver um envio antigo no ${NO_PFM}. A Oficina está conferindo. Antes de postar na mão, veja lá se ele ficou agendado.</div>` : noutraConta(v) ? `<div class="aviso-sala">Pode haver um envio antigo em outra conta do ${NO_PFM}.</div>` : '';
 }
 function doPost(s, v, pfm) {
   const carrossel = ehCarrossel(v), mudando = mudandoSlides(v), mexer = v.etapa === 'aprovacao-pacote' && parado(v), todas = opcoesDaPostagem(v.postagem), escolhida = escolhidaDaPostagem(v.postagem);

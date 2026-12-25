@@ -267,8 +267,7 @@ await page.fill(`${post} [data-id="${id3}"] input[data-campo="quando"]`, `${aman
 await page.click(`${post} [data-id="${id3}"] [data-acao="publicar"]`);
 await page.waitForSelector(`${post} [data-id="${id3}"] [data-acao="cancelar-agendamento"]`, { timeout: 30000 });
 const agendadoOk = (await page.locator(`${post} [data-id="${id3}"]`).innerText()).includes('Agendado pra') && !!pfmAgendado.posts[0]?.scheduled_at;
-page.once('dialog', d => d.accept());
-await page.click(`${post} [data-id="${id3}"] [data-acao="cancelar-agendamento"]`);
+await page.click(`${post} [data-id="${id3}"] [data-acao="cancelar-agendamento"]`); await page.click('#conferir-sim');
 await page.waitForFunction(i => { const v = window.ESC.ultimoEstado.videos.find(x => x.id === i); return v?.etapa === 'aprovacao-pacote' && !v.publicacao; }, id3, { timeout: 15000 })
   .then(() => ok(agendadoOk && pfmAgendado.chamadas.some(c => c.metodo === 'DELETE'), 'agendar e cancelar volta pra aprovação'), () => ok(false, 'agendar e cancelar volta pra aprovação'));
 // Com o Post for Me conectado, o botão "Postar na mão" aprova sem publicar nada.

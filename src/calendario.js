@@ -1,7 +1,7 @@
 // The calendar of the Postagem: the week or the month with everything that is being made, each content on its day. The day is only a plan: what goes out is
 // what was approved. A card is dragged with the mouse, or changes by "Mudar data" (src/programar.js, with the window that fills an empty day). Which date,
 // state and place each one has is of lib/calendario.mjs; here it is only drawn. No import that needs the page (tests/tela-do-calendario.test.mjs).
-import { andar, comHora, comoEsta, dataDe, mesDe, passouDoDia, podeMudarData, porDia, semanaDe } from '../lib/calendario.mjs';
+import { andar, comHora, comoEsta, dataDe, mesDe, noutraConta, passouDoDia, podeMudarData, porDia, semanaDe } from '../lib/calendario.mjs';
 import { diaLocal } from '../lib/dia.mjs';
 import { ehCarrossel, semConfirmacao } from '../lib/ficha.mjs';
 import { api } from './api.js';
@@ -37,7 +37,7 @@ const largo = () => matchMedia('(min-width: 900px)').matches; // the same width 
 const DESENHO = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 3.5h11v10h-11zM2.5 6.7h11M5.5 1.8v3M10.5 1.8v3"/></svg>'; // in the month there is no room for the words: a small calendar, on the card under the mouse
 function cartao(v, { estado, agora, visao: vista, mudando: indo = new Set(), aMais = false }) {
   const quando = dataDe(v), { cor, texto, nota } = comoEsta(v, { ...estado, agora }), vai = indo.has(v.id), muda = !vai && !podeMudarData(v, agora), nome = comeco(v.tema || v.id), img = imagem(v), id = esc(v.id), pede = quando ? 'Mudar data' : 'Marcar data';
-  const recados = vai ? [['', 'Mudando…']] : [v.publicacao?.cancelando ? [' longo', 'Cancelando no Post for Me…'] : v.publicacao?.conferirData ? ['', 'Conferindo a data'] : passouDoDia(v, agora) ? [' passou', 'Passou do dia'] : quando?.de === 'sugestao' ? ['', 'Dia sugerido'] : null, nota && ['', nota], v.envioAnterior?.saiu ? [' longo passou', 'O envio anterior saiu'] : v.envioAnterior?.semResposta && [' longo', 'Pode haver um envio antigo no Post for Me']].filter(Boolean);
+  const recados = vai ? [['', 'Mudando…']] : [v.publicacao?.cancelando ? [' longo', 'Cancelando no Post for Me…'] : v.publicacao?.conferirData ? ['', 'Conferindo a data'] : passouDoDia(v, agora) ? [' passou', 'Passou do dia'] : quando?.de === 'sugestao' ? ['', 'Dia sugerido'] : null, nota && ['', nota], v.envioAnterior?.saiu ? [' longo passou', 'O envio anterior saiu'] : v.envioAnterior?.semResposta ? [' longo', 'Pode haver um envio antigo no Post for Me'] : noutraConta(v) && [' longo', 'Pode haver um envio antigo em outra conta do Post for Me']].filter(Boolean);
   return `<article class="cartao-do-dia${aMais ? ' a-mais' : ''}${vai ? ' indo' : ''}" data-id="${id}" data-estado="${cor}"${muda ? ' data-move' : ''}><button class="abre" data-acao="ver-video" data-video="${id}" data-foco="cartao-${id}" title="${esc(nome)}">`
     + `<span class="de-cima">${img ? `<span class="mini">${img}</span>` : ''}<span class="quando-e-que">${quando ? `<b class="hora">${escritaDaHora(quando.em)}</b>` : ''}<span class="tipo">${ehCarrossel(v) ? 'Carrossel' : 'Vídeo'}</span></span></span>`
     + `<b class="nome">${esc(nome)}</b><span class="como-esta"><span class="estado">${texto}</span>${vista === 'mes' && quando ? `<span class="hora-no-mes">${escritaDaHora(quando.em)}</span>` : ''}</span>${recados.map(([classe, r]) => `<span class="recado-do-dia${classe}">${r}</span>`).join('')}</button>`
