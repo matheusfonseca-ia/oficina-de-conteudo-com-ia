@@ -106,14 +106,16 @@ Pra postar: o Instagram, o Facebook, o Threads, o LinkedIn e o TikTok recebem at
 
 ## Calendário
 
-Na sala **Postagem**, clique em **Calendário**, no topo da janela. Ele mostra a semana ou o mês, com tudo que você está fazendo e em que pé está: em produção, falta aprovar, pronto pra postar, agendado, no ar ou deu erro.
+Na sala **Postagem**, clique em **Calendário**, no topo da janela. Ele mostra a semana ou o mês, com tudo que você está fazendo e em que pé está: o que espera você (escolher o roteiro, mandar a gravação, aprovar), o que está em produção, o que você posta, o agendado, o que está no ar e o que deu errado.
 
 - **Dar um dia:** arraste o cartão com o mouse, ou clique em **Marcar data** (**Mudar data**, se ele já tem um)
 - **Encher um dia vazio:** clique nele ou em **Programar conteúdo**, e escolha algo sem data, uma ideia da Pesquisa ou comece um novo. Uma ideia escolhida ali já vai pro Roteiro
+- **Errou o dia?** Clique em **Desfazer**, no aviso que aparece
+- **Desistir de um agendamento:** abra o post e clique em **Cancelar agendamento**. O dia continua marcado, e você pode tirar
 
 **O dia é só um plano: nada sai sem você aprovar.** Com o Post for Me, a aprovação já abre em **Agendar**, no dia marcado, e depois de agendado o post sai mesmo com a Oficina fechada. Na mão, a Oficina avisa quando chega a hora, se estiver aberta.
 
-O que passou do dia fica marcado com **Passou do dia**, e você escolhe outro: nada é remarcado sozinho. Se o envio de um post parou no meio (a Oficina fechou, por exemplo) e já faz mais de 10 minutos, ou a hora marcada passou, ele não sai atrasado: a Oficina pede pra você aprovar de novo ou escolher outra hora.
+O que passou do dia fica marcado com **Passou do dia**, e você escolhe outro: nada é remarcado sozinho. Um post agendado que passou da hora sem o Post for Me dizer se saiu fica **Sem confirmação**: veja nas suas redes e clique em **Já saiu** ou em **Voltar pra aprovação**. Se o envio de um post parou no meio (a Oficina fechou, por exemplo) e já faz mais de 10 minutos, ou a hora marcada passou, ele não sai atrasado: a Oficina pede pra você aprovar de novo ou escolher outra hora.
 
 ## Prontos
 

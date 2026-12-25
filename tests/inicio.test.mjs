@@ -102,10 +102,11 @@ test('Dúvidas: os três roteiros, a estratégia do mês e a Pesquisa sem views'
 });
 test('Dúvidas: o calendário, o que publica de verdade e o que passou do dia', () => {
   const diz = (p, ...res) => { for (const re of res) assert.match(resposta(p), re, p); };
-  diz('Como programo os meus posts?', /<b>Calendário<\/b>/, /arraste/, /<b>Marcar data<\/b>/, /<b>Programar conteúdo<\/b>/, /18h/);
+  diz('Como programo os meus posts?', /<b>Calendário<\/b>/, /arraste/, /<b>Marcar data<\/b>/, /<b>Programar conteúdo<\/b>/, /18h/, /<b>Desfazer<\/b>/);
   assert.match(comHora('2026-12-30', null, new Date(2026, 11, 25, 12).getTime()), new RegExp(`^${new Date(2026, 11, 30, 18).toISOString()}$`), 'as 18h da resposta');
   diz('Marcar um dia publica sozinho?', /^Não\. O dia é só um plano/, /aprovação já abre em <b>Agendar<\/b>/, /<b>Agendado pra<\/b>.*com a Oficina fechada/, /<b>Hora de postar<\/b>, se ela estiver aberta/);
-  assert.equal(ATRASO_MAXIMO_MS, 10 * 60_000); diz('Passou do dia e o post não saiu. O que eu faço?', /^Nada é remarcado nem publicado sozinho/, /<b>Passou do dia<\/b>/, /<b>Mudar data<\/b>/, /mais de 10 minutos.*<b>Voltar pra aprovação<\/b>/);
+  assert.equal(ATRASO_MAXIMO_MS, 10 * 60_000); diz('Passou do dia e o post não saiu. O que eu faço?', /^Nada é remarcado nem publicado sozinho/, /<b>Passou do dia<\/b>/, /<b>Mudar data<\/b>/, /<b>Remarcar<\/b>/, /mais de 10 minutos.*<b>Voltar pra aprovação<\/b>/);
+  diz('O que é Sem confirmação?', /mais de uma hora/, /<b>Já saiu<\/b>/, /<b>Voltar pra aprovação<\/b>/); assert.ok(naTela('Sem confirmação'));
   diz('Posso fechar a Oficina no meio do trabalho?', /mais de 10 minutos/); assert.match(PASSOS.find(p => p.sala === 'postagem').voce, /calendário/);
 });
 test('o aviso, o guia e as Dúvidas: sem travessão e sem promessa', () => {
