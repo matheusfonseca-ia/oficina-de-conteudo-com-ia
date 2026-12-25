@@ -10,7 +10,7 @@ import { ajuste, blocoDeErro, campo, comecarPor, criarSecao, decisao, duas, folh
 import { $, comeco, esc, urlSegura, rascunho, esquecer, avisar, dois, plural } from './util.js';
 import { abrirLeitura, abrirChefe } from './formularios.js';
 import { abrirSala, aoAbrirItem, aoMudarSala, salaAberta } from './janela.js';
-import { perguntarCarrossel } from './novo-carrossel.js';
+import { perguntarCarrossel, tempoDoCarrossel } from './novo-carrossel.js';
 
 const ESTILO = 'estilo'; // the "folder" of the scripts born from a model (pastaId null)
 let banco = null, falhou = false, revLida = null, lendo = false, apifyLigado = false;

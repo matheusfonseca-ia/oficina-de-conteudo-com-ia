@@ -88,6 +88,7 @@ try {
   await page.click('#sec-pesquisa button:text-is("Fazer carrossel")');
   ok(await page.isChecked('[data-objetivo="vender"]') && !(await visivel('#nc-tema')) && !(await visivel('[data-de="texto"]')), 'da ideia, a janela abre com o objetivo sugerido e não pede tema');
   await page.click('#nc-criar'); await page.waitForSelector('#sec-pesquisa button:text-is("Ver o carrossel")');
+  await ate(page.waitForSelector('#aviso:visible button:text-is("Ver o carrossel")', { timeout: 5000 }), 'o aviso leva até o carrossel'); ok(/virou carrossel\..* minutos?\./.test(await page.innerText('#aviso span')), `e diz quanto costuma levar (${await page.innerText('#aviso span')})`);
   ok(await visivel('#sec-pesquisa button:text-is("Fazer vídeo")') && await visivel('#sec-pesquisa .selo-ideia:text-is("Virou carrossel")'), 'virou carrossel e ainda dá pra fazer o vídeo');
   await page.click('#sec-pesquisa button:text-is("Fazer vídeo")'); await page.waitForSelector('#sec-pesquisa button:text-is("Ver o vídeo")');
   ok(await visivel('#sec-pesquisa .selo-ideia:text-is("Virou vídeo e carrossel")') && await visivel('#sec-pesquisa button:text-is("Ver o carrossel")'), 'a mesma ideia vira os dois');
