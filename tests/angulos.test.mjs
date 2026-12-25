@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { ANGULOS, QUANTOS_ANGULOS, nomeDoAngulo, roteirosDe } from '../lib/angulos.mjs';
+import { ANGULOS, QUANTOS_ANGULOS, nomeDoAngulo, roteirosDe, textoDosAngulos } from '../lib/angulos.mjs';
 import { escreverAngulos, escreverRoteiro, rodarRoteiro, roteiroEmTexto } from '../lib/runner-roteiro.mjs';
 
 const config = { claude: { command: 'x', prefixArgs: [] } };
@@ -29,6 +29,15 @@ test('a lista é fechada, com o nome e o pra quê que a tela mostra', () => {
   for (const a of Object.values(ANGULOS)) assert.ok(a.como && !/—/.test(a.como));
   assert.equal(nomeDoAngulo('erro'), 'Erro comum');
   for (const k of [null, undefined, 'outro', 'toString', ['erro']]) assert.equal(nomeDoAngulo(k), 'Roteiro de antes');
+});
+
+test('o que a sala está fazendo com os roteiros, em palavras', () => {
+  const TRES_DELA = ['historia', 'passos', null].map(angulo => ({ angulo, roteiro: R })), diz = f => textoDosAngulos({ etapa: 'roteiro', ...f });
+  assert.equal(diz({}), 'Escrevendo três jeitos de gravar'); assert.equal(diz({ roteiro: R, maisAngulos: true }), 'Escrevendo outros ângulos');
+  assert.equal(diz({ roteiros: TRES_DELA, revisao: 'x', refazerAngulo: 'historia' }), 'Refazendo o roteiro História'); assert.equal(diz({ roteiros: TRES_DELA, revisao: 'x', refazerAngulo: null }), 'Refazendo o roteiro de antes');
+  assert.equal(diz({ roteiro: R, revisao: 'x', refazerAngulo: null }), 'Refazendo o roteiro'); assert.equal(diz({ roteiro: R, revisao: 'x' }), 'Refazendo o roteiro'); // 0.9.0, closed in the middle of it
+  assert.equal(diz({ etapa: 'aprovacao-roteiro', roteiros: TRES_DELA }), 'Escolha qual você vai gravar');
+  for (const f of [{ etapa: 'aprovacao-roteiro', roteiro: R }, { etapa: 'editando' }, { naFila: true }, { tipo: 'carrossel' }]) assert.equal(diz(f), null); // the step says it
 });
 
 test('a página abre sem node:*', () => {

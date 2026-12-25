@@ -25,6 +25,12 @@ test('cada etapa cai na sala dela, e só as que esperam a pessoa entram na lista
   }
 });
 
+test('com mais de um roteiro, falta escolher; com um, aprovar', () => {
+  const r = gancho => ({ gancho, desenvolvimento: ['b'] }), falta = mais => itensEsperando(estado([video('aprovacao-roteiro', mais)]))[0].falta;
+  assert.equal(falta({ roteiro: null, roteiros: [{ angulo: 'historia', roteiro: r('a') }, { angulo: 'erro', roteiro: r('b') }] }), 'Escolher roteiro');
+  for (const mais of [{ roteiro: r('a') }, { roteiro: null, roteiros: [{ angulo: 'historia', roteiro: r('a') }] }]) assert.equal(falta(mais), 'Aprovar roteiro');
+});
+
 test('o item diz o nome, o tipo e o que falta; carrossel aprova o carrossel', () => {
   const [v, c, s] = itensEsperando(estado([video('aprovacao-video'), carrossel('aprovacao-pacote', { criadaEm: 2 }), video('escolhas-edicao', { tema: null, criadaEm: 3 })]));
   assert.deepEqual(v, { chave: 'video:aprovacao-video', sala: 'edicao', item: 'aprovacao-video', nome: 'Tema aprovacao-video', tipo: 'Vídeo', falta: 'Aprovar vídeo', erro: false, quantos: 1 });

@@ -51,10 +51,12 @@ export async function abrirNaSala(page, sala, item = null) {
   // On the screen: what it is or, for a folder, the side that shows it.
   const naLista = `${sec} [data-pasta="${item}"]`, naTela = ([s, i]) => { const ve = c => !!c?.checkVisibility(); return ve(document.querySelector(`${s} [data-id="${i}"]`)) || (ve(document.querySelector(`${s} .lado-detalhe`)) && !!document.querySelector(`${s} [data-pasta="${i}"].aqui`)); };
   if (!item || await page.evaluate(naTela, [sec, item])) return;
-  if (!await page.locator(naLista).first().isVisible() && await page.locator(`${sec} .voltar`).first().isVisible()) await page.click(`${sec} .voltar`);
+  // Twice: the scripts to choose may arrive in the middle of it and take the window, with the list out of the way.
+  const trazerALista = async () => { if (!await page.locator(naLista).first().isVisible() && await page.locator(`${sec} .voltar`).first().isVisible()) await page.click(`${sec} .voltar`); };
+  await trazerALista();
   // The list rolls by itself to show what is going to be clicked, so this may be the same point of the click before: in less than 600 ms that is a
   // double click, which the room holds (src/cliques.js).
-  await page.waitForTimeout(620); await page.click(naLista); await page.waitForFunction(naTela, [sec, item]);
+  await page.waitForTimeout(620); await trazerALista(); await page.click(naLista); await page.waitForFunction(naTela, [sec, item]);
 }
 export const fecharASala = async page => { if (await page.locator('#sala.aberta').count()) await page.click('#sala-fechar'); };
 // Clicks on `onde` and chooses in the window of the system, like a person. `arquivos`: what to choose or a function, for what happens while that window is open.
@@ -110,6 +112,8 @@ export function fichasDeTeste(app, dados, MP4, contexto) {
   const store = app.caixa.store;
   const escolhas = { versao: 1, caminho: 'formato-pronto', video: 'bruto.mp4', audios: [], formato: { id: 'reels-com-broll', nome: 'Reels com B-roll' }, estiloVisual: { id: 'claro', nome: 'Claro' }, respostas: { musica: 'A do estilo', efeitos: 'Os do estilo', corDestaque: 'A do estilo', corMarca: null, aplicarAjustesFixos: true, cortes: null, broll: null }, resumo: [['Formato', 'Reels com B-roll'], ['Estilo visual', 'Claro']], observacoes: null, imagensEnviadas: [], brollEnviados: [], exportacao: { nome: 'Full HD' } };
   const roteiro = { titulo: 'Três erros', gancho: 'Você ainda erra nisso?', desenvolvimento: ['Primeiro erro', 'Segundo erro'], cta: 'Comenta EU', duracaoSegundos: 40 };
+  // The same idea by three angles: spread in a ficha, there is one to choose.
+  const tres = { roteiros: ['historia', 'passos', 'contraria'].map((angulo, i) => ({ angulo, roteiro: { ...roteiro, titulo: `Jeito ${i + 1}`, gancho: `Você ainda erra nisso ${i + 1}?` } })) };
   const referencias = [{ titulo: 'Referência A', url: 'https://example.com/a', criador: '@a', porQueFuncionou: 'Gancho forte' }, { titulo: 'Referência B', url: 'https://example.com/b', criador: '@b', porQueFuncionou: 'História' }];
   const opcao = (numero, legenda) => ({ numero, angulo: 'Direto', titulo: 'T', legenda, hashtags: ['#a'], recusada: false });
   const postagem = { opcoes: [opcao(1, 'Legenda um'), opcao(2, 'Legenda dois')], escolhida: 0, titulo: 'T', legenda: 'Legenda um', hashtags: ['#a'], horario: '2099-01-01T18:00:00-03:00', motivoHorario: 'fim de tarde' };
@@ -129,7 +133,7 @@ export function fichasDeTeste(app, dados, MP4, contexto) {
     f.historico.push({ em: agora, etapa, nota: 'posta aqui pelo teste' });
     store.salvar({ ...f, bruto: 'bruto.mp4', etapa, ...mais }); return id;
   }
-  return { store, escolhas, roteiro, referencias, opcao, postagem, conta, publicacao, falha, leitura, por };
+  return { store, escolhas, roteiro, tres, referencias, opcao, postagem, conta, publicacao, falha, leitura, por };
 }
 export const TAMANHOS = [[1440, 900], [1366, 650], [1280, 720], [960, 800], [800, 700]];
 // What the checks do on a page (`p`) and how they look at it.

@@ -4,6 +4,7 @@
 import { $, comeco, esc, dois, oMesmo, pintar, quemE, guardarRascunhos, avisar } from './util.js';
 import { ETAPAS, ehCarrossel, podeDescartar, podeDesfazer, podeVoltarPraAprovacao, salaDaEtapa, textoDaEspera } from '../lib/ficha.mjs';
 import { salaDoVideo } from '../lib/esperando.mjs';
+import { roteirosDe, textoDosAngulos } from '../lib/angulos.mjs';
 import { NOMES, ORDEM } from './layout.js';
 import { camadaDeCima } from './camadas.js';
 import { segurarSegundoClique } from './cliques.js';
@@ -72,19 +73,22 @@ export function trilha(v) {
 // Working without saying how much is done (a carousel, or a step that just began) is not zero: the bar only moves.
 export const barra = v => (v.andamento ? (v.andamento.progresso ? `<div class="barra"><b style="width:${Math.round(v.andamento.progresso * 100)}%"></b></div>` : '<div class="barra sem-conta"><b></b></div>') : '');
 export const ajuste = (v, dica) => `<textarea data-campo="revisao" data-rascunho="revisao-${esc(v.id)}" placeholder="${dica}" aria-label="O que mudar"></textarea>`;
-export const trabalho = v => `<div class="trabalho">${esc(v.andamento?.mensagem || textoDaEspera(v))}…</div>${barra(v)}`;
+export const situacaoDe = v => v.andamento?.mensagem || (textoDosAngulos(v) ?? textoDaEspera(v)); // what is being done with it, or what it waits for
+export const trabalho = v => `<div class="trabalho">${esc(situacaoDe(v))}…</div>${barra(v)}`;
+// The scripts from before the request that failed are still on the ficha. A first writing has none to go back to.
+const podeFicarComOQueTinha = v => v.etapa === 'roteiro' && (!!v.maisAngulos || (!!v.revisao && roteirosDe(v).length > 0));
 // What went wrong and every way out of it. (A carousel in the Edição has "Cancelar este carrossel" right below.)
-export const blocoDeErro = v => `<div class="erro">${esc(v.erro.mensagem)}</div><div class="acoes"><button class="forte" data-acao="tentar">Tentar de novo</button>${podeDesfazer(v) ? '<button data-acao="desfazer-carrossel">Desfazer</button>' : ''}${v.etapa === 'publicando' && podeVoltarPraAprovacao(v.publicacao) ? '<button data-acao="voltar-pra-aprovacao">Voltar pra aprovação</button>' : ''}${podeDescartar(v) && salaDaEtapa(v.etapa) !== 'edicao' ? '<button data-acao="descartar-carrossel">Descartar</button>' : ''}${v.erro.sala === 'pesquisa' ? '<button data-acao="pular-pesquisa">Seguir sem pesquisa</button>' : ''}</div>`;
+export const blocoDeErro = v => `<div class="erro">${esc(v.erro.mensagem)}</div><div class="acoes"><button class="forte" data-acao="tentar">Tentar de novo</button>${podeDesfazer(v) ? '<button data-acao="desfazer-carrossel">Desfazer</button>' : ''}${podeFicarComOQueTinha(v) ? '<button data-acao="desistir-dos-angulos">Ficar com o que eu tinha</button>' : ''}${v.etapa === 'publicando' && podeVoltarPraAprovacao(v.publicacao) ? '<button data-acao="voltar-pra-aprovacao">Voltar pra aprovação</button>' : ''}${podeDescartar(v) && salaDaEtapa(v.etapa) !== 'edicao' ? '<button data-acao="descartar-carrossel">Descartar</button>' : ''}${v.erro.sala === 'pesquisa' ? '<button data-acao="pular-pesquisa">Seguir sem pesquisa</button>' : ''}</div>`;
 // For any video that has not got to the Postagem yet.
 export const pularPostagem = v => (!ehCarrossel(v) && ORDEM.indexOf(salaDaEtapa(v.etapa)) < ORDEM.indexOf('postagem') && ETAPAS[v.etapa].tipo !== 'fim' && !v.pular.includes('postagem')
   ? '<div class="acoes"><button data-acao="pular-postagem">Pular postagem (eu mesmo posto)</button></div>' : '');
 // The folder of a video on the list of its room.
-export const pastaDoVideo = (v, espera = false) => ({ id: v.id, nome: v.tema || v.id, espera, sobre: ehCarrossel(v) ? 'Carrossel' : '', etapa: v.erro ? 'Precisa de você' : v.andamento?.mensagem || textoDaEspera(v) });
+export const pastaDoVideo = (v, espera = false) => ({ id: v.id, nome: v.tema || v.id, espera, sobre: ehCarrossel(v) ? 'Carrossel' : '', etapa: v.erro ? 'Precisa de você' : situacaoDe(v) });
 // The video on the screen went on to another room by itself: say where, with the way there.
 export function foiPraOutraSala(v) {
   const sala = salaDoVideo(v), destino = v.etapa === 'cancelado' ? 'Cancelados' : sala ? NOMES[sala] : 'Prontos';
   const pra = destino === NOMES.roteiro ? 'pro' : 'pra', ir = sala ? `<button class="forte" data-abrir="${sala}" data-item="${esc(v.id)}">Ir ${pra} ${destino}</button>` : '<button class="forte" data-acao="assistir">Ver em Prontos</button>';
-  return `<div class="foi" data-id="${esc(v.id)}">${voltar(v.tema || v.id, v.erro?.mensagem || v.andamento?.mensagem || textoDaEspera(v))}<div class="ficha"><h3>Foi ${pra} ${destino}</h3><div class="acoes">${ir}</div></div></div>`;
+  return `<div class="foi" data-id="${esc(v.id)}">${voltar(v.tema || v.id, v.erro?.mensagem || situacaoDe(v))}<div class="ficha"><h3>Foi ${pra} ${destino}</h3><div class="acoes">${ir}</div></div></div>`;
 }
 
 // `cartoes`: [{ id, numero, nome, selo, ok, corpo, acoes }]. `atual`: the id on screen.
@@ -153,8 +157,9 @@ export function criarSecao(secao, { html, clique, tem, colunas = false, depois =
     // The fields that were open close with Voltar, and not with the window: what was being written is still there.
     if (d.pasta !== undefined) { if (b.matches('.voltar')) s.modificando.clear(); s.abrir(d.pasta); }
     else if (d.cartao !== undefined) { s.naTela.set(s.aberta, d.cartao); aoTrocar?.(s, d.cartao); s.desenhar(); }
-    else if (d.modificar !== undefined) { clique({ abrirMudanca: d.modificar }, b); s.modificando.add(d.modificar); s.desenhar(); el.querySelector('.mudanca [data-rascunho]')?.focus(); }
-    else if (d.desistir !== undefined) { s.modificando.delete(d.desistir); s.desenhar(); }
+    // Several fields may be open: `data-de` says which one is this button's.
+    else if (d.modificar !== undefined) { clique({ abrirMudanca: d.modificar }, b); s.modificando.add(d.modificar); s.desenhar(); (el.querySelector(`.mudanca[data-de="${CSS.escape(d.modificar)}"] [data-rascunho]`) || el.querySelector('.mudanca [data-rascunho]'))?.focus(); }
+    else if (d.desistir !== undefined) { s.modificando.delete(d.desistir); s.desenhar(); if (!b.isConnected) el.querySelector(`[data-modificar="${CSS.escape(d.desistir)}"]`)?.focus({ preventScroll: true }); }
     else clique(d, b);
   });
   if (enviar) el.addEventListener('submit', e => { e.preventDefault(); enviar(e.target); });

@@ -12,7 +12,7 @@ const contexto = JSON.stringify({ videos: [{ arquivo: 'bruto.mp4', orientacao: '
 Object.assign(process.env, { OFC_TEST_MP4: MP4, OFC_TEST_CONTEXTO: contexto, OFC_POSTFORME_URL: pfm.base });
 const { app, page, novaPagina, ok, ate, url, terminar } = await abrir({ dados });
 app.carrosseis.renderizar = app.desenhista.runners.renderizar = renderFalso();
-const { store, roteiro, referencias, opcao, postagem, conta, publicacao, leitura, por } = fichasDeTeste(app, dados, MP4, contexto);
+const { store, roteiro, tres, referencias, opcao, postagem, conta, publicacao, leitura, por } = fichasDeTeste(app, dados, MP4, contexto);
 const { captar, nota, chamar, etapaNaTela, acao, visivel, clicar, aceitar, foco, caixa, cabe, inteiro, conferirBarra, doisCliques, passo } = ferramentas({ nome: 'janelas', store, ok, ate, url });
 const V = {
   longo: por('Roteiro comprido pra ler', 'aprovacao-roteiro', { roteiro: { ...roteiro, desenvolvimento: [...Array.from({ length: 9 }, (_, i) => `Bloco ${i + 1}: ${'explica com calma o que a pessoa faz de errado e mostra o jeito certo, com um exemplo do dia a dia. '.repeat(2)}`), 'Último bloco do roteiro'] } }),
@@ -124,7 +124,7 @@ async function salas(p) {
 async function compridos(p) {
   const nome = `Comprido${'é'.repeat(60_000)}`, vai = (etapa, mais, opcoes) => { const id = por(`Comprido ${etapa}`, etapa, mais, opcoes); store.salvar({ ...store.carregar(id), tema: nome }); return id; };
   const pastaLonga = banco.salvarPastas([...banco.pastas(), { nome, sobre: nome }]).at(-1).id, FEITO = { postagem, analise: { proxima: null, leituras: [leitura('7d', { aprendizado: nome, decisao: null })] } };
-  const itens = [['pesquisa', vai('escolha-referencia', { pesquisa: { referencias } })], ['pesquisa', `pasta:${pastaLonga}`], ['roteiro', vai('aprovacao-roteiro', { roteiro })], ['edicao', vai('escolhas-edicao')], ['edicao', vai('aprovacao-video', {}, { previa: true })], ['postagem', vai('aprovacao-pacote', { postagem })], ['analise', vai('concluido', FEITO)]];
+  const itens = [['pesquisa', vai('escolha-referencia', { pesquisa: { referencias } })], ['pesquisa', `pasta:${pastaLonga}`], ['roteiro', vai('aprovacao-roteiro', { roteiro })], ['edicao', vai('escolhas-edicao')], ['edicao', vai('aprovacao-video', {}, { previa: true })], ['postagem', vai('aprovacao-pacote', { postagem })], ['analise', vai('concluido', FEITO)], ['roteiro', (id => { store.salvar({ ...store.carregar(id), tema: nome }); return id; })(por('Comprido entre três', 'aprovacao-roteiro', tres))]];
   await p.reload(); await p.waitForSelector('#lista [data-abrir]:has-text("Comprido")');
   for (const [w, h] of [[1440, 900], [800, 700]]) {
     await p.setViewportSize({ width: w, height: h });

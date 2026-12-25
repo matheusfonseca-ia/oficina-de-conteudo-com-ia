@@ -25,7 +25,7 @@ const contexto = JSON.stringify({ videos: [{ arquivo: 'bruto.mp4', orientacao: '
 Object.assign(process.env, { OFC_TEST_MP4: MP4, OFC_TEST_CONTEXTO: contexto });
 const { app, page, novaPagina, ok, ate, url, terminar } = await abrir({ dados });
 app.carrosseis.renderizar = app.desenhista.runners.renderizar = renderFalso();
-const { store, roteiro, referencias, postagem, conta, publicacao, falha, leitura, por } = fichasDeTeste(app, dados, MP4, contexto);
+const { store, roteiro, tres, referencias, postagem, conta, publicacao, falha, leitura, por } = fichasDeTeste(app, dados, MP4, contexto);
 const { captar, chamar, foco } = ferramentas({ nome: 'visibilidade', store, ok, ate, url });
 const TAMANHOS = [[1440, 900], [1280, 720]], MODOS = ['escuro', 'claro'];
 
@@ -33,6 +33,7 @@ const TAMANHOS = [[1440, 900], [1280, 720]], MODOS = ['escuro', 'claro'];
 const V = {
   referencia: por('Escolher a referência', 'escolha-referencia', { pesquisa: { referencias } }), semPesquisa: por('Pesquisa que falhou', 'pesquisa', { erro: falha('pesquisa') }),
   roteiro: por('Roteiro pra aprovar', 'aprovacao-roteiro', { roteiro }), roteiroB: por('Outro roteiro pra aprovar', 'aprovacao-roteiro', { roteiro }), gravar: por('Esperando gravar', 'aguardando-gravacao', { roteiro }),
+  tres: por('Três jeitos de gravar', 'aprovacao-roteiro', { ...tres, referencia: referencias[0] }), outros: por('Escolhido entre três', 'aguardando-gravacao', { ...tres, angulo: 'passos', roteiro }), semAjuste: por('Ajuste que falhou', 'roteiro', { ...tres, revisao: 'mais curto', refazerAngulo: 'passos', erro: falha('roteiro') }),
   escolher: por('Escolher o estilo', 'escolhas-edicao'), outroEscolher: por('Outro sem estilo', 'escolhas-edicao'), assistir: por('Editado pra assistir', 'aprovacao-video', { notaEdicao: 'Cortei os erros.' }, { previa: true, escolhido: true }),
   quebrou: por('Edição que falhou', 'editando', { erro: falha('edicao') }), cancelado: por('Vídeo cancelado', 'cancelado', { canceladoDe: 'editando' }), slides: por('Carrossel sem estilo', 'esperando-estilo', { tipo: 'carrossel', bruto: null }),
   legenda: por('Post pra aprovar', 'aprovacao-pacote', { postagem }), postar: por('Falta só postar', 'pronto-pra-postar', { postagem: { ...postagem, horario: '2020-01-01T18:00:00-03:00' } }), agendado: por('Post agendado', 'agendado', { postagem, publicacao: publicacao({ spc_yt: conta('esperando') }) }),
@@ -124,7 +125,10 @@ const LEITURAS = {
     await p.unroute('**/api/ideias'); await p.reload(); await p.waitForFunction(() => !!window.ESC?.ultimoEstado); await quieta(p);
     await sala(p, 'pesquisa'); await sala(p, 'pesquisa', `pasta:${pastaId}`); await p.click('#sec-pesquisa summary'); await clicar(p, `#sec-pesquisa .ideia[data-id="${ideia.id}"] [data-ideia="modificar"]`, '#sec-pesquisa [data-rascunho^="modificar-"]'); await tela(p, 'pesquisa: mudando uma ideia e as recusadas', '#sala');
     await sala(p, 'pesquisa', V.referencia); await sala(p, 'pesquisa', V.semPesquisa);
-    await sala(p, 'roteiro', V.roteiro); await sala(p, 'roteiro', V.gravar); await sala(p, 'roteiro', `modelo:${modelo.id}`);
+    await sala(p, 'roteiro', V.roteiro); await sala(p, 'roteiro', V.gravar);
+    // The three angles: with the window for them, with a field open, with the list back (one at a time) and in the reading window; and the others of a chosen one.
+    await sala(p, 'roteiro', V.tres); await clicar(p, '#sec-roteiro .angulo[data-parte="passos"] [data-modificar]', '#sec-roteiro .angulo .mudanca textarea'); await tela(p, 'roteiro: pedindo ajuste de um dos três', '#sala'); await p.click('#sec-roteiro .angulo [data-acao="ler"]'); await p.waitForSelector('#leitura.aberta'); await tela(p, 'leitura com abas', '#leitura'); await p.keyboard.press('Escape');
+    await clicar(p, '#sec-roteiro .voltar', '#sec-roteiro .nomes-dos-angulos'); await tela(p, 'roteiro: os três com a lista ao lado', '#sala'); await sala(p, 'roteiro', V.semAjuste); await sala(p, 'roteiro', V.outros); await clicar(p, '#sec-roteiro .outros-angulos summary', '#sec-roteiro [data-acao="trocar-angulo"]'); await tela(p, 'roteiro: outros ângulos', '#sala'); await sala(p, 'roteiro', `modelo:${modelo.id}`);
     await clicar(p, '#sec-roteiro [data-modelo="ler"]', '#leitura.aberta'); await tela(p, 'leitura', '#leitura'); await p.keyboard.press('Escape');
     await sala(p, 'analise', V.numeros); await sala(p, 'analise', 'resumos');
   },
@@ -201,13 +205,14 @@ const TECLADO = {
   async salas(p, modo) {
     const doModo = modo === 'claro' ? V.roteiroB : V.roteiro; // each page changes a video of its own
     for (const s of ['pesquisa', 'roteiro', 'edicao', 'postagem', 'analise']) await porTeclado(p, s, `.badge[data-sala="${s}"] .b-abrir`, '#sala');
-    for (const [s, i] of [['edicao', V.assistir], ['edicao', V.escolher], ['roteiro', V.gravar], ['postagem', slides]]) await porTeclado(p, `${s} pela coluna`, `#lista [data-item="${i}"]`, '#sala', { fechar: '#sala-fechar' });
+    for (const [s, i] of [['edicao', V.assistir], ['edicao', V.escolher], ['roteiro', V.gravar], ['roteiro', V.tres], ['postagem', slides]]) await porTeclado(p, `${s} pela coluna`, `#lista [data-item="${i}"]`, '#sala', { fechar: '#sala-fechar' });
     await abrirNaSala(p, 'edicao', 'carrossel'); await p.focus('#sala-fechar'); await volta(p, 'edicao: a marca e as fotos', '#sala');
     await p.click(`#sec-edicao [data-pasta="carrossel:${comecado}"]`); await p.waitForSelector('#sec-edicao .print img'); await p.focus('#sala-fechar'); await volta(p, 'edicao: os prints de um estilo', '#sala'); await fecharASala(p); await quieta(p); await p.waitForTimeout(60);
     await porTeclado(p, 'placa que manda conectar', '[data-foco="placa-analise"]', '#cerebro', { gira: false });
     await abrirNaSala(p, 'pesquisa', `pasta:${pastaId}`); await porTeclado(p, 'mudar pastas', '#sec-pesquisa [data-editar-pastas]', '#cerebro');
     await porTeclado(p, 'ler o roteiro de uma ideia', `#sec-pesquisa .ideia[data-id="${ideia.id}"] [data-ideia="ler"]`, '#leitura', { gira: false }); await porTeclado(p, 'ideia que vira carrossel', `#sec-pesquisa .ideia[data-id="${ideia.id}"] [data-ideia="carrossel"]`, '#pedir-carrossel');
     await abrirNaSala(p, 'roteiro', `modelo:${modelo.id}`); await porTeclado(p, 'ler um modelo', '#sec-roteiro [data-modelo="ler"]', '#leitura');
+    await abrirNaSala(p, 'roteiro', V.tres); await porTeclado(p, 'ler um dos três', '#sec-roteiro .angulo[data-parte="contraria"] [data-acao="ler"]', '#leitura');
     // Closed the reading, the card changes by itself: the focus stays on the same button, and it opens again.
     await abrirNaSala(p, 'roteiro', doModo); await porTeclado(p, 'ler um roteiro', '#sec-roteiro [data-acao="ler"]', '#leitura', { gira: false }); store.salvar({ ...store.carregar(doModo), tema: 'Roteiro com outro nome' });
     await p.waitForFunction(() => document.querySelector('#sec-roteiro .nome-pasta').textContent === 'Roteiro com outro nome'); await ate(foco(p, '#sec-roteiro [data-acao="ler"]'), 'o cartão mudou depois de fechar: o foco continua no mesmo botão');

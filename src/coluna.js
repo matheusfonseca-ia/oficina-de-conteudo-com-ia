@@ -1,9 +1,8 @@
 // The column on the right: only a summary. What waits for the student, what the rooms are doing and the way to what is ready or
 // was cancelled. Nothing is solved here: each line opens its room, right on that item.
 import { esperandoVoce, estiloSaindo, itensEsperando, salaDoVideo, salasSemVideo } from '../lib/esperando.mjs';
-import { textoDaEspera } from '../lib/ficha.mjs';
 import { resumoVisto } from './analise.js';
-import { barra, grupo, selo, seloDoTipo } from './cartoes.js';
+import { barra, grupo, selo, seloDoTipo, situacaoDe } from './cartoes.js';
 import { abrirHistorico, prontos } from './historico.js';
 import { abrirSala } from './janela.js';
 import { $, comeco, esc, pintar } from './util.js';
@@ -17,7 +16,7 @@ const PARADOS = ['agendado', 'aguardando-numeros', 'concluido', 'cancelado'];
 const linha = ({ sala, item = null, chave, nome, resto, espera = false, foco = chave }) => `<button class="linha${espera ? ' espera' : ''}" data-abrir="${sala}"${item ? ` data-item="${esc(item)}"` : ''} data-chave="${esc(chave)}" data-foco="coluna-${esc(foco)}"><b>${esc(comeco(nome))}</b>${resto}</button>`;
 const esperando = i => linha({ ...i, espera: true, resto: `<span class="o-que">${i.tipo ? selo(i.tipo) : ''}<span class="${i.erro ? 'erro' : 'falta'}">${esc(i.falta)}</span></span>` });
 const trabalhando = (v, estado) => linha({ sala: salaDoVideo(v), item: v.id, chave: `andando:${v.id}`, nome: v.tema || v.id,
-  resto: `<span class="o-que">${seloDoTipo(v)}<span>${esc(estiloSaindo(v, estado) ? 'A Edição está desenhando o seu estilo' : v.andamento?.mensagem || textoDaEspera(v))}</span></span>${barra(v)}${v.tempo ? `<small>${esc(v.tempo.texto)}</small>` : ''}` });
+  resto: `<span class="o-que">${seloDoTipo(v)}<span>${esc(estiloSaindo(v, estado) ? 'A Edição está desenhando o seu estilo' : situacaoDe(v))}</span></span>${barra(v)}${v.tempo ? `<small>${esc(v.tempo.texto)}</small>` : ''}` });
 
 const salaTrabalhando = s => linha({ sala: s.chave, chave: 'lista', foco: `sala:${s.chave}`, nome: s.nome, resto: `<span class="o-que"><span>${esc(s.texto)}</span></span>` });
 
