@@ -1,8 +1,8 @@
 // Reads the state every 1.5 s, moves the scene and tells everyone: the column, the open room, Prontos, the preview.
 import { api } from './api.js';
-import { dataDe } from '../lib/calendario.mjs';
+import { dataDe, marcadosNaSemana } from '../lib/calendario.mjs';
 import { ehCarrossel, salaDaEtapa, textoDaEspera } from '../lib/ficha.mjs';
-import { contarPorSala, esperamGravacao, fazendoNaEdicao, horaDePostar, naHora, salaDoVideo, salasComoEstao } from '../lib/esperando.mjs';
+import { contarPorSala, esperamGravacao, fazendoNaEdicao, horaDePostar, naHora, naoSaiu, salaDoVideo, salasComoEstao } from '../lib/esperando.mjs';
 import { campoDeArquivo, quemRecebe } from './arquivo.js';
 import { avisarMarcado, mudarData } from './calendario.js';
 import { camadaDeCima, cuidarDoFoco } from './camadas.js';
@@ -37,7 +37,7 @@ import { abrirOnboarding, iniciarOnboarding } from './onboarding.js';
 import { abrirGuia, iniciarGuia } from './guia.js';
 import { iniciarConvite, textoDaPlaca } from './convite.js';
 import { NOMES } from './layout.js';
-import { $, avisar, comAviso, comeco, esc, pintar, temTextoDigitado } from './util.js';
+import { $, avisar, comAviso, comeco, esc, horaTexto, pintar, plural, temTextoDigitado } from './util.js';
 
 const ultimaSala = new Map();
 export function aplicarEstado(ESC, estado, pacotes) {
@@ -115,7 +115,7 @@ function avisarHora(e) {
 }
 
 // A video whose export just ended: a notice with the way to watch it. The file alone does not say so, because the engine still checks it.
-let comMp4 = null, comPrevia = null, comSlides = null, pensava = false;
+let comMp4 = null, comPrevia = null, comSlides = null, comProblema = null, comEnvioVelho = null, pensava = false;
 let olhandoOPost = () => false, olhandoORoteiro = () => false; // set below, with the rooms
 let escrevendo = new Set(); // the videos whose scripts were being written at the last reading, and not only changed
 function avisarProntos(e) {
@@ -130,6 +130,14 @@ function avisarProntos(e) {
   const montados = new Map(e.videos.filter(v => ehCarrossel(v) && v.etapa === 'aprovacao-pacote').map(v => [v.id, v]));
   if (comSlides) for (const [id, v] of montados) if (!comSlides.has(id) && !olhandoOPost(id)) avisar(`“${comeco(v.tema || 'O carrossel')}” está pronto pra você ver.`, 'Ver', () => abrirSala('postagem', { item: id }), id);
   comSlides = new Set(montados.keys());
+  // A post that did not go out: the sending failed, or no network took it. Back at the approval by her own click, it is still the same one.
+  const parados = new Map(e.videos.filter(v => (v.erro && v.etapa === 'publicando') || naoSaiu(v)).map(v => [v.id, v]));
+  if (comProblema) for (const [id, v] of parados) if (!comProblema.has(id) && !olhandoOPost(id)) avisar(`“${comeco(v.tema || id)}” ${naoSaiu(v) ? 'não saiu' : 'deu erro no envio'}.`, 'Ver', () => abrirSala('postagem', { item: id }), id);
+  comProblema = new Set(parados.keys());
+  // The send that got no answer went out after all.
+  const velhos = new Map(e.videos.filter(v => v.envioAnterior?.saiu).map(v => [v.id, v]));
+  if (comEnvioVelho) for (const [id, v] of velhos) if (!comEnvioVelho.has(id) && !olhandoOPost(id)) avisar(`“${comeco(v.tema || id)}”: o envio anterior saiu mesmo assim em ${horaTexto(v.envioAnterior.saiu.em)}. Veja no Post for Me.`, 'Ver', () => verVideo(id), id);
+  comEnvioVelho = new Set(velhos.keys());
   // The scripts to choose from.
   for (const v of e.videos) if (escrevendo.has(v.id) && v.etapa === 'aprovacao-roteiro' && v.historico.at(-1).nota === 'concluiu' && !olhandoORoteiro(v.id)) {
     const { length } = roteirosDe(v), nome = `“${comeco(v.tema || v.id)}”`;
@@ -161,10 +169,11 @@ function criarPlacas(ESC) {
       const el = ESC.placas[s.chave]; if (!el) continue;
       el.dataset.estado = s.estado;
       const precisa = s.estado === 'esperando' || s.estado === 'problema', semPrograma = s.chave === 'edicao' && !e.checagem.ok, { texto, cheio } = textoDaPlaca(s.chave, itens, semPrograma);
+      const marcados = s.chave === 'postagem' ? marcadosNaSemana(e.videos, Date.now()) : 0; // with nothing else to say, it is what the card says
       const reconectar = ['postagem', 'analise'].includes(s.chave) && precisaReconectar(e); // the smallest card has no room for the words: only the mark
       let mudou = pintar(el.querySelector('.b-corpo'), `<div class="b-topo"><span class="b-title"><i></i>${esc(s.nome)}</span>${precisa || reconectar ? `<span class="b-aviso${precisa ? '' : ' so-no-chao'}" title="${[precisa && (s.estado === 'problema' ? 'Precisa de você' : 'Esperando você'), reconectar && 'Reconecte o Post for Me'].filter(Boolean).join('. ')}">⚠</span>` : ''}</div>`
         + (s.ativa ? `<div class="b-conta"><b>${s.fila}</b> ${s.fila === 1 ? 'conteúdo na sala' : 'conteúdos na sala'}</div>` : '')
-        + `<div class="b-status">${esc(s.texto)}</div>`
+        + (marcados && s.estado === 'ocioso' ? '' : `<div class="b-status">${esc(s.texto)}</div>`) + (marcados ? `<div class="b-marcados">${plural(marcados, 'marcado', 'marcados')} nesta semana</div>` : '')
         + (s.ativa ? `<div class="b-feitos">${esc(s.rotuloContador)}<b>${s.contador}</b></div>` : '')
         + (semPrograma ? '<button data-acao="checar" data-foco="placa-checar">Conferir de novo</button>' : '')
         + (s.chave === 'postagem' || s.chave === 'analise' ? placaDoPostForMe(e, s.chave) : ''));

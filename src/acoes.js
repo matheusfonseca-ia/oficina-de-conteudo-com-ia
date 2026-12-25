@@ -5,7 +5,9 @@ import { abrirLeitura, abrirLeituras, nomearEstilo, pedirOutraVersao, rascunhoDa
 import { desfazerCarrossel, guardarDigitado, podeAprovar, porQueTravado, travado } from './carrossel.js';
 import { abrirSala } from './janela.js';
 import { registrarCamada, aoAbrir, aoFechar, cuidarDoFoco, lembrar } from './camadas.js';
+import { mudarData } from './calendario.js';
 import { cliqueSemQuerer } from './cliques.js';
+import { conferir } from './conferir.js';
 import { ehCarrossel, outrosAngulos, podeVoltarPraAprovacao, saiNaHora } from '../lib/ficha.mjs';
 import { nomeDoAngulo, roteiroNaFrase, roteirosDe } from '../lib/angulos.mjs';
 import { irmaoDe, rascunhoDoAngulo, rascunhosDe } from './angulos.js';
@@ -13,7 +15,7 @@ import { perguntarCarrossel, tempoDoCarrossel } from './novo-carrossel.js';
 import { perfilGuardado } from './perfil-do-tweet.js';
 import { pedidoDePublicacao } from './publicar.js';
 import { escolhidaDaPostagem, legendaInteira, opcoesDaPostagem } from '../lib/postagem.mjs';
-import { $, avisar, comeco, copiar, esquecer, preencherRascunho, rascunho, tirarAvisoDe } from './util.js';
+import { $, avisar, comeco, copiar, esc, esquecer, horaTexto, preencherRascunho, rascunho, tirarAvisoDe } from './util.js';
 
 const ir = {}; // where the other places open: set by the panel, which knows them all
 export const ligarCaminhos = caminhos => Object.assign(ir, caminhos);
@@ -23,10 +25,10 @@ export async function copiarLegenda(btn, opcao) {
   const texto = btn.textContent; btn.textContent = 'Copiada!'; setTimeout(() => { if (btn.isConnected) btn.textContent = texto; }, 1600);
 }
 
-const EVENTOS = { postado: 'postado', tentar: 'tentar-de-novo', 'voltar-pra-aprovacao': 'voltar-pra-aprovacao', 'voltar-pra-edicao': 'voltar-pra-edicao', 'mais-angulos': 'mais-angulos', 'desistir-dos-angulos': 'desistiu-dos-angulos' };
+const EVENTOS = { 'ja-saiu': 'ja-saiu', tentar: 'tentar-de-novo', 'voltar-pra-aprovacao': 'voltar-pra-aprovacao', 'voltar-pra-edicao': 'voltar-pra-edicao', 'mais-angulos': 'mais-angulos', 'desistir-dos-angulos': 'desistiu-dos-angulos' };
 // Outside the rooms, which hold every second click (criarSecao), only what goes on without asking and has no way back is held (src/cliques.js),
 // and the panel, which stands where a style was used a moment ago.
-const SEM_VOLTA = ['painel', 'aprovar', 'aprovar-estilo', 'publicar', 'postado', 'postar-na-mao', 'tentar-rede', 'pular-postagem', 'pular-pesquisa',
+const SEM_VOLTA = ['painel', 'aprovar', 'aprovar-estilo', 'publicar', 'postado', 'ja-saiu', 'postar-na-mao', 'tentar-rede', 'pular-postagem', 'pular-pesquisa',
   'gravar-tambem', 'trocar-angulo', 'mais-angulos', 'desistir-dos-angulos'];
 const semQuerer = b => SEM_VOLTA.includes(b.dataset.acao) && cliqueSemQuerer(b);
 // A finished video, in the same window of a new carousel. What was written for it stays there while the video exists.
@@ -45,6 +47,22 @@ function lerVarios(v, lista, angulo, gravar = false) {
   const acao = a => { const irmao = gravar && irmaoDe(v, a); return !gravar ? null : irmao ? { texto: 'Ver o vídeo', fazer: () => ir.video(irmao.id) } : { texto: 'Gravar também', fazer: async () => { await gravarTambem(v, a); await window.ESC.lerEstado(); } }; };
   abrirLeituras(v.tema || 'Roteiros', lista.map(r => ({ nome: nomeDoAngulo(r.angulo), roteiro: r.roteiro, acao: acao(r.angulo) })), Math.max(0, lista.findIndex(r => r.angulo === angulo)));
 }
+// "Já postei" is one click away from "Baixar vídeo": the notice takes it back.
+async function jaPostei(v, evento) {
+  await evento({ tipo: 'postado' }); await window.ESC.lerEstado();
+  avisar(`Anotado: você postou “${comeco(v.tema || v.id)}”.`, 'Desfazer', () => evento({ tipo: 'desfazer-postado' }).then(() => window.ESC.lerEstado()).then(() => abrirSala('postagem', { item: v.id })).catch(e => avisar(e.message)));
+}
+// Nobody knows if it went out, and she says it did not: Post for Me has the last word, and it may take a while.
+async function naoSaiu(v, base, btn) {
+  const era = btn.textContent; btn.textContent = 'Conferindo…';
+  try { const f = await api.post(base + '/nao-saiu'); if (f.etapa !== 'aprovacao-pacote') avisar('Esse post saiu.'); } finally { if (btn.isConnected) btn.textContent = era; }
+}
+const cancelarAgendamento = (v, base, quem) => conferir({ titulo: 'Cancelar este agendamento?', quem, botao: 'Cancelar agendamento', indo: 'Cancelando…', desiste: 'Deixar como está',
+  corpo: `<p><b>${esc(comeco(v.tema || v.id))}</b> está agendado pra ${esc(horaTexto(v.publicacao.pedido.quando))}.</p><p>Cancelado, ele não sai mais nesse dia e volta pra aprovação.</p>`,
+  async enviar() {
+    try { await api.post(base + '/cancelar'); } finally { await window.ESC.lerEstado(); } // it may be waiting for the answer of the service, and the post says so
+    avisar('Agendamento cancelado. O dia continua marcado.', 'Tirar a data', () => mudarData(v.id, null).then(e => { if (e) avisar(e); }));
+  } });
 const LIMPAM = ['revisar', 'aprovar', 'aprovar-estilo', 'publicar', 'referencia', 'sem-referencia']; // what was being typed there is done
 export async function agir(btn) {
   if (semQuerer(btn)) return;
@@ -68,7 +86,7 @@ export async function agir(btn) {
   if (acao === 'desfazer-carrossel' && v.etapa === 'aprovacao-pacote' && !confirm('Voltar os slides e as legendas pra como estavam antes da última mudança pedida?\n\nO que você mudou à mão depois dela também se perde.')) return;
   // The change she wrote and did not ask for would go away with the choice.
   if (['aprovar', 'aprovar-estilo'].includes(acao) && v?.etapa === 'aprovacao-roteiro' && rascunho(rascunhoDoAngulo(v, angulo)).trim() && !confirm('Gravar sem o ajuste que você escreveu?')) return;
-  if (acao === 'pular-postagem' && !confirm('Pular a postagem deste vídeo?\n\nA Oficina não vai escrever as legendas. Isso não tem volta.')) return;
+  if (acao === 'pular-postagem' && !confirm(`Pular a postagem deste vídeo?\n\nA Oficina não vai escrever as legendas. ${v.dataPlanejada ? `O vídeo continua marcado pra ${horaTexto(v.dataPlanejada)}, e ela lembra você de postar. ` : ''}Isso não tem volta.`)) return;
   // One network of a post that is already out in others: there is no approval to choose another hour in.
   const naHora = (acao === 'tentar-rede' || (acao === 'tentar' && v.etapa === 'publicando' && !podeVoltarPraAprovacao(v.publicacao))) && saiNaHora(v.publicacao);
   if (naHora && !confirm('Tentar de novo nesta rede?\n\nVai publicar agora.')) return;
@@ -101,7 +119,9 @@ export async function agir(btn) {
     else if (acao === 'trocar-angulo') { await evento({ tipo: 'trocou-angulo', angulo }); avisar(`Agora este vídeo usa ${roteiroNaFrase(angulo)}.`); }
     else if (acao === 'gravar-tambem') await gravarTambem(v, angulo);
     else if (acao === 'publicar') await evento({ tipo: 'aprovou', ...opcao, publicar });
-    else if (acao === 'cancelar-agendamento') { if (confirm('Cancelar este agendamento?')) await api.post(base + '/cancelar'); }
+    else if (acao === 'postado') await jaPostei(v, evento);
+    else if (acao === 'nao-saiu') await naoSaiu(v, base, btn);
+    else if (acao === 'cancelar-agendamento') { if (!await cancelarAgendamento(v, base, quem)) return; }
     else if (acao === 'cancelar-edicao') {
       const c = ehCarrossel(v);
       if (!confirm(`${c ? 'Cancelar este carrossel?' : 'Cancelar a edição deste vídeo?'}\n\nA sala para na hora. O ${c ? 'carrossel' : 'vídeo'} fica guardado em Cancelados e você pode voltar quando quiser.`)) return;

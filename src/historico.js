@@ -20,7 +20,7 @@ const SITUACAO = { postagem: 'Escrevendo a legenda', 'aprovacao-pacote': 'Falta 
 const publicado = v => v.publicacao?.publicadoEm;
 export function situacao(v) {
   if (publicado(v)) return `Publicado em ${diaTexto(publicado(v))}`;
-  if (v.etapa === 'agendado') return quandoSai(v.publicacao);
+  if (v.etapa === 'agendado') return quandoSai(v);
   return SITUACAO[v.etapa] || 'Pronto';
 }
 
