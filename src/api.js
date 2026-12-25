@@ -11,6 +11,7 @@ export const api = {
   uploadFoto: file => arquivo('/api/fotos', file),
   uploadFotoDePerfil: file => arquivo('/api/marca/foto', file),
   uploadLogo: file => arquivo('/api/marca/logo', file),
+  uploadPrint: (id, file) => arquivo(`/api/estilos-de-carrossel/${encodeURIComponent(id)}/prints`, file),
   uploadFonte: file => arquivo('/api/marca/fonte', file),
   uploadBruto: (id, file) => arquivo(`/api/videos/${encodeURIComponent(id)}/bruto`, file),
 };

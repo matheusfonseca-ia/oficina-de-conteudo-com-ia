@@ -12,9 +12,11 @@
 // `--partes=a,b` runs only those. Fake Claude and renderer, temp data folder, real Chrome/Edge.
 import fs from 'node:fs';
 import path from 'node:path';
+import { salvarPerfil } from '../lib/cerebro.mjs';
 import { CHAMADAS } from '../lib/esperando.mjs';
 import { escreverPNG } from '../lib/png.mjs';
 import { renderFalso } from '../tests/fixtures/carrossel.mjs';
+import { PERFIL } from '../tests/fixtures/perfil.mjs';
 import { abrir, abrirNaSala, escolherArquivo, estiloPronto, fecharASala, ferramentas, fichasDeTeste, pastaTemporaria, videoDeTeste } from './comum.mjs';
 import { olho } from './medir-na-tela.mjs';
 
@@ -45,6 +47,10 @@ banco.mudarPedido(banco.criarPedido({ tipo: 'ideias', pastaId: null, texto: 'pes
 const modelo = banco.guardarModelo({ roteiro });
 { const p = app.estilista.banco.criarPedido({ link: 'https://www.instagram.com/reel/XYZ/', nome: 'Estilo quebrado' }); app.estilista.banco.mudarPedido(p.id, { estado: 'erro', erro: 'Não deu pra baixar.' }); }
 { const pasta = path.join(dados, 'cerebro', 'resumos'); fs.mkdirSync(pasta, { recursive: true }); fs.writeFileSync(path.join(pasta, '2026-12-14.md'), '# Resumo da semana\n\nGanchos com número foram melhor.\n\n- Um\n- Dois'); fs.writeFileSync(path.join(pasta, 'ultimo.json'), '{"semana":"2026-12-14"}'); }
+// A style left halfway, with two prints, and the references of the profile next to it.
+salvarPerfil(path.join(dados, 'cerebro'), { ...PERFIL, referencias: { ...PERFIL.referencias, carrossel: ['https://www.instagram.com/p/ABC123/', '@capas.boas'] } });
+const PRINT = path.join(dados, 'print.png'), PDF = path.join(dados, 'carrossel.pdf'), comecado = app.desenhista.criar({ de: 'referencia' }).id; fs.writeFileSync(PRINT, escreverPNG(400, 500, () => [250, 250, 250])); fs.writeFileSync(PDF, '%PDF-1.4');
+for (let i = 0; i < 2; i++) await fetch(`${url}api/estilos-de-carrossel/${comecado}/prints`, { method: 'POST', headers: { 'x-oficina': '1', 'content-type': 'application/octet-stream' }, body: fs.readFileSync(PRINT) });
 const estilo = estiloPronto(app, 'Caderno'); estiloPronto(app, 'Noite'); const carrossel = async texto => (await chamar('api/carrosseis', { de: 'tema', texto, objetivo: 'ensinar', chamada: { para: 'seguir' } })).id, slides = await carrossel('Organizar a semana'), slidesB = await carrossel('Perde um slide'); // the second one is changed by a page
 { const arq = path.join(dados, 'foto.png'); fs.writeFileSync(arq, escreverPNG(400, 500, () => [250, 250, 250])); for (const n of ['foto', 'mesa']) await fetch(`${url}api/fotos`, { method: 'POST', headers: { 'x-oficina': '1', 'content-type': 'application/octet-stream', 'x-nome-arquivo': `${n}.png` }, body: fs.readFileSync(arq) }); }
 for (let i = 0; i < 200 && [slides, slidesB].some(id => store.carregar(id)?.etapa !== 'aprovacao-pacote'); i++) await new Promise(r => setTimeout(r, 100));
@@ -123,6 +129,8 @@ const LEITURAS = {
     await sala(p, 'edicao', V.assistir); await p.click('#sec-edicao [data-modificar]'); await tela(p, 'edicao: pedindo uma mudança', '#sala'); await p.click('#sec-edicao [data-desistir]'); await clicar(p, '#sec-edicao [data-acao="previa"]', '#previa.aberta'); await tela(p, 'prévia', '#previa'); await p.keyboard.press('Escape');
     await sala(p, 'edicao', V.quebrou); await sala(p, 'edicao', 'cancelados'); await sala(p, 'edicao', 'estilos'); await sala(p, 'edicao', 'carrossel'); await sala(p, 'edicao', V.slides); await clicar(p, '#sala-topo [data-sala="roteiro"]', '#sec-roteiro');
     await abrirNaSala(p, 'edicao', 'carrossel'); await clicar(p, `#sec-edicao [data-pasta="carrossel:${estilo}"]`, '#sec-edicao .slide-exemplo'); await tela(p, 'edicao: um estilo de carrossel', '#sala'); await p.click('#sec-edicao .voltar.dentro');
+    await p.waitForTimeout(620); await clicar(p, '#sec-edicao [data-carrossel="criar"]', '#sec-edicao .partida'); await tela(p, 'edicao: de onde partir', '#sala'); await p.click('#sec-edicao .voltar.dentro');
+    await p.waitForTimeout(620); await clicar(p, `#sec-edicao [data-pasta="carrossel:${comecado}"]`, '#sec-edicao .print img'); await escolherArquivo(p, '#sec-edicao button[data-arquivo="prints"]', PDF); await p.waitForSelector('#sec-edicao .fotos-recusadas'); await tela(p, 'edicao: os prints de um estilo', '#sala'); await p.click('#sec-edicao .voltar.dentro');
     // The photos without a description, one of them open; and the top of the panel of the engine.
     await trocar(p, '**/api/estilos-de-carrossel', j => { for (const f of j.fotos) f.descricao = ''; j.fotos[0].erro = 'Não consegui olhar.'; }); p.mexer = j => { j.estilosDeCarrossel.rev += 'x'; }; await lerDeNovo(p);
     await p.waitForSelector('#sec-edicao .grade-de-fotos i'); await p.click('#sec-edicao .grade-de-fotos button'); await tela(p, 'edicao: fotos', '#sala'); await p.evaluate(() => document.querySelector('#modal').classList.add('aberto')); await tela(p, 'topo do painel do motor', '#modal');
@@ -131,7 +139,8 @@ const LEITURAS = {
     await p.route('**/api/postforme/contas', x => x.fulfill({ json: { contas: [{ id: 'a', plataforma: 'youtube', usuario: 'Teste' }, { id: 'b', plataforma: 'instagram', usuario: 'teste' }] } })); await sala(p, 'postagem', V.legenda); p.mexer = j => { j.conexoes = { ...j.conexoes, postForMe: true }; }; await p.reload(); await p.waitForFunction(() => !!window.ESC?.ultimoEstado); await quieta(p);
     for (const i of [V.legenda, V.postar, V.agendado, V.rede, slides]) await sala(p, 'postagem', i);
     await fecharASala(p); await quieta(p); await clicar(p, '[data-acao-lista="historico"]', '#historico.aberta'); await tela(p, 'Prontos', '#historico'); await clicar(p, `#hist-lista [data-ver="${V.numeros}"]`, '#hist-dados .placar'); await tela(p, 'Prontos: com números', '#historico');
-    await clicar(p, '#hist-dados [data-acao="salvar-estilo"]', '#guardar-estilo.aberta'); await tela(p, 'guardar estilo', '#guardar-estilo'); await p.keyboard.press('Escape'); await clicar(p, '#hist-dados [data-acao="editar-de-novo"]', '#outra-versao.aberta'); await tela(p, 'editar de novo', '#outra-versao');
+    await clicar(p, '#hist-dados [data-acao="salvar-estilo"]', '#guardar-estilo.aberta'); await tela(p, 'guardar estilo', '#guardar-estilo'); await p.keyboard.press('Escape'); await clicar(p, '#hist-dados [data-acao="editar-de-novo"]', '#outra-versao.aberta'); await tela(p, 'editar de novo', '#outra-versao'); await p.keyboard.press('Escape'); await clicar(p, '#hist-dados [data-acao="fazer-carrossel"]', `${NC}.aberta`); await tela(p, 'fazer carrossel de um vídeo', NC); await p.keyboard.press('Escape');
+    p.mexer = j => { for (const v of j.videos) v.podeVirarCarrossel = false; }; await lerDeNovo(p); await p.waitForSelector('#hist-sem-carrossel'); await tela(p, 'Prontos: vídeo sem fala', '#historico');
   },
   async janelas(p) {
     await clicar(p, '.do-chefe', '#cerebro.aberta'); const blocos = await p.locator('#cerebro-blocos button').count(); for (let i = 0; i < blocos; i++) { await p.click(`#cerebro-blocos [data-bloco="${i}"]`); await tela(p, `chefe: perfil ${i + 1}`, '#cerebro'); }
@@ -174,7 +183,8 @@ const TECLADO = {
     const doModo = modo === 'claro' ? V.roteiroB : V.roteiro; // each page changes a video of its own
     for (const s of ['pesquisa', 'roteiro', 'edicao', 'postagem', 'analise']) await porTeclado(p, s, `.badge[data-sala="${s}"] .b-abrir`, '#sala');
     for (const [s, i] of [['edicao', V.assistir], ['edicao', V.escolher], ['roteiro', V.gravar], ['postagem', slides]]) await porTeclado(p, `${s} pela coluna`, `#lista [data-item="${i}"]`, '#sala', { fechar: '#sala-fechar' });
-    await abrirNaSala(p, 'edicao', 'carrossel'); await p.focus('#sala-fechar'); await volta(p, 'edicao: a marca e as fotos', '#sala'); await fecharASala(p); await quieta(p); await p.waitForTimeout(60);
+    await abrirNaSala(p, 'edicao', 'carrossel'); await p.focus('#sala-fechar'); await volta(p, 'edicao: a marca e as fotos', '#sala');
+    await p.click(`#sec-edicao [data-pasta="carrossel:${comecado}"]`); await p.waitForSelector('#sec-edicao .print img'); await p.focus('#sala-fechar'); await volta(p, 'edicao: os prints de um estilo', '#sala'); await fecharASala(p); await quieta(p); await p.waitForTimeout(60);
     await porTeclado(p, 'placa que manda conectar', '[data-foco="placa-analise"]', '#cerebro', { gira: false });
     await abrirNaSala(p, 'pesquisa', `pasta:${pastaId}`); await porTeclado(p, 'ligar o Apify', '#sec-pesquisa [data-ligar="apify"]', '#cerebro', { gira: false }); await porTeclado(p, 'mudar pastas', '#sec-pesquisa [data-editar-pastas]', '#cerebro');
     await porTeclado(p, 'ler o roteiro de uma ideia', `#sec-pesquisa .ideia[data-id="${ideia.id}"] [data-ideia="ler"]`, '#leitura', { gira: false }); await porTeclado(p, 'ideia que vira carrossel', `#sec-pesquisa .ideia[data-id="${ideia.id}"] [data-ideia="carrossel"]`, '#pedir-carrossel');
@@ -273,7 +283,7 @@ const TECLADO = {
     const doModo = modo === 'claro' ? V.prontoB : V.pronto;
     await porTeclado(p, 'Prontos', '[data-acao-lista="historico"]', '#historico', { async dentro() {
       await p.focus(`#hist-lista [data-ver="${doModo}"]`); await p.keyboard.press('Enter'); await p.waitForSelector(`#hist-dados [data-id="${doModo}"]`, { state: 'attached' }); await ate(foco(p, `#hist-lista [data-ver="${doModo}"]`), 'Prontos: escolher um mantém o foco nele');
-      for (const [acao, janela] of [['salvar-estilo', '#guardar-estilo'], ['editar-de-novo', '#outra-versao']]) await porTeclado(p, `Prontos, ${acao}`, `#hist-dados [data-acao="${acao}"]`, janela);
+      for (const [acao, janela] of [['fazer-carrossel', NC], ['salvar-estilo', '#guardar-estilo'], ['editar-de-novo', '#outra-versao']]) await porTeclado(p, `Prontos, ${acao}`, `#hist-dados [data-acao="${acao}"]`, janela);
       store.salvar({ ...store.carregar(doModo), tema: 'Vídeo com outro nome' }); await p.waitForFunction(() => document.querySelector('#hist-dados h2').textContent === 'Vídeo com outro nome'); await ate(foco(p, '#hist-dados [data-acao="editar-de-novo"]'), 'Prontos: o vídeo mudou e o foco continua no mesmo botão');
       await p.focus('#hist-dados [data-acao="copiar"]'); await p.keyboard.press('Enter'); await p.waitForTimeout(300); await ate(foco(p, '#hist-dados [data-acao="copiar"]'), 'Prontos: copiar a legenda não perde o foco');
     } });
