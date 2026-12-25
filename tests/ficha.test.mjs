@@ -676,9 +676,9 @@ test('criar já com data: vídeo, carrossel e ideia; sem ela, null', () => {
   assert.equal(fichaDaIdeia({ id: 'i', ideia: { id: 'x', titulo: 'T' }, dataPlanejada: PLANO }).dataPlanejada, PLANO);
 });
 
-test('Editar de novo: a marca do envio perdido fica com quem usa o mesmo nome no Post for Me', () => {
+test('Editar de novo: a marca do envio perdido vai com a versão nova, com o nome de antes', () => {
   const f = { ...aplicar(noPacote(), { tipo: 'aprovou' }, AGORA), envioAnterior: { semResposta: true }, refazerOpcao: 1 }, { guardada, nova } = separarVersao(f, { idDaGuardada: 'g', tema: 'T', texto: 'x', agora: AGORA });
-  assert.equal('envioAnterior' in guardada, false); assert.deepEqual(nova.envioAnterior, { semResposta: true });
+  assert.equal('envioAnterior' in guardada, false); assert.deepEqual(nova.envioAnterior, { semResposta: true, nome: `${f.id}:1` }); assert.equal(nova.tentativasPublicacao, 1, 'e a versão nova ganha o nome dela');
   for (const x of [guardada, nova]) assert.equal('refazerOpcao' in x, false, 'o pedido de uma legenda não passa pra nenhuma das duas');
 });
 

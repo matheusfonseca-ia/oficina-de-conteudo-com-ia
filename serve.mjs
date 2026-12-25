@@ -12,7 +12,7 @@ import { carregarSalas, salasInativas } from './lib/salas.mjs';
 import { resumoDasSalas } from './lib/resumo.mjs';
 import { FichasStore } from './lib/fichas-store.mjs';
 import { CaixaDeEntrada, EXTENSOES_VIDEO } from './lib/caixa-de-entrada.mjs';
-import { Orquestrador } from './lib/orquestrador.mjs';
+import { BATIDA_MS, Orquestrador } from './lib/orquestrador.mjs';
 import { arqPrevia, previaEm } from './lib/previa.mjs';
 import { numerosDaEdicao } from './lib/estimativa.mjs';
 import { PaineisMaquina } from './lib/painel-maquina.mjs';
@@ -53,14 +53,14 @@ import { escreverResumo, ultimoResumo, semanasComResumo, resumoDa } from './lib/
 import { lerEstado } from './lib/runner-edicao.mjs';
 import { guardarUltimas } from './lib/mesmas-escolhas.mjs';
 
-// What the page may ask for. The system events (`publicou`, `ler-numeros`, `cancelou-agendamento`, `remarcou`, `sumiu`, `cancelando`, `varreu`) are NOT here:
+// What the page may ask for. The system events (`publicou`, `ler-numeros`, `cancelou-agendamento`, `remarcou`, `sumiu`, `cancelando`, `varreu`, `conferiu-tardios`) are NOT here:
 // only the clock and the routes that talk to Post for Me send them. Cancelling is the route POST /api/videos/:id/cancelar, and the day of
 // a content (`mudou-data`) is POST /api/videos/:id/data, which knows when Post for Me has to hear it first.
 const EVENTOS_DO_DONO = new Set(['aprovou', 'revisar', 'tentar-de-novo', 'postado', 'desfazer-postado', 'ja-saiu', 'pular', 'escolheu-referencia', 'republicar', 'postar-na-mao', 'voltar-pra-aprovacao', 'cancelou-edicao', 'voltar-pra-edicao',
   'escolheu-legenda', 'recusou-legenda', 'recuperou-legenda', 'decidiu-aprendizado', 'recusou-carrossel', 'trocou-angulo', 'mais-angulos', 'desistiu-dos-angulos']);
 // How each connection checks a key before saving it.
 const TESTAR_CHAVE = { postForMe: chave => criarPostForMe({ chave }).testar() };
-const SEM_CHAVE_POSTFORME = 'Conecte o Post for Me primeiro.';
+const SEM_CHAVE_POSTFORME = 'Conecte o Post for Me primeiro.', AINDA_PODE_SAIR = 'Esse post ainda pode sair sozinho. Espere mais um pouco.';
 // A Post for Me call that hangs must not hold a page request forever (the client reads a timeout as "no connection").
 const TEMPO_CHAMADA_MS = 30_000;
 const MAIOR_IMAGEM = 20 * 1024 * 1024; // each kind of file has its own limit; this one only stops the absurd before it fills the disk
@@ -121,9 +121,11 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
   const rotasEstilos = criarRotasEstilos({ estilista, galeria, store, seguir: (id, estilo) => orquestrador.evento(id, { tipo: 'escolhas-prontas', estilo }),
     ocupado: id => (orquestrador.ocupado(id) ? 'A Edição ainda está trabalhando neste vídeo. Espere terminar.' : paineis.abertos.has(id) ? 'Você abriu a escolha do zero neste vídeo. Termine ou feche ela primeiro.' : null) });
   // Trabalho em segundo plano só começa em iniciar(), depois que a porta foi aberta (uma segunda instância não pode retomar nada)
+  let batida = null;
   const iniciar = () => {
     try { esquecerApify(config.dados); } catch (e) { console.error('Não consegui apagar a chave antiga do Apify:', e.message); } // tried again the next time it opens
     ultimaChecagem = checar();
+    batida = setInterval(() => orquestrador.bater(), BATIDA_MS); batida.unref();
     if (intervaloCaixa) caixa.iniciar(intervaloCaixa);
     orquestrador.retomar();
     pesquisador.retomar();
@@ -390,12 +392,16 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
         }
         // "Voltar pra aprovação" of a post without confirmation (lib/envios.mjs). What the service says now may also be that it went out.
         if (m[2] === 'nao-saiu') {
-          if (!semConfirmacao(ficha)) return json(res, 409, { erro: ficha.etapa === 'agendado' ? 'Esse post ainda pode sair sozinho. Espere mais um pouco.' : 'Este vídeo não está agendado.' });
+          if (!semConfirmacao(ficha)) return json(res, 409, { erro: ficha.etapa === 'agendado' ? AINDA_PODE_SAIR : 'Este vídeo não está agendado.' });
           const chave = chaveDe(config.dados, 'postForMe'); if (!chave) return json(res, 400, { erro: SEM_CHAVE_POSTFORME });
           try {
-            const { resultados, sumiram } = await orquestrador.reservar(id, signal => conferirSeSaiu({ store, cliente: criarPostForMe({ chave }), id, signal }));
+            const cliente = criarPostForMe({ chave }), { resultados, sumiram, outraConta } = await orquestrador.reservar(id, async signal => {
+              await acertarData({ store, orquestrador, cliente, id, signal }); // moved to another day without an answer, its hour may not have come
+              if (!semConfirmacao(store.carregar(id))) throw new Error(AINDA_PODE_SAIR);
+              return conferirSeSaiu({ store, cliente, id, signal });
+            });
             let atual = resultados.length ? orquestrador.evento(id, { tipo: 'publicou', resultados }) : store.carregar(id);
-            if (sumiram.length && atual.etapa === 'agendado') atual = orquestrador.evento(id, { tipo: 'sumiu', postIds: sumiram });
+            if (sumiram.length && atual.etapa === 'agendado') atual = orquestrador.evento(id, { tipo: 'sumiu', postIds: sumiram, outraConta });
             return json(res, 200, atual);
           } catch (e) {
             if (!(e instanceof ErroPostForMe)) return json(res, 409, { erro: e.message });
@@ -461,7 +467,7 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
   // Para as edições em andamento (o Claude filho não fica órfão) sem marcar erro: o retomar() da próxima abertura continua.
   // Devolve uma promessa que resolve quando os filhos terminaram (ou depois de alguns segundos).
   const fechar = () => {
-    relogio.parar(); // also aborts the lap in progress (and the weekly summary it may be running)
+    clearInterval(batida); relogio.parar(); // also aborts the lap in progress (and the weekly summary it may be running)
     caixa.parar(); paineis.fecharTodos(); server.close(); server.closeAllConnections?.();
     return Promise.all([relogio.ocioso(), orquestrador.pararTudo(), pesquisador.pararTudo(), estilista.pararTudo(), desenhista.pararTudo(), estrategista.pararTudo(), fotos.pararTudo(), carrosseis.pararTudo(), miniaturas.parar(), resumoEmAndamento]).then(() => {});
   };

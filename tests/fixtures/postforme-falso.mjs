@@ -6,6 +6,7 @@
 // Over time: a post scheduled ahead is 'scheduled' and has no results; when its hour comes each network answers, and a deleted post never does. An old
 // post goes on answering, with every network it had, for as long as it exists. `falso.adiantar(ms)`: the clock of the service goes ahead.
 // `falso.segurar(id, conta)` / `soltar`: that network has not answered yet / answers. `falso.falharEm(id, conta, texto)`: it refused the post.
+// `defeito` may also give 'chega-depois' to a creation: no answer, and it only gets there with `falso.chegar()`.
 // `falso.dobras`: every time, looked at after each request, that one account of one ficha was in two living posts (a network that refused does not count).
 // `chamadas` records every request (metodo, caminho with query, comAutorizacao, cabecalhos, corpo) so tests
 // can assert what was NOT called. `publicadosNaHora` lists the posts that a creation or a change WITHOUT scheduled_at put on the air at once, as the
@@ -18,6 +19,10 @@
 import http from 'node:http';
 
 export const CHAVE_PFM = 'pfm_chave_de_teste_123';
+// The same account with another key (she made a new one), and the key of another account: it has its own networks and knows nothing of the first one's posts.
+export const CHAVE_RENOVADA = 'pfm_chave_de_teste_456', CHAVE_DE_OUTRA_CONTA = 'pfm_outra_conta_789';
+const DONOS = { [`Bearer ${CHAVE_PFM}`]: 'a', [`Bearer ${CHAVE_RENOVADA}`]: 'a', [`Bearer ${CHAVE_DE_OUTRA_CONTA}`]: 'b' };
+const CONTAS_DA_OUTRA = [{ id: 'spc_b_tt', platform: 'tiktok', username: '@outra', status: 'connected' }];
 
 const CONTAS = [
   { id: 'spc_tt', platform: 'tiktok', username: '@teste', status: 'connected' },
@@ -34,7 +39,7 @@ export async function iniciarPostForMeFalso({ modo = 'ok' } = {}) {
   const chamadas = [];
   const posts = [];
   const apagados = new Set(), publicadosNaHora = [], situacao = new Map(); // situacao: id → a status other than the one the date gives
-  const seguras = new Set(), falhas = new Map(), dobras = [], criados = new Map(); let adiantado = 0; // the keys are "post conta"
+  const seguras = new Set(), falhas = new Map(), dobras = [], criados = new Map(), donos = [], atrasadas = []; let adiantado = 0; // the keys are "post conta"
   let base;
   const idDoPost = i => `sp_${i + 1}`;
   const daFrente = dados => !!dados.scheduled_at && Date.parse(dados.scheduled_at) > Date.now() + adiantado;
@@ -52,7 +57,10 @@ export async function iniciarPostForMeFalso({ modo = 'ok' } = {}) {
   }
   const inteiro = (id, dados) => ({ external_id: null, platform_configurations: null, account_configurations: [], ...dados, id, status: statusDe(id, dados), scheduled_at: dados.scheduled_at ?? null,
     social_accounts: (dados.social_accounts || []).map(c => { const { platform = 'x', username = '' } = CONTAS.find(x => x.id === c) || {}; return { id: c, platform, username, status: 'connected' }; }), created_at: criados.get(id), updated_at: criados.get(id) });
-  const falso = { chamadas, posts, publicadosNaHora, dobras, defeito: null, adiantar(ms) { adiantado += ms; }, segurar(id, conta) { seguras.add(`${id} ${conta}`); }, soltar(id, conta) { seguras.delete(`${id} ${conta}`); }, falharEm(id, conta, texto) { falhas.set(`${id} ${conta}`, texto); }, apagar(id) { apagados.add(id); },
+  function criar(dados, dono) {
+    posts.push(dados); donos.push(dono); const id = idDoPost(posts.length - 1); criados.set(id, new Date(Date.now() + adiantado).toISOString()); if (!dados.scheduled_at) publicadosNaHora.push(id); return id;
+  }
+  const falso = { chegar() { for (const [dados, dono] of atrasadas.splice(0)) criar(dados, dono); }, chamadas, posts, publicadosNaHora, dobras, defeito: null, adiantar(ms) { adiantado += ms; }, segurar(id, conta) { seguras.add(`${id} ${conta}`); }, soltar(id, conta) { seguras.delete(`${id} ${conta}`); }, falharEm(id, conta, texto) { falhas.set(`${id} ${conta}`, texto); }, apagar(id) { apagados.add(id); },
     vivos: () => posts.map((dados, i) => ({ ...dados, id: idDoPost(i), status: statusDe(idDoPost(i), dados) })).filter(p => !apagados.has(p.id)), mudarPost(id, { status, ...campos }) { Object.assign(posts[posts.findIndex((_, i) => idDoPost(i) === id)], campos); if (status) situacao.set(id, status); } };
   const server = http.createServer((req, res) => {
     let corpo = '';
@@ -61,6 +69,8 @@ export async function iniciarPostForMeFalso({ modo = 'ok' } = {}) {
       chamadas.push({ metodo: req.method, caminho: req.url, comAutorizacao: req.headers.authorization !== undefined, cabecalhos: req.headers, corpo });
       const quebra = falso.defeito?.({ metodo: req.method, caminho: req.url, corpo });
       if (quebra === 'cai') return void req.socket.destroy();
+      const dono = DONOS[req.headers.authorization], dela = i => donos[i] === dono;
+      if (quebra === 'chega-depois') { atrasadas.push([JSON.parse(corpo), dono]); return void req.socket.destroy(); }
       const json = (status, obj) => { if (quebra === 'faz-e-cai') return void req.socket.destroy(); res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(obj)); };
       if (quebra?.status) return json(quebra.status, quebra.corpo ?? {});
       const url = new URL(req.url, 'http://x');
@@ -68,12 +78,12 @@ export async function iniciarPostForMeFalso({ modo = 'ok' } = {}) {
       queueMicrotask(() => contarDobras(`${req.method} ${req.url}`)); // the handling below is done in one go
       // The presigned upload URL takes no credentials, like the real one.
       if (req.method === 'PUT' && p.startsWith('/upload/')) { res.writeHead(200); return res.end(); }
-      if (req.headers.authorization !== `Bearer ${CHAVE_PFM}`) return json(401, { message: 'Unauthorized' });
+      if (!dono) return json(401, { message: 'Unauthorized' });
 
       if (req.method === 'GET' && p === '/v1/social-accounts') {
         const limite = Number(url.searchParams.get('limit')) || 100;
-        const data = CONTAS.slice(0, limite);
-        return json(200, { data, meta: { total: CONTAS.length, offset: 0, limit: limite } });
+        const todas = dono === 'a' ? CONTAS : CONTAS_DA_OUTRA, data = todas.slice(0, limite);
+        return json(200, { data, meta: { total: todas.length, offset: 0, limit: limite } });
       }
       if (req.method === 'POST' && p === '/v1/media/create-upload-url') {
         const n = chamadas.filter(c => c.metodo === 'POST' && c.caminho === '/v1/media/create-upload-url').length;
@@ -81,19 +91,18 @@ export async function iniciarPostForMeFalso({ modo = 'ok' } = {}) {
       }
       if (req.method === 'POST' && p === '/v1/social-posts') {
         let dados; try { dados = JSON.parse(corpo); } catch { return json(400, { error: ['invalid json'] }); }
-        posts.push(dados); criados.set(idDoPost(posts.length - 1), new Date(Date.now() + adiantado).toISOString()); if (!dados.scheduled_at) publicadosNaHora.push(idDoPost(posts.length - 1));
-        return json(200, { id: idDoPost(posts.length - 1), status: dados.scheduled_at ? 'scheduled' : 'processing' });
+        return json(200, { id: criar(dados, dono), status: dados.scheduled_at ? 'scheduled' : 'processing' });
       }
       if (req.method === 'GET' && p === '/v1/social-posts') {
         const externo = url.searchParams.get('external_id');
-        const data = posts.map((dados, i) => ({ dados, id: idDoPost(i) }))
-          .filter(x => !apagados.has(x.id) && (modo === 'filtro-ignorado' || x.dados.external_id === externo))
+        const data = posts.map((dados, i) => ({ dados, id: idDoPost(i), i }))
+          .filter(x => dela(x.i) && !apagados.has(x.id) && (modo === 'filtro-ignorado' || x.dados.external_id === externo))
           .map(x => ({ id: x.id, status: statusDe(x.id, x.dados), external_id: x.dados.external_id ?? null }));
         return json(200, { data, meta: { total: data.length } });
       }
       const mpost = p.match(/^\/v1\/social-posts\/([^/]+)$/);
       if (['GET', 'PUT'].includes(req.method) && mpost) {
-        const i = posts.findIndex((_, k) => idDoPost(k) === mpost[1]); if (i < 0 || apagados.has(mpost[1])) return json(404, { message: 'Post not found' });
+        const i = posts.findIndex((_, k) => idDoPost(k) === mpost[1]); if (i < 0 || !dela(i) || apagados.has(mpost[1])) return json(404, { message: 'Post not found' });
         if (req.method === 'PUT') {
           let dados; try { dados = JSON.parse(corpo); } catch { return json(400, { error: ['invalid json'] }); }
           const contas = dados.social_accounts;
@@ -104,13 +113,13 @@ export async function iniciarPostForMeFalso({ modo = 'ok' } = {}) {
       }
       if (req.method === 'DELETE' && mpost) {
         // Like the real API: only a live post can be deleted; an unknown or already deleted one answers 404.
-        const vivo = posts.some((_, i) => idDoPost(i) === mpost[1]) && !apagados.has(mpost[1]);
+        const vivo = posts.some((_, i) => idDoPost(i) === mpost[1] && dela(i)) && !apagados.has(mpost[1]);
         if (!vivo) return json(404, { message: 'Post not found' });
         apagados.add(mpost[1]); return json(200, { success: true });
       }
       if (req.method === 'GET' && p === '/v1/social-post-results') {
         const idPost = url.searchParams.get('post_id');
-        const data = posts.flatMap((dados, k) => (idDoPost(k) === idPost || modo === 'filtro-ignorado' ? resultadosDe(idDoPost(k), dados) : []));
+        const data = posts.flatMap((dados, k) => (!dela(k) ? [] : idDoPost(k) === idPost || modo === 'filtro-ignorado' ? resultadosDe(idDoPost(k), dados) : []));
         return json(200, { data, meta: { total: data.length } });
       }
       const mfeed = p.match(/^\/v1\/social-account-feeds\/([^/]+)$/);
