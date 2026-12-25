@@ -29,6 +29,8 @@ import { criarRotasIdeias } from './lib/rotas-ideias.mjs';
 import { BancoDeEstilos } from './lib/banco-de-estilos.mjs';
 import { Estilista } from './lib/estilista.mjs';
 import { criarRotasEstilos } from './lib/rotas-estilos.mjs';
+import { Estrategista } from './lib/estrategista.mjs';
+import { criarRotasEstrategia } from './lib/rotas-estrategia.mjs';
 import { Galeria } from './lib/galeria-de-estilos.mjs';
 import { Marca } from './lib/marca.mjs';
 import { Fotos } from './lib/fotos.mjs';
@@ -61,8 +63,9 @@ const TEMPO_CHAMADA_MS = 30_000;
 const MAIOR_IMAGEM = 20 * 1024 * 1024; // each kind of file has its own limit; this one only stops the absurd before it fills the disk
 const versao = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
 
+// `agora`: the date the strategy of the month goes by.
 // relogio: `false` = the clock never starts (tests); an object = options for criarRelogio (interval, clock, client...).
-export function criarServidor({ config = loadConfig(), salas = carregarSalas(), checagem = null, runners, painelScript = null, intervaloCaixa = 2000, relogio: relogioOpcoes } = {}) {
+export function criarServidor({ config = loadConfig(), salas = carregarSalas(), checagem = null, runners, painelScript = null, intervaloCaixa = 2000, relogio: relogioOpcoes, agora } = {}) {
   const store = new FichasStore(config.dados); store.garantirPastas();
   const checar = checagem || (() => checarFerramentas({ skillsDir: config.skillsDir, maquinaDir: config.maquinaDir, claude: config.claude, agente: agenteDaChecagem(config) }));
   let ultimaChecagem = { ok: true, mensagem: null, itens: [], conferindo: true };
@@ -75,6 +78,8 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
   // Saved editing styles: a reference is studied on the queue of the Edição.
   const estilos = new BancoDeEstilos(config.dados);
   const estilista = new Estilista({ banco: estilos, store, config, limite: orquestrador.limites.edicao, runners: runners?.estilos });
+  // The boss: the strategy of the month, in a queue of its own.
+  const estrategista = new Estrategista({ cerebroDir: store.cerebroDir, dados: config.dados, config, store, runner: runners?.estrategia, agora }), rotasEstrategia = criarRotasEstrategia({ estrategista, cerebroDir: store.cerebroDir });
   // Carousels: the brand, the photos, the styles (drawn on the same queue that assembles the slides) and the slides of each one.
   const marca = new Marca(config.dados), fotos = new Fotos({ dados: config.dados, config });
   const desenhista = new Desenhista({ banco: new BancoDeEstilosDeCarrossel(config.dados), marca, fotos, cerebroDir: store.cerebroDir, config, limite: orquestrador.limites.carrossel, runners: { edicao: runners?.estiloDeCarrossel, renderizar: runners?.renderizar }, aoAprovar: () => orquestrador.acordar() });
@@ -120,6 +125,7 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
     pesquisador.retomar();
     estilista.retomar();
     desenhista.retomar();
+    estrategista.retomar();
     fotos.acordar();
     if (relogioOpcoes !== false) relogio.iniciar();
   };
@@ -218,7 +224,7 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
         return json(res, 200, { versao, edicao, salas: resumoDasSalas(salas, fichas.map(f => (orquestrador.previas.has(f.id) ? { ...f, etapa: 'editando' } : f)), ultimaChecagem, { resumos: semanas.length, ideias }), videos, checagem: ultimaChecagem,
           cerebro: { preenchido: cerebro.preenchido, completo: cerebro.completo }, inicio: inicio(cerebro),
           ideias: { rev: pesquisador.rev, novas: ideias.novas, erros: ideias.pedidosComErro, ideiasComErro: ideias.ideiasComErro }, estilos: { rev: estilista.rev, total: dosEstilos.total, comErro: dosEstilos.comErro }, galeria: { rev: galeria.rev },
-          estilosDeCarrossel: { rev: desenhista.rev, total: estilosDeCarrossel.length, aprovados: estilosDeCarrossel.filter(e => e.versao).length, desenhando: deCarrossel.desenhando, praVer: deCarrossel.novas, comErro: deCarrossel.comErro }, fotos: { rev: fotos.rev }, conexoes: estadoConexoes(config.dados),
+          estilosDeCarrossel: { rev: desenhista.rev, total: estilosDeCarrossel.length, aprovados: estilosDeCarrossel.filter(e => e.versao).length, desenhando: deCarrossel.desenhando, praVer: deCarrossel.novas, comErro: deCarrossel.comErro }, fotos: { rev: fotos.rev }, estrategia: estrategista.resumo(), conexoes: estadoConexoes(config.dados),
           avisos: relogio.avisos(), resumo: ultimoResumo(store.cerebroDir)?.semana || null, semanas });
       }
       // The student's connected accounts (and the networks ticked last time). The key never leaves the server.
@@ -419,6 +425,8 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
       }
       const deIdeias = await rotasIdeias(req.method, url.pathname, () => corpo(req));
       if (deIdeias) return json(res, deIdeias.status, deIdeias.corpo);
+      const daEstrategia = await rotasEstrategia(req.method, url.pathname, () => corpo(req));
+      if (daEstrategia) return json(res, daEstrategia.status, daEstrategia.corpo);
       const deEstilos = await rotasEstilos(req.method, url.pathname, () => corpo(req), url.searchParams);
       if (deEstilos) return json(res, deEstilos.status, deEstilos.corpo);
       const deCarrossel = await rotasCarrossel(req.method, url.pathname, () => corpo(req)) || await rotasDeEstilosDeCarrossel(req.method, url.pathname, () => corpo(req), receberImagem(req, res));
@@ -431,9 +439,9 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
   const fechar = () => {
     relogio.parar(); // also aborts the lap in progress (and the weekly summary it may be running)
     caixa.parar(); paineis.fecharTodos(); server.close(); server.closeAllConnections?.();
-    return Promise.all([orquestrador.pararTudo(), pesquisador.pararTudo(), estilista.pararTudo(), desenhista.pararTudo(), fotos.pararTudo(), carrosseis.pararTudo(), miniaturas.parar(), resumoEmAndamento]).then(() => {});
+    return Promise.all([orquestrador.pararTudo(), pesquisador.pararTudo(), estilista.pararTudo(), desenhista.pararTudo(), estrategista.pararTudo(), fotos.pararTudo(), carrosseis.pararTudo(), miniaturas.parar(), resumoEmAndamento]).then(() => {});
   };
-  return { server, orquestrador, pesquisador, estilista, desenhista, carrosseis, fotos, marca, caixa, paineis, relogio, iniciar, fechar };
+  return { server, orquestrador, pesquisador, estrategista, estilista, desenhista, carrosseis, fotos, marca, caixa, paineis, relogio, iniciar, fechar };
 }
 
 function abrirNavegador(url) {

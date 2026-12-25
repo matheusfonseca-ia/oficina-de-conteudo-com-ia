@@ -19,10 +19,10 @@ const FAKE = path.resolve('tests/fixtures/claude-falso.mjs');
 const naTela = (e, sala) => salasComoEstao(e, itensEsperando(e)).find(s => s.chave === sala);
 const PAINEL = path.resolve('tests/fixtures/painel-falso.mjs');
 // `relogio: false`: o relógio não anda sozinho nestes testes (os que precisam dele chamam app.relogio.volta()).
-async function subir(t, { runners, relogio = false, env = {} } = {}) {
+async function subir(t, { runners, relogio = false, env = {}, agora } = {}) {
   const dados = fs.mkdtempSync(path.join(os.tmpdir(), 'esc-srv-'));
   const config = loadConfig({ OFC_DATA: dados, PORT: '0', OFC_CLAUDE_COMMAND: process.execPath, OFC_CLAUDE_PREFIX_ARGS: JSON.stringify([FAKE]), OFC_SKILLS: path.join(dados, 'skills'), OFC_MAQUINA: path.join(dados, 'maquina'), ...env });
-  const app = criarServidor({ config, checagem: () => ({ ok: true, mensagem: null, itens: [] }), painelScript: PAINEL, intervaloCaixa: 0, runners: { baixarPagina: paginasFalsas(), ...runners }, relogio });
+  const app = criarServidor({ config, checagem: () => ({ ok: true, mensagem: null, itens: [] }), painelScript: PAINEL, intervaloCaixa: 0, runners: { baixarPagina: paginasFalsas(), ...runners }, relogio, agora });
   await new Promise(r => app.server.listen(0, '127.0.0.1', r));
   app.iniciar();
   const base = `http://127.0.0.1:${app.server.address().port}`;
@@ -873,4 +873,20 @@ test('gravar também não chama o Claude e a Análise e a Edição leem o roteir
   assert.equal((await enviarBruto(post, s.id, 'a.mp4')).status, 200); await app.orquestrador.esperarOcioso(); store.salvar({ ...store.carregar(s.id), etapa: 'analise', analise: { proxima: '48h', leituras: [] } }); app.orquestrador.acordar(); await app.orquestrador.esperarOcioso();
   assert.deepEqual(lidos, ['edição dois', 'análise dois']); assert.ok(!fs.existsSync(path.join(dados, 'videos', 'v', 'roteiro.md')));
   const r = await post('/api/videos/v/gravar-tambem', { angulo: 'historia' }); assert.equal(r.status, 409); assert.match((await r.json()).erro, /já é o roteiro/);
+});
+
+test('estratégia do mês: o convite no estado, o plano do chefe pela rota e a sala que passa a ler ele', { timeout: 30000 }, async t => {
+  const log = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'esc-log-')), 'log'); process.env.OFC_TEST_LOG = log; t.after(() => { delete process.env.OFC_TEST_LOG; });
+  const { base, post, estado, ate, dados, app } = await subir(t, { agora: () => new Date(2027, 0, 5, 12) }), ver = async () => (await fetch(base + '/api/estrategia')).json(); assert.equal((await estado()).estrategia.convite, null);
+  fs.writeFileSync(path.join(dados, 'inicio.json'), JSON.stringify({ guiaVistoEm: '2026-11-20T10:00:00.000Z' })); let e = await estado(); assert.deepEqual({ ...e.estrategia, rev: 0 }, { rev: 0, mes: '2027-01', convite: '2027-01', pronta: false, erro: false, pensando: false }); assert.equal(itensEsperando(e).at(-1).falta, 'Alinhar');
+  assert.equal((await post('/api/estrategia/pedir', { texto: 'Quero falar de WhatsApp' })).status, 200); e = await ate(x => x.estrategia.pronta); assert.equal(e.estrategia.convite, null); const { pedido } = await ver(); assert.ok(pedido.plano.foco && pedido.plano.assuntos.length === 3);
+  assert.equal((await post('/api/estrategia/aprovar', { id: pedido.id })).status, 200); assert.equal((await post('/api/estrategia/aprovar')).status, 409); assert.equal((await fetch(base + '/api/estrategia/2027-01')).status, 404); assert.equal((await fetch(base + '/api/estrategia/aprovar', { method: 'POST' })).status, 403);
+  await post('/api/ideia', { tema: 'Cobrar', pularPesquisa: true }); await ate(x => x.videos[0]?.etapa === 'aprovacao-roteiro'); const pedidos = fs.readFileSync(log, 'utf8').trim().split('\n').map(l => JSON.parse(l).entrada); assert.equal(pedidos.length, 2); assert.ok(pedidos[1].includes(`Foco: ${pedido.plano.foco}`)); assert.doesNotMatch(pedidos[1], /Quero falar de WhatsApp/); assert.ok(app.estrategista);
+});
+
+test('fechar() com o chefe pensando não marca erro, e ele continua na próxima abertura', { timeout: 20000 }, async t => {
+  const { post, app, dados } = await subir(t, { runners: { estrategia: ({ signal }) => new Promise((_, no) => signal.addEventListener('abort', () => no(signal.reason))) } }); await post('/api/estrategia/pedir', { texto: 'vendas' }); await app.fechar();
+  const { pedido } = JSON.parse(fs.readFileSync(path.join(dados, 'cerebro', 'estrategia.json'), 'utf8')); assert.deepEqual([pedido.estado, pedido.erro], ['fila', null]);
+  const outra = criarServidor({ config: loadConfig({ OFC_DATA: dados }), checagem: () => ({ ok: true, mensagem: null, itens: [] }), intervaloCaixa: 0, relogio: false, runners: { estrategia: async () => ({ foco: 'F', mais: [], menos: [], assuntos: ['a', 'b', 'c'] }) } }); t.after(() => outra.estrategista.pararTudo());
+  assert.equal(outra.estrategista.resumo().pensando, true); outra.iniciar(); await outra.estrategista.esperarOcioso(); assert.equal(outra.estrategista.resumo().pronta, true);
 });

@@ -1,7 +1,7 @@
 // Test fixture: stands in for `claude`. Never touches the network.
 // The request comes through stdin, like in the real one.
 // Edição: reads the /oficina-de-conteudo-motor command and writes edit/estado.json in cwd.
-// Postagem, Pesquisa, Roteiro, Análise e Resumo da semana: answer by the room named in the prompt (OFC_TEST_POSTAGEM / _PESQUISA / _ROTEIRO / _ANALISE / _RESUMO override).
+// Postagem, Pesquisa, Roteiro, Análise e Resumo da semana: answer by the room named in the prompt (OFC_TEST_POSTAGEM / _PESQUISA / _ROTEIRO / _ANALISE / _RESUMO / _ESTRATEGIA override).
 // O ramo do resumo vem antes do da Análise: o prompt do resumo também diz "sala de ANÁLISE".
 import fs from 'node:fs';
 import path from 'node:path';
@@ -53,6 +53,10 @@ if (modo === 'lento') { /* sem resposta */ } else if (cmd) {
   if (cmd === 'EXPORTAR' && modo !== 'sem-transcricao') fs.writeFileSync(path.join(edit, 'transcricao.md'), 'Eu vendia bolo no balcão e perdia encomenda.\n\nAí passei a anotar cada pedido num caderno. Em um ano foram 300 bolos.\n');
   // sem-resultado-feito: gravou o estado certo e saiu sem a mensagem final.
   if (modo !== 'sem-resultado-feito') emit({ type: 'result', subtype: 'success', result: 'feito' });
+} else if (/^Você é o CHEFE da Oficina de Conteúdo\. O dono quer mudar/.test(prompt)) {
+  // The strategy of the month; an adjustment comes back with another focus. It comes before the rooms: the person may paste anything in there.
+  const foco = /^## O que ele quer diferente/m.test(prompt) ? 'Vender pelo WhatsApp com conversas curtas' : 'Vender mais pelo WhatsApp';
+  emit({ type: 'result', subtype: 'success', result: process.env.OFC_TEST_ESTRATEGIA ?? JSON.stringify({ foco, mais: ['Conversas de venda contadas do começo ao fim'], menos: ['Dicas de ferramenta'], assuntos: ['O cliente que some depois do preço', 'Como responder quando dizem que está caro', 'O áudio longo que ninguém ouve'] }) });
 } else if (/^CARROSSEL: /.test(prompt)) {
   // Each prompt lists its slides as one JSON per line. OFC_TEST_CARROSSEL: { "ESCREVER": answer, … } overrides.
   const marca = /^CARROSSEL: (\w+)/.exec(prompt)[1], lista = prompt.split('\n').flatMap(l => { try { const x = l.startsWith('{"id":') && JSON.parse(l); return x ? [x] : []; } catch { return []; } });
