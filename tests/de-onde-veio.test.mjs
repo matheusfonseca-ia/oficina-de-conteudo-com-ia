@@ -1,0 +1,31 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { CAPA_SEM_IMAGEM } from '../lib/arte-do-tweet.mjs';
+import { antesDeAprovar, comAviso, daTarefa, deOndeVeio, listaDeAvisos, motivoDe, recadoDeAgora, tarefaDe } from '../src/de-onde-veio.js';
+
+const slide = (id, mais = {}) => ({ id, avisos: [], foto: null, segunda: null, temFoto: false, ...mais });
+const d = (mais = {}) => ({ slides: [slide('s1'), slide('s2'), slide('s3')], fatos: [], historia: '', daWeb: {}, recado: null, podeContarOutra: true, ...mais });
+const RUIM = '<img src=x onerror=alert(1)>';
+
+test('o recado da capa sem imagem some quando ela ganha uma, e o resto do recado fica', () => {
+  const recado = `Um aviso. ${CAPA_SEM_IMAGEM} Outro aviso.`; assert.equal(recadoDeAgora(d({ recado })), recado); assert.equal(recadoDeAgora(d({ recado, slides: [slide('s1', { temFoto: true })] })), 'Um aviso. Outro aviso.'); assert.equal(recadoDeAgora(d()), '');
+});
+test('De onde veio: nada pra mostrar, nada na tela; o que vem de fora é só texto, e só http(s) vira link', () => {
+  assert.equal(deOndeVeio(d(), false), '');
+  const h = deOndeVeio(d({ historia: RUIM, fatos: [{ fato: RUIM, link: 'https://a.com/1?x="><b>', pagina: RUIM }, { fato: 'Sem link', link: 'javascript:alert(1)', pagina: 'P' }], slides: [slide('s1', { foto: 'web-1', segunda: { foto: 'web-2' } }), slide('s2', { foto: 'web-1' })], daWeb: { 'web-1': { pagina: 'https://www.b.com/x', titulo: '' }, 'web-2': { pagina: 'data:text/html,x', titulo: 'T' }, 'web-3': { pagina: 'https://c.com', titulo: 'Não usada' } } }), true);
+  assert.doesNotMatch(h, /<img|javascript:|data:|Não usada/); assert.equal(h.match(/<a /g).length, 2); assert.match(h, /href="https:\/\/a\.com\/1\?x=&quot;&gt;&lt;b&gt;"/); assert.match(h, /Slides 1 e 2: <a href="https:\/\/www\.b\.com\/x" target="_blank" rel="noopener noreferrer">b\.com/); assert.match(h, /2 fatos e 1 imagem/); assert.match(h, /^<details[^>]* open/);
+});
+test('a tarefa: só quando a história é da Oficina, e o slide ainda existe; sem o campo do servidor, nada muda', () => {
+  const tarefa = { slide: 's2', frase: `Anote ${RUIM}` }; assert.equal(tarefaDe(d()), null); assert.equal(tarefaDe(d({ tarefa: null })), null); assert.equal(tarefaDe(d({ tarefa: { slide: 's9', frase: 'x' } })), null); assert.equal(tarefaDe(d({ tarefa, podeContarOutra: false })), null, 'texto colado e vídeo');
+  const com = d({ tarefa, fatos: [1, 2, 3].map(n => ({ fato: 'F', link: `https://a.com/${n}`, pagina: 'Jornal' })) }); assert.equal(tarefaDe(com), tarefa); assert.doesNotMatch(daTarefa(com), /<img/); assert.equal(daTarefa(com).match(/<a /g).length, 1, 'um link por site');
+  assert.match(antesDeAprovar(com, ''), /É isso mesmo que você recomenda\? Dá pra fazer hoje\?/);
+});
+test('antes de aprovar: sem nada aberto, nada a perguntar; com aviso, quantos e em quais slides', () => {
+  assert.equal(antesDeAprovar(d(), ''), ''); const com = d({ slides: [slide('s1'), slide('s2', { avisos: [{ motivo: `Não achei “${RUIM}”.` }, { motivo: 'Passou.' }] }), slide('s3', { avisos: [{ motivo: 'x' }] })] });
+  assert.deepEqual(comAviso(com).map(x => x.n), [2, 3]); const h = antesDeAprovar(com, ''); assert.match(h, /2 slides têm aviso/); assert.match(h, /Slide 2<[\s\S]*Passou\.[\s\S]*Slide 3</); assert.doesNotMatch(h, /<img/); assert.match(antesDeAprovar(d(), 'Leia <isto>'), /Leia &lt;isto>|Leia &lt;isto&gt;/);
+  assert.equal(listaDeAvisos(d()), ''); assert.match(listaDeAvisos(com), /2 slides pedem/);
+});
+test('num Tweet o aviso não diz o nome do campo; nos outros fica como o servidor escreveu', () => {
+  const falta = { codigo: 'falta-texto', motivo: 'Falta o texto: Texto.' }, sobra = { codigo: 'limite', motivo: 'Texto: passou 60 letras do que cabe com imagem.' }, t = d({ visual: 'tweet' });
+  assert.equal(motivoDe(t, falta), 'Este slide está sem texto.'); assert.equal(motivoDe(t, sobra), 'O texto passou 60 letras do que cabe com imagem.'); assert.equal(motivoDe(d({ visual: 'estilo' }), falta), falta.motivo);
+});
