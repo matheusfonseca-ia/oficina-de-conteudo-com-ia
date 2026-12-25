@@ -9,12 +9,13 @@ const ESPERA_DO_PONTO = 400, PASSO = 4; // ms; % of the picture for each arrow k
 let casa = null; // the final screen: { dados, slide, receber, fazer, mudar, desenhar, guardar }
 let fotos = [], fotosEm = null, enviando = false;
 let marcada = { slide: null, lugar: 0 }; // the place of a Tweet that is being changed
-const abertas = new Map(); // slide → 'fotos' | 'link' | 'buscar', what is open under its buttons
+const abertas = new Map(); // which slide (qualE) → 'fotos' | 'link' | 'buscar', what is open under its buttons
 const recusas = new Map(), baixando = new Set(), buscas = new Map(); // by chaveDe(): what went wrong; the addresses on their way; what was searched last
 let ponto = null, relogio = null, guardando = null; // the point that the server does not have yet
 
 export const imagemOcupada = () => baixando.size > 0 || !!ponto || !!guardando;
-export const lugarDe = x => (x.tipo === 'tweet' && x.temFoto && marcada.slide === x.id ? marcada.lugar : 0);
+const qualE = (slide, id = casa.dados().id) => `${id}/${slide}`; // two carousels have an s1 each
+export const lugarDe = x => (x.tipo === 'tweet' && x.temFoto && marcada.slide === qualE(x.id) ? marcada.lugar : 0);
 const chaveDe = (qual, slide, lugar) => `${qual}-${casa.dados().id}-${slide}-${qual === 'buscar' ? 0 : lugar}`; // a search is for the whole slide
 const noLugar = (x, lugar) => (lugar ? x.segunda?.foto ?? null : x.foto);
 // From the collection or, out of it, the copy the carousel keeps: from the internet, or of a photo that was deleted.
@@ -23,9 +24,9 @@ const nomeDa = ref => comeco(fotos.find(f => f.id === ref)?.descricao, 200) || c
 
 // ---- drawing ----
 const mini = (ref, aqui) => `<button data-usar-foto="${esc(ref)}" class="mini-foto${aqui ? ' aqui' : ''}" aria-pressed="${aqui}" aria-label="${esc(nomeDa(ref))}" title="${esc(nomeDa(ref))}"><img src="${esc(endereco(ref))}" alt="" loading="lazy"></button>`;
-const ferramenta = (x, qual, texto) => `<button data-ferramenta="${qual}" aria-expanded="${abertas.get(x.id) === qual}">${texto}</button>`;
+const ferramenta = (x, qual, texto) => `<button data-ferramenta="${qual}" aria-expanded="${abertas.get(qualE(x.id)) === qual}">${texto}</button>`;
 function aberta(x, lugar) {
-  const qual = abertas.get(x.id); if (qual === 'fotos') return `<div class="grade-de-fotos fotos-pra-escolher">${fotos.map(f => mini(f.id, noLugar(x, lugar) === f.id)).join('')}</div>`;
+  const qual = abertas.get(qualE(x.id)); if (qual === 'fotos') return `<div class="grade-de-fotos fotos-pra-escolher">${fotos.map(f => mini(f.id, noLugar(x, lugar) === f.id)).join('')}</div>`;
   if (!qual) return '';
   const k = chaveDe(qual, x.id, lugar), erro = recusas.get(k), espera = baixando.has(k), recado = erro ? `<div class="erro" role="alert">${esc(erro)}</div>` : '';
   if (qual === 'link') return `<form class="no-slide" data-no-slide="link" data-lugar="${lugar}"><label>Link da imagem, ou da página em que ela está<input type="text" inputmode="url" data-rascunho="${esc(k)}" placeholder="Ex.: site.com.br/materia" autocomplete="off" spellcheck="false"${espera ? ' readonly' : ''}></label>${recado}
@@ -33,7 +34,7 @@ function aberta(x, lugar) {
   return `<form class="no-slide" data-no-slide="buscar" data-lugar="${lugar}"><label>O que você quer ver na imagem?<textarea rows="2" data-rascunho="${esc(k)}" placeholder="Ex.: a vitrine de uma confeitaria">${esc(buscas.get(k) || '')}</textarea></label>${recado}
     <div class="etapa">Usa o Claude e mexe só neste slide. Dá pra desfazer.</div><div class="acoes"><button type="button" data-fechar-ferramenta>Cancelar</button><button class="usar">Buscar</button></div></form>`;
 }
-const botoes = (x, minhas, tirar = '') => `<div class="acoes">${fotos.length ? ferramenta(x, 'fotos', abertas.get(x.id) === 'fotos' ? 'Fechar as fotos' : minhas) : ''}${botaoDeArquivo('foto-do-slide', enviando ? 'Enviando…' : 'Mandar uma foto', { classe: 'botao', ocupado: enviando })}${ferramenta(x, 'link', 'Colar um link')}${ferramenta(x, 'buscar', 'Buscar outra')}${tirar}</div>`;
+const botoes = (x, minhas, tirar = '') => `<div class="acoes">${fotos.length ? ferramenta(x, 'fotos', abertas.get(qualE(x.id)) === 'fotos' ? 'Fechar as fotos' : minhas) : ''}${botaoDeArquivo('foto-do-slide', enviando ? 'Enviando…' : 'Mandar uma foto', { classe: 'botao', ocupado: enviando })}${ferramenta(x, 'link', 'Colar um link')}${ferramenta(x, 'buscar', 'Buscar outra')}${tirar}</div>`;
 export function imagemDoEstilo(x) {
   const desenhado = x.desenho && !x.temFoto, botao = (acao, texto, marcado) => `<button data-slide-acao="${acao}" class="${marcado ? 'aqui' : ''}" aria-pressed="${marcado}">${texto}</button>`;
   const opcoes = [...new Set([...x.opcoes, ...(x.foto ? [x.foto] : [])])];
@@ -51,7 +52,7 @@ export function imagensDoTweet(x) {
   const doPonto = par && ref ? `<div class="ponto-da-foto"><div class="foto-do-ponto" data-ponto data-foco="ponto-${lugar}" tabindex="0" role="group" aria-label="O que não pode ser cortado na imagem ${qual}. As setas do teclado mudam o ponto."><img src="${esc(endereco(ref))}" alt="" draggable="false"><i></i></div><small>Lado a lado, as imagens são cortadas. <b>Clique no que não pode sair</b> na imagem ${qual}.</small></div>` : '';
   return `<div class="titulo-campo">${titulo}</div>${vagas}${opcoes}${botoes(x, 'Minhas fotos', tirar)}${aberta(x, lugar)}${doPonto}`;
 }
-const pontoDe = x => (ponto?.slide === x.id && ponto.lugar === lugarDe(x) ? ponto : (lugarDe(x) ? x.segunda?.enquadramento : x.enquadramento) || { x: 50, y: 50 });
+const pontoDe = x => (ponto?.id === casa.dados().id && ponto.slide === x.id && ponto.lugar === lugarDe(x) ? ponto : (lugarDe(x) ? x.segunda?.enquadramento : x.enquadramento) || { x: 50, y: 50 });
 // The mark goes with the hand, so it is not in the HTML that the section compares.
 export function pintarPonto(el) {
   const c = el.querySelector('[data-ponto]'), x = casa.slide(); if (!c || !x) return;
@@ -69,25 +70,26 @@ function mudarPonto(x, y) {
 }
 export function guardarPonto() {
   clearTimeout(relogio);
-  return (guardando ||= (async () => { while (ponto) { const este = ponto, { id, ...corpo } = este; try { casa.receber(await api.post(`/api/carrosseis/${encodeURIComponent(id)}/mudar`, { tipo: 'enquadrar', ...corpo })); } finally { if (ponto === este) ponto = null; } } })().finally(() => { guardando = null; casa.desenhar(); }));
+  return (guardando ||= (async () => { while (ponto) { const este = ponto, { id, ...corpo } = este; try { receberDe(id, await api.post(`/api/carrosseis/${encodeURIComponent(id)}/mudar`, { tipo: 'enquadrar', ...corpo })); } finally { if (ponto === este) ponto = null; } } })().finally(() => { guardando = null; casa.desenhar(); }));
 }
 
 // ---- clicks ----
-const fechar = slide => { abertas.delete(slide); };
+const fechar = (slide, id) => { abertas.delete(qualE(slide, id)); };
+const receberDe = (id, d) => { if (casa.dados()?.id === id) casa.receber(d); }; // another carousel may have been opened meanwhile
 const falha = e => (e instanceof TypeError ? 'Não consegui falar com a Oficina. Tente de novo.' : e.message); // TypeError: the connection itself fell, in the browser's English
-function mostrarRecusa(k, slide, mensagem) {
-  recusas.set(k, mensagem); const d = casa.dados(), n = d.slides.findIndex(x => x.id === slide) + 1;
-  if (casa.slide()?.id !== slide || abertas.get(slide) !== 'link') avisar(n ? `Slide ${n}: ${mensagem}` : mensagem); // nobody is looking at the place of it
+function mostrarRecusa(k, slide, mensagem, id) {
+  recusas.set(k, mensagem); const d = casa.dados(), n = d.id === id ? d.slides.findIndex(x => x.id === slide) + 1 : 0;
+  if (!n || casa.slide().id !== slide || abertas.get(qualE(slide)) !== 'link') avisar(n ? `Slide ${n}: ${mensagem}` : mensagem); // nobody is looking at the place of it
 }
 async function usarLink(x, lugar) {
   const { id } = casa.dados(), k = chaveDe('link', x.id, lugar), link = rascunho(k).trim(); if (baixando.has(k)) return;
   recusas.delete(k); if (!link) { recusas.set(k, 'Cole o link da imagem, ou da página em que ela está.'); return casa.desenhar(); }
   baixando.add(k); casa.desenhar(); casa.travar();
   try {
-    await casa.guardar(id); const r = await api.post(`/api/carrosseis/${encodeURIComponent(id)}/link`, { slide: x.id, lugar, endereco: link }); casa.receber(r);
-    if (rascunho(k).trim() === link) esquecer(k); if (abertas.get(x.id) === 'link') fechar(x.id);
+    await casa.guardar(id); const r = await api.post(`/api/carrosseis/${encodeURIComponent(id)}/link`, { slide: x.id, lugar, endereco: link }); receberDe(id, r);
+    if (rascunho(k).trim() === link) esquecer(k); if (abertas.get(qualE(x.id, id)) === 'link') fechar(x.id, id);
     const s = r.slides.find(y => y.id === x.id); if (s && noLugar(s, lugar) && noLugar(s, lugar) === noLugar(x, lugar)) avisar('Essa imagem já estava no slide.');
-  } catch (e) { mostrarRecusa(k, x.id, falha(e)); } finally { baixando.delete(k); await window.ESC.lerEstado().catch(() => {}); casa.desenhar(); }
+  } catch (e) { mostrarRecusa(k, x.id, falha(e), id); } finally { baixando.delete(k); await window.ESC.lerEstado().catch(() => {}); casa.desenhar(); }
 }
 async function buscar(x, lugar, campo) {
   const { id } = casa.dados(), k = chaveDe('buscar', x.id, lugar), texto = campo.value.trim(); recusas.delete(k);
@@ -100,10 +102,10 @@ const focar = seletor => casa.el().querySelector(seletor)?.focus();
 // true: the click was from here.
 export function cliqueNasImagens(d, b) {
   const x = casa.slide(); if (!x) return false;
-  if (d.vaga !== undefined) { marcada = { slide: x.id, lugar: Number(d.vaga) }; casa.guardar(casa.dados().id).catch(e => avisar(e.message)); casa.desenhar(); }
-  else if (d.usarFoto) { if (abertas.get(x.id) === 'fotos') fechar(x.id); casa.mudar({ tipo: 'imagem', slide: x.id, lugar: lugarDe(x), foto: d.usarFoto }, b); }
-  else if (d.ferramenta) { const era = abertas.get(x.id) === d.ferramenta; if (era) fechar(x.id); else abertas.set(x.id, d.ferramenta); casa.desenhar(); if (!era) focar('[data-no-slide] :is(input, textarea)'); }
-  else if (d.fecharFerramenta !== undefined) { const qual = abertas.get(x.id); recusas.delete(chaveDe(qual, x.id, lugarDe(x))); fechar(x.id); casa.desenhar(); focar(`[data-ferramenta="${qual}"]`); }
+  if (d.vaga !== undefined) { marcada = { slide: qualE(x.id), lugar: Number(d.vaga) }; casa.guardar(casa.dados().id).catch(e => avisar(e.message)); casa.desenhar(); }
+  else if (d.usarFoto) { if (abertas.get(qualE(x.id)) === 'fotos') fechar(x.id); casa.mudar({ tipo: 'imagem', slide: x.id, lugar: lugarDe(x), foto: d.usarFoto }, b); }
+  else if (d.ferramenta) { const era = abertas.get(qualE(x.id)) === d.ferramenta; if (era) fechar(x.id); else abertas.set(qualE(x.id), d.ferramenta); casa.desenhar(); if (!era) focar('[data-no-slide] :is(input, textarea)'); }
+  else if (d.fecharFerramenta !== undefined) { const qual = abertas.get(qualE(x.id)); recusas.delete(chaveDe(qual, x.id, lugarDe(x))); fechar(x.id); casa.desenhar(); focar(`[data-ferramenta="${qual}"]`); }
   else return false;
   return true;
 }
