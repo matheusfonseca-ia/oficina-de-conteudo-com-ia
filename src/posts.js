@@ -62,6 +62,8 @@ function descansar(el, v) {
   if (b && falta() > 0) { b.ariaDisabled = 'true'; setTimeout(() => { b.ariaDisabled = null; }, falta()); }
 }
 
+// The approval by hand does not ask Post for Me anything: the student is who can see if the send that got no answer is there.
+const SEM_RESPOSTA = '<div class="aviso-sala">O envio anterior ficou sem resposta. Antes de postar na mão, veja no <a href="https://app.postforme.dev" target="_blank" rel="noopener">Post for Me</a> se ele ficou agendado.</div>';
 function doPost(s, v, pfm) {
   const carrossel = ehCarrossel(v), mudando = mudandoSlides(v), mexer = v.etapa === 'aprovacao-pacote' && parado(v), todas = opcoesDaPostagem(v.postagem), escolhida = escolhidaDaPostagem(v.postagem);
   // Out of the approval only the chosen one matters (the others stay in the ficha).
@@ -86,7 +88,7 @@ function doPost(s, v, pfm) {
   // A carousel has a single approval, for the slides and for the caption on screen.
   const velhas = mexer && carrossel && v.carrossel?.legendasVelhas ? '<div class="aviso-sala">Os slides mudaram depois que estas legendas foram escritas.<div class="acoes"><button data-acao="refazer-legendas">Refazer as legendas</button></div></div>' : '';
   const final = !mexer || !carrossel ? '' : `<div class="ficha aprovacao-final"><div data-parte="quantos-avisos">${avisosDosSlides()}</div>${!cartoes.length ? '<div class="etapa">Escolha uma legenda pra poder aprovar.</div>' : pfm ? blocoPublicar(v) : '<div class="etapa">Aprovar vale pros slides e pra legenda que está na tela.</div>'}<button class="link" data-acao="recusar-carrossel">Recusar o carrossel</button></div>`;
-  const aprovar = !mexer ? '' : `${v.publicacao?.erro ? `<div class="erro">${esc(v.publicacao.erro)}</div>` : ''}${cartoes.length ? '' : '<div class="etapa explica">Você recusou todas. Recupere uma ou peça outras três.</div>'}${lixo}`
+  const aprovar = !mexer ? '' : `${v.publicacao?.erro ? `<div class="erro">${esc(v.publicacao.erro)}</div>` : ''}${v.envioAnterior?.semResposta ? SEM_RESPOSTA : ''}${cartoes.length ? '' : '<div class="etapa explica">Você recusou todas. Recupere uma ou peça outras três.</div>'}${lixo}`
     + (carrossel ? final : pfm && cartoes.length ? `<div class="ficha">${blocoPublicar(v)}</div>` : '')
     + `<form class="ficha" data-outras><h3>Quer outras legendas?</h3><textarea data-rascunho="outras-${esc(v.id)}" rows="2" placeholder="Diga o que você quer. Ex.: mais engraçada, falando com quem está começando" aria-label="Como você quer as outras legendas"></textarea><div class="acoes"><button>Pedir outras três</button></div></form>`
     + (pfm ? '' : '<button class="link" data-acao="conectar-pfm">Conectar o Post for Me pra publicar daqui</button>');

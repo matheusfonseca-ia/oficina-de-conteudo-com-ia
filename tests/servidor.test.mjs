@@ -1035,6 +1035,25 @@ test('envio perdido e "Publicar agora", outra legenda ou outras redes: também f
   await t.test('legenda', async t => { const s = await envioPerdido(t); await s.voltar(); const store = s.app.orquestrador.store, f = s.ficha(); f.postagem.legenda = 'Outra'; if (f.postagem.opcoes) f.postagem.opcoes[f.postagem.escolhida].legenda = 'Outra'; store.salvar(f); await s.aprovar(s.quando); assert.deepEqual(s.pfm.vivos().map(p => [p.id, p.caption.slice(0, 5)]), [['sp_2', 'Outra']]); });
   await t.test('redes', async t => { const s = await envioPerdido(t, { contas: [TT, YT] }); await s.voltar(); await s.aprovar(s.quando, [TT]); assert.deepEqual(s.pfm.vivos().map(p => [p.id, p.social_accounts]), [['sp_2', ['spc_tt']]]); });
 });
+test('envio perdido, de volta na aprovação e aprovado igual: é outra aprovação, e o de antes sai do caminho com o que tiver dentro', { timeout: 60000 }, async t => {
+  await t.test('nada mudou', async t => { const s = await envioPerdido(t); await s.voltar(); const f = await s.aprovar(s.quando); assert.equal(f.etapa, 'agendado'); assert.deepEqual(s.pfm.vivos().map(deGrupo), [['sp_2', s.quando]]); assert.equal('envioAnterior' in f, false); assert.equal('semResposta' in f.publicacao, false); });
+  await t.test('só o título', async t => { const s = await envioPerdido(t); await s.voltar(); const f = s.ficha(); f.postagem.titulo = 'Título novo'; s.app.orquestrador.store.salvar(f); await s.aprovar(s.quando); assert.deepEqual(s.pfm.vivos().map(p => [p.id, p.platform_configurations.tiktok.title]), [['sp_2', 'Título novo']]); });
+  await t.test('perdeu de novo', async t => {
+    const s = await envioPerdido(t); await s.voltar(); s.pfm.defeito = ({ metodo, caminho }) => (metodo === 'POST' && caminho === '/v1/social-posts' ? 'faz-e-cai' : undefined); assert.ok((await s.aprovar(emDias(6))).erro); assert.equal(s.pfm.vivos().length, 1);
+    s.pfm.defeito = null; const f = await s.ev('tentar-de-novo'); assert.equal(f.etapa, 'agendado'); assert.deepEqual(s.pfm.vivos().map(p => p.scheduled_at), [emDias(6)]); assert.equal(s.pfm.vivos()[0].id, f.publicacao.contas.spc_tt.postId);
+  });
+  await t.test('aprovado na mão no meio', async t => { const s = await envioPerdido(t); await s.voltar(); let f = await s.ev('aprovou'); assert.equal(f.etapa, 'pronto-pra-postar'); assert.deepEqual(f.envioAnterior, { semResposta: true }); s.app.orquestrador.store.salvar({ ...f, etapa: 'aprovacao-pacote' }); f = await s.aprovar(s.quando); assert.deepEqual(s.pfm.vivos().map(p => p.id), ['sp_2']); });
+  await t.test('ficha que voltou antes desta versão, sem a marca', async t => { const s = await envioPerdido(t), f = await s.voltar(); delete f.envioAnterior; delete f.publicacao.semResposta; s.app.orquestrador.store.salvar(f); await s.aprovar(s.quando); assert.deepEqual(s.pfm.vivos().map(p => p.id), ['sp_2']); });
+});
+test('o que se sabe do envio que falhou: sem resposta, com o de antes ainda lá, ou recusado com clareza', { timeout: 60000 }, async t => {
+  const pfm = await comPostForMe(t), s = await ateAprovacaoDoPostComPfm(t), { orquestrador } = s.app, ev = async (tipo, mais) => { await s.post(`/api/videos/${s.id}/evento`, { tipo, ...mais }); await orquestrador.esperarOcioso(); return orquestrador.store.carregar(s.id); };
+  const falhar = async defeito => { pfm.defeito = defeito; const f = await ev('aprovou', { publicar: { contas: [TT], quando: emDias(2) } }); assert.ok(f.erro); return (await ev('voltar-pra-aprovacao')).envioAnterior.semResposta; }, criando = r => ({ metodo, caminho }) => (metodo === 'POST' && caminho === '/v1/social-posts' ? r : undefined);
+  assert.equal(await falhar(criando({ status: 400, corpo: { error: ['não'] } })), false, 'recusado: não há nada lá'); assert.equal(await falhar(({ caminho }) => (caminho.includes('upload') ? 'cai' : undefined)), false, 'caiu antes de criar');
+  assert.equal(await falhar(criando({ status: 504 })), true); assert.equal(await falhar(({ caminho }) => (caminho.includes('external_id') ? { status: 401 } : undefined)), true, 'a chave recusada não diz nada do que se perdeu antes');
+  assert.equal(await falhar(criando({ status: 400 })), false, 'procurou, não achou, e foi recusado: resolvido'); assert.equal(await falhar(criando('faz-e-cai')), true);
+  assert.equal(await falhar(({ metodo }) => (metodo === 'DELETE' ? 'cai' : undefined)), true, 'não deu pra apagar: ele está lá'); assert.equal(pfm.vivos().length, 1);
+  pfm.defeito = null; const f = await ev('aprovou', { publicar: { contas: [TT], quando: emDias(3) } }); assert.equal(f.etapa, 'agendado'); assert.equal('envioAnterior' in f, false); assert.equal(pfm.vivos().length, 1);
+});
 test('envio perdido e o mesmo pedido de novo: aproveita o que já está lá', { timeout: 40000 }, async t => {
   const s = await envioPerdido(t); await s.ev('tentar-de-novo'); assert.equal(s.ficha().etapa, 'agendado'); assert.deepEqual(s.pfm.vivos().map(deGrupo), [['sp_1', s.quando]]); assert.equal(s.apagou(), 0);
 });

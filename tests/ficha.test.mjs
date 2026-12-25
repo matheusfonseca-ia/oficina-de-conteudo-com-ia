@@ -666,6 +666,11 @@ test('criar já com data: vídeo, carrossel e ideia; sem ela, null', () => {
   assert.equal(fichaDaIdeia({ id: 'i', ideia: { id: 'x', titulo: 'T' }, dataPlanejada: PLANO }).dataPlanejada, PLANO);
 });
 
+test('Editar de novo: a marca do envio perdido fica com quem usa o mesmo nome no Post for Me', () => {
+  const f = { ...aplicar(noPacote(), { tipo: 'aprovou' }, AGORA), envioAnterior: { semResposta: true } }, { guardada, nova } = separarVersao(f, { idDaGuardada: 'g', tema: 'T', texto: 'x', agora: AGORA });
+  assert.equal('envioAnterior' in guardada, false); assert.deepEqual(nova.envioAnterior, { semResposta: true });
+});
+
 test('Editar de novo e Gravar também: a data fica com quem ainda vai sair', () => {
   const pronto = { ...aplicar(noPacote(), { tipo: 'aprovou' }, AGORA), dataPlanejada: PLANO }, { guardada, nova } = separarVersao(pronto, { idDaGuardada: 'g', tema: 'T', texto: 'x', agora: AGORA });
   assert.equal(nova.dataPlanejada, PLANO); assert.equal(guardada.dataPlanejada, null);
