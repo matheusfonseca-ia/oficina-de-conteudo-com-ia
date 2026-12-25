@@ -78,7 +78,7 @@ test('Dúvidas: o que a revisão achou de falso ou incompleto não volta', () =>
   diz('Quanto tempo leva e quanto gasta?', /levou de 5 a 12 minutos\. Com um texto colado ou um vídeo, de 2 a 5\./); diz('Como eu atualizo a Oficina?', /^Feche a Oficina antes de atualizar/); assert.doesNotMatch(resposta('Quanto tempo leva e quanto gasta?'), /uma vez só/);
   diz('Os meus dados vão pra algum lugar?', /respondeu no perfil, com o seu @/, /vídeo inteiro só sai daqui se você publicar pelo Post for Me/);
   for (const p of ['De onde vem a história do Tweet?', 'Posso usar qualquer imagem da internet?']) diz(p, /Antes de aprovar, .*<b>De onde veio<\/b>/); // the approved carousel does not show it any more
-  diz('De onde vem a história do Tweet?', /o carrossel fica como estava/); diz('Posso usar qualquer imagem da internet?', /<b>Colar um link<\/b>/);
+  diz('De onde vem a história do Tweet?', /o carrossel fica como estava/, /saiu melhor quando a pessoa colou uma história dela, em <b>Colar um texto<\/b>/); diz('Posso usar qualquer imagem da internet?', /<b>Colar um link<\/b>/);
   diz('Posso usar a minha fonte, o meu logo e as minhas fotos?', /A fonte entra no próximo estilo/, /O logo novo já entra no próximo carrossel, se o estilo tiver lugar pra ele/);
   diz('Quanto posso escrever nos campos?', /No <b>Meu estilo<\/b>, muda em cada campo/, /A letra não diminui/);
 });
