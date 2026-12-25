@@ -62,12 +62,13 @@ function doVideo(v) {
 
 // The buttons of the bar take turns in the same place ("Aprovar", then "Já postei"): the one that just arrived waits a moment before
 // it answers (the discreet one next to it too), so the second click of who approved does not go on by itself. It looks the same meanwhile. Only when there was another
-// one to click there a moment ago: after "Carregando suas redes…", or on opening a post, it answers at once.
+// one to click there a moment ago: after "Carregando suas redes…", or on opening a post, it answers at once (unless it was "Tentar de novo" that loaded them).
 const DESCANSO = 600;
 let naBarra = { id: null, acao: '', ate: 0 }, ate = 0; // the last button that could be clicked, and until when it was there
 function descansar(el, v) {
   const botoes = [...el.querySelectorAll('.barra-do-post button')], b = botoes.find(x => x.matches('.forte')), acao = b?.dataset.acao || b?.dataset.post || '', agora = performance.now(), falta = () => ate - performance.now();
   if (naBarra.id !== v?.id) { ate = 0; naBarra = { id: v?.id, acao: '', ate: 0 }; }
+  if (naBarra.acao === 'tentar-contas' && !acao) return; // she asked for the networks again, and may still be clicking when they arrive
   if (acao && naBarra.acao && acao !== naBarra.acao && (naBarra.ate === null || agora - naBarra.ate < DESCANSO)) ate = agora + DESCANSO;
   if (acao) naBarra = { id: v?.id, acao, ate: null }; else if (naBarra.ate === null) naBarra.ate = agora;
   if (falta() > 0) for (const x of botoes) { x.ariaDisabled = 'true'; setTimeout(() => { x.ariaDisabled = null; }, falta()); }

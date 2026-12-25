@@ -347,6 +347,7 @@ test('Deixar como está: nada por conferir não pergunta nada, outra conta não 
 test('Voltar e mudar num vídeo aprovado pra postar na mão: volta com o dia, e depois publica; sem legenda, não', async t => {
   const s = await subir(t), dia = emDias(3); s.por({ dataPlanejada: dia }); let f = await s.ev('aprovou'); assert.equal(f.etapa, 'pronto-pra-postar'); f = await s.ev('voltar-pra-aprovacao'); assert.deepEqual([f.etapa, f.dataPlanejada], ['aprovacao-pacote', dia]); f = await s.aprovar(dia); assert.equal(f.etapa, 'agendado'); assert.equal(s.pfm.vivos().length, 1);
   s.por({ etapa: 'pronto-pra-postar', postagem: null, pular: ['postagem'] }, 'pulou'); assert.equal((await s.pedir('evento', { tipo: 'voltar-pra-aprovacao' }, 'pulou')).erro, 'Você pulou a legenda deste vídeo.');
+  assert.equal((await s.pedir('evento', { tipo: 'publicar-mesmo-assim' }, 'pulou')).erro, 'Você pulou a legenda deste vídeo.');
 });
 
 // ---- 3: the creation that arrives late ----
@@ -357,6 +358,11 @@ test('criação que chega tarde: é procurada uns 2 minutos e meio depois, sem e
 });
 test('criação que chega tarde, sem ninguém ter mandado outra: também sai do caminho sem esperar a volta', { timeout: 30000 }, async t => {
   const s = await subir(t, { relogio: LIGADO }); await s.quieto(); s.por(); s.pfm.defeito = ATRASA; await s.aprovar(daqui(20 * MIN)); s.pfm.defeito = null; await s.ev('voltar-pra-aprovacao'); s.pfm.chegar(); s.passar(3 * MIN); await ate(() => !s.pfm.vivos().length, 'ninguém procurou'); await ate(() => s.ficha().envioAnterior.semResposta === false, 'e resolve');
+});
+test('duas criações sem resposta seguidas: achar e apagar uma não encerra o assunto enquanto a outra ainda pode chegar', async t => {
+  const s = await subir(t, { fim: false }); s.por(); s.pfm.defeito = ATRASA; await s.aprovar(emDias(4)); s.pfm.defeito = x => (CRIAR(x) ? 'faz-e-cai' : undefined); await s.ev('tentar-de-novo'); s.pfm.defeito = null;
+  let f = await s.ev('voltar-pra-aprovacao'); assert.equal(s.pfm.vivos().length, 0, 'a que chegou sai na hora'); assert.equal(f.envioAnterior.semResposta, true, 'e a outra ainda pode chegar');
+  s.pfm.chegar(); assert.equal(s.pfm.vivos().length, 1); s.passar(3 * MIN); f = await s.volta(); assert.equal(s.pfm.vivos().length, 0, 'ninguém aprovou esse'); f = await s.volta(); assert.equal(f.envioAnterior.semResposta, false);
 });
 test('a conferência no meio das voltas tenta uma vez só: sem internet, espera a volta', { timeout: 30000 }, async t => {
   const s = await subir(t, { fim: false, relogio: LIGADO }); await s.quieto(); s.por(); await atrasar(s); s.pfm.chegar(); s.semRede(); const antes = s.pfm.chamadas.length; s.passar(3 * MIN); await new Promise(r => setTimeout(r, 500)); const foram = s.pfm.chamadas.length - antes; assert.ok(foram >= 1 && foram <= 2, `${foram}`); s.comRede(); await s.volta(); assert.equal(s.pfm.vivos().length, 1);
