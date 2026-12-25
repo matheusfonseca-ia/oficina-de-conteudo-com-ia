@@ -104,6 +104,14 @@ try {
   await page.click(`${P} button:text-is("Aprovar")`); await etapaDe(id, 'pronto-pra-postar'); await page.waitForSelector(`${P} button:text-is("Já postei")`); ok(!(await page.locator(`${P} [data-campo-slide]`).count()) && await visivel(`${P} .slide-atual img`), 'aprovado, os slides ficam só pra ver');
   await page.click(`${P} button:text-is("Voltar e mudar")`); await etapaDe(id, 'aprovacao-pacote'); await page.waitForSelector(campo('titulo')); ok(true, '"Voltar e mudar" reabre a aprovação'); await assentar();
 
+  passo = 'duas páginas';
+  { // The same carousel approved in another page before the title of this one was kept: back there, it is not the old title that goes out.
+    const titulo = async () => (await doServidor()).slides[0].campos.titulo, era = await titulo(), sai = async () => { await chamar(`api/videos/${id}/evento`, { tipo: 'aprovou' }); await page.evaluate(() => window.ESC.lerEstado()); await page.waitForTimeout(1500); };
+    await irPro(1); await page.fill(campo('titulo'), 'Título dela'); await sai(); ok(await titulo() === era, 'fora da aprovação, o título não é guardado'); await chamar(`api/videos/${id}/evento`, { tipo: 'voltar-pra-aprovacao' }); await etapaDe(id, 'aprovacao-pacote'); await esperar(async i => (await (await fetch(`/api/carrosseis/${i}`)).json()).slides[0].campos.titulo === 'Título dela', id, 10_000).then(() => ok(true, 'de volta, ele vai pro servidor'), () => ok(false, `de volta, ele vai pro servidor`));
+    await assentar(); ok(await page.inputValue(campo('titulo')) === await titulo(), 'e a tela mostra o que está guardado');
+    // Typed here with the cursor still in it, then changed in the other page: what is on the screen is what is kept.
+    await chamar(`api/carrosseis/${id}/mudar`, { tipo: 'texto', slide: 's1', campos: { titulo: 'Mudado na outra' } }); await page.waitForTimeout(2200); await assentar(); ok(await page.inputValue(campo('titulo')) === 'Mudado na outra', `o último que escreveu é o que fica, e é o que se vê (${await page.inputValue(campo('titulo'))})`);
+    const { slides } = await doServidor(), n = slides.findIndex(x => x.campos.itens); await irPro(n + 1); await page.fill(campo('itens'), 'Um item dela\nOutro item'); await chamar(`api/carrosseis/${id}/mudar`, { tipo: 'tirar', slide: slides[n].id }); await ate(page.waitForSelector(`${P} .sem-lugar:has-text("Outro item")`, { timeout: 8000 }), 'slide tirado na outra página: o texto dela aparece pra copiar'); await assentar(); await page.click(`${P} [data-slide-acao="fechar-sem-lugar"]`); }
   passo = 'publicar';
   await chamar('api/conexoes', { servico: 'postForMe', chave: CHAVE_PFM }); await page.waitForSelector(`${P} .publicar .rede`);
   ok(await page.isDisabled(`${P} .rede:has-text("YouTube") input`) && /não recebe carrossel/.test(await page.innerText(`${P} .publicar`)), 'rede que não recebe carrossel fica desligada, com o motivo'); ok(/sem música/.test(await page.innerText(`${P} .publicar`)), 'o Instagram avisa que sai sem música');
@@ -111,7 +119,7 @@ try {
   await page.evaluate(() => { document.querySelector('#sala-corpo').scrollTop = 1e6; }); await captar('390-fim'); await page.setViewportSize({ width: 1280, height: 800 }); await captar('publicar');
   for (const rede of ['TikTok', 'Instagram']) await page.check(`${P} .rede:has-text("${rede}") input`);
   await page.click(`${P} button:text-is("Publicar")`); await etapaDe(id, ['aguardando-numeros', 'analise', 'concluido']);
-  ok(pfm.posts.length === 1 && pfm.posts[0].media.length === 6 && pfm.posts[0].media.map(m => Number(m.url.split('/').pop())).every((n, i, l) => !i || n > l[i - 1]), 'sai um post só, com as seis imagens na ordem');
+  ok(pfm.posts.length === 1 && pfm.posts[0].media.length === 5 && pfm.posts[0].media.map(m => Number(m.url.split('/').pop())).every((n, i, l) => !i || n > l[i - 1]), 'sai um post só, com as cinco imagens na ordem');
   await etapaDe(id, 'concluido'); ok((await page.evaluate(i => window.ESC.ultimoEstado.videos.find(v => v.id === i).analise.leituras.map(l => l.marco).join(), id)) === '48h,7d', 'e a Análise lê os números de 48 horas e de 7 dias');
 } catch (e) { ok(false, `parou em "${passo}": ${String(e.message).split(/\r?\n/)[0]}`); await captar('erro').catch(() => {}); }
 await pfm.fechar(); await terminar();

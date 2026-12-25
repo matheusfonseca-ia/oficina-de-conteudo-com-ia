@@ -4,7 +4,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { Carrosseis, juntarRecado, recadoQueFica } from '../lib/carrosseis.mjs';
+import { Carrosseis } from '../lib/carrosseis.mjs';
+import { juntarRecado, recadoQueFica } from '../lib/recados.mjs';
 import { FALTOU_PAGINA } from '../lib/conferir-nas-paginas.mjs';
 import { fazerZip } from '../lib/zip.mjs';
 import { FichasStore } from '../lib/fichas-store.mjs';
@@ -301,6 +302,21 @@ test('Tweet: o lembrete de foto sai quando o dono muda o texto daquele slide', a
 test('cada recado fica numa linha, pra tela mostrar um por um; tirar o das legendas não deixa linha vazia', async t => {
   const { cs } = await comTweet(t), SEM = 'Desta vez não consegui conferir as legendas. Leia cada uma antes de aprovar.', recado = () => cs.ler(T).recado; cs.guardar(T, c => { c.recado = null; juntarRecado(c, 'Um. Dois.'); juntarRecado(c, FALTOU_PAGINA); juntarRecado(c, 'Um. Dois.'); });
   cs.recadoDasLegendas(T, SEM); assert.deepEqual(recado().split('\n'), ['Um. Dois.', FALTOU_PAGINA, SEM]); assert.equal(recadoQueFica(recado()), `${FALTOU_PAGINA}\n${SEM}`); cs.guardar(T, c => juntarRecado(c, 'Três.')); cs.recadoDasLegendas(T, null); assert.deepEqual(recado().split('\n'), ['Um. Dois.', FALTOU_PAGINA, 'Três.']);
+});
+test('recado com número acompanha o slide dele: muda com a ordem, sai com o slide ou quando a resposta entra', async t => {
+  const { cs } = await comTweet(t), R = n => `O texto não responde direto à pergunta do tema. Se você tem essa resposta, ponha no slide ${n}.`, F = n => `Uma foto sua saiu das opções do slide ${n}, onde só cabem 3. Pra usar de novo, escolha nas suas fotos ou mande outra vez.`, M = q => `Conferi a história nas páginas e mudei o texto ${q}`, por = (...l) => cs.guardar(T, c => { c.recado = l.join('\n'); });
+  const VARIOS = q => `${M(`dos slides ${q}`)}. Se você tinha corrigido algum deles à mão, veja se continua certo.`, UM = n => `${M(`do slide ${n}`)}. Se você tinha corrigido esse texto à mão, veja se continua certo.`, faz = m => (cs.aplicar(T, m).recado || '').split('\n');
+  por('Solto.', R(2), F(3), VARIOS('1 e 2')); assert.deepEqual(faz({ tipo: 'mover', slide: 's2', para: 0 }), ['Solto.', R(1), F(3), VARIOS('1 e 2')]); assert.deepEqual(faz({ tipo: 'novo', depois: 's2' }), ['Solto.', R(1), F(4), VARIOS('1 e 3')]);
+  assert.deepEqual(faz({ tipo: 'texto', slide: 's1', campos: { texto: 'Um caso, outro' } }).length, 4, 'outro slide'); assert.deepEqual(faz({ tipo: 'texto', slide: 's2', campos: { texto: '**Dois**.' } })[1], R(1), 'um ponto não é resposta'); assert.deepEqual(faz({ tipo: 'texto', slide: 's2', campos: { texto: 'Dois dias' } }), ['Solto.', F(4), VARIOS('1 e 3')]);
+  assert.deepEqual(faz({ tipo: 'tirar', slide: 's1' }), ['Solto.', F(3), UM(1)]); por(R(3)); assert.equal(cs.aplicar(T, { tipo: 'tirar', slide: 's3' }).recado, null, 'sem linha vazia');
+});
+test('imagem posta à mão tira o "não achei" e o da capa; tirar uma não', async t => {
+  const { cs, pastaT } = await comTweet(t), NAO = 'Não achei uma imagem boa pra isso. Tente descrever de outro jeito ou', CAPA = 'O primeiro slide ficou sem imagem, e é ela que mais faz alguém parar pra ler. Você pode pôr uma foto sua antes de aprovar.', por = () => cs.guardar(T, c => { c.slides[0].imagem = null; c.recado = [`${NAO} cole um link.`, CAPA, `${NAO} mande uma foto sua.`, 'Fica.'].join('\n'); }); cs.guardarDaWeb(T, baixada(pastaT, WA));
+  por(); assert.equal(cs.aplicar(T, { tipo: 'imagem', slide: 's2', foto: WA }).recado, `${CAPA}\nFica.`); por(); assert.equal(cs.aplicar(T, { tipo: 'imagem', slide: 's2', foto: null }).recado.split('\n').length, 4); assert.equal(cs.aplicar(T, { tipo: 'imagem', slide: 's1', foto: WA }).recado, 'Fica.');
+  por(); assert.equal(cs.porBaixada(T, 's3', 0, baixada(pastaT, WB), cs.noLugar(cs.ler(T), 's3', 0)).recado, `${CAPA}\nFica.`, 'colada por link');
+});
+test('texto de um campo que o slide não tem mais é recusado, em vez de sumir calado', async t => {
+  const { cs } = await montar(t); assert.throws(() => cs.aplicar(id, { tipo: 'texto', slide: 's2', campos: { frase: 'x' } }), { status: 404 }); assert.throws(() => cs.aplicar(id, { tipo: 'texto', slide: 'nada', campos: { titulo: 'x' } }), { status: 404 });
 });
 test('refazer uma legenda só não apaga o aviso das outras duas', async t => {
   const { cs } = await comTweet(t), SEM = 'Desta vez não consegui conferir as legendas. Leia cada uma antes de aprovar.', recado = () => cs.ler(T).recado; cs.recadoDasLegendas(T, SEM); assert.equal(recado(), SEM);

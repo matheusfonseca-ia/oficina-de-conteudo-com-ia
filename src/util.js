@@ -116,14 +116,22 @@ export async function comAviso(nome, fn) {
   try { return await fn(); } finally { el.hidden = true; }
 }
 
+// The clipboard only answers while the page has the focus; the old way works for the rest.
+export async function copiar(texto) {
+  try { await navigator.clipboard.writeText(texto); return; } catch {}
+  const t = document.createElement('textarea'); t.value = texto; t.style.cssText = 'position:fixed;opacity:0'; (document.querySelector('.janela.aberta') || document.body).append(t);
+  t.select(); const deu = document.execCommand('copy'); t.remove();
+  if (!deu) throw new Error('O navegador não deixou copiar. Selecione o texto e copie na mão.');
+}
+
 // A short notice at the bottom of the screen, with an optional button.
-let sumir;
+let sumir, alto; // `alto`: how tall it is, for a window as tall as the screen to give it room (shell.html)
 // `de`: what it is about; opening that takes the notice out of the way.
 export function avisar(texto, botao = null, aoClicar = null, de = '') {
   const el = $('#aviso'); clearTimeout(sumir); el.dataset.de = de;
   el.innerHTML = `<span>${esc(texto)}</span>${botao ? `<button type="button">${esc(botao)}</button>` : ''}`;
   if (botao) el.querySelector('button').addEventListener('click', () => { el.hidden = true; aoClicar(); });
-  el.hidden = false;
+  el.hidden = false; (alto ||= new ResizeObserver(() => document.documentElement.style.setProperty('--alto-do-aviso', `${el.offsetHeight}px`))).observe(el);
   sumir = setTimeout(() => { el.hidden = true; }, 7000);
 }
 export const tirarAvisoDe = id => { const el = $('#aviso'); if (id && el.dataset.de === id) el.hidden = true; };
