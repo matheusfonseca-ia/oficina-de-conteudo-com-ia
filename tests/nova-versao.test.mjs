@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { FichasStore } from '../lib/fichas-store.mjs';
 import { aplicar, comoEditarDeNovo, criarFicha, nomeDaVersao } from '../lib/ficha.mjs';
-import { ajustarPronto, refazerVideo } from '../lib/nova-versao.mjs';
+import { ajustarPronto, gravarTambem, refazerVideo } from '../lib/nova-versao.mjs';
 
 const POST = { opcoes: [{ numero: 1, angulo: '', titulo: 'T', legenda: 'Legenda aprovada', hashtags: ['#a'], recusada: false }], escolhida: 0, titulo: 'T', legenda: 'Legenda aprovada', hashtags: ['#a'], horario: '2026-01-05T18:00:00.000Z', motivoHorario: '' };
 const PUB = { pedido: { contas: [], quando: null }, tentativas: 2, postIds: ['p'], contas: { a: { plataforma: 'instagram', status: 'publicado', link: 'https://x' } }, publicadoEm: '2026-01-05T18:00:00.000Z' };
@@ -81,4 +81,23 @@ test('ajuste: fala que é atalho pra fora, pasta ou arquivo sem leitura não imp
   for (const estragar of [arq => fs.symlinkSync(fora, arq), arq => fs.mkdirSync(arq), arq => { fs.writeFileSync(arq, 'x'); fs.chmodSync(arq, 0); }, arq => fs.symlinkSync(path.join(path.dirname(fora), 'nada'), arq)]) for (const n of ['transcricao.md', 'work/transcript.json', 'resumo.md']) {
     const m = montar(), arq = path.join(m.store.pasta(m.id), 'edit', n); fs.mkdirSync(path.dirname(arq), { recursive: true }); fs.rmSync(arq, { force: true }); estragar(arq); const g = guardar(m); assert.equal(g.etapa, 'concluido'); assert.equal(m.ler(g.id, 'edit/final.mp4'), 'versão 1'); if (process.getuid?.() !== 0) assert.equal(fs.existsSync(path.join(m.store.pasta(g.id), 'edit', n)), false, `${estragar} ${n}`);
   }
+});
+
+// ---- "Gravar também" ----
+const rot = gancho => ({ titulo: gancho, gancho, desenvolvimento: ['a'], cta: '', duracaoSegundos: 30 });
+const comAngulos = (extra = {}) => montar({ etapa: 'aguardando-gravacao', roteiro: rot('um'), angulo: null, roteiros: [{ angulo: null, roteiro: rot('um') }, { angulo: 'passos', roteiro: rot('dois') }], ...extra });
+test('gravar também duas vezes é uma ficha só', async () => {
+  const m = comAngulos({ referencia: { titulo: 'R' }, ideiaId: 'i' }), s = gravarTambem({ store: m.store, ficha: m.ficha, angulo: 'passos' });
+  assert.deepEqual([s.tema, s.etapa, s.irmaoDe, s.roteiro.gancho, s.referencia.titulo, s.ideiaId], ['Meu vídeo (passo a passo)', 'aguardando-gravacao', m.id, 'dois', 'R', undefined]); assert.match(m.ler(s.id, 'roteiro.md'), /## Gancho\ndois\n/);
+  assert.equal(gravarTambem({ store: m.store, ficha: m.ficha, angulo: 'passos' }).id, s.id); assert.equal(m.store.listar().length, 2); assert.deepEqual(m.store.carregar(m.id), m.ficha);
+  // The new video went on its own way, with angles of its own: it is still the answer for that one, and only for that one.
+  m.store.salvar({ ...s, roteiros: [...s.roteiros, { angulo: 'erro', roteiro: rot('x') }], angulo: 'erro', roteiro: rot('x') }); const mais = { ...m.ficha, roteiros: [...m.ficha.roteiros, { angulo: 'erro', roteiro: rot('três') }] };
+  assert.equal(gravarTambem({ store: m.store, ficha: mais, angulo: 'passos' }).id, s.id); const t = gravarTambem({ store: m.store, ficha: mais, angulo: 'erro' }); assert.notEqual(t.id, s.id); assert.equal(m.store.listar().length, 3);
+});
+test('gravar também: o que é recusado, ou que o disco não aceita, não deixa pasta pra trás', t => {
+  const m = comAngulos(), pedir = (angulo, ficha = m.ficha) => gravarTambem({ store: m.store, ficha, angulo }), so = () => assert.equal(fs.readdirSync(m.store.videosDir).length, 1);
+  assert.throws(() => pedir(null), /já é o roteiro/); assert.throws(() => pedir('erro'), /não existe mais/); assert.throws(() => pedir(undefined), /não existe mais/); assert.throws(() => pedir('passos', { ...m.ficha, etapa: 'aprovacao-roteiro' }), /Escolha primeiro/); assert.throws(() => pedir('passos', { ...m.ficha, tipo: 'carrossel' }), /só existe num vídeo/); so();
+  // Switched to that one after the other video was made: it is the script of this one now.
+  const s = pedir('passos'); assert.throws(() => pedir('passos', { ...m.ficha, angulo: 'passos', roteiro: rot('dois') }), /já é o roteiro/); fs.rmSync(m.store.pasta(s.id), { recursive: true });
+  t.mock.method(m.store, 'salvar', () => { throw new Error('disco cheio'); }); assert.throws(() => pedir('passos'), /disco cheio/); so();
 });

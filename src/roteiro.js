@@ -1,6 +1,7 @@
 // The room of Roteiro: the videos whose script waits for the student, the ones waiting for the recording and, from the idea bank
 // (src/ideias.js), the new scripts and the models.
 import { api } from './api.js';
+import { roteiroNaTela } from './acoes.js';
 import { esperandoVoce, salaDoVideo } from '../lib/esperando.mjs';
 import { textoDaEspera } from '../lib/ficha.mjs';
 import { aoAbrirItem } from './janela.js';
@@ -9,14 +10,14 @@ import { criarSalaComIdeias, detalheDosRoteiros, idsDosRoteiros, ligarRoteiro, l
 import { botaoDeArquivo, campoDeArquivo } from './arquivo.js';
 import { comAviso, comeco, esc } from './util.js';
 
-const oRoteiro = v => folha(v.roteiro) + (v.referencia ? `<div class="etapa">Inspirado em: ${esc(v.referencia.titulo)}</div>` : '');
+const oRoteiro = v => folha(roteiroNaTela(v).roteiro) + (v.referencia ? `<div class="etapa">Inspirado em: ${esc(v.referencia.titulo)}</div>` : '');
 const paraAprovar = v => leitura(oRoteiro(v), `<button class="forte largo" data-acao="aprovar">Aprovar roteiro</button><button class="largo" data-acao="aprovar-estilo">Aprovar e usar como estilo</button><div class="etapa">Como estilo, os próximos roteiros saem parecidos com este.</div>
   <hr><div class="titulo-bloco">Quer mudar algo?</div>${ajuste(v, 'Ex.: gancho mais forte, mais curto')}<button class="largo" data-acao="revisar">Pedir ajuste</button><hr><button class="largo" data-acao="ler">Ler em tela cheia</button>${pularPostagem(v)}`);
 const enviar = botaoDeArquivo('gravacao', 'Enviar gravação', { classe: 'forte largo' });
 const paraGravar = v => (v.roteiro ? leitura(oRoteiro(v), `<div class="titulo-bloco">Agora é com você</div><div class="etapa">Grave o vídeo lendo o roteiro e mande o arquivo aqui.</div>${enviar}<hr><button class="largo" data-acao="ler">Ler pra gravar</button>${pularPostagem(v)}`)
   : `<div class="ficha"><div class="etapa">Grave o vídeo e mande o arquivo aqui.</div><div class="acoes">${enviar}</div></div>${pularPostagem(v)}`);
 function doVideo(v) {
-  const corpo = v.erro || v.trabalhando ? null : v.etapa === 'aprovacao-roteiro' && v.roteiro ? paraAprovar(v) : v.etapa === 'aguardando-gravacao' ? paraGravar(v) : null;
+  const corpo = v.erro || v.trabalhando ? null : v.etapa === 'aprovacao-roteiro' && roteiroNaTela(v).roteiro ? paraAprovar(v) : v.etapa === 'aguardando-gravacao' ? paraGravar(v) : null;
   return `<div data-id="${esc(v.id)}">${voltar(v.tema || v.id, textoDaEspera(v))}${trilha(v)}${corpo ?? `<div class="ficha">${v.erro ? blocoDeErro(v) : trabalho(v)}</div>${pularPostagem(v)}`}</div>`;
 }
 

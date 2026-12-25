@@ -152,9 +152,10 @@ test('ideia door: pesquisa → escolher → roteiro → aprovar → enviar a gra
   assert.ok(idDe(e, id).pesquisa.referencias.length >= 1);
   assert.equal((await post(`/api/videos/${id}/evento`, { tipo: 'escolheu-referencia', indice: 9 })).status, 409);
   assert.equal((await post(`/api/videos/${id}/evento`, { tipo: 'escolheu-referencia', indice: 0 })).status, 200);
-  await ate(e => idDe(e, id)?.etapa === 'aprovacao-roteiro');
-  assert.ok(fs.existsSync(path.join(dados, 'videos', id, 'roteiro.md')));
-  assert.equal((await post(`/api/videos/${id}/evento`, { tipo: 'aprovou' })).status, 200);
+  e = await ate(e => idDe(e, id)?.etapa === 'aprovacao-roteiro');
+  const md = path.join(dados, 'videos', id, 'roteiro.md'), [, { angulo }] = idDe(e, id).roteiros; assert.ok(!fs.existsSync(md)); // three to choose from: the file is the chosen one
+  const sem = await post(`/api/videos/${id}/evento`, { tipo: 'aprovou' }); assert.equal(sem.status, 409); assert.match((await sem.json()).erro, /Escolha qual roteiro/);
+  assert.equal((await post(`/api/videos/${id}/evento`, { tipo: 'aprovou', angulo })).status, 200); assert.match(fs.readFileSync(md, 'utf8'), /Gancho de teste 2\n/);
   await ate(e => idDe(e, id)?.etapa === 'aguardando-gravacao');
   assert.equal((await enviarBruto(post, id, 'gravei.MOV')).status, 200);
   e = await ate(e => idDe(e, id)?.etapa === 'escolhas-edicao');
@@ -202,8 +203,8 @@ test('cérebro and ideia POSTs need the x-oficina header', async t => {
 test('two recordings sent at once: one wins, the other is refused and does not delete the winner', { timeout: 30000 }, async t => {
   const { post, ate, dados, base } = await subir(t);
   const { id } = await (await post('/api/ideia', { tema: 'Duas gravações', pularPesquisa: true })).json();
-  await ate(e => idDe(e, id)?.etapa === 'aprovacao-roteiro');
-  await post(`/api/videos/${id}/evento`, { tipo: 'aprovou' });
+  const pronto = await ate(e => idDe(e, id)?.etapa === 'aprovacao-roteiro');
+  await post(`/api/videos/${id}/evento`, { tipo: 'aprovou', angulo: idDe(pronto, id).roteiros[0].angulo });
   await ate(e => idDe(e, id)?.etapa === 'aguardando-gravacao');
   // B: corpo em pedaços. Passa pela checagem de etapa (aguardando-gravacao) e fica no ar até A terminar.
   const http = await import('node:http');
@@ -861,4 +862,15 @@ test('a página já sai do servidor no modo escolhido, pra não piscar', async t
   assert.equal((await post('/api/tema', { tema: 'azul' })).status, 400); assert.equal(await corpo(), '<body class="claro carregando">');
   const r = await fetch(base); assert.equal(r.headers.get('cache-control'), 'no-store', 'voltar pra página não traz o modo de antes'); assert.match(r.headers.get('content-type'), /text\/html/);
   const html = await r.text(); assert.equal(html, fs.readFileSync('dist/oficina.html', 'utf8').replace('<body class="', '<body class="claro '), 'e nada mais muda nela');
+});
+
+test('gravar também não chama o Claude e a Análise e a Edição leem o roteiro dele', { timeout: 30000 }, async t => {
+  const rot = gancho => ({ titulo: gancho, gancho, desenvolvimento: ['a'], cta: '', duracaoSegundos: 30 }), lidos = [], roteiros = [{ angulo: 'historia', roteiro: rot('um') }, { angulo: 'erro', roteiro: rot('dois') }];
+  const { post, app, dados } = await subir(t, { runners: { roteiro: async () => { lidos.push('roteiro'); return { roteiros, roteiro: null }; }, analise: async ({ ficha }) => { lidos.push(`análise ${ficha.roteiro.gancho}`); return { adiar: true, motivo: 'SEM_CHAVE' }; },
+    edicao: async ({ pastaVideo }) => { lidos.push(`edição ${/## Gancho\n(.*)/.exec(fs.readFileSync(path.join(pastaVideo, 'roteiro.md'), 'utf8'))[1]}`); return { estado: { etapa: 'aguardando-escolhas' }, sessao: 'S' }; } } });
+  const { store } = app.caixa, f = criarFicha({ id: 'v', porta: 'ideia', tema: 'Cobrar', pular: ['pesquisa'] }); fs.mkdirSync(store.pasta('v')); store.salvar({ ...f, etapa: 'concluido', roteiros, roteiro: rot('um'), angulo: 'historia' });
+  const s = await (await post('/api/videos/v/gravar-tambem', { angulo: 'erro' })).json(); await app.orquestrador.esperarOcioso(); assert.deepEqual([s.etapa, s.tema, s.pular, lidos], ['aguardando-gravacao', 'Cobrar (erro comum)', [], []]);
+  assert.equal((await enviarBruto(post, s.id, 'a.mp4')).status, 200); await app.orquestrador.esperarOcioso(); store.salvar({ ...store.carregar(s.id), etapa: 'analise', analise: { proxima: '48h', leituras: [] } }); app.orquestrador.acordar(); await app.orquestrador.esperarOcioso();
+  assert.deepEqual(lidos, ['edição dois', 'análise dois']); assert.ok(!fs.existsSync(path.join(dados, 'videos', 'v', 'roteiro.md')));
+  const r = await post('/api/videos/v/gravar-tambem', { angulo: 'historia' }); assert.equal(r.status, 409); assert.match((await r.json()).erro, /já é o roteiro/);
 });

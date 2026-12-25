@@ -7,6 +7,7 @@ import { abrirSala } from './janela.js';
 import { registrarCamada, aoAbrir, aoFechar, cuidarDoFoco, lembrar } from './camadas.js';
 import { cliqueSemQuerer } from './cliques.js';
 import { ehCarrossel } from '../lib/ficha.mjs';
+import { roteirosDe } from '../lib/angulos.mjs';
 import { perguntarCarrossel, tempoDoCarrossel } from './novo-carrossel.js';
 import { perfilGuardado } from './perfil-do-tweet.js';
 import { pedidoDePublicacao } from './publicar.js';
@@ -20,6 +21,9 @@ export async function copiarLegenda(btn, opcao) {
   await copiar(legendaInteira(opcao));
   const texto = btn.textContent; btn.textContent = 'Copiada!'; setTimeout(() => { if (btn.isConnected) btn.textContent = texto; }, 1600);
 }
+
+// A bridge, until the room shows the three side by side: it shows the first script, and every button is about that one.
+export const roteiroNaTela = v => (v.etapa === 'aprovacao-roteiro' && roteirosDe(v)[0]) || { angulo: v.angulo ?? null, roteiro: v.roteiro };
 
 const EVENTOS = { postado: 'postado', tentar: 'tentar-de-novo', 'voltar-pra-aprovacao': 'voltar-pra-aprovacao', 'voltar-pra-edicao': 'voltar-pra-edicao' };
 // Outside the rooms, which hold every second click (criarSecao), only what goes on without asking and has no way back is held (src/cliques.js),
@@ -44,7 +48,8 @@ export async function agir(btn) {
   if (acao === 'estilo-de-carrossel') return ir.estiloDeCarrossel(btn.dataset.estilo || null);
   if (acao === 'fazer-carrossel') return carrosselDoVideo(v);
   if (acao === 'relatorio') return abrirSala('analise', { item: id });
-  if (acao === 'ler') return abrirLeitura(v.roteiro);
+  const doRoteiro = v?.etapa === 'aprovacao-roteiro' ? { angulo: roteiroNaTela(v).angulo } : {};
+  if (acao === 'ler') return abrirLeitura(roteiroNaTela(v).roteiro);
   if (btn.dataset.trava !== undefined && travado(v)) return avisar(`${porQueTravado(v)}.`);
   // On the final screen there may be changes made by hand after that; anywhere else (an error halfway) there is nothing more to lose.
   if (acao === 'desfazer-carrossel' && v.etapa === 'aprovacao-pacote' && !confirm('Voltar os slides e as legendas pra como estavam antes da última mudança pedida?\n\nO que você mudou à mão depois dela também se perde.')) return;
@@ -66,9 +71,9 @@ export async function agir(btn) {
       await evento({ tipo: 'recusou-carrossel' }); avisar('Carrossel descartado. Ele está em Cancelados.', 'Desfazer', () => evento({ tipo: 'voltar-pra-edicao' }).then(() => window.ESC.lerEstado()).then(() => ir.video(id)).catch(e => avisar(e.message)));
     }
     else if (acao === 'montar-previa') await api.post(base + '/previa');
-    else if (acao === 'revisar') { const texto = el.querySelector('[data-campo="revisao"]').value.trim(); if (!texto) { el.querySelector('[data-campo="revisao"]').focus(); throw new Error('Escreva o que mudar.'); } await evento({ tipo: 'revisar', texto }); }
-    else if (acao === 'aprovar') await evento({ tipo: 'aprovou', ...opcao });
-    else if (acao === 'aprovar-estilo') { await evento({ tipo: 'aprovou', comoEstilo: true }); avisar('Roteiro aprovado. Ele virou modelo, na sala Roteiro.', 'Ver', () => abrirSala('roteiro', { chave: 'modelos' })); }
+    else if (acao === 'revisar') { const texto = el.querySelector('[data-campo="revisao"]').value.trim(); if (!texto) { el.querySelector('[data-campo="revisao"]').focus(); throw new Error('Escreva o que mudar.'); } await evento({ tipo: 'revisar', texto, ...doRoteiro }); }
+    else if (acao === 'aprovar') await evento({ tipo: 'aprovou', ...opcao, ...doRoteiro });
+    else if (acao === 'aprovar-estilo') { await evento({ tipo: 'aprovou', comoEstilo: true, ...doRoteiro }); avisar('Roteiro aprovado. Ele virou modelo, na sala Roteiro.', 'Ver', () => abrirSala('roteiro', { chave: 'modelos' })); }
     else if (acao === 'publicar') await evento({ tipo: 'aprovou', ...opcao, publicar });
     else if (acao === 'cancelar-agendamento') { if (confirm('Cancelar este agendamento?')) await api.post(base + '/cancelar'); }
     else if (acao === 'cancelar-edicao') {

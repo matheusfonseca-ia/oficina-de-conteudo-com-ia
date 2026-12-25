@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import http from 'node:http';
 import { criarServidor } from '../serve.mjs';
 import { loadConfig } from '../config.mjs';
 import { PERFIL } from './fixtures/perfil.mjs';
@@ -55,7 +56,8 @@ test('search → see a script → approve one → the others stay; the video sta
   assert.deepEqual(b.ideias.map(i => i.status), ['aprovada', 'nova', 'recusada']);
   assert.equal((await post(`/api/ideias/${c.id}/recuperar`)).corpo.status, 'nova');
   // Approved without a script: the Roteiro writes it as part of the video.
-  const w = await post(`/api/ideias/${c.id}/aprovar`); await ate(estado, e => e.videos.find(f => f.id === w.corpo.id).etapa === 'aprovacao-roteiro');
+  const w = await post(`/api/ideias/${c.id}/aprovar`); assert.equal(w.corpo.etapa, 'roteiro');
+  assert.equal((await ate(estado, e => e.videos.find(f => f.id === w.corpo.id).etapa === 'aprovacao-roteiro')).videos.find(f => f.id === w.corpo.id).roteiros.length, 3);
 });
 
 test('approve as a style → three more like it → approve one → waits for the recording', { timeout: 30000 }, async t => {
@@ -64,8 +66,10 @@ test('approve as a style → three more like it → approve one → waits for th
   assert.equal((await post(`/api/videos/${f.id}/evento`, { tipo: 'aprovou', comoEstilo: true })).status, 409); // still being written
   assert.equal((await ideias()).modelos.length, 0);
   await ate(estado, e => e.videos[0].etapa === 'aprovacao-roteiro');
-  assert.equal((await post(`/api/videos/${f.id}/evento`, { tipo: 'aprovou', comoEstilo: true })).corpo.etapa, 'aguardando-gravacao');
-  const [m] = (await ideias()).modelos; assert.equal(m.roteiro.titulo, 'Roteiro de teste');
+  // Three scripts: the model is the one clicked, and without saying which one nothing is kept.
+  const r = await post(`/api/videos/${f.id}/evento`, { tipo: 'aprovou', comoEstilo: true }); assert.equal(r.status, 409); assert.match(r.corpo.erro, /Escolha qual roteiro/); assert.equal((await ideias()).modelos.length, 0);
+  const { corpo: certo } = await post(`/api/videos/${f.id}/evento`, { tipo: 'aprovou', comoEstilo: true, angulo: 'passos' }); assert.deepEqual([certo.etapa, certo.angulo], ['aguardando-gravacao', 'passos']);
+  const [m] = (await ideias()).modelos; assert.equal(m.roteiro.titulo, 'Roteiro de teste 2'); assert.deepEqual(m.roteiro, certo.roteiro);
   await post(`/api/modelos/${m.id}/gerar`, { texto: 'preço' });
   const b = await ate(ideias, b => b.ideias.length === 3); assert.ok(b.ideias.every(i => i.roteiro && i.pastaId === null));
   assert.equal((await post(`/api/ideias/${b.ideias[0].id}/aprovar`)).corpo.etapa, 'aguardando-gravacao');
@@ -85,7 +89,7 @@ test('an idea from before keeps the numbers it was measured with', async t => {
   const dados = fs.mkdtempSync(path.join(os.tmpdir(), 'ofc-rot-'));
   const antiga = { id: 'ideia-1', numero: 1, pastaId: 'p1', titulo: 'Antiga', abertura: 'a', referencia: { titulo: 'r', url: 'https://x.com/1', views: 170000, vezesAMedia: 8.5 }, porQueDeuCerto: 'b', porQueServe: 'c', status: 'nova', vista: true, destinos: { video: null, carrossel: null }, objetivo: null, criadaEm: 1 };
   fs.mkdirSync(path.join(dados, 'pesquisa')); fs.writeFileSync(path.join(dados, 'pesquisa', 'banco.json'), JSON.stringify({ versao: 1, rev: 1, feitas: 1, pastas: [{ id: 'p1', nome: 'Vendas', sobre: '' }], pedidos: [], ideias: [antiga], modelos: [] }));
-  const { ideias } = await subir(t, dados); assert.deepEqual((await ideias()).ideias, [antiga]);
+  const { ideias } = await subir(t, dados); assert.deepEqual((await ideias()).ideias, [{ ...antiga, roteiros: [] }]);
 });
 
 test('the old Apify key leaves the computer when the Oficina opens, and the connection does not exist any more', async t => {
@@ -118,4 +122,25 @@ test('unknown routes, ideas and folders are refused; POST needs the header', asy
   assert.equal((await chamar('GET', '/api/ideias/x')).status, 404);
   assert.equal((await fetch(base + '/api/pesquisas', { method: 'POST', body: '{"texto":"x"}' })).status, 403);
   assert.equal((await fetch(base + '/api/pastas', { method: 'POST', headers: { 'x-oficina': '1' }, body: '[' })).status, 400);
+});
+
+test('outros ângulos de uma ideia, até o vídeo, a troca e "Gravar também"', { timeout: 30000 }, async t => {
+  const { post, estado, ideias, ate, dados } = await subir(t); await post('/api/pastas', { pastas: [{ nome: 'Vendas' }] }); await post('/api/pesquisas', { texto: 'ia' });
+  const [{ id }] = (await ate(ideias, b => b.ideias.length === 3)).ideias; let r = await post(`/api/ideias/${id}/angulos`); assert.equal(r.status, 409); assert.match(r.corpo.erro, /Peça o roteiro/);
+  await post(`/api/ideias/${id}/roteiro`); await ate(ideias, b => b.ideias[0].roteiro); r = await post(`/api/ideias/${id}/angulos`); assert.deepEqual([r.status, r.corpo.trabalho], [200, 'angulos']);
+  const i = (await ate(ideias, b => b.ideias[0].roteiros.length === 3)).ideias[0]; assert.deepEqual([i.roteiro, i.roteiros.map(x => x.angulo)], [i.roteiros[0].roteiro, [null, 'historia', 'passos']]);
+  const v = (await post(`/api/ideias/${id}/aprovar`)).corpo, u = `/api/videos/${v.id}`, md = x => fs.readFileSync(path.join(dados, 'videos', x, 'roteiro.md'), 'utf8'); assert.deepEqual([v.etapa, v.roteiros.length], ['aprovacao-roteiro', 3]);
+  assert.equal((await post(`${u}/gravar-tambem`, { angulo: 'passos' })).status, 409); // nothing chosen yet
+  assert.equal((await post(`${u}/evento`, { tipo: 'aprovou', angulo: null })).corpo.etapa, 'aguardando-gravacao'); assert.match(md(v.id), /Gancho de teste\n/); // null is a name: the script from before
+  assert.equal((await post(`${u}/evento`, { tipo: 'trocou-angulo', angulo: 'historia' })).corpo.angulo, 'historia'); assert.match(md(v.id), /Gancho de teste 2\n/);
+  const dois = await Promise.all([1, 2].map(() => post(`${u}/gravar-tambem`, { angulo: 'passos' }))); assert.equal(dois[0].corpo.id, dois[1].corpo.id); assert.equal((await estado()).videos.length, 2); assert.match(md(dois[0].corpo.id), /Gancho de teste 3\n/);
+});
+
+test('dois cliques em "Usar como estilo", em ângulos diferentes: o modelo é o do roteiro que foi aprovado', { timeout: 30000 }, async t => {
+  const { post, estado, ideias, ate, base } = await subir(t), { corpo: f } = await post('/api/ideia', { tema: 'Meu tema', pularPesquisa: true }); await ate(estado, e => e.videos[0].etapa === 'aprovacao-roteiro');
+  // The first click is still arriving when the second one, on another script, is answered.
+  const corpo = JSON.stringify({ tipo: 'aprovou', comoEstilo: true, angulo: 'passos' }); let soltar;
+  const lento = new Promise((ok, falha) => { const r = http.request(`${base}/api/videos/${f.id}/evento`, { method: 'POST', headers: { 'x-oficina': '1', 'content-length': corpo.length } }, res => { res.resume(); ok(res.statusCode); }); r.on('error', falha); r.write(corpo.slice(0, 9)); soltar = () => r.end(corpo.slice(9)); });
+  await new Promise(r => setTimeout(r, 150)); assert.equal((await post(`/api/videos/${f.id}/evento`, { tipo: 'aprovou', comoEstilo: true, angulo: 'historia' })).status, 200); soltar(); assert.equal(await lento, 409);
+  const [m] = (await ideias()).modelos, v = (await estado()).videos[0]; assert.equal(v.angulo, 'historia'); assert.deepEqual(m.roteiro, v.roteiro);
 });

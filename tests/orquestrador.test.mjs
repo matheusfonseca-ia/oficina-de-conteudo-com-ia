@@ -186,6 +186,7 @@ test('the preview does not wait for the Edição, and cancelling the edit stops 
 
 const REF = { titulo: 'A', url: 'https://a', porQueFuncionou: 'x' };
 const ROT = { titulo: 'T', gancho: 'G', desenvolvimento: ['d'], cta: 'C', duracaoSegundos: 30 };
+const UM = { roteiros: [{ angulo: null, roteiro: ROT }], roteiro: ROT };
 function ideia(store, id = 'i') {
   fs.mkdirSync(store.pasta(id));
   return store.salvar(criarFicha({ id, porta: 'ideia', tema: 'IA', pular: ['analise'], agora: 1 }));
@@ -195,7 +196,7 @@ test('ideia: pesquisa → escolha → roteiro → aprovação → aguardando-gra
   const chamadas = [];
   const { store, o } = montar({
     pesquisa: async ({ cerebroDir }) => { chamadas.push('pesquisa'); assert.ok(cerebroDir); return { referencias: [REF] }; },
-    roteiro: async ({ ficha }) => { chamadas.push('roteiro:' + (ficha.referencia?.titulo || '-')); return ROT; },
+    roteiro: async ({ ficha }) => { chamadas.push('roteiro:' + (ficha.referencia?.titulo || '-')); return UM; },
   });
   ideia(store); o.acordar(); await o.esperarOcioso();
   assert.equal(store.carregar('i').etapa, 'escolha-referencia');
@@ -207,7 +208,7 @@ test('ideia: pesquisa → escolha → roteiro → aprovação → aguardando-gra
 });
 
 test('a failing pesquisa stops with the error and can be skipped to roteiro', async () => {
-  const { store, o } = montar({ pesquisa: async () => { throw new Error('A Pesquisa não achou referências.'); }, roteiro: async () => ROT });
+  const { store, o } = montar({ pesquisa: async () => { throw new Error('A Pesquisa não achou referências.'); }, roteiro: async () => UM });
   ideia(store); o.acordar(); await o.esperarOcioso();
   const f = store.carregar('i'); assert.equal(f.etapa, 'pesquisa'); assert.match(f.erro.mensagem, /não achou/);
   o.evento('i', { tipo: 'pular', sala: 'pesquisa' }); await o.esperarOcioso();
@@ -216,7 +217,7 @@ test('a failing pesquisa stops with the error and can be skipped to roteiro', as
 
 test('revisar records the adjustment for pesquisa, roteiro and postagem, never for edição', async () => {
   const { store, o, nova } = montar({
-    pesquisa: async () => ({ referencias: [REF] }), roteiro: async () => ROT,
+    pesquisa: async () => ({ referencias: [REF] }), roteiro: async () => UM,
     edicao: async () => ({ estado: { etapa: 'revisao' }, sessao: 'S' }),
   });
   ideia(store); o.acordar(); await o.esperarOcioso();
@@ -604,4 +605,68 @@ test('aprendizado aprovado num carrossel diz o visual dele; sem os slides no dis
     o.evento(id, { tipo: 'decidiu-aprendizado', marco: '7d', decisao: 'aprovar' });
   }
   const texto = fs.readFileSync(arq, 'utf8'); for (const x of [/\[carrossel, tweet\]: Lição a/, /\[carrossel, meu estilo\]: Lição b/, /\[carrossel\]: Lição d/]) assert.match(texto, x);
+});
+
+// ---- the angles ----
+const rot = gancho => ({ ...ROT, gancho }), TRES = ['historia', 'passos', 'erro'].map(angulo => ({ angulo, roteiro: rot(angulo) }));
+// The room as rodarRoteiro answers, without the Claude: `chamadas` says what was asked. `segurar`: the next answer never comes, until the Oficina closes. `falhar`: it goes wrong.
+function salaDeRoteiro(quando = {}) {
+  const chamadas = [];
+  return { chamadas, roteiro: async ({ ficha: f, signal }) => {
+    chamadas.push(f.maisAngulos ? 'mais' : f.revisao ? `ajuste ${f.refazerAngulo}` : 'três');
+    if (quando.segurar) await new Promise((_, no) => signal.addEventListener('abort', () => no(signal.reason)));
+    if (quando.falhar) throw new Error('caiu');
+    const roteiros = f.maisAngulos ? [...(f.roteiros?.length ? f.roteiros : [{ angulo: null, roteiro: f.roteiro }]), TRES[1], TRES[2]] : f.revisao ? f.roteiros.map(r => (r.angulo === f.refazerAngulo ? { ...r, roteiro: rot('ajustado') } : r)) : TRES;
+    return { roteiros, roteiro: null };
+  } };
+}
+function comRoteiro(ficha, quando = {}) {
+  const sala = salaDeRoteiro(quando), m = montar({ roteiro: sala.roteiro }); fs.mkdirSync(m.store.pasta('i'));
+  const { roteiros, angulo, ...antiga } = criarFicha({ id: 'i', porta: 'ideia', tema: 'IA', pular: ['pesquisa', 'analise'], agora: 1 });
+  m.store.salvar({ ...antiga, ...ficha }); const md = path.join(m.store.pasta('i'), 'roteiro.md');
+  return { ...m, quando, chamadas: sala.chamadas, f: () => m.store.carregar('i'), md: () => (fs.existsSync(md) ? fs.readFileSync(md, 'utf8') : null),
+    async reabrir() { await m.o.pararTudo(); quando.segurar = false; m.o = new Orquestrador({ store: m.store, config: {}, cerebroDir: m.store.cerebroDir, runners: { roteiro: sala.roteiro } }); m.o.retomar(); await m.o.esperarOcioso(); return m.o; } };
+}
+const comecou = async m => { for (let i = 0; i < 200 && !m.chamadas.length; i++) await new Promise(r => setTimeout(r, 5)); };
+const DE_ANTES = { roteiro: rot('de antes') }; // a ficha from the 0.9.0
+
+test('fechada enquanto escrevia os três: retomar escreve uma vez e nada se duplica', async () => {
+  const m = comRoteiro({}, { segurar: true }); m.o.acordar(); await comecou(m); await m.reabrir();
+  assert.deepEqual(m.chamadas, ['três', 'três']); assert.deepEqual([m.f().etapa, m.f().erro, m.f().roteiros, m.f().roteiro, m.md()], ['aprovacao-roteiro', null, TRES, null, null]);
+});
+
+test('fechada no meio do ajuste de um: ao abrir, só aquele é refeito', async () => {
+  const m = comRoteiro({ etapa: 'aprovacao-roteiro', roteiros: TRES }, { segurar: true }); m.o.evento('i', { tipo: 'revisar', texto: 'x', angulo: 'passos' }); await comecou(m); await m.reabrir();
+  assert.deepEqual(m.chamadas, ['ajuste passos', 'ajuste passos']); assert.deepEqual(m.f().roteiros.map(r => [r.angulo, r.roteiro.gancho]), [['historia', 'historia'], ['passos', 'ajustado'], ['erro', 'erro']]);
+});
+
+test('fechada no meio de mais-angulos: o roteiro escolhido continua na ficha', async () => {
+  const m = comRoteiro({ etapa: 'aguardando-gravacao', ...DE_ANTES }, { segurar: true }); m.o.evento('i', { tipo: 'mais-angulos' }); await comecou(m); await m.o.pararTudo();
+  assert.deepEqual([m.f().etapa, m.f().erro, m.f().roteiro.gancho, m.f().maisAngulos], ['roteiro', null, 'de antes', true]);
+  const o = await m.reabrir(); assert.deepEqual(m.chamadas, ['mais', 'mais']); assert.deepEqual([m.f().etapa, m.f().roteiro.gancho, m.f().roteiros.length], ['aprovacao-roteiro', 'de antes', 3]);
+  o.evento('i', { tipo: 'aprovou', angulo: null }); assert.equal(m.f().roteiro.gancho, 'de antes');
+});
+
+test('os três, o ajuste e mais ângulos que falham: tentar de novo repete o mesmo pedido, e o que havia continua lá', async () => {
+  for (const [ficha, ev, chamada, fica] of [[{}, null, 'três', 0], [{ etapa: 'aprovacao-roteiro', roteiros: TRES }, { tipo: 'revisar', texto: 'x', angulo: 'erro' }, 'ajuste erro', 3], [{ etapa: 'aguardando-gravacao', ...DE_ANTES }, { tipo: 'mais-angulos' }, 'mais', 1]]) {
+    const m = comRoteiro(ficha, { falhar: true }); if (ev) m.o.evento('i', ev); else m.o.acordar(); await m.o.esperarOcioso();
+    assert.deepEqual([m.f().etapa, m.f().erro.mensagem, (m.f().roteiros?.length || 0) + (m.f().roteiro ? 1 : 0)], ['roteiro', 'caiu', fica]);
+    m.quando.falhar = false; m.o.evento('i', { tipo: 'tentar-de-novo' }); await m.o.esperarOcioso(); assert.deepEqual(m.chamadas, [chamada, chamada]); assert.deepEqual([m.f().etapa, m.f().roteiros.length], ['aprovacao-roteiro', 3]);
+  }
+});
+
+test('mais ângulos que falha e desistir: volta pra onde estava, com o roteiro que tinha, sem escrever de novo', async () => {
+  const m = comRoteiro({ etapa: 'aguardando-gravacao', ...DE_ANTES }, { falhar: true }); m.o.evento('i', { tipo: 'mais-angulos' }); await m.o.esperarOcioso(); m.o.evento('i', { tipo: 'desistiu-dos-angulos' }); await m.o.esperarOcioso();
+  assert.deepEqual([m.f().etapa, m.f().roteiro.gancho, m.f().erro, m.chamadas.length], ['aguardando-gravacao', 'de antes', null, 1]);
+});
+
+test('roteiro.md é o do ângulo escolhido, e trocar regrava; o mesmo clique duas vezes não muda nada', async () => {
+  const m = comRoteiro({}); m.o.acordar(); await m.o.esperarOcioso(); assert.equal(m.md(), null);
+  m.o.evento('i', { tipo: 'aprovou', angulo: 'historia' }); assert.match(m.md(), /## Gancho\nhistoria\n/); assert.throws(() => m.o.evento('i', { tipo: 'aprovou', angulo: 'passos' }), /aprovação/); assert.match(m.md(), /## Gancho\nhistoria\n/);
+  m.o.evento('i', { tipo: 'trocou-angulo', angulo: 'erro' }); m.o.evento('i', { tipo: 'trocou-angulo', angulo: 'erro' }); assert.match(m.md(), /## Gancho\nerro\n/); assert.equal(m.f().angulo, 'erro');
+});
+
+test('roteiro.md que não dá pra gravar não aprova nada', async t => {
+  const m = comRoteiro({ etapa: 'aprovacao-roteiro', roteiros: TRES }), gravar = fs.writeFileSync; t.mock.method(fs, 'writeFileSync', (arq, ...r) => { if (String(arq).endsWith('roteiro.md')) throw new Error('disco cheio'); return gravar(arq, ...r); });
+  assert.throws(() => m.o.evento('i', { tipo: 'aprovou', angulo: 'erro' }), /disco cheio/); assert.deepEqual([m.f().etapa, m.f().roteiro], ['aprovacao-roteiro', null]);
 });

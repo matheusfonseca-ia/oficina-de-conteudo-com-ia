@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { criarFicha, aplicar, ETAPAS, SEQUENCIA, ETAPAS_POR_EVENTO, textoDaEspera, salaDaEtapa, emTrabalho, atualizarFicha, MARGEM_CANCELAR_MS, podeCancelar, podeVoltarPraAprovacao, fichaDaIdeia } from '../lib/ficha.mjs';
+import { criarFicha, aplicar, ETAPAS, SEQUENCIA, ETAPAS_POR_EVENTO, textoDaEspera, salaDaEtapa, emTrabalho, atualizarFicha, MARGEM_CANCELAR_MS, podeCancelar, podeVoltarPraAprovacao, fichaDaIdeia, fichaIrma, fichaRefeita, outrosAngulos, separarVersao } from '../lib/ficha.mjs';
 
 const ETAPA1 = ['pesquisa', 'roteiro', 'analise'];
 const novo = (extra = {}) => criarFicha({ id: 'v1', porta: 'bruto', bruto: 'bruto.mp4', pular: ETAPA1, agora: 1, ...extra });
@@ -107,11 +107,11 @@ test('ideia path: pesquisa → escolha → roteiro → revisar → aprovação �
   assert.equal(f.etapa, 'escolha-referencia'); assert.deepEqual(f.pesquisa, REFS);
   f = aplicar(f, { tipo: 'escolheu-referencia', indice: 1 });
   assert.equal(f.etapa, 'roteiro'); assert.equal(f.referencia.titulo, 'B');
-  f = aplicar(f, { tipo: 'concluiu', dados: { roteiro: ROT } });
+  f = aplicar(f, { tipo: 'concluiu', dados: { roteiros: [{ angulo: null, roteiro: ROT }], roteiro: ROT } });
   assert.equal(f.etapa, 'aprovacao-roteiro'); assert.deepEqual(f.roteiro, ROT);
   f = aplicar(f, { tipo: 'revisar', texto: 'mais curto' });
   assert.equal(f.etapa, 'roteiro'); assert.equal(f.revisao, 'mais curto');
-  f = aplicar(f, { tipo: 'concluiu', dados: { roteiro: ROT } });
+  f = aplicar(f, { tipo: 'concluiu', dados: { roteiros: [{ angulo: null, roteiro: ROT }], roteiro: ROT } });
   assert.equal(f.revisao, null);
   f = aplicar(f, { tipo: 'aprovou' }); assert.equal(f.etapa, 'aguardando-gravacao');
   f = aplicar(f, { tipo: 'bruto', arquivo: 'bruto.mp4' });
@@ -478,4 +478,107 @@ test('só cancela a edição de quem está na Edição, e só volta quem foi can
   for (const etapa of ['roteiro', 'postagem', 'publicando', 'agendado', 'concluido', 'cancelado'])
     assert.throws(() => aplicar({ ...criarFicha({ id: 'a', porta: 'bruto', agora: 1 }), etapa }, { tipo: 'cancelou-edicao' }), /não está na Edição/);
   assert.throws(() => aplicar(criarFicha({ id: 'a', porta: 'bruto', agora: 1 }), { tipo: 'voltar-pra-edicao' }), /não foi cancelado/);
+});
+
+// ---- the angles ----
+const rot = gancho => ({ titulo: gancho, gancho, desenvolvimento: ['a'], cta: '', duracaoSegundos: 30 });
+const TRES = ['historia', 'passos', 'erro'].map(angulo => ({ angulo, roteiro: rot(angulo) }));
+const concluir = (f, roteiros) => aplicar(f, { tipo: 'concluiu', dados: { roteiros, roteiro: roteiros.length === 1 ? roteiros[0].roteiro : null } });
+const escrevendo = () => criarFicha({ id: 'v', porta: 'ideia', tema: 'Cobrar', pular: ['pesquisa'], agora: 1 });
+const escolhendo = () => concluir(escrevendo(), TRES), gravando = (angulo = 'historia') => aplicar(escolhendo(), { tipo: 'aprovou', angulo });
+// As the 0.9.0 left it on the disk: none of the new fields.
+function daAntiga(etapa, mais = {}) { const { roteiros, angulo, ...f } = criarFicha({ id: 'v', porta: 'ideia', tema: 'Cobrar', agora: 1 }); return { ...f, etapa, roteiro: rot('de antes'), ...mais }; }
+const chaves = f => f.roteiros.map(r => r.angulo);
+
+test('três roteiros: ninguém escolheu ainda, e escolher um grava ele e o ângulo', () => {
+  const f = escolhendo(); assert.deepEqual([f.etapa, f.roteiro, f.angulo, f.roteiros], ['aprovacao-roteiro', null, null, TRES]); assert.deepEqual(outrosAngulos(f), []);
+  assert.throws(() => aplicar(f, { tipo: 'aprovou' }), /Escolha qual roteiro você vai gravar\./);
+  for (const angulo of ['bastidor', 'toString', null, 7]) assert.throws(() => aplicar(f, { tipo: 'aprovou', angulo }), /Esse roteiro não existe mais\./);
+  const g = aplicar(f, { tipo: 'aprovou', angulo: 'passos' }); assert.deepEqual([g.etapa, g.angulo, g.roteiro, g.roteiros], ['aguardando-gravacao', 'passos', TRES[1].roteiro, TRES]);
+  assert.deepEqual(outrosAngulos(g), [TRES[0], TRES[2]]);
+});
+
+test('dois cliques em Gravar este: o segundo não muda o ângulo', () => {
+  const f = gravando(); assert.throws(() => aplicar(f, { tipo: 'aprovou', angulo: 'passos' }), /não está esperando aprovação/); assert.equal(f.angulo, 'historia');
+});
+
+test('ficha da 0.9.0 em aprovacao-roteiro aprova, revisa e vira estilo sem dizer ângulo', () => {
+  const f = daAntiga('aprovacao-roteiro'), g = aplicar(f, { tipo: 'aprovou' }); // "estilo" keeps the script this gives (serve.mjs)
+  assert.deepEqual([g.etapa, g.roteiro, g.angulo], ['aguardando-gravacao', rot('de antes'), null]); assert.deepEqual(outrosAngulos(g), []);
+  const r = aplicar(f, { tipo: 'revisar', texto: 'mais curto' }); assert.deepEqual([r.etapa, r.revisao, r.refazerAngulo], ['roteiro', 'mais curto', null]);
+  const p = concluir(r, [{ angulo: null, roteiro: rot('curto') }]); assert.deepEqual([p.etapa, p.roteiro.gancho, p.angulo, 'refazerAngulo' in p], ['aprovacao-roteiro', 'curto', null, false]);
+  assert.equal(aplicar(f, { tipo: 'aprovou', angulo: null }).etapa, 'aguardando-gravacao');
+  // Closed there in the middle of an adjustment, which had no angle to say.
+  assert.equal(concluir(daAntiga('roteiro', { revisao: 'x' }), [{ angulo: null, roteiro: rot('novo') }]).roteiro.gancho, 'novo');
+});
+
+test('ajuste de um entre três: só ele muda, e falhar ou tentar de novo não esquece qual era', () => {
+  const f = escolhendo(); assert.throws(() => aplicar(f, { tipo: 'revisar', texto: 'x' }), /Escolha qual roteiro/); assert.throws(() => aplicar(f, { tipo: 'revisar', texto: 'x', angulo: 'bastidor' }), /não existe mais/);
+  assert.throws(() => aplicar(f, { tipo: 'revisar', texto: ' ', angulo: 'passos' }), /Escreva o que mudar/); // without a text the room would write all of them again
+  let r = aplicar(f, { tipo: 'revisar', texto: 'mais curto', angulo: 'passos' }); assert.deepEqual([r.etapa, r.refazerAngulo, r.roteiros], ['roteiro', 'passos', TRES]);
+  r = aplicar(aplicar(r, { tipo: 'falhou', mensagem: 'caiu' }), { tipo: 'tentar-de-novo' }); assert.deepEqual([r.etapa, r.erro, r.revisao, r.refazerAngulo, r.roteiros], ['roteiro', null, 'mais curto', 'passos', TRES]);
+  const p = concluir(r, TRES.with(1, { angulo: 'passos', roteiro: rot('curto') }));
+  assert.deepEqual([p.etapa, p.roteiro, p.revisao, chaves(p), p.roteiros[1].roteiro.gancho, 'refazerAngulo' in p], ['aprovacao-roteiro', null, null, ['historia', 'passos', 'erro'], 'curto', false]);
+});
+
+test('trocar o ângulo só vale enquanto a gravação não chegou', () => {
+  const f = gravando(), t = aplicar(f, { tipo: 'trocou-angulo', angulo: 'erro' }); assert.deepEqual([t.etapa, t.angulo, t.roteiro, t.roteiros], ['aguardando-gravacao', 'erro', TRES[2].roteiro, TRES]);
+  assert.deepEqual(outrosAngulos(t).map(r => r.angulo), ['historia', 'passos']); assert.equal(aplicar(t, { tipo: 'trocou-angulo', angulo: 'erro' }).angulo, 'erro'); // the same click twice
+  assert.throws(() => aplicar(f, { tipo: 'trocou-angulo', angulo: 'bastidor' }), /não existe mais/); assert.throws(() => aplicar(f, { tipo: 'trocou-angulo' }), /Escolha qual roteiro/);
+  for (const g of [escolhendo(), aplicar(f, { tipo: 'bruto', arquivo: 'b.mp4' })]) assert.throws(() => aplicar(g, { tipo: 'trocou-angulo', angulo: 'erro' }), /antes de mandar a gravação/);
+});
+
+test('mais ângulos num vídeo da 0.9.0: volta pra escolha com os três, e quem já estava escolhido continua sendo', () => {
+  // Waiting for the approval: nobody had chosen, so now there is one to choose.
+  const m = aplicar(daAntiga('aprovacao-roteiro'), { tipo: 'mais-angulos' }); assert.deepEqual([m.etapa, m.maisAngulos, m.angulosDe, m.roteiro.gancho], ['roteiro', true, 'aprovacao-roteiro', 'de antes']);
+  const tres = [{ angulo: 'contraria', roteiro: rot('de antes') }, TRES[0], TRES[1]], p = concluir(m, tres); assert.deepEqual([p.etapa, p.roteiro, p.angulo, p.roteiros], ['aprovacao-roteiro', null, null, tres]);
+  for (const k of ['maisAngulos', 'angulosDe']) assert.ok(!(k in p), k); assert.throws(() => aplicar(p, { tipo: 'mais-angulos' }), /já tem os três/);
+  // Waiting for the recording: it had one, whose angle is known only now.
+  const g = concluir(aplicar(daAntiga('aguardando-gravacao'), { tipo: 'mais-angulos' }), tres); assert.deepEqual([g.etapa, g.roteiro.gancho, g.angulo], ['aprovacao-roteiro', 'de antes', 'contraria']); assert.deepEqual(outrosAngulos(g), []);
+  // Adjusted there, the chosen one is not left with the old text.
+  assert.equal(concluir(aplicar(g, { tipo: 'revisar', texto: 'x', angulo: 'contraria' }), tres.with(0, { angulo: 'contraria', roteiro: rot('novo') })).roteiro.gancho, 'novo');
+  // Nobody found out what angle the old one is: it can still be chosen, by null.
+  const n = concluir(aplicar(daAntiga('aprovacao-roteiro'), { tipo: 'mais-angulos' }), [{ angulo: null, roteiro: rot('de antes') }, TRES[0], TRES[1]]); assert.throws(() => aplicar(n, { tipo: 'aprovou' }), /Escolha qual/);
+  const e = aplicar(n, { tipo: 'aprovou', angulo: null }); assert.deepEqual([e.roteiro.gancho, e.angulo, outrosAngulos(e).length], ['de antes', null, 2]);
+});
+
+test('mais ângulos que falha: tentar de novo pede a mesma coisa, e desistir devolve tudo como estava', () => {
+  for (const etapa of ['aprovacao-roteiro', 'aguardando-gravacao']) {
+    const antes = daAntiga(etapa), falhou = aplicar(aplicar(antes, { tipo: 'mais-angulos' }), { tipo: 'falhou', mensagem: 'limite' });
+    const t = aplicar(falhou, { tipo: 'tentar-de-novo' }); assert.deepEqual([t.etapa, t.maisAngulos, t.angulosDe, t.erro], ['roteiro', true, etapa, null]);
+    const { historico, atualizadaEm, ...d } = aplicar(falhou, { tipo: 'desistiu-dos-angulos' }), { historico: _h, atualizadaEm: _a, ...era } = antes; assert.deepEqual(d, era);
+  }
+  for (const f of [escolhendo(), gravando(), aplicar(escrevendo(), { tipo: 'falhou', mensagem: 'x' })]) assert.throws(() => aplicar(f, { tipo: 'desistiu-dos-angulos' }), /não estava escrevendo outros ângulos/);
+});
+
+test('mais ângulos é recusado sem roteiro, com três, ou depois da gravação', () => {
+  assert.throws(() => aplicar(daAntiga('aguardando-gravacao', { roteiro: null }), { tipo: 'mais-angulos' }), /não tem roteiro/); assert.throws(() => aplicar(gravando(), { tipo: 'mais-angulos' }), /já tem os três/);
+  for (const e of ['roteiro', 'bruto-recebido', 'concluido']) assert.throws(() => aplicar(daAntiga(e), { tipo: 'mais-angulos' }), /antes de mandar a gravação/);
+});
+
+test('fichaDaIdeia: com um ou mais roteiros, espera a escolha; os do estilo já foram escolhidos', () => {
+  const ideia = { id: 'i', titulo: 'T', origem: 'pesquisa', roteiro: TRES[0].roteiro, roteiros: TRES }, de = mais => fichaDaIdeia({ id: 'v', ideia: { ...ideia, ...mais } });
+  const f = de({}); assert.deepEqual([f.etapa, f.roteiro, f.roteiros], ['aprovacao-roteiro', null, TRES]); assert.equal(aplicar(f, { tipo: 'aprovou', angulo: 'erro' }).roteiro.gancho, 'erro');
+  for (const roteiros of [[], undefined]) { const u = de({ roteiros }); assert.deepEqual([u.etapa, u.roteiro, u.angulo, u.roteiros], ['aprovacao-roteiro', TRES[0].roteiro, null, [{ angulo: null, roteiro: TRES[0].roteiro }]]); assert.equal(aplicar(u, { tipo: 'aprovou' }).etapa, 'aguardando-gravacao'); }
+  const e = de({ origem: 'estilo', roteiros: [] }); assert.deepEqual([e.etapa, e.roteiro], ['aguardando-gravacao', TRES[0].roteiro]);
+  const n = de({ roteiro: null, roteiros: [] }); assert.deepEqual([n.etapa, n.roteiro, n.roteiros], ['roteiro', null, []]);
+});
+
+test('gravar também: outro vídeo com aquele roteiro, sem a ideia nem a abertura', () => {
+  const f = { ...gravando(), ideiaId: 'i', abertura: 'Abre', referencia: { titulo: 'R' } }, s = fichaIrma(f, { id: 's', angulo: 'passos', agora: 9 });
+  assert.deepEqual([s.id, s.tema, s.etapa, s.roteiro, s.angulo, s.roteiros, s.irmaoDe, s.referencia, s.abertura, 'ideiaId' in s, s.bruto, s.criadaEm], ['s', 'Cobrar (passo a passo)', 'aguardando-gravacao', TRES[1].roteiro, 'passos', [TRES[1]], 'v', { titulo: 'R' }, null, false, null, 9]);
+  assert.throws(() => fichaIrma(f, { id: 's', angulo: 'historia' }), /já é o roteiro deste vídeo/); for (const angulo of ['bastidor', undefined]) assert.throws(() => fichaIrma(f, { id: 's', angulo }), /não existe mais/);
+  for (const g of [escolhendo(), escrevendo(), aplicar({ ...gravando(), roteiros: TRES.slice(0, 2) }, { tipo: 'mais-angulos' })]) assert.throws(() => fichaIrma(g, { id: 's', angulo: 'passos' }), /Escolha primeiro/);
+  for (const etapa of ['bruto-recebido', 'aprovacao-video', 'concluido', 'cancelado']) assert.equal(fichaIrma({ ...f, etapa }, { id: 's', angulo: 'erro' }).angulo, 'erro', etapa);
+  // The new one is a video like any other: it asks for angles of its own, and its name does not pile them up.
+  const mais = concluir(aplicar(s, { tipo: 'mais-angulos' }), [TRES[1], TRES[0], TRES[2]]); assert.equal(mais.etapa, 'aprovacao-roteiro');
+  assert.equal(fichaIrma(aplicar(mais, { tipo: 'aprovou', angulo: 'passos' }), { id: 'x', angulo: 'erro' }).tema, 'Cobrar (erro comum)');
+  assert.equal(fichaIrma({ ...f, roteiros: [{ angulo: null, roteiro: rot('de antes') }, TRES[0]] }, { id: 's', angulo: null }).tema, 'Cobrar (roteiro de antes)');
+});
+
+test('editar de novo e refazer levam o roteiro escolhido', () => {
+  const f = { ...gravando('erro'), etapa: 'concluido', bruto: 'bruto.mp4', irmaoDe: 'outro' }, r = fichaRefeita(f, { id: 'r', tema: 'T' }); assert.deepEqual([r.roteiro.gancho, r.angulo, r.roteiros], ['erro', 'erro', TRES]); assert.equal(outrosAngulos(r).length, 2);
+  const { guardada, nova } = separarVersao(f, { idDaGuardada: 'g', tema: 'T (versão 2)', texto: 'x' }); for (const v of [guardada, nova]) assert.deepEqual([v.roteiro.gancho, v.angulo, outrosAngulos(v).length], ['erro', 'erro', 2]);
+  assert.deepEqual([guardada.irmaoDe, nova.irmaoDe], [undefined, 'outro']); // one video only answers for "Gravar também"
+  const { roteiros, angulo, ...antiga } = f; assert.deepEqual([fichaRefeita(antiga, { id: 'r', tema: 'T' }).roteiro.gancho, outrosAngulos(fichaRefeita(antiga, { id: 'r', tema: 'T' }))], ['erro', []]);
 });

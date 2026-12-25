@@ -26,7 +26,7 @@ function montar(t, runners = {}, dados = fs.mkdtempSync(path.join(os.tmpdir(), '
   const p = new Pesquisador({ banco, store, config: { dados }, cerebroDir: store.cerebroDir, limites: { pesquisa: new ExecutionLimiter(1), roteiro: new ExecutionLimiter(1) }, aoCriarFicha: f => criadas.push(f.id),
     runners: { ideias: anotar('ideias', runners.ideias || (async ({ pasta, pastas }) => ({ ideias: ['A', 'B', 'C'].map(x => ideia(x, (pasta || pastas[0]).id)), aviso: null }))),
       modificar: anotar('modificar', runners.modificar || (async ({ ideia: i, texto }) => ({ titulo: texto, abertura: 'nova', referencia: i.referencia, porQueDeuCerto: 'x', porQueServe: 'y' }))),
-      escrever: anotar('escrever', runners.escrever || (async ({ tema }) => ROT(tema))), estilo: anotar('estilo', runners.estilo || (async () => [ROT('E1'), ROT('E2'), ROT('E3')])),
+      escrever: anotar('escrever', runners.escrever || (async ({ tema }) => ROT(tema))), angulos: anotar('angulos', runners.angulos || (async ({ ja }) => [...ja, ...['historia', 'passos'].map(angulo => ({ angulo, roteiro: ROT(angulo) }))])), estilo: anotar('estilo', runners.estilo || (async () => [ROT('E1'), ROT('E2'), ROT('E3')])),
       pastas: anotar('pastas', runners.pastas || (async () => [{ nome: 'P1', sobre: '' }, { nome: 'P2', sobre: '' }])) }, tempoPastasMs: runners.tempoPastasMs });
   t.after(() => p.pararTudo(500));
   return { p, banco, store, dados, criadas, chamadas, ideias: () => banco.ler().ideias };
@@ -234,4 +234,38 @@ test('roteiro de vídeo já escrito vai como material, e o que está sendo escri
   let soltar; const { p, cs, ideias, id } = await comDestinos(t, { escrever: ({ tema }) => new Promise(r => { soltar = () => r(ROT(tema)); }) }); p.pedirRoteiro(id); await ate(() => soltar);
   const c = p.aprovar(id, PEDIDO); assert.doesNotMatch(cs.origem(c.id), /G A/); soltar(); await p.esperarOcioso(); assert.equal(ideias()[0].roteiro.gancho, 'G A'); assert.equal(p.aprovar(id).etapa, 'aprovacao-roteiro');
   const b = ideias()[1].id; soltar = null; p.pedirRoteiro(b); await ate(() => soltar); soltar(); await p.esperarOcioso(); assert.match(cs.origem(p.aprovar(b, PEDIDO).id), /G B/);
+});
+
+// ---- the angles of an idea ----
+const comRoteiro = async (t, runners) => { const m = await comIdeias(t, runners); m.id = m.ideias()[0].id; m.p.pedirRoteiro(m.id); await m.p.esperarOcioso(); return m; };
+test('outros ângulos de uma ideia: completa os três, e o primeiro continua sendo o roteiro dela', async t => {
+  const { p, ideias, chamadas, id } = await comRoteiro(t); assert.deepEqual(ideias()[0].roteiros, []); // "Ver roteiro" writes one
+  p.pedirAngulos(id); assert.equal(p.resumo().trabalhos.roteiro, true); assert.equal(p.pedirAngulos(id).trabalho, 'angulos'); await p.esperarOcioso(); // double click
+  const pedidos = chamadas.filter(c => c[0] === 'angulos'); assert.equal(pedidos.length, 1); assert.deepEqual([pedidos[0][1].tema, pedidos[0][1].ja, pedidos[0][1].referencia.porQueFuncionou], ['A', [{ angulo: null, roteiro: ROT('A') }], 'porque']);
+  const i = ideias()[0]; assert.deepEqual([i.trabalho, i.roteiro, i.roteiros.map(r => r.angulo)], [null, ROT('A'), [null, 'historia', 'passos']]); assert.throws(() => p.pedirAngulos(id), /já tem os três/);
+  const f = p.aprovar(id); assert.deepEqual([f.etapa, f.roteiros, f.roteiro], ['aprovacao-roteiro', i.roteiros, null]);
+});
+test('outros ângulos só pra ideia aberta da Pesquisa que já tem roteiro', async t => {
+  const { p, banco, ideias, id } = await comRoteiro(t), [, b, c] = ideias(); assert.throws(() => p.pedirAngulos('nada'), e => e.status === 404); assert.throws(() => p.pedirAngulos(b.id), /Peça o roteiro/);
+  p.recusar(c.id); assert.throws(() => p.pedirAngulos(c.id), /Recusadas/);
+  const m = banco.guardarModelo({ roteiro: ROT('M') }); p.gerarNoEstilo(m.id, ''); await p.esperarOcioso(); assert.throws(() => p.pedirAngulos(ideias().find(i => i.pastaId === null).id), /ideias da Pesquisa/);
+  p.modificar(id, 'mais curta'); assert.throws(() => p.pedirAngulos(id), /ainda está refazendo/); await p.esperarOcioso(); p.aprovar(b.id); assert.throws(() => p.pedirAngulos(b.id), /já virou vídeo/);
+});
+test('modificar a ideia limpa os ângulos, e para os que estavam sendo escritos', async t => {
+  const { p, ideias, id } = await comRoteiro(t); p.pedirAngulos(id); await p.esperarOcioso(); p.modificar(id, 'mais curta'); await p.esperarOcioso(); assert.deepEqual([ideias()[0].roteiro, ideias()[0].roteiros], [null, []]);
+  const m = await comRoteiro(t, { angulos: ({ signal }) => pendente(signal) }); m.p.pedirAngulos(m.id); await ate(() => m.p.estado().trabalhando.length === 1); m.p.modificar(m.id, 'outra'); await m.p.esperarOcioso(); assert.deepEqual([m.ideias()[0].titulo, m.ideias()[0].roteiros, m.ideias()[0].erro], ['outra', [], null]);
+});
+test('ângulos que falham deixam o roteiro que havia, e dá pra pedir de novo', async t => {
+  let falhar = true; const { p, ideias, id } = await comRoteiro(t, { angulos: async ({ ja }) => { if (falhar) throw new Error('caiu'); return [...ja, { angulo: 'erro', roteiro: ROT('E') }]; } });
+  p.pedirAngulos(id); await p.esperarOcioso(); assert.deepEqual([ideias()[0].erro, ideias()[0].roteiro, ideias()[0].roteiros], [{ trabalho: 'angulos', mensagem: 'caiu' }, ROT('A'), []]);
+  falhar = false; p.pedirAngulos(id); await p.esperarOcioso(); assert.deepEqual([ideias()[0].erro, ideias()[0].roteiros.length], [null, 2]); p.pedirAngulos(id); assert.equal(ideias()[0].trabalho, 'angulos'); await p.esperarOcioso(); // two are fewer than three
+});
+test('fechada enquanto escrevia os ângulos de uma ideia: ao abrir continua, sem repetir nada', async t => {
+  const um = await comRoteiro(t, { angulos: ({ signal }) => pendente(signal) }); um.p.pedirAngulos(um.id); await ate(() => um.p.estado().trabalhando.length === 1); await um.p.pararTudo();
+  assert.deepEqual([um.ideias()[0].trabalho, um.ideias()[0].erro, um.ideias()[0].roteiro], ['angulos', null, ROT('A')]);
+  const dois = montar(t, {}, um.dados); dois.p.retomar(); await dois.p.esperarOcioso(); assert.deepEqual([dois.ideias()[0].trabalho, dois.ideias()[0].roteiros.map(r => r.angulo)], [null, [null, 'historia', 'passos']]);
+});
+test('Fazer vídeo enquanto os ângulos são escritos leva o roteiro que a ideia já tem', async t => {
+  const { p, ideias, id } = await comRoteiro(t, { angulos: ({ signal }) => pendente(signal) }); p.pedirAngulos(id); await ate(() => p.estado().trabalhando.length === 1);
+  const f = p.aprovar(id); await p.esperarOcioso(); assert.deepEqual([f.etapa, f.roteiro.titulo, ideias()[0].trabalho], ['aprovacao-roteiro', 'A', null]);
 });

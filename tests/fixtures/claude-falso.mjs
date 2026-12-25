@@ -103,9 +103,9 @@ if (modo === 'lento') { /* sem resposta */ } else if (cmd) {
   ] });
   emit({ type: 'result', subtype: 'success', result: texto });
 } else if (/Roteiros pra escrever: \d/.test(prompt)) {
-  // As many as the request asks for, by the first angles of its list.
+  // As many as the request asks for, by the first angles of its list, numbered after the ones that exist: no two open with the same sentence.
   const quantos = Number(/Roteiros pra escrever: (\d)/.exec(prompt)[1]), livres = [...prompt.split('## Ângulos')[1].matchAll(/^- ([a-z]+): /gm)].map(m => m[1]).slice(0, quantos);
-  const roteiros = livres.map((angulo, i) => ({ angulo, titulo: i ? `Roteiro de teste ${i + 1}` : 'Roteiro de teste', gancho: i ? `Gancho de teste ${i + 1}` : 'Gancho de teste', desenvolvimento: ['Bloco um', 'Bloco dois', 'Bloco três'], cta: 'Comenta EU', duracaoSegundos: 45 }));
+  const nome = (que, n) => (n ? `${que} de teste ${n + 1}` : `${que} de teste`), roteiros = livres.map((angulo, i) => ({ angulo, titulo: nome('Roteiro', i + 3 - quantos), gancho: nome('Gancho', i + 3 - quantos), desenvolvimento: ['Bloco um', 'Bloco dois', 'Bloco três'], cta: 'Comenta EU', duracaoSegundos: 45 }));
   emit({ type: 'result', subtype: 'success', result: JSON.stringify({ roteiros }) });
 } else if (/sala de ROTEIRO/.test(prompt)) {
   const texto = process.env.OFC_TEST_ROTEIRO ?? JSON.stringify({ titulo: 'Roteiro de teste', gancho: 'Gancho de teste', desenvolvimento: ['Bloco um', 'Bloco dois', 'Bloco três'], cta: 'Comenta EU', duracaoSegundos: 45 });

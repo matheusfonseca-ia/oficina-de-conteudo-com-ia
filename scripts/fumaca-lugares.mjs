@@ -229,7 +229,7 @@ async function postagemEAnalise(p) {
 async function porUltimo(p) {
   await fecharASala(p); const esperam = () => p.evaluate(() => [...document.querySelectorAll('#lista .espera[data-abrir="roteiro"]')].map(b => b.dataset.item).filter(Boolean));
   for (const x of (await esperam()).slice(1)) store.salvar({ ...store.carregar(x), etapa: 'concluido', erro: null }); await p.waitForFunction(() => document.querySelectorAll('#lista .espera[data-abrir="roteiro"]').length === 1);
-  const [id] = await esperam(); store.salvar({ ...store.carregar(id), etapa: 'aprovacao-roteiro', roteiro, erro: null, pular: ['pesquisa'] }); await p.waitForTimeout(1700);
+  const [id] = await esperam(); store.salvar({ ...store.carregar(id), etapa: 'aprovacao-roteiro', roteiro, roteiros: [], erro: null, pular: ['pesquisa'] }); await p.waitForTimeout(1700);
   await p.click('.badge[data-sala="roteiro"] .b-title'); ok(await visivel(p, `#sec-roteiro [data-id="${id}"] [data-acao="aprovar"]`), 'com um item só esperando, a placa abre direto nele');
   ok(await visivel(p, acao('roteiro', 'pular-postagem')), 'e com o Pular postagem'); await p.click(acao('roteiro', 'pular-postagem')); await p.waitForTimeout(1700); ok(await p.locator('#sala-agora').isHidden(), 'enquanto algo espera, a janela não diz que acabou');
   await p.focus(acao('roteiro', 'aprovar')); store.salvar({ ...store.carregar(id), roteiro: { ...roteiro, titulo: 'Título que mudou' } }); await p.waitForSelector('#sec-roteiro :text("Título que mudou")'); await ate(foco(p, acao('roteiro', 'aprovar')), 'a tela se redesenha e o foco continua no mesmo botão');

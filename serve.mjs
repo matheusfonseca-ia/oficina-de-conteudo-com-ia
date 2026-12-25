@@ -43,7 +43,7 @@ import { Miniaturas, enviarVideo } from './lib/video.mjs';
 import { estadoConexoes, conectar, desconectar, chaveDe, esquecerApify, redesPreferidas, salvarRedes, SERVICOS } from './lib/conexoes.mjs';
 import { criarPostForMe, ErroPostForMe } from './lib/postforme.mjs';
 import { criarRelogio } from './lib/relogio.mjs';
-import { ajustarPronto, refazerVideo } from './lib/nova-versao.mjs';
+import { ajustarPronto, gravarTambem, refazerVideo } from './lib/nova-versao.mjs';
 import { registrarAprendizado } from './lib/aprendizados.mjs';
 import { escreverResumo, ultimoResumo, semanasComResumo, resumoDa } from './lib/resumo-da-semana.mjs';
 import { lerEstado } from './lib/runner-edicao.mjs';
@@ -52,7 +52,7 @@ import { guardarUltimas } from './lib/mesmas-escolhas.mjs';
 // What the page may ask for. The system events (`publicou`, `ler-numeros`, `cancelou-agendamento`) are NOT here:
 // only the clock and the cancel route send them. Cancelling is the route POST /api/videos/:id/cancelar.
 const EVENTOS_DO_DONO = new Set(['aprovou', 'revisar', 'tentar-de-novo', 'postado', 'pular', 'escolheu-referencia', 'republicar', 'postar-na-mao', 'voltar-pra-aprovacao', 'cancelou-edicao', 'voltar-pra-edicao',
-  'escolheu-legenda', 'recusou-legenda', 'recuperou-legenda', 'decidiu-aprendizado', 'recusou-carrossel']);
+  'escolheu-legenda', 'recusou-legenda', 'recuperou-legenda', 'decidiu-aprendizado', 'recusou-carrossel', 'trocou-angulo', 'mais-angulos', 'desistiu-dos-angulos']);
 // How each connection checks a key before saving it.
 const TESTAR_CHAVE = { postForMe: chave => criarPostForMe({ chave }).testar() };
 const SEM_CHAVE_POSTFORME = 'Conecte o Post for Me primeiro.';
@@ -282,7 +282,7 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
         const arq = estilos.idValido(me[1]) && path.join(estilos.pasta(me[1]), 'miniatura.jpg');
         return arq && fs.existsSync(arq) ? enviar(res, arq, { 'content-type': 'image/jpeg', 'cache-control': 'private, max-age=604800' }) : json(res, 404, { erro: 'Esse estilo não tem imagem.' });
       }
-      const m = url.pathname.match(/^\/api\/videos\/([^/]+)\/(fechar-painel|painel|evento|previa|previa\.mp4|bruto|cancelar|salvar-estilo|editar-de-novo|final\.mp4|assistir\.mp4|miniatura\.jpg)$/);
+      const m = url.pathname.match(/^\/api\/videos\/([^/]+)\/(fechar-painel|painel|evento|previa|previa\.mp4|bruto|cancelar|salvar-estilo|editar-de-novo|gravar-tambem|final\.mp4|assistir\.mp4|miniatura\.jpg)$/);
       if (m) {
         let id; try { id = decodeURIComponent(m[1]); } catch { return json(res, 404, { erro: 'Vídeo não encontrado.' }); }
         const ficha = store.idValido(id) ? store.carregar(id) : null;
@@ -350,6 +350,10 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
           } catch (e) { return json(res, e.status || 409, { erro: e.message }); }
           finally { refazendo.delete(id); }
         }
+        if (m[2] === 'gravar-tambem') {
+          let d; try { d = await corpo(req); } catch (e) { return json(res, e.status || 400, { erro: e.message }); }
+          try { return json(res, 200, gravarTambem({ store, ficha: store.carregar(id), angulo: d.angulo, pular: salasInativas(salas) })); } catch (e) { return json(res, 409, { erro: e.message }); }
+        }
         if (m[2] === 'fechar-painel') { paineis.fechar(id); return json(res, 200, { ok: true }); }
         if (m[2] === 'painel') {
           if (ficha.etapa !== 'escolhas-edicao') return json(res, 409, { erro: 'Este vídeo não está nas escolhas da edição.' });
@@ -395,13 +399,16 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
           try { conferirLimites(legendaDoPost(postagem), contas); conferirMidia({ ficha, pastaVideo: pasta, carrosseis }); }
           catch (e) { return json(res, 409, { erro: e.message }); }
         }
-        // "Aprovar e usar como estilo": the script is kept as a model first, so a failure here approves nothing.
+        // "Aprovar e usar como estilo": the script is kept as a model first, so a failure here approves nothing. The ficha is read again: another
+        // click may have chosen a script while this one was arriving, and the model has to be the one that will be recorded.
         if (ev.tipo === 'aprovou' && ev.comoEstilo === true) {
-          if (ficha.etapa !== 'aprovacao-roteiro' || !ficha.roteiro) return json(res, 409, { erro: 'Este vídeo não está esperando a aprovação do roteiro.' });
-          try { banco.guardarModelo({ roteiro: ficha.roteiro, videoId: id }); } catch (e) { return json(res, 500, { erro: `Não consegui guardar o estilo: ${e.message}` }); }
+          const atual = store.carregar(id); let roteiro;
+          if (atual.etapa !== 'aprovacao-roteiro') return json(res, 409, { erro: 'Este vídeo não está esperando a aprovação do roteiro.' });
+          try { ({ roteiro } = aplicar(atual, { tipo: 'aprovou', angulo: ev.angulo })); } catch (e) { return json(res, 409, { erro: e.message }); }
+          try { banco.guardarModelo({ roteiro, videoId: id }); } catch (e) { return json(res, 500, { erro: `Não consegui guardar o estilo: ${e.message}` }); }
         }
         try {
-          const nova = orquestrador.evento(id, { tipo: ev.tipo, texto: ev.texto, sala: ev.sala, indice: ev.indice, publicar: ev.publicar, conta: ev.conta, opcao: ev.opcao, marco: ev.marco, decisao: ev.decisao });
+          const nova = orquestrador.evento(id, { tipo: ev.tipo, texto: ev.texto, sala: ev.sala, indice: ev.indice, publicar: ev.publicar, conta: ev.conta, opcao: ev.opcao, marco: ev.marco, decisao: ev.decisao, angulo: ev.angulo });
           if (ev.tipo === 'cancelou-edicao') paineis.fechar(id); // a panel left open has nothing to choose for anymore
           // Approving the post for publishing: the ticked networks are the starting point of the next video.
           if (ev.tipo === 'aprovou' && nova.etapa === 'publicando') {

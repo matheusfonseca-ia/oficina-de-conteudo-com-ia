@@ -97,3 +97,9 @@ test('banco de antes: videoId vira destino de vídeo e o carrossel continua disp
   const b = new BancoDeIdeias(d); assert.deepEqual(b.ideia('i1').destinos, { video: 'v1', carrossel: null }); assert.deepEqual(b.ideia('i2').destinos, { video: null, carrossel: null }); assert.equal(b.ideia('i2').objetivo, null);
   b.mudarIdeia('i1', { destinos: { video: 'v1', carrossel: 'c1' } }); const outro = new BancoDeIdeias(d); assert.deepEqual(outro.ideia('i1').destinos, { video: 'v1', carrossel: 'c1' }); assert.ok(!('videoId' in outro.ideia('i1')));
 });
+
+test('banco da 0.9.0: a ideia abre sem ângulos, com o roteiro que tinha, e nada muda no disco', () => {
+  const d = tmp(); fs.mkdirSync(path.join(d, 'pesquisa')); const texto = JSON.stringify({ versao: 1, rev: 4, pastas: [{ id: 'p', nome: 'Vendas', sobre: '' }], ideias: [{ id: 'i', pastaId: 'p', titulo: 'A', status: 'nova', roteiro: ROT, destinos: { video: null, carrossel: null } }] });
+  fs.writeFileSync(path.join(d, 'pesquisa', 'banco.json'), texto); const b = new BancoDeIdeias(d), i = b.ideia('i'); assert.deepEqual([i.roteiros, i.roteiro], [[], ROT]); assert.equal(fs.readFileSync(b.arquivo, 'utf8'), texto);
+  const [n] = b.entregar('x', [{ pastaId: 'p', titulo: 'B' }]); assert.deepEqual([n.roteiros, n.roteiro], [[], null]);
+});
