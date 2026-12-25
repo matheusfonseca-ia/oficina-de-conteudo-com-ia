@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { CHAMADAS, contarPorSala, esperandoVoce, fazendoNaEdicao, itensEsperando, salaDoVideo, salasComoEstao, salasSemVideo } from '../lib/esperando.mjs';
+import { CHAMADAS, contarPorSala, esperamGravacao, esperandoVoce, fazendoNaEdicao, itensEsperando, salaDoVideo, salasComoEstao, salasSemVideo } from '../lib/esperando.mjs';
 import { ETAPAS, criarCarrossel, criarFicha } from '../lib/ficha.mjs';
 
 const video = (etapa, extra = {}) => ({ ...criarFicha({ id: etapa, porta: 'ideia', tema: `Tema ${etapa}`, agora: 1 }), etapa, ...extra });
@@ -124,7 +124,7 @@ test('texto curto novo em CHAMADAS não faz uma etapa esperar', t => {
 test('o chefe espera por último, sem ser uma sala: não entra em conta nenhuma nem quebra as placas', () => {
   const com = (estrategia, videos = []) => ({ ...estado(videos, { estrategia: { rev: 'x', mes: '2027-01', convite: null, pronta: false, erro: false, pensando: false, ...estrategia } }), salas: [{ chave: 'roteiro', fazendo: { estado: 'ocioso', texto: 'Nada' } }] });
   const chefe = e => itensEsperando(e).filter(i => i.sala === 'chefe').map(({ chave, item, nome, tipo, falta, erro, quantos }) => [chave, item, nome, tipo, falta, erro, quantos]);
-  assert.deepEqual(chefe(com({ convite: '2027-01' })), [['estrategia', null, 'Vamos alinhar janeiro?', null, 'Manter ou mudar', false, 1]]); assert.deepEqual(chefe(com({ pronta: true })), [['estrategia-pronta', null, 'Plano de janeiro', null, 'Aprovar plano', false, 1]]);
+  assert.deepEqual(chefe(com({ convite: '2027-01' })), [['estrategia', null, 'Vamos alinhar janeiro?', null, 'Escolher do que falar', false, 1]]); assert.deepEqual(chefe(com({ pronta: true })), [['estrategia-pronta', null, 'Plano de janeiro', null, 'Aprovar plano', false, 1]]);
   assert.deepEqual(chefe(com({ erro: true })), [['erro-estrategia', null, 'Plano do mês', null, 'Resolver', true, 1]]); assert.deepEqual(chefe(com({ pensando: true })), []); assert.deepEqual(chefe(com({})), []); assert.deepEqual(chefe(estado()), []);
   const e = com({ convite: '2027-01' }, [video('aprovacao-roteiro')]), itens = itensEsperando(e); assert.deepEqual(itens.map(i => i.sala), ['roteiro', 'chefe']); assert.deepEqual(contarPorSala(itens), { pesquisa: 0, roteiro: 1, edicao: 0, postagem: 0, analise: 0 });
   assert.deepEqual(salasComoEstao(e, itens).map(s => [s.estado, s.texto]), [['esperando', 'Tema aprovacao-roteiro']]); assert.deepEqual(salasComoEstao({ ...e, videos: [] }, itens.slice(1)).map(s => s.estado), ['ocioso']);
@@ -140,4 +140,10 @@ test('uma sala trabalhando sem nenhum vídeo dela na lista tem a própria linha'
   assert.equal(quais([sala('pesquisa'), sala('edicao')], video('editando')), 'pesquisa');
   // A carousel whose slides are being changed opens in the Postagem, and it is still what the other room is doing.
   assert.equal(quais([sala('roteiro'), sala('edicao')], carrossel('montando-carrossel', { postagem: { legenda: 'x' } })), 'roteiro');
+});
+
+test('uma gravação solta também pode ser de quem está escrevendo outros ângulos, que ainda não recebe', () => {
+  const v = (id, etapa, mais = {}) => ({ ...criarFicha({ id, porta: 'ideia', tema: id, agora: 1 }), etapa, trabalhando: false, ...mais }), erro = { sala: 'roteiro', mensagem: 'x', em: 1 };
+  const videos = [v('grava', 'aguardando-gravacao'), v('outros', 'roteiro', { angulosDe: 'aguardando-gravacao', trabalhando: true }), v('parou', 'roteiro', { angulosDe: 'aguardando-gravacao', erro }), v('escolhia', 'roteiro', { angulosDe: 'aprovacao-roteiro' }), v('primeira', 'roteiro'), v('aprova', 'aprovacao-roteiro')];
+  assert.deepEqual(esperamGravacao(videos).map(x => [x.id, x.escrevendo]), [['grava', false], ['outros', true], ['parou', true]]);
 });

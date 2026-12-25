@@ -27,7 +27,7 @@ export function desenharColuna(estado) {
   const itens = itensDaColuna(estado), feitos = prontos(estado).length, cancelados = estado.videos.filter(v => v.etapa === 'cancelado').length;
   const andando = estado.videos.filter(v => !PARADOS.includes(v.etapa) && !v.erro && !esperandoVoce(v, estado)), salas = salasSemVideo(estado.salas, andando), pensando = estado.estrategia?.pensando ? chefePensando(estado.estrategia) : '';
   pintar($('#lista'), grupo('Esperando você', itens.map(esperando).join('')) + grupo('Trabalhando', andando.map(v => trabalhando(v, estado)).join('') + salas.map(salaTrabalhando).join('') + pensando)
-    + (estado.videos.length || itens.length || salas.length || pensando ? '' : '<p class="etapa">Nada por aqui ainda. Clique em <b>Já gravei</b>, solte uma gravação em qualquer lugar da tela ou comece um <b>Novo carrossel</b>.</p>')
+    + (estado.videos.length || itens.length || salas.length || pensando ? '' : '<p class="etapa">Nada por aqui ainda. Clique em <b>Tenho uma ideia</b> ou em <b>Já gravei</b>, solte uma gravação em qualquer lugar da tela ou comece um <b>Novo carrossel</b>.</p>')
     + (feitos || cancelados ? `<div class="guardados">${feitos ? `<button class="linha" data-acao-lista="historico"><b>Prontos (${feitos})</b></button>` : ''}${cancelados ? linha({ sala: 'edicao', chave: 'cancelados', nome: `Cancelados (${cancelados})`, resto: '' }) : ''}</div>` : ''));
 }
 export function iniciarColuna() {

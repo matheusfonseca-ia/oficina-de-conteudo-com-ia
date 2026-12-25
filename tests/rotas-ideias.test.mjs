@@ -44,7 +44,7 @@ test('search → see a script → approve one → the others stay; the video sta
   const rev = (await estado()).ideias.rev;
   assert.equal((await post('/api/pesquisas', { texto: 'ia' })).status, 200);
   let b = await ate(ideias, b => b.ideias.length === 3);
-  const e = await estado(); assert.notEqual(e.ideias.rev, rev); assert.equal(e.ideias.novas.pesquisa, 3); assert.deepEqual(e.salas[0].fazendo, { estado: 'ocioso', texto: 'Nada na sala agora' });
+  const e = await estado(); assert.notEqual(e.ideias.rev, rev); assert.equal(e.ideias.novas.pesquisa, 3); assert.deepEqual(e.salas[0].fazendo, { estado: 'ocioso', texto: '3 ideias guardadas' });
   await post(`/api/pastas/${b.pastas[0].id}/vistas`); assert.equal((await estado()).ideias.novas.pesquisa, 0);
   const [a, x, c] = b.ideias;
   await post(`/api/ideias/${a.id}/roteiro`); b = await ate(ideias, b => b.ideias[0].roteiro);

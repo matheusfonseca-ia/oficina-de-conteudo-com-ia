@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { criarFicha, aplicar, ETAPAS, SEQUENCIA, ETAPAS_POR_EVENTO, textoDaEspera, salaDaEtapa, emTrabalho, atualizarFicha, MARGEM_CANCELAR_MS, podeCancelar, podeVoltarPraAprovacao, fichaDaIdeia, fichaIrma, fichaRefeita, outrosAngulos, separarVersao } from '../lib/ficha.mjs';
+import { criarCarrossel, criarFicha, aplicar, ETAPAS, largado, podeLargar, textoDaEtapa, SEQUENCIA, ETAPAS_POR_EVENTO, textoDaEspera, salaDaEtapa, emTrabalho, atualizarFicha, MARGEM_CANCELAR_MS, podeCancelar, podeVoltarPraAprovacao, fichaDaIdeia, fichaIrma, fichaRefeita, outrosAngulos, separarVersao } from '../lib/ficha.mjs';
 
 const ETAPA1 = ['pesquisa', 'roteiro', 'analise'];
 const novo = (extra = {}) => criarFicha({ id: 'v1', porta: 'bruto', bruto: 'bruto.mp4', pular: ETAPA1, agora: 1, ...extra });
@@ -474,10 +474,20 @@ test('cancelar a edição guarda de onde saiu, e voltar continua dali', () => {
   }
 });
 
-test('só cancela a edição de quem está na Edição, e só volta quem foi cancelado', () => {
-  for (const etapa of ['roteiro', 'postagem', 'publicando', 'agendado', 'concluido', 'cancelado'])
-    assert.throws(() => aplicar({ ...criarFicha({ id: 'a', porta: 'bruto', agora: 1 }), etapa }, { tipo: 'cancelou-edicao' }), /não está na Edição/);
+test('só cancela quem está no Roteiro ou na Edição, e só volta quem foi cancelado', () => {
+  for (const etapa of ['pesquisa', 'postagem', 'publicando', 'agendado', 'concluido', 'cancelado'])
+    assert.throws(() => aplicar({ ...criarFicha({ id: 'a', porta: 'bruto', agora: 1 }), etapa }, { tipo: 'cancelou-edicao' }), /não está no Roteiro nem na Edição/);
   assert.throws(() => aplicar(criarFicha({ id: 'a', porta: 'bruto', agora: 1 }), { tipo: 'voltar-pra-edicao' }), /não foi cancelado/);
+});
+
+test('não quero mais este vídeo: sai do Roteiro em qualquer etapa e volta pra mesma, com o que tinha', () => {
+  const video = (etapa, mais = {}) => ({ ...criarFicha({ id: 'a', porta: 'ideia', tema: 'Cobrar', agora: 1 }), etapa, ...mais }), roteiros = [{ angulo: 'passos', roteiro: { titulo: 'x' } }];
+  for (const f of [video('roteiro'), video('roteiro', { revisao: 'mais curto', refazerAngulo: 'passos', roteiros }), video('roteiro', { maisAngulos: true, angulosDe: 'aguardando-gravacao', roteiros }), video('aprovacao-roteiro', { roteiros }), video('aguardando-gravacao', { roteiros }), video('roteiro', { erro: { sala: 'roteiro', mensagem: 'caiu', em: 1 } })]) {
+    assert.equal(podeLargar(f), true); const c = aplicar(f, { tipo: 'cancelou-edicao' }, 2); assert.deepEqual([c.etapa, c.canceladoDe, c.erro, largado(c), textoDaEtapa(c)], ['cancelado', f.etapa, null, true, 'Vídeo cancelado'], f.etapa);
+    const v = aplicar(c, { tipo: 'voltar-pra-edicao' }, 3), { historico, atualizadaEm, ...resto } = v, { historico: h0, atualizadaEm: a0, ...antes } = f; assert.deepEqual(resto, antes, 'nada muda, nem o erro: ela não paga outra tentativa sozinha');
+    assert.ok(!/edição/i.test(historico.slice(h0.length).map(h => h.nota).join())); }
+  const editando = aplicar({ ...video('editando'), bruto: 'b.mp4' }, { tipo: 'cancelou-edicao' }); assert.deepEqual([largado(editando), textoDaEtapa(editando)], [false, 'Edição cancelada']); assert.equal(podeLargar(video('editando')), false);
+  const c = criarCarrossel({ id: 'c', tema: 't' }); assert.equal(podeLargar(c), false); assert.throws(() => aplicar(c, { tipo: 'cancelou-edicao' }), /Este carrossel não está na Edição/);
 });
 
 // ---- the angles ----

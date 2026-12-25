@@ -1,7 +1,7 @@
 // Reads the state every 1.5 s, moves the scene and tells everyone: the column, the open room, Prontos, the preview.
 import { api } from './api.js';
 import { ehCarrossel, salaDaEtapa, textoDaEspera } from '../lib/ficha.mjs';
-import { contarPorSala, fazendoNaEdicao, naHora, salaDoVideo, salasComoEstao } from '../lib/esperando.mjs';
+import { contarPorSala, esperamGravacao, fazendoNaEdicao, naHora, salaDoVideo, salasComoEstao } from '../lib/esperando.mjs';
 import { campoDeArquivo, quemRecebe } from './arquivo.js';
 import { camadaDeCima, cuidarDoFoco } from './camadas.js';
 import { criarPacotes } from './pacote.js';
@@ -11,6 +11,8 @@ import { abrirSala, aoMudarSala, contarSalas, iniciarJanela, mostrarReparo, prec
 import { desenharColuna, iniciarColuna, itensDaColuna } from './coluna.js';
 import { iniciarIdeias, atualizarIdeias, abrirPesquisa, porDecidir } from './ideias.js';
 import { iniciarRoteiro } from './roteiro.js';
+import { acompanharAjustes } from './angulos.js';
+import { roteirosDe } from '../lib/angulos.mjs';
 import { iniciarEdicao, atualizarEdicao, irProEstilo } from './edicao.js';
 import { abrirEstilosDeCarrossel, atualizarEstilosDeCarrossel } from './estilos-de-carrossel.js';
 import { iniciarPosts } from './posts.js';
@@ -28,8 +30,8 @@ import { atualizarCarrossel } from './carrossel.js';
 import { iniciarConferir } from './conferir.js';
 import { iniciarNovoCarrossel, perguntarCarrossel, tempoDoCarrossel } from './novo-carrossel.js';
 import { iniciarPerfilDoTweet } from './perfil-do-tweet.js';
-import { abrirOnboarding } from './onboarding.js';
-import { abrirGuia } from './guia.js';
+import { abrirOnboarding, iniciarOnboarding } from './onboarding.js';
+import { abrirGuia, iniciarGuia } from './guia.js';
 import { iniciarConvite, textoDaPlaca } from './convite.js';
 import { NOMES } from './layout.js';
 import { $, avisar, comAviso, comeco, esc, pintar, temTextoDigitado } from './util.js';
@@ -111,7 +113,8 @@ function avisarHora(e) {
 
 // A video whose export just ended: a notice with the way to watch it. The file alone does not say so, because the engine still checks it.
 let comMp4 = null, comPrevia = null, comSlides = null, pensava = false;
-let olhandoOPost = () => false; // set below, with the rooms
+let olhandoOPost = () => false, olhandoORoteiro = () => false; // set below, with the rooms
+let escrevendo = new Set(); // the videos whose scripts were being written at the last reading, and not only changed
 function avisarProntos(e) {
   const agora = new Map(e.videos.filter(v => v.exportadoEm && v.etapa !== 'exportando').map(v => [v.exportadoEm + v.tema, v]));
   if (comMp4) for (const [chave, v] of agora) if (!comMp4.has(chave)) avisar(`“${comeco(v.tema || 'O vídeo')}” ficou pronto.`, 'Assistir', () => abrirHistorico(v.id));
@@ -124,6 +127,12 @@ function avisarProntos(e) {
   const montados = new Map(e.videos.filter(v => ehCarrossel(v) && v.etapa === 'aprovacao-pacote').map(v => [v.id, v]));
   if (comSlides) for (const [id, v] of montados) if (!comSlides.has(id) && !olhandoOPost(id)) avisar(`“${comeco(v.tema || 'O carrossel')}” está pronto pra você ver.`, 'Ver', () => abrirSala('postagem', { item: id }), id);
   comSlides = new Set(montados.keys());
+  // The scripts to choose from.
+  for (const v of e.videos) if (escrevendo.has(v.id) && v.etapa === 'aprovacao-roteiro' && v.historico.at(-1).nota === 'concluiu' && !olhandoORoteiro(v.id)) {
+    const { length } = roteirosDe(v), nome = `“${comeco(v.tema || v.id)}”`;
+    avisar(length > 1 ? `Os ${length > 2 ? 'três' : 'dois'} roteiros de ${nome} estão prontos.` : `O roteiro de ${nome} está pronto.`, length > 1 ? 'Escolher' : 'Ler', () => abrirSala('roteiro', { item: v.id }), v.id);
+  }
+  escrevendo = new Set(e.videos.filter(v => !ehCarrossel(v) && v.etapa === 'roteiro' && !v.revisao).map(v => v.id));
   // The plan of the month, asked for and left to the boss. Like a room, his window takes what is at the same height out of the way.
   const { pensando, pronta, mes } = e.estrategia;
   if (pensava && pronta && !vendoEstrategia()) avisar(`O plano de ${nomeDoMes(mes)} está pronto pra você ler.`, 'Ler', () => { fecharHistorico(); fecharPrevia(); fecharEstilo(); dispatchEvent(new CustomEvent('abrir-chefe', { detail: { aba: 'estrategia' } })); });
@@ -175,7 +184,7 @@ function placaDoPostForMe(e, sala) {
 // Um arquivo e roteiros esperando gravação: pergunta de qual vídeo é. Vários arquivos viram vídeos novos.
 async function enviarArquivos(arquivos) {
   const lista = [...arquivos];
-  const esperando = (window.ESC.ultimoEstado?.videos || []).filter(v => v.etapa === 'aguardando-gravacao' && !v.trabalhando && !v.erro);
+  const esperando = esperamGravacao(window.ESC.ultimoEstado?.videos || []);
   let destino = null;
   if (lista.length === 1 && esperando.length) { destino = await escolherDestino(lista[0], esperando); if (destino === undefined) return; }
   for (const f of lista) {
@@ -236,8 +245,8 @@ export function iniciarPainel(ESC) {
   aoMudarSala(sala => { if (sala) { fecharHistorico(); fecharPrevia(); fecharEstilo(); } });
   iniciarPerfilDoTweet(); iniciarNovoCarrossel(); iniciarConferir(); iniciarFormularios(); const pesquisa = iniciarIdeias({ verVideo }), roteiro = iniciarRoteiro(); iniciarDuvidas(); iniciarTema(ESC); iniciarPrevia(); iniciarHistorico();
   const posts = iniciarPosts(), dasSalas = [pesquisa, roteiro, iniciarEdicao(), posts, iniciarAnalise()];
-  iniciarColuna(); convite = iniciarConvite(ESC);
-  olhandoOPost = posts.vendo;
+  iniciarOnboarding(); iniciarGuia(); iniciarColuna(); convite = iniciarConvite(ESC);
+  olhandoOPost = posts.vendo; olhandoORoteiro = roteiro.vendo;
   ligarCaminhos({ estiloDeCarrossel: abrirEstilosDeCarrossel, historico: abrirHistorico, video: verVideo, previa: abrirPrevia, estilo: irProEstilo });
   $('#novidade').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
@@ -270,7 +279,7 @@ export function iniciarPainel(ESC) {
   const receber = e => {
     if (mudouDeVersao(e) || servidorAntigo(e)) return;
     const itens = itensDaColuna(e); e.salas = salasComoEstao(e, itens);
-    ESC.ultimoEstado = e;
+    ESC.ultimoEstado = e; acompanharAjustes(e.videos);
     aplicarEstado(ESC, e, pacotes); ESC.aoEstado?.(e); placas(e, itens); convite.desenhar(e, itens);
     $('#novidade').hidden = novidadeVista || !e.inicio?.novidade;
     cuidarDasContas(e); avisarProntos(e); avisarHora(e);

@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { Pesquisador } from '../lib/pesquisador.mjs';
+import { aplicar } from '../lib/ficha.mjs';
 import { BancoDeIdeias } from '../lib/banco-de-ideias.mjs';
 import { FichasStore } from '../lib/fichas-store.mjs';
 import { ExecutionLimiter } from '../lib/execution.mjs';
@@ -59,7 +60,7 @@ test('approving one idea creates one video and leaves the others alone', async t
   assert.deepEqual([f.etapa, f.tema, f.abertura, f.referencia.porQueFuncionou, f.pular.length], ['roteiro', 'A', 'Abre A', 'porque', 0]);
   assert.deepEqual(ideias().map(i => i.status), ['aprovada', 'nova', 'nova']);
   assert.deepEqual([ideias()[1], ideias()[2]], [b, c]);
-  assert.throws(() => p.recusar(a.id), /já virou vídeo/);
+  assert.throws(() => p.recusar(a.id), /já está em produção/);
 });
 
 test('closed between creating the video and marking the idea: approving again finds the same video', async t => {
@@ -215,7 +216,8 @@ test('fechou no meio: o carrossel criado é achado e a ideia volta a apontar pra
   const { p, ideias, banco, store, id } = await comDestinos(t), c = p.aprovar(id, PEDIDO); banco.mudarIdeia(id, { status: 'nova', destinos: { video: null, carrossel: null } }); assert.equal(p.aprovar(id, PEDIDO).id, c.id); assert.equal(store.listar().length, 1); assert.equal(ideias()[0].destinos.carrossel, c.id);
 });
 test('ideia usada num destino não pode ser modificada nem recusada', async t => {
-  const { p, id } = await comDestinos(t); p.aprovar(id, PEDIDO); assert.throws(() => p.modificar(id, 'x'), /já virou carrossel/); assert.throws(() => p.recusar(id), /já virou carrossel/); p.aprovar(id); assert.throws(() => p.recusar(id), /já virou vídeo e carrossel/);
+  const { p, id } = await comDestinos(t); p.aprovar(id, PEDIDO); assert.throws(() => p.modificar(id, 'x'), /já virou carrossel/); assert.throws(() => p.recusar(id), /já virou carrossel/); const v = p.aprovar(id); assert.throws(() => p.recusar(id), /já está em produção/);
+  const mp4 = path.join(p.store.pasta(v.id), 'edit', 'final.mp4'); fs.mkdirSync(path.dirname(mp4), { recursive: true }); fs.writeFileSync(mp4, 'x'); assert.throws(() => p.recusar(id), /já virou vídeo e carrossel/, 'só com o MP4 no disco');
 });
 test('roteiro que deu errado só espera o aluno enquanto dá pra tentar de novo', async t => {
   let quebrar; const { p, ideias, id } = await comDestinos(t, { escrever: () => new Promise((_, no) => { quebrar = () => no(new Error('caiu')); }) }), outra = ideias()[1].id, erros = () => p.resumo().ideiasComErro.pesquisa;
@@ -249,7 +251,7 @@ test('outros ângulos só pra ideia aberta da Pesquisa que já tem roteiro', asy
   const { p, banco, ideias, id } = await comRoteiro(t), [, b, c] = ideias(); assert.throws(() => p.pedirAngulos('nada'), e => e.status === 404); assert.throws(() => p.pedirAngulos(b.id), /Peça o roteiro/);
   p.recusar(c.id); assert.throws(() => p.pedirAngulos(c.id), /Recusadas/);
   const m = banco.guardarModelo({ roteiro: ROT('M') }); p.gerarNoEstilo(m.id, ''); await p.esperarOcioso(); assert.throws(() => p.pedirAngulos(ideias().find(i => i.pastaId === null).id), /ideias da Pesquisa/);
-  p.modificar(id, 'mais curta'); assert.throws(() => p.pedirAngulos(id), /ainda está refazendo/); await p.esperarOcioso(); p.aprovar(b.id); assert.throws(() => p.pedirAngulos(b.id), /já virou vídeo/);
+  p.modificar(id, 'mais curta'); assert.throws(() => p.pedirAngulos(id), /ainda está refazendo/); await p.esperarOcioso(); p.aprovar(b.id); assert.throws(() => p.pedirAngulos(b.id), /já está em produção/);
 });
 test('modificar a ideia limpa os ângulos, e para os que estavam sendo escritos', async t => {
   const { p, ideias, id } = await comRoteiro(t); p.pedirAngulos(id); await p.esperarOcioso(); p.modificar(id, 'mais curta'); await p.esperarOcioso(); assert.deepEqual([ideias()[0].roteiro, ideias()[0].roteiros], [null, []]);
@@ -265,7 +267,11 @@ test('fechada enquanto escrevia os ângulos de uma ideia: ao abrir continua, sem
   assert.deepEqual([um.ideias()[0].trabalho, um.ideias()[0].erro, um.ideias()[0].roteiro], ['angulos', null, ROT('A')]);
   const dois = montar(t, {}, um.dados); dois.p.retomar(); await dois.p.esperarOcioso(); assert.deepEqual([dois.ideias()[0].trabalho, dois.ideias()[0].roteiros.map(r => r.angulo)], [null, [null, 'historia', 'passos']]);
 });
-test('Fazer vídeo enquanto os ângulos são escritos leva o roteiro que a ideia já tem', async t => {
+test('Fazer vídeo enquanto os ângulos são escritos: o vídeo continua o pedido, com o roteiro que a ideia já tem', async t => {
   const { p, ideias, id } = await comRoteiro(t, { angulos: ({ signal }) => pendente(signal) }); p.pedirAngulos(id); await ate(() => p.estado().trabalhando.length === 1);
-  const f = p.aprovar(id); await p.esperarOcioso(); assert.deepEqual([f.etapa, f.roteiro.titulo, ideias()[0].trabalho], ['aprovacao-roteiro', 'A', null]);
+  const f = p.aprovar(id); await p.esperarOcioso(); assert.deepEqual([f.etapa, f.maisAngulos, f.angulosDe, f.roteiro.titulo, ideias()[0].trabalho], ['roteiro', true, 'aprovacao-roteiro', 'A', null]);
+  assert.deepEqual(f.historico.map(h => [h.etapa, h.nota]), [['roteiro', 'mais ângulos']]);
+  // The Roteiro ends it there, or she gives it up, as in any video.
+  const [r] = f.roteiros, tres = [r, ...['passos', 'erro'].map(angulo => ({ angulo, roteiro: { ...r.roteiro, titulo: angulo } }))], g = aplicar(f, { tipo: 'concluiu', dados: { roteiros: tres, roteiro: null } });
+  assert.deepEqual([g.etapa, g.roteiros.length, g.roteiro], ['aprovacao-roteiro', 3, null]); assert.deepEqual([(x => [x.etapa, x.roteiro.titulo])(aplicar(aplicar(f, { tipo: 'falhou', mensagem: 'x' }), { tipo: 'desistiu-dos-angulos' }))], [['aprovacao-roteiro', 'A']]);
 });

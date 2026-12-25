@@ -5,11 +5,12 @@ import { validarPerfil } from '../lib/perfil.mjs';
 import { comoEditarDeNovo } from '../lib/ficha.mjs';
 import { ETAPAS, TELAS, preencher, lerRespostas, mostrarProdutos, editorDePastas, lerPastas } from './perfil-form.js';
 import { abrirSala, antesDeAbrirSala } from './janela.js';
+import { COMECOU_A_ESCREVER } from './angulos.js';
 import { iniciarEstrategia, lerEstrategia } from './estrategia.js';
 import { coresDaSala } from './layout.js';
 import { registrarCamada, aoAbrir, aoFechar, camadaDeCima } from './camadas.js';
 import { cliqueNoFundo, cliqueSemQuerer } from './cliques.js';
-import { $, comeco, esc, avisar, guardarRascunhos, rascunho } from './util.js';
+import { $, comeco, esc, esquecer, avisar, guardarRascunhos, rascunho } from './util.js';
 
 const abrir = (id, quem) => { $(id).classList.add('aberta'); aoAbrir(id.slice(1), quem); };
 const fechar = id => { $(id).classList.remove('aberta'); aoFechar(id.slice(1)); };
@@ -26,6 +27,7 @@ const chefeEspera = () => { const { convite, pronta, erro } = window.ESC.ultimoE
 export const textoDoRoteiro = r => r ? [r.gancho, ...r.desenvolvimento, r.cta].filter(Boolean).join('\n\n') : '';
 
 export function iniciarFormularios() {
+  $('#ideia-tema').value = rascunho('ideia-tema'); guardarRascunhos($('#ideia'));
   $('#tenho-ideia').addEventListener('click', () => { abrir('#ideia'); $('#ideia-tema').focus(); });
   $('#ideia-cancelar').addEventListener('click', () => fechar('#ideia'));
   $('#ideia-form').addEventListener('submit', async e => {
@@ -35,7 +37,11 @@ export function iniciarFormularios() {
     const btn = $('#ideia-enviar'); btn.disabled = true;
     const pular = $('#ideia-pular').checked;
     // Skipping the research makes the video right away; otherwise the idea goes to the Pesquisa, which brings three.
-    try { await (pular ? api.post('/api/ideia', { tema, pularPesquisa: true }) : api.post('/api/pesquisas', { texto: tema })); e.target.reset(); fechar('#ideia'); if (pular) await window.ESC.lerEstado(); else abrirSala('pesquisa', { chave: 'lista' }); }
+    try {
+      const v = await (pular ? api.post('/api/ideia', { tema, pularPesquisa: true }) : api.post('/api/pesquisas', { texto: tema })); esquecer('ideia-tema'); e.target.reset(); fechar('#ideia');
+      if (!pular) return abrirSala('pesquisa', { chave: 'lista' });
+      await window.ESC.lerEstado(); abrirSala('roteiro', { item: v.id }); avisar(COMECOU_A_ESCREVER);
+    }
     catch (err) { alert(err.message); }
     finally { btn.disabled = false; }
   });
@@ -59,7 +65,11 @@ export function iniciarFormularios() {
     // What is missing may be in another part: go there.
     try { validarPerfil(dados); } catch (err) { mostrarBloco(TELAS.find(t => t.campos.includes(err.campo))?.etapa ?? 0); $('#cerebro-erro').textContent = err.message; $(`#cerebro-perguntas [name="${err.campo}"]`)?.focus(); return; }
     btn.disabled = true;
-    try { await api.post('/api/cerebro', dados); fechar('#cerebro'); dispatchEvent(new Event('perfil-salvo')); avisar('Perfil salvo. As salas já usam no próximo trabalho.'); }
+    try {
+      await api.post('/api/cerebro', dados); fechar('#cerebro'); dispatchEvent(new Event('perfil-salvo'));
+      const { atual } = await api.get('/api/estrategia').catch(() => ({})); // the profile is saved already
+      avisar(`Perfil salvo. As salas já usam no próximo trabalho.${atual ? ' A estratégia do mês continua valendo mais que ele.' : ''}`);
+    }
     catch (err) { $('#cerebro-erro').textContent = err.message; }
     finally { btn.disabled = false; }
   });
@@ -208,16 +218,16 @@ async function fazerDaLeitura(e) {
   try { await leituras[naTela].acao.fazer(); fechar('#leitura'); } catch (err) { avisar(err.message); } finally { b.disabled = false; }
 }
 
-// Resolve com o id do vídeo escolhido, null (vídeo novo) ou undefined (cancelou).
+// Resolve com o id do vídeo escolhido, null (vídeo novo) ou undefined (cancelou). `esperando`: esperamGravacao, em lib/esperando.mjs.
 export function escolherDestino(arquivo, esperando) {
   return new Promise(resolve => {
     $('#destino-arquivo').textContent = arquivo.name;
     const lista = $('#destino-lista'); lista.innerHTML = '';
-    const opcao = (texto, valor, forte = false) => {
-      const b = document.createElement('button'); b.type = 'button'; b.textContent = texto; if (forte) b.className = 'forte';
+    const opcao = (texto, valor, { sobre = '', forte = false, espera = false } = {}) => {
+      const b = document.createElement('button'); b.type = 'button'; b.innerHTML = sobre ? `<b>${esc(texto)}</b><small>${esc(sobre)}</small>` : esc(texto); b.disabled = espera; if (forte) b.className = 'forte';
       b.addEventListener('click', () => { fechar('#destino'); resolve(valor); }); lista.append(b);
     };
-    for (const v of esperando) opcao(`Roteiro: ${comeco(v.roteiro?.titulo || v.tema || v.id)}`, v.id, true);
+    for (const v of esperando) opcao(comeco(v.tema || v.id), v.id, v.escrevendo ? { sobre: 'Espere os outros roteiros ficarem prontos', espera: true } : { sobre: v.roteiro ? `Roteiro: ${comeco(v.roteiro.titulo)}` : '', forte: true });
     opcao('É um vídeo novo', null);
     opcao('Cancelar', undefined);
     abrir('#destino');

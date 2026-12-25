@@ -6,7 +6,7 @@ import { api } from './api.js';
 import { botaoDeArquivo, campoDeArquivo } from './arquivo.js';
 import { estiloSaindo, fazendoNaEdicao, itensEsperando, salaDoVideo } from '../lib/esperando.mjs';
 import { textoPorVideo } from '../lib/estimativa.mjs';
-import { ehCarrossel, textoDaEspera } from '../lib/ficha.mjs';
+import { ehCarrossel, largado, textoDaEspera } from '../lib/ficha.mjs';
 import { PASSOS } from '../lib/passos.mjs';
 import { agir } from './acoes.js';
 import { barra, blocoDeErro, comBarra, comecarPor, criarSecao, cuidarDosPlayers, duas, leitura, nadaAberto, pastaDoVideo, pastas, pularPostagem, selo, seloDoTipo, trilha, voltar, grupo, decisao, campo } from './cartoes.js';
@@ -85,16 +85,16 @@ function doCarrossel(v, e) {
 }
 // ---- cancelled: while the room is still stopping there is nothing to click ----
 const cartaoCancelado = v => `<div class="ficha" data-id="${esc(v.id)}"><div class="topo-cartao"><h3>${esc(comeco(v.tema || v.id))}</h3>${seloDoTipo(v)}</div>${trilha(v)}<div class="etapa">${v.trabalhando ? 'Parando…' : v.canceladoDe !== 'aprovacao-pacote' && ehCarrossel(v) ? 'Carrossel cancelado' : esc(textoDaEspera(v))}</div>`
-  + `${v.trabalhando ? '' : `<div class="acoes"><button data-acao="voltar-pra-edicao">${ehCarrossel(v) ? 'Voltar pro carrossel' : 'Voltar pra edição'}</button></div>`}</div>`;
+  + `${v.trabalhando ? '' : `<div class="acoes"><button data-acao="voltar-pra-edicao">${ehCarrossel(v) ? 'Voltar pro carrossel' : largado(v) ? 'Voltar pro roteiro' : 'Voltar pra edição'}</button></div>`}</div>`;
 
 // ---- a video ----
 const proximaSala = v => (v.pular.includes('postagem') ? 'guarda em Prontos' : 'manda pra Postagem');
 function doVideo(s, v, e) {
   const topo = sobre => `<div data-parte="topo">${voltar(v.tema || v.id, sobre)}</div>`, cancelar = cancelarEdicao('Cancelar a edição'), pular = pularPostagem(v);
-  if (v.erro) return `<div data-id="${esc(v.id)}">${topo('Precisa de você')}<div class="ficha">${blocoDeErro(v)}</div>${cancelar}${pular}</div>`;
+  if (v.erro) return `<div data-id="${esc(v.id)}">${topo('Precisa de você')}<div class="ficha">${blocoDeErro(v)}</div>${cancelar}</div>`;
   if (v.trabalhando || TRABALHO.includes(v.etapa)) {
     const depois = v.etapa === 'bruto-recebido' ? 'Já já eu peço pra você escolher o formato e o estilo.' : v.etapa === 'exportando' ? `Quando o vídeo final ficar pronto, a Edição ${proximaSala(v)}.` : 'Eu aviso quando der pra assistir.';
-    return `<div data-id="${esc(v.id)}">${topo(v.trabalhando ? '' : textoDaEspera(v))}${semFazerNada(v, depois, v.estiloUsado ? `<div class="etapa">Estilo: <b>${esc(comeco(v.estiloUsado.nome))}</b></div>` : '')}${cancelar}${pular}</div>`;
+    return `<div data-id="${esc(v.id)}">${topo(v.trabalhando ? '' : textoDaEspera(v))}${semFazerNada(v, depois, v.estiloUsado ? `<div class="etapa">Estilo: <b>${esc(comeco(v.estiloUsado.nome))}</b></div>` : '')}${cancelar}</div>`;
   }
   if (v.etapa === 'escolhas-edicao') {
     const g = galeriaDe(v.id), n = usaveis(g).length, livres = esperandoEscolha(e).length, vazia = g && !g.cartoes.length;

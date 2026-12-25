@@ -2,7 +2,7 @@
 // at a time, arrows and all the numbers on top. Each room says what its folders and cards are. Also what a video, or a script, shows
 // the same way wherever it is.
 import { $, comeco, esc, dois, oMesmo, pintar, quemE, guardarRascunhos, avisar } from './util.js';
-import { ETAPAS, ehCarrossel, podeDescartar, podeDesfazer, podeVoltarPraAprovacao, salaDaEtapa, textoDaEspera } from '../lib/ficha.mjs';
+import { ETAPAS, ehCarrossel, podeDescartar, podeDesfazer, podeLargar, podeVoltarPraAprovacao, salaDaEtapa, textoDaEspera } from '../lib/ficha.mjs';
 import { salaDoVideo } from '../lib/esperando.mjs';
 import { roteirosDe, textoDosAngulos } from '../lib/angulos.mjs';
 import { NOMES, ORDEM } from './layout.js';
@@ -55,7 +55,7 @@ export function cuidarDosPlayers(s, dica = '') {
 }
 
 // ---- a script, to be read whole ----
-export const folha = r => `<article class="folha"><h3>${esc(r.titulo)}</h3><h4>Gancho</h4><p>${paragrafos(r.gancho)}</p><h4>Desenvolvimento</h4><ol>${r.desenvolvimento.map(b => `<li>${paragrafos(b)}</li>`).join('')}</ol>${r.cta ? `<h4>Chamada</h4><p>${paragrafos(r.cta)}</p>` : ''}</article>`;
+export const folha = r => `<article class="folha"><h3>${esc(r.titulo)}</h3><h4>Gancho <small>a primeira frase</small></h4><p>${paragrafos(r.gancho)}</p><h4>Desenvolvimento</h4><ol>${r.desenvolvimento.map(b => `<li>${paragrafos(b)}</li>`).join('')}</ol>${r.cta ? `<h4>Chamada</h4><p>${paragrafos(r.cta)}</p>` : ''}</article>`;
 // The script on one side and what to do with it on the other.
 export const leitura = (texto, decidir) => `<div class="leitura-lados"><div class="lado-do-texto">${texto}</div><aside class="decidir">${decidir}</aside></div>`;
 
@@ -79,9 +79,11 @@ export const trabalho = v => `<div class="trabalho">${esc(situacaoDe(v))}…</di
 const podeFicarComOQueTinha = v => v.etapa === 'roteiro' && (!!v.maisAngulos || (!!v.revisao && roteirosDe(v).length > 0));
 // What went wrong and every way out of it. (A carousel in the Edição has "Cancelar este carrossel" right below.)
 export const blocoDeErro = v => `<div class="erro">${esc(v.erro.mensagem)}</div><div class="acoes"><button class="forte" data-acao="tentar">Tentar de novo</button>${podeDesfazer(v) ? '<button data-acao="desfazer-carrossel">Desfazer</button>' : ''}${podeFicarComOQueTinha(v) ? '<button data-acao="desistir-dos-angulos">Ficar com o que eu tinha</button>' : ''}${v.etapa === 'publicando' && podeVoltarPraAprovacao(v.publicacao) ? '<button data-acao="voltar-pra-aprovacao">Voltar pra aprovação</button>' : ''}${podeDescartar(v) && salaDaEtapa(v.etapa) !== 'edicao' ? '<button data-acao="descartar-carrossel">Descartar</button>' : ''}${v.erro.sala === 'pesquisa' ? '<button data-acao="pular-pesquisa">Seguir sem pesquisa</button>' : ''}</div>`;
-// For any video that has not got to the Postagem yet.
-export const pularPostagem = v => (!ehCarrossel(v) && ORDEM.indexOf(salaDaEtapa(v.etapa)) < ORDEM.indexOf('postagem') && ETAPAS[v.etapa].tipo !== 'fim' && !v.pular.includes('postagem')
+// For any video that has not got to the Postagem yet, where there is something to decide: not while a room works on it, nor under what went wrong.
+export const pularPostagem = v => (!ehCarrossel(v) && ORDEM.indexOf(salaDaEtapa(v.etapa)) < ORDEM.indexOf('postagem') && ETAPAS[v.etapa].tipo === 'espera' && !v.erro && !v.trabalhando && !v.pular.includes('postagem')
   ? '<div class="acoes"><button data-acao="pular-postagem">Pular postagem (eu mesmo posto)</button></div>' : '');
+// A video in the hands of the Roteiro, whatever it is doing with it. It goes to Cancelados and comes back to the same step.
+export const naoQueroMais = v => (podeLargar(v) ? '<button class="link nao-quero" data-acao="nao-quero-mais">Não quero mais este vídeo</button>' : '');
 // The folder of a video on the list of its room.
 export const pastaDoVideo = (v, espera = false) => ({ id: v.id, nome: v.tema || v.id, espera, sobre: ehCarrossel(v) ? 'Carrossel' : '', etapa: v.erro ? 'Precisa de você' : situacaoDe(v) });
 // The video on the screen went on to another room by itself: say where, with the way there.
