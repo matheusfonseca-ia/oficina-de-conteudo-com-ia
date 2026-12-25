@@ -138,6 +138,23 @@ test('Agendar começa no dia marcado, se ele ainda vier; senão, na sugestão', 
   } finally { delete globalThis.document; }
 });
 
+test('Agendar: a hora digitada vale até a pessoa marcar outro dia no calendário ou aprovar', async () => {
+  const { cuidarDasContas, mudouPublicar, pintarPublicar } = await import('../src/publicar.js'), campo = { value: '', dataset: { campo: 'quando' } }, bloco = { querySelectorAll: () => [], querySelector: s => (s.includes('data-campo="quando"') ? campo : null) }, el = { querySelector: s => (s === '.publicar' ? bloco : null) };
+  const v = (dataPlanejada, etapa = 'aprovacao-pacote') => ({ id: 'digitado', etapa, dataPlanejada, postagem: { horario: em(2099, 1, 1, 18) } }), digitar = (valor, x) => { campo.value = valor; mudouPublicar(campo, el, x); }, pintar = x => { pintarPublicar(el, x); return campo.value; };
+  globalThis.document = { activeElement: null };
+  try {
+    digitar('2099-02-02T10:00', v(null)); assert.equal(pintar(v(null)), '2099-02-02T10:00'); assert.equal(pintar(v(undefined)), '2099-02-02T10:00', 'ficha de antes, sem o campo');
+    document.activeElement = campo; assert.equal(pintar(v(em(2099, 3, 3, 9))), '2099-03-03T09:00', 'mesmo com o cursor no campo'); document.activeElement = null; assert.equal(pintar(v(null)), '2099-01-01T18:00', 'e não volta depois');
+    digitar('2099-02-02T10:00', v(em(2099, 3, 3, 9))); assert.equal(pintar(v(em(2099, 3, 3, 9))), '2099-02-02T10:00', 'digitada depois de marcar, vale');
+    cuidarDasContas({ conexoes: {}, videos: [v(em(2099, 3, 3, 9), 'agendado')] }); assert.equal(pintar(v(em(2099, 3, 3, 9))), '2099-03-03T09:00', 'aprovou: a próxima vez começa do dia marcado');
+  } finally { delete globalThis.document; }
+});
+
+test('redes com datas diferentes: cada uma diz a sua, e a que ninguém sabe também', async () => {
+  const { redesDaPublicacao } = await import('../src/publicar.js'), html = redesDaPublicacao({ publicacao: publicacao(em(2099, 1, 5), { a: conta('esperando', { quando: em(2099, 1, 5, 9) }), b: conta('esperando', { quando: null }), c: conta('esperando') }) });
+  assert.match(html, /esperando sair em [^<]*05\/01[^<]*09:00</); assert.match(html, /esperando sair, data por confirmar</); assert.match(html, /esperando sair</);
+});
+
 test('o calendário não importa nada do node: a página usa o mesmo arquivo', () => {
   assert.doesNotMatch(fs.readFileSync(path.join(import.meta.dirname, '..', 'lib', 'calendario.mjs'), 'utf8'), /['"]node:|toISOString\(\)\.slice/);
 });

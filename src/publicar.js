@@ -1,7 +1,7 @@
 // Publishing through Post for Me, on the page: where to post, when, what is scheduled and the links of what is live.
 import { api } from './api.js';
 import { motivoDaRede } from '../lib/carrossel.mjs';
-import { ehCarrossel, podeCancelar } from '../lib/ficha.mjs';
+import { ehCarrossel, jaSaiu, podeCancelar } from '../lib/ficha.mjs';
 import { esc, urlSegura, horaTexto } from './util.js';
 
 // Same names as lib/publicar.mjs (that file imports node:fs, so the page cannot bundle it).
@@ -23,13 +23,17 @@ function paraCampo(iso) {
 
 // Per ficha, in the page only: the student accounts (loaded once per post waiting for approval) and what is ticked / picked.
 const contasPFM = new Map(); // id → { carregando } | { contas, redes } | { erro }
-const escolhas = new Map(); // id → { marcadas: Set|null (null = the networks ticked last time), quando: 'agora'|'agendar', horario, editado }
+const escolhas = new Map(); // id → { marcadas: Set|null (null = the networks ticked last time), quando: 'agora'|'agendar', horario, editado, contra }: `contra` is the day planned when the time was typed
 let aoCarregar = () => {};
 export const quandoCarregarContas = f => { aoCarregar = f; };
-const escolhaDe = id => { let e = escolhas.get(id); if (!e) { e = { marcadas: null, quando: 'agora', horario: '', editado: false }; escolhas.set(id, e); } return e; };
+const escolhaDe = id => { let e = escolhas.get(id); if (!e) { e = { marcadas: null, quando: 'agora', horario: '', editado: false, contra: null }; escolhas.set(id, e); } return e; };
 const marcadasDe = (id, info) => escolhaDe(id).marcadas || new Set((info?.redes || []).filter(r => (info.contas || []).some(c => c.id === r)));
-// Every reading of the state: loads the accounts of who got to the approval and forgets the ones of who left it.
+const esquecerHora = e => Object.assign(e, { horario: '', editado: false });
+const APROVADO = ['pronto-pra-postar', 'publicando', 'agendado'];
+// Every reading of the state: loads the accounts of who got to the approval and forgets the ones of who left it. The time typed for a post served
+// for that approval: back here, it starts again from the day planned.
 export function cuidarDasContas(estado) {
+  for (const v of estado.videos) if (escolhas.has(v.id) && (APROVADO.includes(v.etapa) || jaSaiu(v))) esquecerHora(escolhas.get(v.id));
   const pfm = !!estado.conexoes?.postForMe;
   for (const id of [...contasPFM.keys()]) if (!pfm || estado.videos.find(x => x.id === id)?.etapa !== 'aprovacao-pacote') contasPFM.delete(id);
   if (pfm) for (const v of estado.videos) if (v.etapa === 'aprovacao-pacote' && !v.erro && !v.trabalhando && !contasPFM.has(v.id)) {
@@ -82,7 +86,9 @@ export function pintarPublicar(el, v) {
   const campo = bloco.querySelector('input[data-campo="quando"]');
   if (campo) {
     campo.hidden = e.quando !== 'agendar';
-    if (document.activeElement !== campo) campo.value = e.editado ? e.horario : paraCampo(noFuturo(v.dataPlanejada) ? v.dataPlanejada : v.postagem?.horario); // the day chosen on the calendar, while it is still to come
+    // Another day chosen on the calendar after the time was typed: the typed one is gone, even with the cursor there.
+    const velha = e.editado && e.contra !== (v.dataPlanejada ?? null); if (velha) esquecerHora(e);
+    if (velha || document.activeElement !== campo) campo.value = e.editado ? e.horario : paraCampo(noFuturo(v.dataPlanejada) ? v.dataPlanejada : v.postagem?.horario); // the day chosen on the calendar, while it is still to come
   }
   const btn = el.querySelector('button[data-acao="publicar"]'), falta = btn && oQueFalta(el, v);
   if (btn) btn.textContent = falta?.dataset.conta ? 'Escolher onde postar' : falta ? 'Escolher dia e hora' : e.quando === 'agendar' ? 'Agendar' : 'Publicar';
@@ -92,7 +98,7 @@ export function mudouPublicar(campo, el, v) {
   const escolha = escolhaDe(v.id);
   if (campo.dataset.conta) escolha.marcadas = new Set([...el.querySelectorAll('.publicar input[data-conta]:checked')].map(i => i.dataset.conta));
   else if (campo.dataset.quando) escolha.quando = campo.dataset.quando;
-  else if (campo.dataset.campo === 'quando') { escolha.horario = campo.value; escolha.editado = true; }
+  else if (campo.dataset.campo === 'quando') { Object.assign(escolha, { horario: campo.value, editado: true, contra: v.dataPlanejada ?? null }); }
   pintarPublicar(el, v);
 }
 // What goes with the approval: { contas, quando }. Throws saying what is missing.
@@ -119,7 +125,7 @@ export function redesDaPublicacao(v) {
     if (c.status === 'manual') return `<li>${esc(nome)} · você postou na mão</li>`;
     if (c.status === 'falhou') return `<li>${esc(nome)} · não deu certo<div class="erro">${esc(c.erro || 'O Post for Me não conseguiu postar.')}</div>
       <div class="acoes"><button data-acao="tentar-rede" data-conta="${esc(id)}">Tentar de novo</button><button data-acao="postar-na-mao" data-conta="${esc(id)}">Postar na mão</button></div></li>`;
-    return `<li>${esc(nome)} · esperando sair</li>`;
+    return `<li>${esc(nome)} · esperando sair${c.quando === undefined ? '' : c.quando ? ` em ${esc(horaTexto(c.quando))}` : ', data por confirmar'}</li>`; // `quando`: only while the networks have different dates (lib/remarcar.mjs)
   });
   return itens.length ? `<ul class="redes-agendadas">${itens.join('')}</ul>` : '';
 }

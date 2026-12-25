@@ -270,6 +270,11 @@ test('Fazer vídeo enquanto os ângulos são escritos leva o roteiro que a ideia
   const f = p.aprovar(id); await p.esperarOcioso(); assert.deepEqual([f.etapa, f.roteiro.titulo, ideias()[0].trabalho], ['aprovacao-roteiro', 'A', null]);
 });
 
+test('ideia que já virou conteúdo, pedida pra um dia: ganha a data se não tem; se tem, fica a dela', async t => {
+  const { p, ideias, store } = await comIdeias(t), [a, b] = ideias(), dia = n => new Date(Date.now() + n * 86_400_000).toISOString(), f = p.aprovar(a.id); assert.equal(f.dataPlanejada, null);
+  assert.deepEqual([p.aprovar(a.id, { dataPlanejada: dia(3) }).id, store.listar().length], [f.id, 1]); const com = store.carregar(f.id).dataPlanejada; assert.ok(com); p.aprovar(a.id, { dataPlanejada: dia(5) }); p.aprovar(a.id); assert.equal(store.carregar(f.id).dataPlanejada, com);
+  const g = p.aprovar(b.id); store.salvar({ ...store.carregar(g.id), etapa: 'concluido' }); assert.equal(p.aprovar(b.id, { dataPlanejada: dia(3) }).dataPlanejada, null, 'o que já saiu fica como está');
+});
 test('ideia aprovada pra um dia: a data vai pro vídeo ou pro carrossel; inválida não cria nada', async t => {
   const { p, ideias, store } = await comIdeias(t), [a, b, c] = ideias(), em = new Date(Date.now() + 3 * 86_400_000).toISOString(), pedidos = [];
   assert.throws(() => p.aprovar(a.id, { dataPlanejada: 'amanhã' }), e => e.status === 400 && /dia e a hora/.test(e.message)); assert.equal(store.listar().length, 0); assert.equal(ideias()[0].status, 'nova');

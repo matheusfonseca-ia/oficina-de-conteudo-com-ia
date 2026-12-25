@@ -1,7 +1,7 @@
 // Reads the state every 1.5 s, moves the scene and tells everyone: the column, the open room, Prontos, the preview.
 import { api } from './api.js';
 import { ehCarrossel, salaDaEtapa, textoDaEspera } from '../lib/ficha.mjs';
-import { contarPorSala, fazendoNaEdicao, naHora, salaDoVideo, salasComoEstao } from '../lib/esperando.mjs';
+import { contarPorSala, fazendoNaEdicao, horaDePostar, naHora, salaDoVideo, salasComoEstao } from '../lib/esperando.mjs';
 import { campoDeArquivo, quemRecebe } from './arquivo.js';
 import { camadaDeCima, cuidarDoFoco } from './camadas.js';
 import { criarPacotes } from './pacote.js';
@@ -99,11 +99,11 @@ function imprimir(papel) {
   requestAnimationFrame(passo);
 }
 
-const notificados = new Set();
-// "Hora de postar": the notice of the system, once for each time that comes (moved to another day, it is told again).
+const notificados = new Set(); // "id|date"
+// "Hora de postar": the notice of the system, once for each post and date (moved to another day, it is told again).
 function avisarHora(e) {
-  for (const v of e.videos) if (!naHora(v)) notificados.delete(v.id); else if (!notificados.has(v.id)) {
-    notificados.add(v.id); if (window.Notification?.permission === 'granted') new Notification('Hora de postar', { body: comeco(v.tema || v.id) });
+  for (const v of e.videos) if (naHora(v) && !notificados.has(`${v.id}|${horaDePostar(v)}`)) {
+    notificados.add(`${v.id}|${horaDePostar(v)}`); if (window.Notification?.permission === 'granted') new Notification('Hora de postar', { body: comeco(v.tema || v.id) });
   }
 }
 

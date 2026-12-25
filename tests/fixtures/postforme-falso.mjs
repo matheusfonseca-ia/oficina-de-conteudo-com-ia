@@ -8,6 +8,7 @@
 // real one does. GET of one post brings `social_accounts` as objects; PUT replaces the whole body (what does not come is lost).
 // `falso.defeito = ({ metodo, caminho, corpo }) => ...` breaks a request: 'cai' (nothing is done and there is no answer), 'faz-e-cai' (it is done and the
 // answer is lost), { status, corpo } (that answer, and nothing is done); undefined = works.
+// `falso.vivos()`: the posts that exist now ({ id, status, ...body }), without the deleted ones.
 // `falso.mudarPost(id, campos)`: what happened to a post over there, by itself or on the panel (`status`, `scheduled_at`).
 // DELETE of an unknown or already deleted post id answers 404. `posts` holds the body of every POST /v1/social-posts (post n is "sp_<n>").
 import http from 'node:http';
@@ -34,7 +35,7 @@ export async function iniciarPostForMeFalso({ modo = 'ok' } = {}) {
   const statusDe = (id, dados) => situacao.get(id) ?? (dados.scheduled_at ? 'scheduled' : 'processing');
   const inteiro = (id, dados) => ({ external_id: null, platform_configurations: null, account_configurations: [], ...dados, id, status: statusDe(id, dados), scheduled_at: dados.scheduled_at ?? null,
     social_accounts: (dados.social_accounts || []).map(c => { const { platform = 'x', username = '' } = CONTAS.find(x => x.id === c) || {}; return { id: c, platform, username, status: 'connected' }; }), created_at: '2026-01-01T00:00:00.000Z', updated_at: '2026-01-01T00:00:00.000Z' });
-  const falso = { chamadas, posts, publicadosNaHora, defeito: null, mudarPost(id, { status, ...campos }) { Object.assign(posts[posts.findIndex((_, i) => idDoPost(i) === id)], campos); if (status) situacao.set(id, status); } };
+  const falso = { chamadas, posts, publicadosNaHora, defeito: null, vivos: () => posts.map((dados, i) => ({ ...dados, id: idDoPost(i), status: statusDe(idDoPost(i), dados) })).filter(p => !apagados.has(p.id)), mudarPost(id, { status, ...campos }) { Object.assign(posts[posts.findIndex((_, i) => idDoPost(i) === id)], campos); if (status) situacao.set(id, status); } };
   const server = http.createServer((req, res) => {
     let corpo = '';
     req.on('data', c => { corpo += c; });

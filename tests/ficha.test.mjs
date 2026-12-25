@@ -631,8 +631,8 @@ test('mudou-data: agendado, publicando e o que já saiu', () => {
 });
 
 test('remarcou: a data que o serviço confirmou, só no agendado', () => {
-  const f = aplicar(agendadoPra(FUTURO), { tipo: 'remarcou', em: PLANO, conferir: true }, AGORA); assert.equal(f.etapa, 'agendado'); assert.equal(f.publicacao.pedido.quando, PLANO); assert.equal(f.publicacao.conferirData, true);
-  const g = aplicar(f, { tipo: 'remarcou', em: PLANO, conferir: false }, AGORA); assert.equal('conferirData' in g.publicacao, false); assert.equal(g.historico.length, f.historico.length);
+  const f = aplicar(agendadoPra(FUTURO), { tipo: 'remarcou', em: PLANO, conferir: AGORA }, AGORA); assert.equal(f.etapa, 'agendado'); assert.equal(f.publicacao.pedido.quando, PLANO); assert.equal(f.publicacao.conferirData, AGORA);
+  const g = aplicar(f, { tipo: 'remarcou', em: PLANO, conferir: null }, AGORA); assert.equal('conferirData' in g.publicacao, false); assert.equal(g.historico.length, f.historico.length);
   assert.throws(() => aplicar(noPacote(), { tipo: 'remarcou', em: PLANO }, AGORA), /não está agendado/);
 });
 

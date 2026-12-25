@@ -271,7 +271,7 @@ test('cancelar aceita um signal: tempo esgotado vira SEM_CONEXAO e parada própr
 
 // ---------- remarcar: PUT sem scheduled_at publica na hora ----------
 const daqui = min => new Date(Date.now() + min * 60_000).toISOString(), DIA = 24 * 60, putsDe = pfm => pfm.chamadas.filter(c => c.metodo === 'PUT');
-const CORPO = quando => ({ caption: 'Legenda\n\n#ia', social_accounts: ['spc_tt', 'spc_yt'], media: [{ url: 'http://x/media/1' }], scheduled_at: quando, external_id: 'f1:1', platform_configurations: { tiktok: { is_draft: true, auto_add_music: true, title: 'T' }, youtube: { title: 'T', localizations: {}, privacy_status: 'public' } } });
+const REDES = { spc_tt: 'tiktok', spc_yt: 'youtube' }, CORPO = quando => ({ caption: 'Legenda\n\n#ia', social_accounts: ['spc_tt', 'spc_yt'], media: [{ url: 'http://x/media/1' }], scheduled_at: quando, external_id: 'f1:1', platform_configurations: { tiktok: { is_draft: true, auto_add_music: true, title: 'T' }, youtube: { title: 'T', localizations: {}, privacy_status: 'public' } } });
 async function agendado(t, quando = daqui(DIA)) { const s = await cenario(t), c = s.cliente(); await c.criarPost(CORPO(quando)); return { ...s, c, quando }; }
 
 test('o falso publica na hora o PUT sem scheduled_at, como o de verdade', async t => {
@@ -292,7 +292,7 @@ test('remarcar aceita as contas como texto ou como objeto e leva o resto como ve
   for (const contas of [['spc_tt', 'spc_yt'], [{ id: 'spc_tt' }, 'spc_yt']]) {
     let post = { ...CORPO(daqui(DIA)), id: 'sp_1', status: 'scheduled', social_accounts: contas, isDraft: false, account_configurations: [{ social_account_id: 'spc_tt', configuration: { title: 'x' } }] }; const mandados = [];
     const c = criarPostForMe({ chave: 'k', base: 'http://x', fetch: async (url, { method, body }) => { if (method === 'PUT') { mandados.push(JSON.parse(body)); post = { ...post, scheduled_at: mandados[0].scheduled_at.replace('.000Z', '+00:00') }; } return respostaJson(200, post); } });
-    const novo = new Date(Math.floor(Date.now() / 1000) * 1000 + 9e8).toISOString(); await c.remarcar('sp_1', novo);
+    const novo = new Date(Math.floor(Date.now() / 1000) * 1000 + 9e8).toISOString(); await assert.rejects(c.remarcar('sp_1', novo), /inteiro/, 'sem saber que rede é cada conta, não manda'); assert.equal(mandados.length, 0); await c.remarcar('sp_1', novo, undefined, REDES);
     assert.deepEqual([mandados[0].social_accounts, mandados[0].isDraft, mandados[0].account_configurations[0].configuration.title, mandados[0].scheduled_at], [['spc_tt', 'spc_yt'], false, 'x', novo]);
   }
 });
@@ -301,8 +301,22 @@ test('remarcar não manda nada quando não dá pra montar o post inteiro', async
   const bom = { ...CORPO(daqui(DIA)), id: 'sp_1', status: 'scheduled' }, sem = campo => { const p = { ...bom }; delete p[campo]; return p; };
   for (const post of [sem('caption'), sem('social_accounts'), { ...bom, social_accounts: [] }, { ...bom, social_accounts: [{ platform: 'x' }] }, sem('media'), { ...bom, media: [] }, sem('platform_configurations'), sem('external_id'), null]) {
     const metodos = [], c = criarPostForMe({ chave: 'k', base: 'http://x', fetch: async (url, { method }) => { metodos.push(method); return respostaJson(200, post); } });
-    await assert.rejects(c.remarcar('sp_1', daqui(5 * DIA)), { code: 'RECUSADO' }, JSON.stringify(post)); assert.deepEqual(metodos, ['GET']);
+    await assert.rejects(c.remarcar('sp_1', daqui(5 * DIA), undefined, REDES), /inteiro/, JSON.stringify(post)); assert.deepEqual(metodos, ['GET']);
   }
+});
+
+test('remarcar recusa a rede que a Oficina configura e voltou sem a configuração, e o TikTok que não é rascunho', async () => {
+  const conta = platform => ({ id: `c_${platform}`, platform }), tentar = async (redes, cfg) => {
+    const metodos = []; let post = { ...CORPO(daqui(DIA)), id: 'sp_1', status: 'scheduled', social_accounts: redes.map(conta), platform_configurations: cfg };
+    const c = criarPostForMe({ chave: 'k', base: 'http://x', fetch: async (url, { method, body }) => { metodos.push(method); if (method === 'PUT') post = { ...post, scheduled_at: JSON.parse(body).scheduled_at }; return respostaJson(200, post); } });
+    try { await c.remarcar('sp_1', daqui(5 * DIA)); } catch (e) { assert.match(e.message, /^Não consegui ler esse post inteiro/); } return metodos.includes('PUT');
+  };
+  for (const rede of ['tiktok', 'tiktok_business', 'youtube', 'instagram', 'facebook']) {
+    const bom = rede.startsWith('tiktok') ? { is_draft: true } : { title: 'T' }; assert.equal(await tentar([rede], { [rede]: bom }), true, rede);
+    for (const cfg of [null, {}, { [rede]: null }, { [rede]: {} }, { outra: bom }]) assert.equal(await tentar([rede], cfg), false, `${rede} ${JSON.stringify(cfg)}`);
+  }
+  for (const rede of ['tiktok', 'tiktok_business']) for (const cfg of [{ title: 'T' }, { is_draft: false }, { is_draft: 'true' }]) assert.equal(await tentar([rede], { [rede]: cfg }), false);
+  assert.equal(await tentar(['youtube', 'tiktok'], { youtube: { title: 'T' } }), false, 'uma das duas'); assert.equal(await tentar(['x'], null), true, 'o X não leva configuração'); assert.equal(await tentar([undefined], {}), false);
 });
 
 test('remarcar recusa o que já saiu, o que está saindo e a menos de 2 minutos, nas duas pontas', async t => {
@@ -317,7 +331,7 @@ test('remarcar recusa o que já saiu, o que está saindo e a menos de 2 minutos,
 test('a folga é conferida de novo depois de ler o post, que pode demorar', async () => {
   let agora = Date.parse('2027-01-01T12:00:00Z'); const metodos = [], novo = '2027-01-01T12:03:00.000Z';
   const c = criarPostForMe({ chave: 'k', base: 'http://x', agora: () => agora, fetch: async (url, { method }) => { metodos.push(method); agora += 90_000; return respostaJson(200, { ...CORPO('2027-01-05T12:00:00Z'), status: 'scheduled' }); } });
-  await assert.rejects(c.remarcar('sp_1', novo), /daqui pra frente/); assert.deepEqual(metodos, ['GET']);
+  await assert.rejects(c.remarcar('sp_1', novo, undefined, REDES), /daqui pra frente/); assert.deepEqual(metodos, ['GET']);
 });
 
 test('remarcar com a resposta perdida: o serviço mudou, e a releitura diz que deu certo', async t => {
@@ -338,13 +352,13 @@ test('remarcar sem resposta e sem conseguir reler diz que não sabe; recusa clar
 test('remarcar: o serviço disse que sim e a releitura caiu, vale o que ele disse; disse que sim e não mudou, não vale', async t => {
   const { pfm, c } = await agendado(t), novo = daqui(5 * DIA); let mudou = false; pfm.defeito = ({ metodo }) => { if (metodo === 'PUT') { mudou = true; return undefined; } return mudou ? 'cai' : undefined; };
   await c.remarcar('sp_1', novo); assert.equal(pfm.posts[0].scheduled_at, novo);
-  const surdo = criarPostForMe({ chave: 'k', base: 'http://x', fetch: async () => respostaJson(200, { ...CORPO(daqui(DIA)), status: 'scheduled' }) }); await assert.rejects(surdo.remarcar('sp_1', novo), e => e.incerto === true);
+  const surdo = criarPostForMe({ chave: 'k', base: 'http://x', fetch: async () => respostaJson(200, { ...CORPO(daqui(DIA)), status: 'scheduled' }) }); await assert.rejects(surdo.remarcar('sp_1', novo, undefined, REDES), e => e.incerto === true);
 });
 
 test('remarcar com o serviço mudo: cada chamada tem o seu tempo, e a releitura não nasce vencida', async () => {
   let post = { ...CORPO(daqui(DIA)), status: 'scheduled' }; const novo = daqui(5 * DIA);
   const c = criarPostForMe({ chave: 'k', base: 'http://x', tempoChamadaMs: 30, fetch: async (url, { method, body, signal }) => { signal.throwIfAborted(); if (method !== 'PUT') return respostaJson(200, post); post = { ...post, scheduled_at: JSON.parse(body).scheduled_at }; return new Promise((_, no) => signal.addEventListener('abort', () => no(signal.reason))); } });
-  await c.remarcar('sp_1', novo); assert.equal(post.scheduled_at, novo);
+  await c.remarcar('sp_1', novo, undefined, REDES); assert.equal(post.scheduled_at, novo);
 });
 
 test('dataDoPost: a data que o serviço tem; null pra post apagado ou sem data', async t => {
