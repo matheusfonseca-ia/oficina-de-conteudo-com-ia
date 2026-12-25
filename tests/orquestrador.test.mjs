@@ -1,3 +1,4 @@
+import { paginasFalsas } from './fixtures/paginas.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -18,7 +19,7 @@ function montar(runners, config = {}, extra = {}) {
   const dados = fs.mkdtempSync(path.join(os.tmpdir(), 'esc-orq-'));
   const store = new FichasStore(dados); store.garantirPastas();
   const nova = (id, etapa = 'bruto-recebido') => { fs.mkdirSync(store.pasta(id)); return store.salvar({ ...criarFicha({ id, porta: 'bruto', bruto: 'bruto.mp4', pular: PULAR, agora: 1 }), etapa }); };
-  const o = new Orquestrador({ store, config, cerebroDir: store.cerebroDir, runners, ...extra });
+  const o = new Orquestrador({ store, config, cerebroDir: store.cerebroDir, runners: { baixarPagina: paginasFalsas(), ...runners }, ...extra });
   return { store, o, nova };
 }
 

@@ -1,3 +1,4 @@
+import { paginasFalsas } from './fixtures/paginas.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -21,7 +22,7 @@ const PAINEL = path.resolve('tests/fixtures/painel-falso.mjs');
 async function subir(t, { runners, relogio = false, env = {} } = {}) {
   const dados = fs.mkdtempSync(path.join(os.tmpdir(), 'esc-srv-'));
   const config = loadConfig({ OFC_DATA: dados, PORT: '0', OFC_CLAUDE_COMMAND: process.execPath, OFC_CLAUDE_PREFIX_ARGS: JSON.stringify([FAKE]), OFC_SKILLS: path.join(dados, 'skills'), OFC_MAQUINA: path.join(dados, 'maquina'), ...env });
-  const app = criarServidor({ config, checagem: () => ({ ok: true, mensagem: null, itens: [] }), painelScript: PAINEL, intervaloCaixa: 0, runners, relogio });
+  const app = criarServidor({ config, checagem: () => ({ ok: true, mensagem: null, itens: [] }), painelScript: PAINEL, intervaloCaixa: 0, runners: { baixarPagina: paginasFalsas(), ...runners }, relogio });
   await new Promise(r => app.server.listen(0, '127.0.0.1', r));
   app.iniciar();
   const base = `http://127.0.0.1:${app.server.address().port}`;

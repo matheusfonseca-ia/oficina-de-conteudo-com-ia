@@ -14,6 +14,8 @@
 //   node scripts/aceite-carrossel.mjs --pasta ~/aceite-0.9.0-texto --tweets --so-texto   only the texts, cheap: the Tweets above and two more themes per person, stopped as soon as the
 //                                                                                    slides are written and checked in the pages. No image, assembling nor caption. To read:
 //                                                                                    prontos/<person>/<n>-<kind>/texto.md. Keep this folder for the texts: a run with images refuses it
+//   node scripts/aceite-carrossel.mjs --pasta ~/aceite-0.9.0-novos --tweets --so-texto --temas-novos   the same, only with the four new themes of each person (12 in all), which are
+//                                                                                    not the ones the requests were tuned with. --temas-novos 3, or 2: the ones of the rounds before
 // Together with any of them:
 //   --so nutricionista,plantas   only these people (--referencia and --trocas go to the first one when their owner is not here; --video only has plantas)
 //   --teto-dolares 20            asks for nothing new (nor tries again) once the calls in --pasta, the ones of earlier runs included, add up to that at list price.
@@ -27,6 +29,7 @@
 // the text the other agents get (`promptEdicao`: read this SKILL.md and follow it) and takes the Skill tool away, the other way to the installed one.
 // The student's data is not touched: OFC_DATA and OFC_MAQUINA are inside --pasta (drawing a carousel style does not need the Python of the Máquina).
 // The one thing written outside is what Claude Code itself keeps of its conversations.
+import { paginaDoJornal } from '../tests/fixtures/paginas.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -84,6 +87,7 @@ async function aceite() {
   if (tem('--video') && !so.includes('plantas')) desistir('O vídeo pronto é o da plantas: tire o --so ou ponha ela nele.');
   // Only the texts of the Tweets. A folder of texts would have all of them assembled by the next run, whatever its ceiling: it is refused.
   const soTexto = tem('--so-texto'); if (soTexto && (!tem('--tweets') || ['--video', '--referencia', '--trocas', '--so-estilos', '--refazer-legendas'].some(tem))) desistir('O --so-texto é só dos Tweets: use com --tweets, e sem --video, --referencia, --trocas, --so-estilos nem --refazer-legendas.');
+  const temasNovos = tem('--temas-novos'), lista = opcao('--temas-novos') || '4'; if (temasNovos && !soTexto) desistir('O --temas-novos é da rodada só de texto: use com --tweets --so-texto.'); if (!['2', '3', '4'].includes(lista)) desistir('As listas de temas novos são a 4, que é a de sempre, e a 3 e a 2, das rodadas de antes: --temas-novos 3');
   // Which group goes to whom. Without any option, the three carousels of the 0.8.0.
   const de = nome => (so.includes(nome) ? nome : so[0]), dono = { video: tem('--video') ? 'plantas' : null, referencia: tem('--referencia') ? de('contabilidade') : null, trocas: tem('--trocas') ? de('plantas') : null };
   const osDeHoje = !['--tweets', '--video', '--referencia', '--trocas', '--so-estilos', '--refazer', '--refazer-legendas'].some(tem), praTodos = osDeHoje || ['--tweets', '--so-estilos', '--refazer', '--refazer-legendas'].some(tem);
@@ -121,7 +125,7 @@ async function aceite() {
     const claude = falso ? { comando: process.execPath, antes: [path.join(RAIZ, 'tests/fixtures/claude-falso.mjs')] } : { comando: 'claude', antes: [] };
     const config = loadConfig({ OFC_DATA: dados, OFC_SKILLS: skills, OFC_MAQUINA: maquina, OFC_CLAUDE_COMMAND: process.execPath, OFC_CLAUDE_PREFIX_ARGS: JSON.stringify([AQUI, '--contar', registro, claude.comando, JSON.stringify(claude.antes), skills]) });
     salvarPerfil(path.join(dados, 'cerebro'), pessoa.perfil); new BancoDeIdeias(dados).salvarPastas([{ nome: 'Geral', sobre: '' }]);
-    const app = criarServidor({ config, checagem: () => ({ ok: true, mensagem: null, itens: [] }), intervaloCaixa: 0, relogio: false, runners: falso || soTexto ? { ...(falso && { baixarImagem: baixarSemInternet }), ...(soTexto && { montagem: naoFazer, postagem: naoFazer }) } : undefined }), { store } = app.orquestrador, { banco } = app.desenhista;
+    const app = criarServidor({ config, checagem: () => ({ ok: true, mensagem: null, itens: [] }), intervaloCaixa: 0, relogio: false, runners: falso || soTexto ? { ...(falso && { baixarImagem: baixarSemInternet, baixarPagina: paginaDoJornal }), ...(soTexto && { montagem: naoFazer, postagem: naoFazer }) } : undefined }), { store } = app.orquestrador, { banco } = app.desenhista;
     apps.add(app); await new Promise(r => app.server.listen(0, '127.0.0.1', r));
     const url = `http://127.0.0.1:${app.server.address().port}`, pedir = async (metodo, caminho, corpo, cabecalho = { 'content-type': 'application/json' }) => {
       const r = await fetch(url + caminho, { method: metodo, headers: { 'x-oficina': '1', ...cabecalho }, body: corpo === undefined ? undefined : Buffer.isBuffer(corpo) ? corpo : JSON.stringify(corpo) }), j = await r.json();
@@ -138,11 +142,12 @@ async function aceite() {
       ...pessoa.estilo.map((p, i) => ({ grupo: 'estilo', chave: `estilo-${i + 1}`, tipo: p.objetivo, corpo: () => p })),
       ...pessoa.tweets.map((p, i) => ({ grupo: 'tweets', chave: `tweets-${i + 1}`, tipo: `tweet-${p.objetivo}-${p.de}`, corpo: () => ({ ...p, visual: 'tweet' }) })),
       ...pessoa.soTexto.map((p, i) => ({ grupo: 'so-texto', chave: `tweets-${pessoa.tweets.length + i + 1}`, tipo: `tweet-${p.objetivo}-${p.de}`, corpo: () => ({ ...p, visual: 'tweet' }) })),
+      ...(lista === '4' ? pessoa.temasNovos : pessoa[`temasNovos${lista}`]).map((p, i) => ({ grupo: 'temas-novos', chave: `novos${lista === '2' ? '' : lista}-${i + 1}`, tipo: `tweet-${p.objetivo}-${p.de}`, corpo: () => ({ ...p, visual: 'tweet' }) })),
       ...(pessoa.video?.carrosseis || []).map((p, i) => ({ grupo: 'video', chave: `video-${i + 1}`, tipo: `video-${p.visual}`, corpo: () => ({ ...p, videoId: video() }) })),
       { grupo: 'referencia', chave: 'referencia', tipo: 'referencia', corpo: () => pessoa.referencia || pessoa.estilo.find(p => p.de === 'tema') },
     ];
     const refeito = chave => refazer.some(n => andamento.carrosseis[n - 1]?.chave === chave); // --refazer: these are asked for again, in the same place
-    const feito = chave => andamento.carrosseis.find(c => c.chave === chave && c.id), visualDo = item => (['tweets', 'so-texto'].includes(item.grupo) || item.tipo === 'video-tweet' ? 'tweet' : 'estilo');
+    const feito = chave => andamento.carrosseis.find(c => c.chave === chave && c.id), visualDo = item => (['tweets', 'so-texto', 'temas-novos'].includes(item.grupo) || item.tipo === 'video-tweet' ? 'tweet' : 'estilo');
     const vivo = setInterval(() => {}, 1000);
 
     async function guardar(c) {
@@ -198,7 +203,7 @@ async function aceite() {
 
     // ---- the carousels, with the style of the person when some of them needs it ----
     async function osCarrosseis() {
-      const quero = { estilo: osDeHoje, tweets: tem('--tweets'), 'so-texto': soTexto, video: dono.video === nome }, fila = catalogo.filter(x => quero[x.grupo] && !feito(x.chave));
+      const quero = { estilo: osDeHoje, tweets: tem('--tweets') && !temasNovos, 'so-texto': soTexto && !temasNovos, 'temas-novos': temasNovos, video: dono.video === nome }, fila = catalogo.filter(x => quero[x.grupo] && !feito(x.chave));
       for (const n of refazer) if (!andamento.carrosseis[n - 1]) dizer(nome, `não tem o carrossel ${n} pra refazer`);
       fila.push(...catalogo.filter(x => x.grupo !== 'referencia' && refeito(x.chave) && !fila.includes(x) && (!soTexto || visualDo(x) === 'tweet')));
       if (dono.trocas === nome && !feito('tweets-1') && !fila.some(x => x.chave === 'tweets-1')) fila.push(catalogo.find(x => x.chave === 'tweets-1'));

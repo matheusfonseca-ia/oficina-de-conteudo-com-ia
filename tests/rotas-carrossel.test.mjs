@@ -10,9 +10,11 @@ import { lerAprendizados } from '../lib/aprendizados.mjs';
 import { salvarPerfil } from '../lib/cerebro.mjs';
 import { PERFIL } from './fixtures/perfil.mjs';
 import { baixarFalso } from './fixtures/baixar-falso.mjs';
+import { paginaDoJornal, paginasFalsas } from './fixtures/paginas.mjs';
 import { fazerPNG } from './fixtures/png.mjs';
 import { baixarImagem as baixarDeVerdade } from '../lib/baixar-imagem.mjs';
 import { renderFalso } from './fixtures/carrossel.mjs';
+import { FALTOU_PAGINA } from '../lib/conferir-nas-paginas.mjs';
 import { criarFicha } from '../lib/ficha.mjs';
 import { itensEsperando, salasComoEstao } from '../lib/esperando.mjs';
 
@@ -23,7 +25,7 @@ async function subir(t, { runners = {}, estilo = true, render = renderFalso(), d
   const skills = path.join(dados, 'skills'); fs.mkdirSync(path.join(skills, MOTOR, 'referencias'), { recursive: true }); fs.copyFileSync(path.join(import.meta.dirname, '..', 'motor', MOTOR, 'referencias', 'estilo-de-carrossel.md'), path.join(skills, MOTOR, 'referencias', 'estilo-de-carrossel.md'));
   const config = loadConfig({ OFC_DATA: dados, PORT: '0', OFC_CLAUDE_COMMAND: process.execPath, OFC_CLAUDE_PREFIX_ARGS: JSON.stringify([FAKE]), OFC_SKILLS: skills, OFC_MAQUINA: path.join(dados, 'maquina') });
   salvarPerfil(path.join(dados, 'cerebro'), PERFIL);
-  const app = criarServidor({ config, checagem: () => ({ ok: true, mensagem: null, itens: [] }), intervaloCaixa: 0, relogio: false, runners: { postagem, renderizar: render, ...runners } });
+  const app = criarServidor({ config, checagem: () => ({ ok: true, mensagem: null, itens: [] }), intervaloCaixa: 0, relogio: false, runners: { postagem, renderizar: render, baixarPagina: paginasFalsas(), ...runners } });
   await new Promise(r => app.server.listen(0, '127.0.0.1', r)); app.iniciar(); t.after(() => app.fechar());
   const base = `http://127.0.0.1:${app.server.address().port}`, chamar = (method, p, body, headers = {}) => fetch(base + p, { method, headers: { 'x-oficina': '1', ...headers }, body: body instanceof Uint8Array ? body : body && JSON.stringify(body) });
   const post = async (p, b, h) => { const r = await chamar('POST', p, b, h); return { status: r.status, corpo: await r.json() }; }, get = p => fetch(base + p), ler = async p => (await get(p)).json(), estado = () => ler('/api/estado');
@@ -134,7 +136,7 @@ test('Tweet: as legendas são conferidas por uma segunda chamada; se ela falha, 
 });
 test('Tweet: a tela recebe o aviso do que as páginas não dizem, e nunca as palavras copiadas da página nem o andamento da conferência', async t => {
   const antes = process.env.OFC_TEST_CARROSSEL; t.after(() => { if (antes === undefined) delete process.env.OFC_TEST_CARROSSEL; else process.env.OFC_TEST_CARROSSEL = antes; });
-  const fatos = [1, 2, 3, 4].map(n => ({ fato: `Fato ${n}.`, trecho: 'palavras da pagina', link: `https://jornal.example.com/${n}`, pagina: 'J' })); process.env.OFC_TEST_CARROSSEL = JSON.stringify({ APURAR: { achou: true, historia: 'Uma história.', quem: 'x', fez: 'x', porque: 'x', fatos }, CONFERIR: { problemas: [{ slide: 's2', frase: 'no balcão', oQueAPaginaDiz: '', gravidade: 'não achei' }], naoAbriu: [] }, CORRIGIR: { slides: [] } });
+  const fatos = [1, 2, 3, 4].map(n => ({ fato: `Fato ${n}.`, trecho: 'palavras da pagina', link: `https://jornal.example.com/${n}`, pagina: 'J' })); process.env.OFC_TEST_CARROSSEL = JSON.stringify({ APURAR: { achou: true, historia: 'Uma história.', quem: 'x', queria: 'x', obstaculo: 'x', fez: 'x', porque: 'x', fim: 'deu certo', provas: { queria: [1], obstaculo: [2], fez: [3], fim: [4] }, fatos }, CONFERIR: { problemas: [{ slide: 's2', frase: 'no balcão', oQueAPaginaDiz: '', gravidade: 'não achei' }], naoAbriu: [] }, CORRIGIR: { slides: [] } });
   const m = await subir(t, { estilo: false }), { corpo: { id } } = await m.post('/api/carrosseis', { ...TEMA, visual: 'tweet', chamada: { para: 'seguir' } }); await m.ate(e => e.videos[0]?.etapa === 'aprovacao-pacote'); const c = await m.ler(`/api/carrosseis/${id}`);
   assert.deepEqual(c.slides[1].avisos.filter(a => a.codigo !== 'sem-fonte'), [{ codigo: 'nao-achei', campo: null, motivo: 'Não achei isto na fonte: “no balcão”. Confira antes de aprovar.' }]); assert.equal(c.fatos.length, 4); assert.ok(c.slides.every(s => s.fotoSua === null)); m.app.carrosseis.guardar(id, x => { x.slides[2].fotoSua = 'o kit'; }); assert.equal((await m.ler(`/api/carrosseis/${id}`)).slides[2].fotoSua, 'o kit'); assert.doesNotMatch(JSON.stringify(c), /palavras da pagina|conferencia|naoAchei/);
 });
@@ -297,7 +299,7 @@ async function retrato(m, id) {
   assert.equal(m.app.carrosseis.arquivos(id).every(a => fs.existsSync(a)), true); return { ...c, fixos: g.fixos, legendas: fichaDe(m, id).postagem };
 }
 test('trocar o visual e contar outra história, com Desfazer depois de cada uma: slides, imagens, fatos e legendas voltam juntos', async t => {
-  responde(t, { BUSCAR: busca('s1', de('a')), ARTE: { slides: [{ id: 's1', imagens: [WA] }] } }); const m = await subir(t, { runners: { baixarImagem: baixarFalso(), postagem: legendasNovas() } }), id = await tweetPronto(m), u = `/api/carrosseis/${id}`, tweet = await retrato(m, id); assert.equal(tweet.slides[0].foto, WA); assert.equal(tweet.fatos.length, 5);
+  responde(t, { BUSCAR: busca('s1', de('a')), ARTE: { slides: [{ id: 's1', imagens: [WA] }] } }); const m = await subir(t, { runners: { baixarImagem: baixarFalso(), postagem: legendasNovas() } }), id = await tweetPronto(m), u = `/api/carrosseis/${id}`, tweet = await retrato(m, id); assert.equal(tweet.slides[0].foto, WA); assert.equal(tweet.fatos.length, 4);
   const pedir = async (rota, corpo) => { const r = await m.post(`${u}/${rota}`, corpo); assert.equal(r.status, 200, JSON.stringify(r.corpo)); await parado(m, id); return retrato(m, id); };
   responde(t, { BUSCAR: { slides: [] }, ARTE: { slides: ['s7', 's13'].map(s => ({ id: s, opcoes: [WA] })) } }); let e = await pedir('visual', { visual: 'estilo' });
   assert.equal(e.visual, 'estilo'); assert.equal(e.estilo.nome, 'Caderno de campo'); assert.deepEqual(e.slides.map(s => s.tipo), ['capa', 'frase', 'frase', 'frase', 'frase', 'chamada']); assert.deepEqual(e.fatos, tweet.fatos, 'os fatos vão junto'); assert.equal(e.slides[0].foto, WA, 'a imagem em uso foi aproveitada'); assert.equal(e.podeContarOutra, false); assert.notDeepEqual(e.legendas, tweet.legendas); assert.equal(e.fixos.nome, undefined);
@@ -332,7 +334,7 @@ test('a Oficina fechou depois de o texto novo ficar pronto: ao abrir, não conve
 test('trocar o visual de um carrossel da 0.8.0, sem fatos: vira Tweet sem apurar, e trocar o objetivo depois também não apura', async t => {
   responde(t, semImagem); const pedidos = pedidosEm(t, 'APURAR'), m = await subir(t), id = await m.pronto(), u = `/api/carrosseis/${id}`, { visual, daWeb, candidatas, convertido, semFonte, mudados, ...velho } = m.app.carrosseis.ler(id), { buscaDeImagem, trocaDeVisual, outraHistoria, ...ficha } = fichaDe(m, id); m.app.carrosseis.gravar(id, velho); m.app.orquestrador.store.salvar(ficha);
   let c = await m.ler(u); assert.deepEqual([c.fatos, c.historia, c.podeContarOutra], [[], '', false]); assert.equal((await m.post(`${u}/visual`, { visual: 'tweet' })).status, 200); await parado(m, id); c = await m.ler(u); assert.equal(c.visual, 'tweet'); assert.equal(c.podeContarOutra, true); assert.doesNotMatch(c.recado || '', /caso real/);
-  await m.post(`${u}/objetivo`, { objetivo: 'vender', chamada: { para: 'bio' } }); await parado(m, id); c = await m.ler(u); assert.equal(pedidos().length, 0); assert.doesNotMatch(c.recado || '', /caso real/); await m.post(`${u}/historia`, {}); await parado(m, id); assert.equal((await m.ler(u)).fatos.length, 5);
+  await m.post(`${u}/objetivo`, { objetivo: 'vender', chamada: { para: 'bio' } }); await parado(m, id); c = await m.ler(u); assert.equal(pedidos().length, 0); assert.doesNotMatch(c.recado || '', /caso real/); await m.post(`${u}/historia`, {}); await parado(m, id); assert.equal((await m.ler(u)).fatos.length, 4);
 });
 test('antes.json da 0.8.0 ainda desfaz, e a história que só veio depois não volta como nova', async t => {
   responde(t, semImagem); const pedidos = pedidosEm(t, 'APURAR'), m = await subir(t), id = await m.pronto(), u = `/api/carrosseis/${id}`, arq = m.app.carrosseis.pasta(id, 'antes.json'); await m.post(`${u}/visual`, { visual: 'tweet' }); await parado(m, id); await m.post(`${u}/historia`, {}); await parado(m, id);
@@ -348,6 +350,21 @@ test('sem história, a Postagem sabe que os fatos são só de apoio', async t =>
   const vistos = [], fatosDeApoio = [{ fato: 'Um caderno guarda o pedido.', link: 'https://jornal.example.com/a1', pagina: 'J' }], runners = { baixarImagem: baixarFalso(), postagem: async a => { vistos.push(a.carrossel); return legendasNovas()(a); } };
   responde(t, { ...semImagem, APURAR: { achou: false, fatosDeApoio, fatos: fatosDeApoio } }); const m = await subir(t, { runners }), id = await tweetPronto(m); assert.equal(m.app.carrosseis.fatos(id).fatos.length, 1); assert.equal(vistos[0].temHistoria, false); assert.match(vistos[0].fatos, /caderno/);
 });
+test('o texto das páginas vai do Roteiro à Postagem e nunca pra tela', async t => {
+  const vistos = [], runners = { baixarImagem: baixarFalso(), baixarPagina: paginaDoJornal, postagem: async a => { vistos.push(a.carrossel); return legendasNovas()(a); } }, SO_NA_PAGINA = /quem ficou aprendeu a ir atrás do cliente/;
+  responde(t, semImagem); const pedidos = pedidosEm(t, 'ESCREVER'), m = await subir(t, { runners }), id = await tweetPronto(m); assert.match(pedidos()[0], SO_NA_PAGINA); assert.match(pedidos('CONFERIR')[0], SO_NA_PAGINA); assert.match(vistos[0].paginas, SO_NA_PAGINA); assert.ok(vistos[0].textos.some(x => SO_NA_PAGINA.test(x)));
+  for (const u of [`/api/carrosseis/${id}`, '/api/estado']) assert.doesNotMatch(JSON.stringify(await m.ler(u)), SO_NA_PAGINA, u); assert.equal(fs.existsSync(m.app.carrosseis.pasta(id, 'paginas.json')), true); assert.equal(fs.existsSync(m.app.carrosseis.pasta(id, 'por-provar.json')), false);
+});
+test('a tela recebe qual é a tarefa, e ela acompanha a mudança à mão sem mentir', async t => {
+  responde(t, semImagem); const m = await subir(t, { runners: { baixarImagem: baixarFalso() } }), id = await tweetPronto(m), u = `/api/carrosseis/${id}`, v = await m.ler(u), { tarefa } = v, FRASE = 'Na sua semana, qual pedido ficou só na cabeça?', mudar = texto => m.post(`${u}/mudar`, { tipo: 'texto', slide: v.slides[4].id, campos: { texto } }).then(() => m.ler(u)).then(x => x.tarefa); assert.deepEqual(tarefa, { slide: v.slides[4].id, frase: FRASE });
+  assert.deepEqual(await mudar('Na sua semana, qual pedido **ficou** só na cabeça? Fim.'), tarefa); assert.equal((await mudar('Na sua semana passada, qual pedido ficou na cabeça?')).frase, 'Na sua semana passada, qual pedido ficou na cabeça?'); assert.equal(await mudar('Bolo de cenoura é o melhor.'), null); assert.deepEqual(await mudar(FRASE), tarefa); await m.post(`${u}/mudar`, { tipo: 'tirar', slide: v.slides[4].id }); assert.equal((await m.ler(u)).tarefa, null);
+});
+test('frase de slide com aviso amarelo não serve de prova pra legenda', async t => {
+  responde(t, semImagem); const m = await subir(t, { runners: { baixarImagem: baixarFalso() } }), id = await tweetPronto(m), cs = m.app.carrosseis, por = (texto, resto) => cs.guardar(id, c => { c.slides[1].campos.texto = texto; Object.assign(c, { naoAchei: {}, semFonte: {} }, resto(c.slides[1].id)); });
+  const T = 'Ela vendia **no balcão**. Ele não sabia de nada.\n\nForam 77 tortas.'; por(T, () => ({})); assert.match(cs.textoProvado(id), /Ela vendia no balcão\.\nEle não sabia de nada\.\nForam 77 tortas\./);
+  por(T, s => ({ naoAchei: { [s]: { texto: T, frases: ['não sabia de **nada**'] } }, semFonte: { [s]: { texto: T, quais: ['77 tortas'] } } })); const l = cs.textoProvado(id); assert.match(l, /Ela vendia no balcão\./); assert.doesNotMatch(l, /não sabia|77 tortas/);
+  por(T, s => ({ naoAchei: { [s]: { texto: 'outro', frases: ['não sabia'] } } })); assert.match(cs.textoProvado(id), /não sabia/, 'o aviso era de outro texto'); por(T, s => ({ naoAchei: { [s]: { texto: T, frases: ['uma coisa que ninguém acha ali'] } } })); assert.doesNotMatch(cs.textoProvado(id), /balcão\./, 'aviso sem lugar é do slide todo');
+});
 test('contar outra história: não repete a de antes nem a que foi desfeita, e a dica vai inteira', async t => {
   responde(t, semImagem); const pedidos = pedidosEm(t, 'APURAR'), m = await subir(t), id = await tweetPronto(m), u = `/api/carrosseis/${id}`, dica = `a do sapateiro ${'x'.repeat(5000)} fim`; assert.equal((await m.ler(u)).podeContarOutra, true); assert.deepEqual((await m.ler(u)).fatos[0], { fato: 'Uma confeiteira vendia bolo no balcão em 2019.', link: 'https://jornal.example.com/confeiteira-1', pagina: 'Jornal de teste' });
   const r = await m.post(`${u}/historia`, { dica }); assert.equal(r.status, 200); assert.equal(fichaDe(m, id).outraHistoria.dica, dica); assert.equal((await m.post(`${u}/historia`, {})).status, 409, 'dois cliques'); await parado(m, id); assert.ok(pedidos()[1].includes(dica)); assert.match(pedidos()[1], /já contou[^#]*- Uma confeiteira trocou o balcão/); assert.equal(fichaDe(m, id).outraHistoria, null);
@@ -355,7 +372,7 @@ test('contar outra história: não repete a de antes nem a que foi desfeita, e a
   const c = await retrato(m, id), { recado } = c; assert.match(recado, /Não achei outra história/); assert.deepEqual({ ...c, recado: antes.recado }, antes, 'o carrossel, os fatos e as legendas ficam'); assert.equal((await m.ler(u)).desfazer, false, 'não há o que desfazer');
 });
 test('contar outra história sem busca, ou com a mesma de antes, deixa o carrossel como estava; sem login é erro, com Desfazer', async t => {
-  t.mock.method(console, 'error', () => {}); responde(t, semImagem); const m = await subir(t), id = await tweetPronto(m), u = `/api/carrosseis/${id}`, antes = await retrato(m, id), mesma = { achou: true, historia: antes.historia.toUpperCase(), quem: 'x', fez: 'x', porque: 'x', fatos: antes.fatos };
+  t.mock.method(console, 'error', () => {}); responde(t, semImagem); const m = await subir(t), id = await tweetPronto(m), u = `/api/carrosseis/${id}`, antes = await retrato(m, id), mesma = { achou: true, historia: antes.historia.toUpperCase(), quem: 'x', queria: 'x', obstaculo: 'x', fez: 'x', porque: 'x', fim: 'deu certo', provas: { queria: [1], obstaculo: [2], fez: [3], fim: [4] }, fatos: antes.fatos };
   for (const [APURAR, frase] of [[{ achou: false, semBusca: true }, /não deu certo/], [{ nada: 1 }, /não deu certo/], [mesma, /Não achei outra história/]]) { responde(t, { ...semImagem, APURAR }); await m.post(`${u}/historia`, {}); await parado(m, id); const c = await retrato(m, id); assert.match(c.recado, frase); assert.deepEqual({ ...c, recado: antes.recado }, antes); }
   process.env.OFC_TEST_MODO = 'limite'; t.after(() => { delete process.env.OFC_TEST_MODO; }); await m.post(`${u}/historia`, {}); const e = await m.ate(x => x.videos[0].erro && !x.videos[0].trabalhando); assert.match(e.videos[0].erro.mensagem, /limite de uso/); delete process.env.OFC_TEST_MODO; assert.equal((await m.post(`${u}/desfazer`)).status, 200); await parado(m, id); assert.deepEqual((await retrato(m, id)).slides, antes.slides); assert.equal(fichaDe(m, id).outraHistoria, null);
 });
@@ -389,7 +406,7 @@ test('em "Meu estilo" o segundo lugar não existe, e enquadrar vale pra imagem d
   assert.equal((await mudar({ tipo: 'imagem', lugar: 1, foto: 'f1' })).status, 409); assert.deepEqual((await mudar({ tipo: 'enquadrar', x: 10, y: 90 })).corpo.slides[1].enquadramento, { x: 10, y: 90, zoom: 1 }); await parado(m, id);
 });
 test('pedido por escrito que fala de cor, ou de outra história, volta com a frase que aponta o botão', async t => {
-  responde(t, semImagem); const m = await subir(t), id = await tweetPronto(m), u = `/api/carrosseis/${id}`; for (const [resposta, frase] of [[{ visualFixo: true }, 'O Tweet tem visual fixo. Pra mudar cor ou fonte, use Trocar o visual.'], [{ outraHistoria: true }, 'Pra isso, use Contar outra história.']]) { responde(t, { ...semImagem, MUDAR: { slides: [], ...resposta } }); await m.post(`${u}/pedir`, { texto: 'fundo preto' }); await parado(m, id); assert.equal((await m.ler(u)).recado, frase); }
+  responde(t, semImagem); const m = await subir(t), id = await tweetPronto(m), u = `/api/carrosseis/${id}`; for (const [resposta, frase] of [[{ visualFixo: true }, 'O Tweet tem visual fixo. Pra mudar cor ou fonte, use Trocar o visual.'], [{ outraHistoria: true }, 'Pra isso, use Contar outra história.']]) { responde(t, { ...semImagem, MUDAR: { slides: [], ...resposta } }); await m.post(`${u}/pedir`, { texto: 'fundo preto' }); await parado(m, id); assert.equal((await m.ler(u)).recado, `${frase} ${FALTOU_PAGINA}`); }
 });
 test('número sem fonte continua sem fonte depois de ir e voltar de visual; o que o aluno digitou é dele', async t => {
   const de6 = i => ({ campos: { texto: `Trecho ${'abcdef'[i]}` } }), slides = [de6(0), { campos: { texto: 'Foram 480 bolos' } }, de6(2), de6(3), de6(4), { campos: { texto: 'Comenta GUIA' } }]; responde(t, { ...semImagem, ESCREVER: { slides } });
@@ -520,4 +537,8 @@ test('print ainda chegando quando o estilo vai pra Edição ou é excluído: é 
   let terminar = await enviarAosPoucos(`${u}/prints`); assert.equal((await post(`${u}/desenhar`)).status, 200); let r = await terminar(); assert.equal(r.status, 409); assert.match(r.corpo.erro, /já foi pra Edição/);
   await app.desenhista.esperarOcioso(); assert.equal(app.desenhista.estado().estilos[0].rascunho.estado, 'pra-ver'); assert.equal(app.desenhista.prints(id).length, 3); assert.deepEqual(sobras(dados), []); await chamar('DELETE', u);
   const { corpo: outro } = await post('/api/estilos-de-carrossel', { de: 'referencia' }), v = `/api/estilos-de-carrossel/${outro.id}`; terminar = await enviarAosPoucos(`${v}/prints`); assert.equal((await chamar('DELETE', v)).status, 200); r = await terminar(); assert.equal(r.status, 404); assert.deepEqual(fs.readdirSync(pasta), ['estilos.json']);
+});
+test('a tela recebe a gente da história, com o ano, e null quando não há história', async t => {
+  responde(t, semImagem); const m = await subir(t, { runners: { baixarImagem: baixarFalso(), baixarPagina: paginaDoJornal } }), id = await tweetPronto(m), u = `/api/carrosseis/${id}`, { gente } = await m.ler(u); assert.deepEqual(Object.keys(gente), ['nome', 'ano']); assert.equal(typeof gente.nome, 'string'); assert.equal(gente.ano, null);
+  const f = m.app.carrosseis.fatos(id); m.app.carrosseis.gravarFatos(id, { ...f, quem: 'Fernanda Souza, atriz', ano: 2015 }); assert.deepEqual((await m.ler(u)).gente, { nome: null, ano: 2015 }, 'nenhuma página aberta traz o nome'); m.app.carrosseis.gravarFatos(id, { ...f, achou: false }); assert.equal((await m.ler(u)).gente, null);
 });

@@ -1,9 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { escolherImagens, pedidoDaArte, pedidoDeNovo, pedidoDoOlhar, vaiEmPar, vaiSozinha } from '../lib/arte-do-tweet.mjs';
+import { apontaPraDele, escolherImagens, pedidoDaArte, pedidoDeNovo, pedidoDoOlhar, vaiEmPar, vaiSozinha } from '../lib/arte-do-tweet.mjs';
 import { limparSlide } from '../lib/carrossel.mjs';
 
 const W = 'web-aaaaaaaaaaaa';
+test('o texto que aponta pra uma coisa do próprio dono, e o que só parece', () => {
+  for (const [texto, oque] of [['Essa samambaia aqui é a minha **maior vergonha** e o meu maior orgulho.', 'a samambaia'], ['Essa daqui é uma das três. Tem quatro anos.\n\nEu não vendo.', 'o que você mostra no texto'], ['Olha esse caderno velho aqui: é meu.', 'o caderno'], ['Nestas marmitas aqui eu ponho feijão.', 'as marmitas']]) assert.equal(apontaPraDele(texto), oque, texto);
+  for (const texto of ['Essa história aqui mexe comigo.', 'Uma samambaia é a minha preferida.', 'Essa samambaia aqui é da Célia.', 'Eu ponho a planta aqui.', 'Essa conta aqui eu vejo toda semana.', '', undefined]) assert.equal(apontaPraDele(texto), null, texto);
+});
 test('imagem sozinha se julga pelo quanto cresce no tamanho em que aparece, e não pela largura', () => {
   const casos = [[634, 663, true, 'em pé: aparece em 612 x 640'], [500, 700, true], [650, 455, false, 'cresceria 41%'], [767, 500, true, '920 / 767 = 1,2'], [760, 500, false], [800, 450, true], [500, 533, false], [500, 534, true], [5040, 3360, true], [2000, 600, false, 'ficaria com 276 de altura'], [2000, 700, true]];
   for (const [largura, altura, serve, porque] of casos) assert.equal(vaiSozinha(W, { largura, altura }), serve, `${largura} x ${altura} ${porque || ''}`);

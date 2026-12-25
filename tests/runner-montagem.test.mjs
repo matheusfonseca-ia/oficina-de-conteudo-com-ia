@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { rodarMontagem } from '../lib/runner-montagem.mjs';
+import { FALTOU_PAGINA } from '../lib/conferir-nas-paginas.mjs';
 import { Carrosseis } from '../lib/carrosseis.mjs';
 import { FichasStore } from '../lib/fichas-store.mjs';
 import { Marca } from '../lib/marca.mjs';
@@ -14,6 +15,7 @@ import { registrarAprendizado } from '../lib/aprendizados.mjs';
 import { salvarPerfil } from '../lib/cerebro.mjs';
 import { baixarFalso } from './fixtures/baixar-falso.mjs';
 import { fazerPNG } from './fixtures/png.mjs';
+import { comFrases, paginasFalsas } from './fixtures/paginas.mjs';
 import { PERFIL } from './fixtures/perfil.mjs';
 
 const PRONTO = path.join(import.meta.dirname, 'fixtures', 'estilo-de-carrossel'), FAKE = path.join(import.meta.dirname, 'fixtures', 'claude-falso.mjs'), id = 'c';
@@ -29,12 +31,12 @@ function montar(t, { por = {}, slides = SLIDES, defeitos = () => [], motor = 'cl
   const pedidos = [], run = async ({ args, entrada: prompt }) => {
     const marca = /^CARROSSEL: (\w+)/.exec(prompt)[1], n = pedidos.filter(p => p.marca === marca).length; pedidos.push({ marca, prompt, args });
     const l = por[marca] || [{ slides: [], problemas: [] }], r = l[Math.min(n, l.length - 1)]; if (r instanceof Error) throw r;
-    const paginas = marca === 'CONFERIR' ? [...prompt.matchAll(/^- (https:\/\/jornal\S+)$/gm)].map(x => x[1]) : []; return { text: typeof r === 'string' ? r : JSON.stringify(r), toolResults: paginas.map(url => ({ tool: 'WebFetch', input: { url }, completed: true, isError: false })) };
+    const paginas = marca === 'CONFERIR' ? [...prompt.matchAll(/^- (https:\/\/jornal\S+)$/gm)].map(x => x[1]) : []; return { text: typeof r === 'string' ? r : JSON.stringify(marca === 'CONFERIR' ? comFrases(prompt, r) : r), toolResults: paginas.map(url => ({ tool: 'WebFetch', input: { url }, completed: true, isError: false })) };
   };
   const renderizar = async ({ estilo: e, slides: l, fixos, posicoes, total, pastaSaida, signal }) => { const medindo = path.basename(pastaSaida) === '.caixas'; if (medindo) { medidas.push(l.map(x => x.id)); naMedida?.(); } else naImagem?.(); signal?.throwIfAborted(); fs.mkdirSync(pastaSaida, { recursive: true }); return l.map((x, i) => { const d = digital(x, { estilo: e, fixos, posicao: posicoes[i], total }); fs.writeFileSync(path.join(pastaSaida, `${d}.png`), 'x'); fs.writeFileSync(path.join(pastaSaida, `${d}.json`), JSON.stringify({ defeitos: defeitos(x) })); return { id: x.id, digital: d, defeitos: [], caixa: medindo ? caixa(x) ?? [500, 500] : null }; }); };
   const desenhista = { padrao: () => ({ id: 'e1', versao: 1, nome: 'Meu', pasta: estilo }) }, cs = new Carrosseis({ store, desenhista, fotos, marca: new Marca(dir), cerebroDir: store.cerebroDir, renderizar }); t.after(() => cs.pararTudo());
   cs.criar(id, { de: 'tema', texto: 'Organizar 12 tarefas', objetivo: 'ensinar', chamada: { para: 'seguir', palavra: '' }, visual }); if (fatos) cs.guardarFatos(id, fatos); cs.guardar(id, c => { c.slides = cs.comIds(c, slides); c.mudados = null; });
-  const andou = [], args = { ficha: criarCarrossel({ id, tema: 'x' }), carrosseis: cs, desenhista, fotos, cerebroDir: store.cerebroDir, modelos: [], config, signal: new AbortController().signal, run, baixar, aoAndar: x => andou.push(x) };
+  const andou = [], args = { ficha: criarCarrossel({ id, tema: 'x' }), carrosseis: cs, desenhista, fotos, cerebroDir: store.cerebroDir, modelos: [], config, signal: new AbortController().signal, run, baixar, baixarPagina: paginasFalsas(), aoAndar: x => andou.push(x) };
   return { dir, cs, fotos, args, pedidos, andou, baixar, medidas, pasta: cs.pasta(id), pedido: marca => pedidos.findLast(p => p.marca === marca), marcas: () => pedidos.map(p => p.marca), slide: x => cs.ler(id).slides.find(y => y.id === x), rodar: extra => rodarMontagem({ ...args, ...extra }) };
 }
 const contraste = { codigo: 'contraste', campo: 'titulo', motivo: 'O título está difícil de ler em cima do fundo.' };
@@ -400,13 +402,21 @@ test('capa que mostra coisa do dono: o objeto comum também se busca na internet
   const m = comTweet(t, { ...semFotos, por: { BUSCAR: [{ ...busca(['s1', de('a')], ['s3', de('b')]), fotoSua: doDono(['s1', 'a sacola'], ['s3', 'a folha']) }], ARTE: [entra(['s1', [WA]])] } }); await m.rodar(); assert.deepEqual(m.baixar.pedidos.map(p => p.endereco), [de('a')]); assert.deepEqual(imagens(m), { s1: 'a' }); assert.deepEqual(fotoSua(m), { s3: 'a folha' });
 });
 
+// "Essa samambaia aqui é a minha", with a fern of an American site under it: what the fifth round with images showed.
+test('o texto aponta pra uma coisa do dono: nenhuma imagem da internet entra ali, nem na capa, e o slide pede a foto dele', async t => {
+  const MINHA = { tipo: 'tweet', campos: { texto: 'Essa samambaia aqui é a minha **maior vergonha**.' } }, BUSCAR = [busca(['s1', de('a')], ['s3', de('b')], ['s4', de('c')])], [A, B, C] = ['a', 'b', 'c'].map(x => `web-${x.repeat(12)}`);
+  const m = comTweet(t, { ...semFotos, slides: TWEETS.with(0, MINHA), por: { BUSCAR, ARTE: [entra(['s1', [A]], ['s3', [B]], ['s4', [C]])], OLHAR: [{ problemas: [{ slide: 's1', de: 'arte', motivo: 'Sem imagem.', imagens: [A] }] }, { problemas: [] }], ESCOLHER: [entra(['s1', [A]])] } }); await m.rodar();
+  assert.deepEqual(noSlide(m, 's1'), [null, null]); assert.equal(m.slide('s1').fotoSua, 'a samambaia'); assert.deepEqual([noSlide(m, 's3')[0], noSlide(m, 's4')[0]], [B, C], 'os do meio não perdem a deles pra capa'); assert.match(m.pedido('ARTE').prompt, /## Slides que mostram coisa do próprio dono\n- s1: a samambaia\nNesses, só foto dele/); assert.doesNotMatch(m.pedido('ARTE').prompt, /também serve foto da internet de um objeto igual/);
+  const comFoto = comTweet(t, { slides: TWEETS.with(0, MINHA), por: { BUSCAR, ARTE: [entra(['s1', ['f1']])] } }); await comFoto.rodar(); assert.deepEqual(noSlide(comFoto, 's1'), ['f1', null], 'a foto dele entra'); assert.equal(comFoto.slide('s1').fotoSua, undefined);
+  await buscando(m, 's1', 'uma samambaia'); const pediu = comTweet(t, { ...semFotos, slides: TWEETS.with(0, MINHA), por: { BUSCAR: [{ slides: [] }, busca(['s1', de('a')])], ARTE: [entra(['s1', [A]])] } }); await pediu.rodar(); await buscando(pediu, 's1', 'uma samambaia'); assert.deepEqual(noSlide(pediu, 's1'), [A, null], 'se ele pede uma da internet ali, a decisão é dele');
+});
 // ---- the story checked again in the pages, once, after everybody who changes a text
 const naoAchei = (m, x) => (m.cs.avisos(id)[x] || []).filter(a => a.codigo === 'nao-achei').map(a => a.motivo), naFonte = (slide, frase) => ({ slide, frase, oQueAPaginaDiz: '', gravidade: 'não achei' }), confusos = { problemas: [{ slide: 's2', de: 'texto', motivo: 'Confuso.' }] };
 const mexido = { ARTE: [entra(['s1', ['f1']])], OLHAR: [confusos, { problemas: [] }], CORRIGIR: [{ slides: [{ id: 's2', campos: { texto: 'Ela resolveu mostrar' } }] }] }, NAO_ACHEI_ISTO = ['Não achei isto na fonte: “resolveu mostrar”. Confira antes de aprovar.'];
 test('o texto que mudou depois da conferência é conferido mais uma vez, no fim, e o que sobrar vira aviso do slide', async t => {
   const m = comTweet(t, { por: { ...mexido, CONFERIR: [{ problemas: [naFonte('s2', 'resolveu mostrar'), naFonte('s4', 'Quatro'), naFonte('s1', 'padaria')] }] } }); m.cs.guardar(id, c => { c.conferencia = { passo: 'feita', slides: ['s4', 's99'], achados: [] }; }); const r = await m.rodar();
   assert.deepEqual(m.marcas(), ['BUSCAR', 'ARTE', 'OLHAR', 'CORRIGIR', 'REVISAR', 'OLHAR', 'CONFERIR']); assert.match(m.pedido('CONFERIR').prompt, /^Slides pra conferir: s4, s2$/m); assert.ok(m.andou.includes('Conferindo a história nas páginas'));
-  assert.deepEqual(naoAchei(m, 's2'), NAO_ACHEI_ISTO); assert.equal(naoAchei(m, 's4').length, 1); assert.deepEqual(naoAchei(m, 's1'), []); assert.equal(r.carrossel.avisos, 2); assert.equal(m.cs.ler(id).recado, null); assert.deepEqual(m.cs.ler(id).conferencia.slides, []); assert.equal(m.cs.ler(id).medicao.chamadas, 7);
+  assert.deepEqual(naoAchei(m, 's2'), NAO_ACHEI_ISTO); assert.equal(naoAchei(m, 's4').length, 1); assert.deepEqual(naoAchei(m, 's1'), []); assert.equal(r.carrossel.avisos, 2); assert.equal(m.cs.ler(id).recado, FALTOU_PAGINA, 'nenhuma página abre aqui'); assert.deepEqual(m.cs.ler(id).conferencia.slides, []); assert.equal(m.cs.ler(id).medicao.chamadas, 7);
   await m.cs.mudar(id, { tipo: 'texto', slide: 's4', campos: { texto: 'Outro' } }); assert.deepEqual(naoAchei(m, 's4'), [], 'mudou à mão, o aviso some'); assert.deepEqual(naoAchei(m, 's2'), NAO_ACHEI_ISTO);
   m.cs.guardarAntes(id, 'pedido', null); await pedindo(m, 'a foto', { paraArte: [{ slide: 's5', nota: 'a foto', pede: 'nova' }] }); assert.equal(m.marcas().filter(x => x === 'CONFERIR').length, 1, 'sem texto novo, nada a conferir'); assert.deepEqual(naoAchei(m, 's2'), NAO_ACHEI_ISTO); assert.doesNotMatch(m.pedido('OLHAR').prompt, /Não achei isto/);
 });

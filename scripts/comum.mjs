@@ -12,6 +12,7 @@ import { salvarPerfil } from '../lib/cerebro.mjs';
 import { BancoDeIdeias } from '../lib/banco-de-ideias.mjs';
 import { TIPOS } from '../lib/carrossel.mjs';
 import { RecusaDeImagem } from '../lib/baixar-imagem.mjs';
+import { paginaDoJornal } from '../tests/fixtures/paginas.mjs';
 import { escreverPNG } from '../lib/png.mjs';
 import { marcarGuiaVisto } from '../lib/inicio.mjs';
 import { PERFIL } from '../tests/fixtures/perfil.mjs';
@@ -76,7 +77,7 @@ export async function abrir({ dados, jaEntrou = true, baixarImagem = async () =>
   const config = loadConfig({ OFC_DATA: dados, OFC_SKILLS: path.join(dados, 'skills'), OFC_MAQUINA: path.join(dados, 'maquina'), OFC_CLAUDE_COMMAND: process.execPath, OFC_CLAUDE_PREFIX_ARGS: falso('claude-falso.mjs'), OFC_YTDLP_COMMAND: process.execPath, OFC_YTDLP_PREFIX_ARGS: falso('ytdlp-falso.mjs') });
   if (jaEntrou) { salvarPerfil(path.join(dados, 'cerebro'), PERFIL); new BancoDeIdeias(dados).salvarPastas([{ nome: 'Vendas', sobre: '' }]); marcarGuiaVisto(dados); }
   const app = criarServidor({ config, checagem: () => ({ ok: true, mensagem: null, itens: [] }), painelScript: path.resolve('tests/fixtures/painel-falso.mjs'), intervaloCaixa: 0,
-    runners: { previa: async ({ pastaVideo }) => { fs.copyFileSync(process.env.OFC_TEST_MP4, path.join(pastaVideo, 'edit', 'previa.mp4')); }, baixarImagem } });
+    runners: { previa: async ({ pastaVideo }) => { fs.copyFileSync(process.env.OFC_TEST_MP4, path.join(pastaVideo, 'edit', 'previa.mp4')); }, baixarImagem, baixarPagina: paginaDoJornal } });
   await new Promise(r => app.server.listen(0, '127.0.0.1', r));
   app.iniciar();
   let browser;
