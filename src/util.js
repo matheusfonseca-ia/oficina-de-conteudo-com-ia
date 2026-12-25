@@ -86,6 +86,7 @@ function segurar(el) {
 }
 const rascunhos = new Map(), ultimos = new WeakMap();
 export const rascunho = chave => rascunhos.get(chave) || '';
+export const temRascunho = chave => rascunhos.has(chave); // an empty one counts: she took everything out
 export const esquecer = chave => rascunhos.delete(chave);
 export const preencherRascunho = (chave, valor) => rascunhos.set(chave, valor); // a field that opens already filled
 // `arrumar`: what still changes in it by hand, before anyone sees it.

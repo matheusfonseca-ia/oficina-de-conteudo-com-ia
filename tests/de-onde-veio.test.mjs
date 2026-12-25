@@ -18,7 +18,14 @@ test('De onde veio: nada pra mostrar, nada na tela; o que vem de fora é só tex
 test('a tarefa: só quando a história é da Oficina, e o slide ainda existe; sem o campo do servidor, nada muda', () => {
   const tarefa = { slide: 's2', frase: `Anote ${RUIM}` }; assert.equal(tarefaDe(d()), null); assert.equal(tarefaDe(d({ tarefa: null })), null); assert.equal(tarefaDe(d({ tarefa: { slide: 's9', frase: 'x' } })), null); assert.equal(tarefaDe(d({ tarefa, podeContarOutra: false })), null, 'texto colado e vídeo');
   const com = d({ tarefa, fatos: [1, 2, 3].map(n => ({ fato: 'F', link: `https://a.com/${n}`, pagina: 'Jornal' })) }); assert.equal(tarefaDe(com), tarefa); assert.doesNotMatch(daTarefa(com), /<img/); assert.equal(daTarefa(com).match(/<a /g).length, 1, 'um link por site');
-  assert.match(antesDeAprovar(com, ''), /É isso mesmo que você recomenda\? Dá pra fazer hoje\?/);
+  assert.match(antesDeAprovar(com, ''), /Você recomendaria isso a um cliente seu\? Pode fazer mal a alguém\?/);
+});
+test('a história é de gente de verdade: o nome e o ano quando há, e nunca em texto colado nem vídeo', () => {
+  const fatos = [{ fato: 'F', link: 'https://a.com/1', pagina: 'Jornal' }], com = gente => antesDeAprovar(d({ gente, fatos }), '');
+  assert.match(com({ nome: 'Neide', ano: 2019 }), /A história é de gente de verdade: Neide, contada em 2019\. Abra a página antes de postar\.[\s\S]*href="https:\/\/a\.com\/1"/);
+  assert.match(com({ nome: 'Neide', ano: null }), /de verdade: Neide\. Abra a página/); assert.match(com({ nome: null, ano: null }), /de verdade\. Abra a página/); assert.doesNotMatch(com({ nome: RUIM, ano: null }), /<img/);
+  assert.equal(com(null), ''); assert.equal(com(undefined), ''); assert.equal(antesDeAprovar(d({ gente: { nome: 'Neide', ano: 2019 }, podeContarOutra: false }), ''), '');
+  assert.equal(antesDeAprovar(d({ gente: { nome: 'Neide', ano: 2019 }, fatos, tarefa: { slide: 's2', frase: 'Anote.' } }), '').match(/href=/g).length, 1, 'os links aparecem uma vez só');
 });
 test('antes de aprovar: sem nada aberto, nada a perguntar; com aviso, quantos e em quais slides', () => {
   assert.equal(antesDeAprovar(d(), ''), ''); const com = d({ slides: [slide('s1'), slide('s2', { avisos: [{ motivo: `Não achei “${RUIM}”.` }, { motivo: 'Passou.' }] }), slide('s3', { avisos: [{ motivo: 'x' }] })] });

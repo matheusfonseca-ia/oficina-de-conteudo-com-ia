@@ -7,13 +7,14 @@ import { avisar, comeco, esc, esquecer, preencherRascunho, rascunho } from './ut
 
 const ESPERA_DO_PONTO = 400, PASSO = 4; // ms; % of the picture for each arrow key
 let casa = null; // the final screen: { dados, slide, receber, fazer, mudar, desenhar, guardar }
-let fotos = [], fotosEm = null, enviando = false;
+let fotos = [], fotosEm = null, enviando = 0; // `enviando`: how many files are going up
 let marcada = { slide: null, lugar: 0 }; // the place of a Tweet that is being changed
 const abertas = new Map(); // which slide (qualE) → 'fotos' | 'link' | 'buscar', what is open under its buttons
-const recusas = new Map(), baixando = new Set(), buscas = new Map(); // by chaveDe(): what went wrong; the addresses on their way; what was searched last
+const recusas = new Map(), baixando = new Set(), buscando = new Set(), buscas = new Map(); // by chaveDe(): what went wrong; the addresses and the searches on their way; what was searched last
 let ponto = null, relogio = null, guardando = null; // the point that the server does not have yet
 
-export const imagemOcupada = () => baixando.size > 0 || !!ponto || !!guardando;
+export const enviandoImagem = () => enviando > 0;
+export const imagemOcupada = () => enviando > 0 || baixando.size > 0 || !!ponto || !!guardando;
 const qualE = (slide, id = casa.dados().id) => `${id}/${slide}`; // two carousels have an s1 each
 export const lugarDe = x => (x.tipo === 'tweet' && x.temFoto && marcada.slide === qualE(x.id) ? marcada.lugar : 0);
 const chaveDe = (qual, slide, lugar) => `${qual}-${casa.dados().id}-${slide}-${qual === 'buscar' ? 0 : lugar}`; // a search is for the whole slide
@@ -34,7 +35,7 @@ function aberta(x, lugar) {
   return `<form class="no-slide" data-no-slide="buscar" data-lugar="${lugar}"><label>O que você quer ver na imagem?<textarea rows="2" data-rascunho="${esc(k)}" placeholder="Ex.: a vitrine de uma confeitaria">${esc(buscas.get(k) || '')}</textarea></label>${recado}
     <div class="etapa">Usa o Claude e mexe só neste slide. Dá pra desfazer.</div><div class="acoes"><button type="button" data-fechar-ferramenta>Cancelar</button><button class="usar">Buscar</button></div></form>`;
 }
-const botoes = (x, minhas, tirar = '') => `<div class="acoes">${fotos.length ? ferramenta(x, 'fotos', abertas.get(qualE(x.id)) === 'fotos' ? 'Fechar as fotos' : minhas) : ''}${botaoDeArquivo('foto-do-slide', enviando ? 'Enviando…' : 'Mandar uma foto', { classe: 'botao', ocupado: enviando })}${ferramenta(x, 'link', 'Colar um link')}${ferramenta(x, 'buscar', 'Buscar outra')}${tirar}</div>`;
+const botoes = (x, minhas, tirar = '') => `<div class="acoes">${fotos.length ? ferramenta(x, 'fotos', abertas.get(qualE(x.id)) === 'fotos' ? 'Fechar as fotos' : minhas) : ''}${botaoDeArquivo('foto-do-slide', enviando ? 'Enviando…' : 'Mandar uma foto', { classe: 'botao', ocupado: enviando > 0 })}${ferramenta(x, 'link', 'Colar um link')}${ferramenta(x, 'buscar', 'Buscar outra')}${tirar}</div>`;
 export function imagemDoEstilo(x) {
   const desenhado = x.desenho && !x.temFoto, botao = (acao, texto, marcado) => `<button data-slide-acao="${acao}" class="${marcado ? 'aqui' : ''}" aria-pressed="${marcado}">${texto}</button>`;
   const opcoes = [...new Set([...x.opcoes, ...(x.foto ? [x.foto] : [])])];
@@ -87,15 +88,15 @@ async function usarLink(x, lugar) {
   baixando.add(k); casa.desenhar(); casa.travar();
   try {
     await casa.guardar(id); const r = await api.post(`/api/carrosseis/${encodeURIComponent(id)}/link`, { slide: x.id, lugar, endereco: link }); receberDe(id, r);
-    if (rascunho(k).trim() === link) esquecer(k); if (abertas.get(qualE(x.id, id)) === 'link') fechar(x.id, id);
+    if (rascunho(k).trim() === link) esquecer(k); if (abertas.get(qualE(x.id, id)) === 'link' && (marcada.slide === qualE(x.id, id) ? marcada.lugar : 0) === lugar) fechar(x.id, id); // at the other place, the field that is open is of another link
     const s = r.slides.find(y => y.id === x.id); if (s && noLugar(s, lugar) && noLugar(s, lugar) === noLugar(x, lugar)) avisar('Essa imagem já estava no slide.');
   } catch (e) { mostrarRecusa(k, x.id, falha(e), id); } finally { baixando.delete(k); await window.ESC.lerEstado().catch(() => {}); casa.desenhar(); }
 }
 async function buscar(x, lugar, campo) {
-  const { id } = casa.dados(), k = chaveDe('buscar', x.id, lugar), texto = campo.value.trim(); recusas.delete(k);
+  const { id } = casa.dados(), k = chaveDe('buscar', x.id, lugar), texto = campo.value.trim(); if (buscando.has(k)) return; recusas.delete(k);
   if (!texto) { recusas.set(k, 'Escreva o que você quer ver na imagem.'); casa.desenhar(); return casa.el().querySelector('[data-no-slide] textarea')?.focus(); }
   preencherRascunho(k, campo.value); // whatever happens, it is there
-  await casa.fazer(async () => { try { casa.receber(await api.post(`/api/carrosseis/${encodeURIComponent(id)}/buscar`, { slide: x.id, texto })); buscas.set(k, texto); esquecer(k); fechar(x.id); } catch (e) { recusas.set(k, falha(e)); } });
+  buscando.add(k); await casa.fazer(async () => { try { casa.receber(await api.post(`/api/carrosseis/${encodeURIComponent(id)}/buscar`, { slide: x.id, texto })); buscas.set(k, texto); esquecer(k); fechar(x.id); } catch (e) { recusas.set(k, falha(e)); } }); buscando.delete(k);
   casa.desenhar();
 }
 const focar = seletor => casa.el().querySelector(seletor)?.focus();
@@ -113,7 +114,7 @@ export function enviarNasImagens(form) {
   const x = casa.slide(), lugar = Number(form.dataset.lugar); if (!form.dataset.noSlide || !x) return false;
   if (form.dataset.noSlide === 'link') usarLink(x, lugar); else buscar(x, lugar, form.querySelector('textarea')); return true;
 }
-export const tirarImagem = (x, b) => casa.mudar({ tipo: 'imagem', slide: x.id, lugar: lugarDe(x), foto: null }, b);
+export function tirarImagem(x, b) { const lugar = lugarDe(x); marcada = { slide: null, lugar: 0 }; casa.mudar({ tipo: 'imagem', slide: x.id, lugar, foto: null }, b); }
 
 export function iniciarImagens(daTela) {
   casa = daTela; const el = casa.el();
@@ -123,8 +124,8 @@ export function iniciarImagens(daTela) {
     sumiu({ id, slide }) { const v = window.ESC.ultimoEstado.videos.find(x => x.id === id), d = casa.dados();
       return v?.etapa !== 'aprovacao-pacote' ? 'Esse carrossel não está mais esperando você.' : d.id === id && !d.slides.some(x => x.id === slide) ? 'Esse slide não está mais no carrossel.' : null; },
     async enviar([f], { id, slide, lugar }) {
-      enviando = true; casa.desenhar();
-      await casa.fazer(async () => { const foto = await api.uploadFoto(f), r = await api.post(`/api/carrosseis/${encodeURIComponent(id)}/mudar`, { tipo: 'imagem', slide, lugar, foto: foto.id }); if (casa.dados().id === id) casa.receber(r); }); enviando = false; casa.desenhar();
+      enviando++; casa.desenhar(); casa.travar();
+      await casa.fazer(async () => { const foto = await api.uploadFoto(f), r = await api.post(`/api/carrosseis/${encodeURIComponent(id)}/mudar`, { tipo: 'imagem', slide, lugar, foto: foto.id }); if (casa.dados().id === id) casa.receber(r); }); enviando--; casa.desenhar();
     } };
   campoDeArquivo('foto-do-slide', { ...campo, alvo: alvoDe(lugarDe) });
   campoDeArquivo('foto-sua', { ...campo, alvo: alvoDe(x => (x.temFoto && !x.segunda ? 1 : 0)) }); // next to the one that is there, if any

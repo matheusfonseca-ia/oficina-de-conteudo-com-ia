@@ -28,6 +28,11 @@ test('** sem par: o negrito novo vale, e nenhuma palavra se perde', () => {
     assert.equal(r.texto.replaceAll('*', '').replace(/\s+/g, ' ').trim(), ler(s)[0].replaceAll('*', '').replace(/\s+/g, ' ').trim());
   }
 });
+test('** sem par: só sai o que atrapalha, e os que ela digitou de propósito ficam', () => {
+  assert.equal(clicar('2**3 e 4 [bolos] hoje'), '23 e 4 **[bolos]** hoje', 'antes do negrito novo ele fecharia errado');
+  assert.equal(clicar('4 [bolos] hoje, 2**3'), '4 **[bolos]** hoje, 2**3', 'depois, não atrapalha');
+  assert.equal(clicar('**a** e [c], 2**3'), '**a** e **[c]**, 2**3', 'os pares que já havia ficam'); assert.equal(clicar('nota * e [c]'), 'nota * e **[c]**', 'asterisco sozinho nunca sai');
+});
 test('estaEmNegrito: só quando tudo está', () => {
   assert.equal(estaEmNegrito(...ler('**[a b]** c')), true); assert.equal(estaEmNegrito(...ler('**[a b** c]')), false); assert.equal(estaEmNegrito('', 0, 0), false);
 });

@@ -34,17 +34,23 @@ function trecho(texto, l, de, ate) {
   while (a <= b && branco(l[a].c)) a++; while (b >= a && branco(l[b].c)) b--;
   return a <= b ? [a, b] : null;
 }
+// One at a time, then two, and so on; with too many of them, one at a time and then all.
+function* dePoucosAMuitos(l) {
+  const de = (n, i = 0) => (n === 0 ? [[]] : l.slice(i).flatMap((x, j) => de(n - 1, i + j + 1).map(resto => [x, ...resto])));
+  for (let n = 1; n <= (l.length > 8 ? 1 : l.length); n++) yield* de(n); if (l.length > 8) yield l;
+}
 export function estaEmNegrito(texto, de, ate) { const l = abrir(texto), t = trecho(texto, l, de, ate); return !!t && l.slice(t[0], t[1] + 1).every(x => x.forte || branco(x.c)); }
 // → { texto, de, ate }, or null when there is no word there. A stretch that is all bold stops being; any other becomes bold whole.
 export function alternarNegrito(texto, de, ate) {
   let l = abrir(texto), t = trecho(texto, l, de, ate); if (!t) return null;
   const forte = !l.slice(t[0], t[1] + 1).every(x => x.forte || branco(x.c));
   l = l.map((x, i) => (i >= t[0] && i <= t[1] ? { ...x, forte } : x)); let r = fechar(l), [a, b] = t;
-  // A ** left without its pair would close with the new ones and turn it all around: it goes away, as it was only the rest of a bold.
-  if (comoSai(r.texto) !== comoQuero(l)) {
-    const sobra = l.map((x, i) => x.c === '*' && (l[i + 1]?.c === '*' || l[i - 1]?.c === '*')), antes = n => sobra.slice(0, n).filter(Boolean).length;
-    [a, b] = [a - antes(a), b - antes(b + 1)]; l = l.filter((_, i) => !sobra[i]); r = fechar(l);
-    if (a > b || comoSai(r.texto) !== comoQuero(l)) return null;
+  if (comoSai(r.texto) === comoQuero(l)) return { texto: r.texto, de: r.onde[a], ate: r.onde[b] + 1 };
+  // A ** without its pair would close with the new ones and turn it all around. It goes away, but only the ones that do that: the fewest that solve it.
+  const soltos = []; for (let i = 0; i < l.length - 1; i++) if (l[i].c === '*' && l[i + 1].c === '*') soltos.push(i++);
+  for (const quais of dePoucosAMuitos(soltos)) {
+    const sai = new Set(quais.flatMap(i => [i, i + 1])), antes = n => [...sai].filter(i => i < n).length, fica = l.filter((_, i) => !sai.has(i)), [x, y] = [a - antes(a), b - antes(b + 1)]; r = fechar(fica);
+    if (x <= y && comoSai(r.texto) === comoQuero(fica)) return { texto: r.texto, de: r.onde[x], ate: r.onde[y] + 1 };
   }
-  return { texto: r.texto, de: r.onde[a], ate: r.onde[b] + 1 };
+  return null;
 }

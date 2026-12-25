@@ -19,7 +19,7 @@ export function conferir({ titulo, corpo, botao, desiste = 'Voltar', campo = nul
       try { await enviar?.(texto.value.trim()); } catch (err) { erro.textContent = err.message; return; } finally { enviando = sim.disabled = false; }
       if (k) esquecer(k); fim({ ok: true });
     };
-    el.classList.add('aberta'); $('#conferir .caixa').scrollTop = 0; aoAbrir('conferir', quem); if (campo) texto.focus();
+    el.classList.add('aberta'); $('#conferir .caixa').scrollTop = 0; aoAbrir('conferir', quem); (campo ? texto : $('#conferir-nao')).focus({ preventScroll: true }); // never on a link, that an Enter would open
   });
 }
 export function iniciarConferir() {

@@ -12,11 +12,12 @@ import { enderecoDoSlide } from './cartoes.js';
 import { conferir } from './conferir.js';
 import { antesDeAprovar, comAviso, daTarefa, deOndeVeio, listaDeAvisos, motivoDe, recadoDeAgora, tarefaDe } from './de-onde-veio.js';
 import { estilosAprovados } from './estilos-de-carrossel.js';
-import { cliqueNasImagens, enviarNasImagens, guardarPonto, imagemDoEstilo, imagemOcupada, imagensDoTweet, iniciarImagens, lerFotos, pintarPonto, tirarImagem } from './imagens-do-slide.js';
+import { segueNoMesmoPonto } from './cliques.js';
+import { cliqueNasImagens, enviarNasImagens, enviandoImagem, guardarPonto, imagemDoEstilo, imagemOcupada, imagensDoTweet, iniciarImagens, lerFotos, pintarPonto, tirarImagem } from './imagens-do-slide.js';
 import { alternarNegrito, estaEmNegrito } from './negrito.js';
 import { perguntarCarrossel } from './novo-carrossel.js';
 import { perfilGuardado, temFoto } from './perfil-do-tweet.js';
-import { avisar, comeco, esc, esquecer, plural, rascunho } from './util.js';
+import { avisar, comeco, esc, esquecer, plural, rascunho, temRascunho } from './util.js';
 
 const ESPERA_DA_DIGITACAO = 600, NOVA_TENTATIVA = 3000;
 const cada = id => `/api/carrosseis/${encodeURIComponent(id)}`;
@@ -55,10 +56,20 @@ const NO_MAC = /Mac|iPhone|iPad/.test(navigator.platform), ATALHO = NO_MAC ? '�
 // the undo of the keyboard goes on working. For the same reason what changes as she types is in pieces of its own (data-parte).
 const noCampo = new Map(); // field → the text it was drawn with
 function textoNoCampo(x) { const k = chaveDo(x.id, 'texto'); if (!noCampo.has(k) || document.activeElement?.dataset?.rascunho !== k) noCampo.set(k, x.campos.texto); return noCampo.get(k); }
+// What she typed is kept, or is not worth any more: from here on the field shows what the server has.
+const soltarCampo = k => { esquecer(k); noCampo.delete(k); };
+// The HTML of the field may be the same as before with another text in it (typed, saved and then undone), so its text is looked at after every drawing:
+// what is on the screen is what is kept or, if it is hers and the server does not have it, it goes there before anything can be approved.
+function conferirCampo(c) {
+  const x = dados.slides.find(y => y.id === c.dataset.doSlide), k = c.dataset.rascunho; if (!x || k !== chaveDo(x.id, 'texto') || digitados.has(k) || salvando) return;
+  if (temRascunho(k)) { if (limparTweet(c.value) !== x.campos.texto) digitou(c); return; }
+  if (c.value === x.campos.texto) return;
+  const { selectionStart: a, selectionEnd: b } = c, comFoco = document.activeElement === c; c.value = x.campos.texto; if (comFoco) c.setSelectionRange(a, b);
+}
 // One text, with its paragraphs. The ** stay in it: what is between them is bold on the slide.
 const textoDoTweet = x => `<div class="campo-do-slide do-tweet-inteiro"><div class="ferramentas-do-texto"><button data-slide-acao="negrito" aria-pressed="false" title="Negrito (${ATALHO})"><b>Negrito</b></button><i class="conta-letras" data-max="${x.limites.texto}" data-tweet></i></div>
   <textarea data-campo-slide="texto" data-do-slide="${esc(x.id)}" data-rascunho="${esc(chaveDo(x.id, 'texto'))}" rows="5" aria-label="Texto do slide">${esc(textoNoCampo(x))}</textarea><small>O que está entre ** e ** sai em negrito no slide.</small></div>`;
-const fotoSua = x => (x.fotoSua ? `<div class="foto-sua"><span>Aqui cabe uma foto sua: <b>${esc(x.fotoSua)}</b></span><div class="acoes">${botaoDeArquivo('foto-sua', 'Mandar a foto')}<button data-slide-acao="dispensar-foto">Não precisa</button></div></div>` : '');
+const fotoSua = x => (x.fotoSua ? `<div class="foto-sua"><span>Aqui cabe uma foto sua: <b>${esc(x.fotoSua)}</b></span><div class="acoes">${botaoDeArquivo('foto-sua', enviandoImagem() ? 'Enviando…' : 'Mandar a foto', { ocupado: enviandoImagem() })}<button data-slide-acao="dispensar-foto">Não precisa</button></div></div>` : '');
 function ordemDo(x, i) {
   const n = dados.slides.length, capa = i === 0 && !ehTweet(), cheio = n >= MAX_SLIDES, maximo = `Já tem ${MAX_SLIDES} slides, o máximo`;
   const novo = ehTweet() ? `<div class="acoes"><button data-slide-acao="novo"${cheio ? ' disabled' : ''}>${cheio ? maximo : 'Pôr um slide novo depois deste'}</button></div>`
@@ -122,6 +133,7 @@ export function avisosDosSlides() { const n = (dados?.slides || []).filter(x => 
 // After every drawing: what is locked and the count of letters do not go into the HTML that the section compares.
 export function pintarCarrossel(el, v) {
   if (!v || !ehCarrossel(v)) return;
+  const doTweet = el.querySelector('.do-tweet-inteiro textarea'); if (doTweet && dados?.id === v.id) conferirCampo(doTweet);
   const t = travado(v); for (const b of el.querySelectorAll('[data-trava]')) { b.disabled = t; b.title = t ? 'Espere a imagem nova dos slides ficar pronta' : ''; }
   for (const c of el.querySelectorAll('[data-campo-slide]')) contar(c);
   pintarPonto(el); pintarNegrito();
@@ -163,7 +175,7 @@ export function salvarTextos() {
       const lote = [...digitados.entries()], porSlide = new Map();
       for (const [, d] of lote) { const k = `${d.id}/${d.slide}`; if (!porSlide.has(k)) porSlide.set(k, { ...d, campos: {} }); const { tipo } = dados.slides.find(x => x.id === d.slide) || {}; porSlide.get(k).campos[d.campo] = tipoDe(tipo)?.campos[d.campo]?.lista ? d.valor.split('\n') : d.valor; }
       for (const d of porSlide.values()) receber(await api.post(`${cada(d.id)}/mudar`, { tipo: 'texto', slide: d.slide, campos: d.campos }));
-      for (const [k, d] of lote) if (digitados.get(k) === d) { digitados.delete(k); if (document.activeElement?.dataset?.rascunho !== k) esquecer(k); } // in the field, what was typed rules (a space at the end)
+      for (const [k, d] of lote) if (digitados.get(k) === d) { digitados.delete(k); if (document.activeElement?.dataset?.rascunho !== k) soltarCampo(k); } // in the field, what was typed rules (a space at the end)
     }
   })().catch(e => {
     avisar(e.message); const v = window.ESC.ultimoEstado?.videos.find(x => x.id === dados?.id);
@@ -182,7 +194,7 @@ function negritar() {
   if (!document.execCommand(novo ? 'insertText' : 'delete', false, novo) || c.value !== r.texto) { c.value = r.texto; c.dispatchEvent(new Event('input', { bubbles: true })); }
   c.setSelectionRange(r.de, r.ate); pintarNegrito();
 }
-function esquecerTextos() { digitados.clear(); for (const x of dados?.slides || []) for (const k of Object.keys(tipoDe(x.tipo).campos)) esquecer(chaveDo(x.id, k)); }
+function esquecerTextos() { digitados.clear(); for (const x of dados?.slides || []) for (const k of Object.keys(tipoDe(x.tipo).campos)) soltarCampo(chaveDo(x.id, k)); }
 
 // ---- clicks ----
 // What was typed goes first; then the change, and the screen shows it right away.
@@ -191,9 +203,11 @@ export async function guardarDigitado(id) { if (dados?.id !== id) return; await 
 const fazer = (fn, b = null) => s.fazer(async () => { await guardarDigitado(dados?.id); await fn(); }, b);
 const mudar = (corpo, b) => fazer(async () => { receber(await api.post(`${cada(dados.id)}/mudar`, corpo)); }, b);
 const irProSlide = id => { naTela.set(dados.id, id); s.desenhar(); s.el.querySelector('.rolagem').scrollTop = 0; };
+let criando = false; // a new slide on its way
 const CLIQUES = {
   negrito: negritar, 'dispensar-foto': (b, x) => mudar({ tipo: 'dispensar-foto', slide: x.id }, b),
-  novo: async (b, x) => { const tinha = new Set(dados.slides.map(y => y.id)); if (!await mudar({ tipo: 'novo', depois: x.id }, b)) return; const novo = dados.slides.find(y => !tinha.has(y.id)); if (novo) irProSlide(novo.id); campoDoTweet()?.focus(); },
+  // The new slide opens with the same button under the mouse: the second click of a double one is not another slide.
+  novo: async (b, x) => { if (criando || segueNoMesmoPonto()) return; criando = true; const tinha = new Set(dados.slides.map(y => y.id)); try { if (!await mudar({ tipo: 'novo', depois: x.id }, b)) return; } finally { criando = false; } const novo = dados.slides.find(y => !tinha.has(y.id)); if (novo) irProSlide(novo.id); campoDoTweet()?.focus(); },
   'li-o-recado': () => { lidos.set(dados.id, dados.recado); s.desenhar(); },
   'ver-veio': () => { dobras.add('veio'); s.desenhar(); const d = s.el.querySelector('[data-dobra="veio"]'); d?.scrollIntoView({ block: 'start' }); d?.querySelector('summary').focus({ preventScroll: true }); },
   'outra-historia': async b => { const { id } = dados, chave = `dica-${id}`;
@@ -230,7 +244,7 @@ export function iniciarCarrossel(secao) {
   s = secao;
   s.el.addEventListener('input', e => { if (e.target.dataset?.campoSlide) digitou(e.target); });
   // Out of the field, what the server kept is what appears. A repaint also takes the focus out for an instant: only after it is known who has it.
-  s.el.addEventListener('focusout', e => { const k = e.target.dataset?.campoSlide && e.target.dataset.rascunho; if (k) setTimeout(() => { if (!digitados.has(k) && document.activeElement?.dataset?.rascunho !== k) esquecer(k); }); });
+  s.el.addEventListener('focusout', e => { const k = e.target.dataset?.campoSlide && e.target.dataset.rascunho; if (k) setTimeout(() => { if (!digitados.has(k) && document.activeElement?.dataset?.rascunho !== k) soltarCampo(k); }); });
   s.el.addEventListener('change', async e => {
     const c = e.target, d = c.dataset;
     if (d.alcance) alcance = d.alcance;

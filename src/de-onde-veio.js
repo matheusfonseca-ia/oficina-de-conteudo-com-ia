@@ -28,6 +28,9 @@ function paginas(d) {
 }
 export const daTarefa = d => `<div class="da-tarefa">Você é quem entende do assunto. Confira se é isso mesmo que você recomenda:<blockquote>${esc(tarefaDe(d).frase)}</blockquote>${paginas(d)}</div>`;
 
+// The story is about somebody real, and who posts it is the one to answer for it. `gente`: { nome, ano }, either of them may be null.
+const daGente = ({ nome, ano }) => `<p>A história é de gente de verdade${nome ? `: ${esc(comeco(nome))}` : ''}${ano ? `, contada em ${esc(ano)}` : ''}. Abra a página antes de postar.</p>`;
+
 // ---- the warnings ----
 // In a Tweet there is one text, so its warnings do not have to say which field they are about.
 export const motivoDe = (d, a) => (d.visual !== 'tweet' ? a.motivo : a.codigo === 'falta-texto' ? 'Este slide está sem texto.' : a.codigo === 'limite' ? a.motivo.replace(/^Texto: /, 'O texto ') : a.motivo);
@@ -37,8 +40,9 @@ export const comAviso = d => d.slides.flatMap((x, i) => (x.avisos.length ? [{ id
 export const listaDeAvisos = d => { const l = comAviso(d); return l.length ? `<div class="conferir-antes"><span>${l.length === 1 ? 'Um slide pede a sua conferência:' : `${l.length} slides pedem a sua conferência:`}</span>${l.map(x => `<button data-slide="${esc(x.id)}" data-foco="aviso-${esc(x.id)}">Slide ${x.n}</button>`).join('')}</div>` : ''; };
 // What has to be seen before a Tweet goes out: '' = nothing, and approving is one click. `recado`: what the Oficina said and nobody said to have read.
 export function antesDeAprovar(d, recado) {
-  const l = comAviso(d), tarefa = tarefaDe(d);
+  const l = comAviso(d), tarefa = tarefaDe(d), gente = d.podeContarOutra ? d.gente : null;
   return [l.length && `<h3>${l.length === 1 ? 'Um slide tem aviso' : `${l.length} slides têm aviso`}</h3><ul class="avisos-abertos">${l.map(x => `<li><button type="button" data-ir-pro-slide="${esc(x.id)}">Slide ${x.n}</button><div>${x.motivos.map(m => `<p>${esc(m)}</p>`).join('')}</div></li>`).join('')}</ul>`,
     recado && `<h3>A Oficina avisou</h3><p>${esc(recado)}</p>`,
-    tarefa && `<h3>No slide ${d.slides.findIndex(x => x.id === tarefa.slide) + 1}, o seu post manda a pessoa fazer isto</h3><blockquote>${esc(tarefa.frase)}</blockquote><p><b>É isso mesmo que você recomenda? Dá pra fazer hoje?</b></p>${paginas(d)}`].filter(Boolean).join('');
+    tarefa && `<h3>No slide ${d.slides.findIndex(x => x.id === tarefa.slide) + 1}, o seu post manda a pessoa fazer isto</h3><blockquote>${esc(tarefa.frase)}</blockquote><p><b>Você recomendaria isso a um cliente seu? Pode fazer mal a alguém?</b></p>`,
+    gente && `${tarefa ? '' : '<h3>De quem é a história</h3>'}${daGente(gente)}`, (tarefa || gente) && paginas(d)].filter(Boolean).join('');
 }
