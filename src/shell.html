@@ -250,8 +250,8 @@
   .lado-detalhe { container-type: inline-size; } .lado-detalhe .nome-pasta { font-size: 22px; line-height: 1.25; overflow-wrap: anywhere; text-wrap: balance; } .lado-detalhe .trilha { margin: 0 0 16px; }
   .nada-aberto { max-width: 420px; margin: 0 auto; padding: 12vh 0 40px; text-align: center; } .nada-aberto h2 { margin: 0; font-size: 22px; letter-spacing: -.01em; text-wrap: balance; } .nada-aberto p { margin: 8px 0 20px; font-size: 15px; line-height: 1.55; color: var(--grey); text-wrap: pretty; } .nada-aberto b { color: var(--ink); } .nada-aberto button { padding: 12px 20px; font-size: 14px; }
   .topo-da-pasta { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 14px; } .topo-da-pasta > div { min-width: 0; } .topo-da-pasta > button { flex-shrink: 0; } .topo-da-pasta .etapa { margin-bottom: 0; }
-  .busca { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0 12px; } .busca label { font-size: 15px; font-weight: 700; } .busca .link { grid-column: 2 / -1; justify-self: start; }
-  .busca.nova-pesquisa textarea { font: 15px/1.4 var(--ui); color: var(--ink); background: var(--campo-fundo); border: 1px solid var(--linha-campo); border-radius: 9px; padding: 10px 12px; margin: 0; resize: none; } .busca textarea:focus { outline: 2px solid var(--sala); outline-offset: 1px; } .busca button:not(.link) { padding: 11px 18px; font-size: 14px; }
+  .busca { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0 12px; } .busca label { font-size: 15px; font-weight: 700; }
+  .busca.nova-pesquisa textarea { font: 15px/1.4 var(--ui); color: var(--ink); background: var(--campo-fundo); border: 1px solid var(--linha-campo); border-radius: 9px; padding: 10px 12px; margin: 0; resize: none; } .busca textarea:focus { outline: 2px solid var(--sala); outline-offset: 1px; } .busca button { padding: 11px 18px; font-size: 14px; }
   /* the ideas side by side */
   .ideias { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 12px; margin-bottom: 14px; }
   .ideias .ideia { display: flex; flex-direction: column; margin: 0; padding: 16px; } .ideias .ideia header { justify-content: space-between; min-height: 26px; margin-bottom: 4px; } .ideias .ideia .de { margin: 0; } .ideias h3 { margin: 0; font-size: 17px; line-height: 1.35; overflow-wrap: anywhere; }
@@ -614,19 +614,12 @@
   </form>
   <div id="conexoes" data-painel="conexoes" role="group" aria-label="Conexões" hidden>
     <h2>Conexões</h2>
-    <div class="etapa">Ligue serviços seus pra Oficina fazer mais. As chaves ficam só neste computador.</div>
+    <div class="etapa">Ligue o Post for Me pra Oficina fazer mais. A chave fica só neste computador.</div>
     <div class="conexao" data-servico="postForMe">
       <h3>Post for Me</h3>
       <div class="etapa">Publica ou agenda o post nas suas redes e deixa a Análise ler os números.</div>
       <div class="etapa">Custa US$ 10 por mês, direto no Post for Me.</div>
       <div class="desligada"><a href="https://app.postforme.dev" target="_blank" rel="noopener">Como tirar a chave</a><input type="text" placeholder="Cole a chave aqui" autocomplete="off" spellcheck="false"><div class="acoes"><button type="button" class="forte" data-con="conectar">Conectar</button></div></div>
-      <div class="ligada" hidden><div class="ok">Conectado</div><div class="acoes"><button type="button" data-con="desconectar">Desconectar</button></div></div>
-    </div>
-    <div class="conexao" data-servico="apify">
-      <h3>Apify</h3>
-      <div class="etapa">Mostra as views de cada vídeo da Pesquisa e quantas vezes ele passou da média do perfil. É opcional: sem ele a Pesquisa funciona igual, só que sem os números.</div>
-      <div class="etapa">A conta grátis vem com US$ 5 de crédito por mês, que dão pra cerca de 20 pesquisas.</div>
-      <div class="desligada"><a href="https://console.apify.com/settings/integrations" target="_blank" rel="noopener">Pegar o token no Apify</a><input type="text" placeholder="apify_api_..." aria-label="Token do Apify" autocomplete="off" spellcheck="false"><div class="acoes"><button type="button" class="forte" data-con="conectar">Conectar</button></div></div>
       <div class="ligada" hidden><div class="ok">Conectado</div><div class="acoes"><button type="button" data-con="desconectar">Desconectar</button></div></div>
     </div>
     <div id="conexoes-erro" role="alert"></div>

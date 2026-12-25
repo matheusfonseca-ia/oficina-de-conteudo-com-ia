@@ -21,7 +21,6 @@ Se você conectar o Post for Me, a Postagem publica (ou agenda) nas suas redes e
 - **Um agente de IA** instalado e com login feito **no Terminal** (o login do aplicativo não vale pra Oficina; pra conferir, abra o Terminal, digite `claude` e veja se ele responde): o **Claude Code** (recomendado, é onde a Oficina foi testada), o **Codex** ou o **OpenCode**. Veja "Usar outro agente" mais abaixo
 - **yt-dlp** (opcional): só pra Edição aprender um estilo pelo link de um vídeo. No Mac, `brew install yt-dlp`; no Windows, `winget install yt-dlp`. Sem ele, você manda o arquivo do vídeo
 - **Post for Me** (opcional): só pra publicar daqui e pra Análise ler os números. Veja em Conexões.
-- **Apify** (opcional): só pra Pesquisa mostrar quantas views cada referência teve. Veja em Conexões.
 
 ## Onde esta versão foi testada
 
@@ -184,9 +183,10 @@ Clique no chefe e abra a aba **Conexões** (ou clique em **Conectar Post for Me*
   - **Instagram:** pela API do Post for Me o Reels sai **sem música**, e sem música ele quase não entra na aba de Reels.
   - **TikTok:** o vídeo chega como **rascunho** no app do TikTok; você escolhe a música e publica de lá.
   - **YouTube:** o Short sai **público**, não privado, porque um Short privado não deixa a Análise ler os números.
-- **Apify:** faz a Pesquisa procurar direto no Instagram e mostrar quantas views cada referência teve e quantas vezes ela passou da média do perfil (ex.: "8,5x a média"). É opcional: sem ele, a Pesquisa procura na web e as ideias vêm sem números. Crie a conta em [apify.com](https://apify.com) e pegue o token em [Settings > Integrations](https://console.apify.com/settings/integrations). O plano grátis dá US$ 5 por mês, o que rende perto de 20 pesquisas (cada uma gasta até uns US$ 0,21). Quando o crédito acaba, a Pesquisa volta a procurar na web.
 
-As chaves ficam só no seu computador, em `~/.oficina-de-conteudo/config.json`, e a Oficina testa cada uma antes de salvar. Sem a do Post for Me, você posta na mão e a Análise fica parada. Sem o token do Apify, as ideias vêm sem números.
+A chave fica só no seu computador, em `~/.oficina-de-conteudo/config.json`, e a Oficina testa antes de salvar. Sem ela, você posta na mão e a Análise fica parada.
+
+A Pesquisa não precisa de conexão nenhuma: ela procura na internet com o próprio agente de IA. Por isso ela não mostra quantas views cada referência teve. Quando a busca mostra um sinal de que o post deu certo (por exemplo, comentários pedindo a parte 2), ele aparece na ideia, em **Sinal**.
 
 ## A Análise
 

@@ -88,14 +88,11 @@ if (modo === 'lento') { /* sem resposta */ } else if (cmd) {
 } else if (/PASTAS DE CONTEÚDO/.test(prompt)) {
   const texto = process.env.OFC_TEST_PASTAS ?? JSON.stringify({ pastas: [{ nome: 'Vendas com IA', sobre: 'Como vender mais' }, { nome: 'Mentalidade', sobre: 'O que eu penso' }, { nome: 'Família e rotina', sobre: 'Minha vida' }] });
   emit({ type: 'result', subtype: 'success', result: texto });
-} else if (/FRASES DE BUSCA/.test(prompt)) {
-  emit({ type: 'result', subtype: 'success', result: JSON.stringify({ frases: ['ia pra lojas', 'vender com ia'] }) });
 } else if (/REFAÇA A IDEIA/.test(prompt)) {
   emit({ type: 'result', subtype: 'success', result: JSON.stringify({ ideia: 'Ideia refeita', abertura: 'Abertura refeita', referencia: 'mesma', porQueDeuCerto: 'Continua valendo.', porQueServe: 'Agora do seu jeito.' }) });
 } else if (/sala de PESQUISA/.test(prompt) && /IDEIAS de vídeo/.test(prompt)) {
-  const comNumeros = /"referencia": 0/.test(prompt);
   const ideias = [1, 2, 3].map(n => ({ pasta: 0, ideia: `Ideia de teste ${n}`, abertura: `Abertura de teste ${n}`,
-    referencia: comNumeros ? n - 1 : { titulo: `Referência ${n}`, url: `https://example.com/i${n}`, plataforma: 'instagram', criador: '@teste' }, porQueDeuCerto: `Deu certo ${n}`, porQueServe: `Serve ${n}` }));
+    referencia: { titulo: `Referência ${n}`, url: `https://example.com/i${n}`, plataforma: 'instagram', criador: '@teste' }, sinal: ['Aparece copiado em outros perfis', '80k views', ''][n - 1], porQueDeuCerto: `Deu certo ${n}`, porQueServe: `Serve ${n}` }));
   emit({ type: 'result', subtype: 'success', result: process.env.OFC_TEST_IDEIAS ?? JSON.stringify({ ideias }) });
 } else if (/ROTEIROS NOVOS/.test(prompt)) {
   emit({ type: 'result', subtype: 'success', result: JSON.stringify({ roteiros: [1, 2, 3].map(n => ({ titulo: `No estilo ${n}`, gancho: `Gancho ${n}`, desenvolvimento: ['Bloco'], cta: 'Comenta', duracaoSegundos: 40 })) }) });

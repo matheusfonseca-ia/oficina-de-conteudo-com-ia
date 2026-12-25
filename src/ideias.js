@@ -13,7 +13,7 @@ import { abrirSala, aoAbrirItem, aoMudarSala, salaAberta } from './janela.js';
 import { perguntarCarrossel, tempoDoCarrossel } from './novo-carrossel.js';
 
 const ESTILO = 'estilo'; // the "folder" of the scripts born from a model (pastaId null)
-let banco = null, falhou = false, revLida = null, lendo = false, apifyLigado = false;
+let banco = null, falhou = false, revLida = null, lendo = false;
 const modificando = new Set();          // ideas with the "what to change" field open
 const vistasAqui = new Set();           // ideas seen for the first time since the room opened: seen is not decided
 const novasAqui = new Set();            // unseen ideas of the folder that is open (the server already marked them as seen)
@@ -34,7 +34,7 @@ const nomeDa = i => (i.pastaId === null ? 'Roteiro ' : 'Ideia ') + dois(i.numero
 const compacto = new Intl.NumberFormat('pt-BR', { notation: 'compact', maximumFractionDigits: 1 });
 const trabalhando = chave => banco.trabalhando.includes(chave);
 
-// "170 mil views, 8,5x a média": only what was really measured (without the Apify there are no numbers).
+// "170 mil views, 8,5x a média": only what was really measured, and only ideas from before 0.10.0 have it. The new ones say the signal the search saw.
 function numeros(r) {
   const partes = [];
   if (Number.isFinite(r.views) && r.views > 0) partes.push(`${compacto.format(r.views)} views`);
@@ -64,7 +64,7 @@ const porQues = i => campo('Por que deu certo', esc(i.porQueDeuCerto)) + campo('
 function corpoDaIdeia(i) {
   const r = i.referencia, links = r ? [urlSegura(r.url) ? `<a href="${urlSegura(r.url)}" target="_blank" rel="noopener noreferrer">Ver o post</a>` : '', link(r.perfil) || (r.criador ? esc(r.criador) : '')].filter(Boolean).join(' · ') : '';
   return `<h3>${esc(i.titulo)}</h3>${i.abertura ? `<p class="abertura">“${esc(i.abertura)}”</p>` : ''}<dl>`
-    + (r ? campo('Referência', `“${esc(r.titulo)}”${numeros(r)}${links ? `<br>${links}` : ''}`) : '') + porQues(i) + '</dl>';
+    + (r ? campo('Referência', `“${esc(r.titulo)}”${numeros(r)}${i.sinal ? `<br>Sinal: ${esc(i.sinal)}` : ''}${links ? `<br>${links}` : ''}`) : '') + porQues(i) + '</dl>';
 }
 // Trying again is only for who can still be asked something: the server refuses the others.
 const erroDa = i => (i.erro && !porQueFechou(i) ? `<div class="erro">${esc(i.erro.mensagem)}</div><div class="acoes"><button data-ideia="de-novo" data-id="${esc(i.id)}">Tentar de novo</button></div>` : '');
@@ -95,8 +95,7 @@ function referencias(v) {
 const doVideo = v => `<div data-id="${esc(v.id)}">${voltar(v.tema || v.id, textoDaEspera(v))}${trilha(v)}<div class="ficha">${v.erro ? blocoDeErro(v) : v.etapa === 'escolha-referencia' && !v.trabalhando ? referencias(v) : trabalho(v)}</div>${pularPostagem(v)}</div>`;
 
 // `forte`: nothing else in the window asks for the click.
-const buscaNova = forte => `<form class="busca nova-pesquisa" data-parte="busca" data-pesquisa=""><label for="busca-nova">Pesquisa nova</label><textarea id="busca-nova" data-rascunho="pesquisa" rows="1" placeholder="O que você quer pesquisar? Ex.: como vender mais no WhatsApp"></textarea><button${forte ? ' class="forte"' : ''}>Pesquisar</button>
-  ${apifyLigado ? '' : '<button type="button" class="link" data-ligar="apify">Quer ver as views de cada vídeo? Ligue o Apify (opcional)</button>'}</form>`;
+const buscaNova = forte => `<form class="busca nova-pesquisa" data-parte="busca" data-pesquisa=""><label for="busca-nova">Pesquisa nova</label><textarea id="busca-nova" data-rascunho="pesquisa" rows="1" placeholder="O que você quer pesquisar? Ex.: como vender mais no WhatsApp"></textarea><button${forte ? ' class="forte"' : ''}>Pesquisar</button></form>`;
 function pastaDeIdeias(p) {
   const todas = vivas(p.id), semRoteiro = todas.filter(i => i.status === 'nova' && !i.roteiro && !i.trabalho).length, vazia = !daPasta(p.id).length;
   return `<div class="topo-da-pasta"><div>${voltar(p.nome, comeco(p.sobre, NO_TITULO))}${inteiro(p.sobre)}</div>${semRoteiro > 1 ? `<button data-ideia="todas" data-id="${esc(p.id)}">Escrever o roteiro de todas (${semRoteiro})</button>` : ''}</div>`
@@ -201,8 +200,7 @@ async function ler() {
 }
 // Every reading of the state (1.5 s): the bank is asked again only when it changed.
 export async function atualizarIdeias(estado) {
-  const apify = !!estado.conexoes?.apify, mudouApify = apify !== apifyLigado; apifyLigado = apify;
-  if (estado.ideias && estado.ideias.rev !== revLida) await ler(); else if (mudouApify) desenhar();
+  if (estado.ideias && estado.ideias.rev !== revLida) await ler();
 }
 
 const cada = id => `/api/ideias/${encodeURIComponent(id)}`;
@@ -245,7 +243,6 @@ async function pesquisar(form) {
 function cliqueNasIdeias(d, b) {
   if (d.acao) return void agir(b);
   if (d.editarPastas !== undefined) abrirChefe('pastas').catch(err => avisar(err.message));
-  else if (d.ligar) abrirChefe('conexoes', d.ligar).catch(err => avisar(err.message));
   else if (d.pedido) fazer(() => api.post(`/api/pesquisas/${encodeURIComponent(d.id)}/${d.pedido}`), b);
   else if (d.modelo === 'ler') abrirLeitura(banco.modelos.find(m => m.id === d.id)?.roteiro);
   else if (d.modelo === 'tirar') { if (confirm('Tirar este modelo? O Roteiro para de seguir o jeito dele. O vídeo dele continua na Oficina.')) fazer(() => api.del(`/api/modelos/${encodeURIComponent(d.id)}`), b); }

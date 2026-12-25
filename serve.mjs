@@ -40,8 +40,7 @@ import { temMaterial } from './lib/material-do-video.mjs';
 import { criarRotasCarrossel } from './lib/rotas-carrossel.mjs';
 import { comOpcoes, opcoesDaPostagem } from './lib/postagem.mjs';
 import { Miniaturas, enviarVideo } from './lib/video.mjs';
-import { criarApify } from './lib/apify.mjs';
-import { estadoConexoes, conectar, desconectar, chaveDe, redesPreferidas, salvarRedes, SERVICOS } from './lib/conexoes.mjs';
+import { estadoConexoes, conectar, desconectar, chaveDe, esquecerApify, redesPreferidas, salvarRedes, SERVICOS } from './lib/conexoes.mjs';
 import { criarPostForMe, ErroPostForMe } from './lib/postforme.mjs';
 import { criarRelogio } from './lib/relogio.mjs';
 import { ajustarPronto, refazerVideo } from './lib/nova-versao.mjs';
@@ -55,7 +54,7 @@ import { guardarUltimas } from './lib/mesmas-escolhas.mjs';
 const EVENTOS_DO_DONO = new Set(['aprovou', 'revisar', 'tentar-de-novo', 'postado', 'pular', 'escolheu-referencia', 'republicar', 'postar-na-mao', 'voltar-pra-aprovacao', 'cancelou-edicao', 'voltar-pra-edicao',
   'escolheu-legenda', 'recusou-legenda', 'recuperou-legenda', 'decidiu-aprendizado', 'recusou-carrossel']);
 // How each connection checks a key before saving it.
-const TESTAR_CHAVE = { postForMe: chave => criarPostForMe({ chave }).testar(), apify: chave => criarApify({ chave }).testar() };
+const TESTAR_CHAVE = { postForMe: chave => criarPostForMe({ chave }).testar() };
 const SEM_CHAVE_POSTFORME = 'Conecte o Post for Me primeiro.';
 // A Post for Me call that hangs must not hold a page request forever (the client reads a timeout as "no connection").
 const TEMPO_CHAMADA_MS = 30_000;
@@ -114,6 +113,7 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
     ocupado: id => (orquestrador.ocupado(id) ? 'A Edição ainda está trabalhando neste vídeo. Espere terminar.' : paineis.abertos.has(id) ? 'Você abriu a escolha do zero neste vídeo. Termine ou feche ela primeiro.' : null) });
   // Trabalho em segundo plano só começa em iniciar(), depois que a porta foi aberta (uma segunda instância não pode retomar nada)
   const iniciar = () => {
+    try { esquecerApify(config.dados); } catch (e) { console.error('Não consegui apagar a chave antiga do Apify:', e.message); } // tried again the next time it opens
     ultimaChecagem = checar();
     if (intervaloCaixa) caixa.iniciar(intervaloCaixa);
     orquestrador.retomar();

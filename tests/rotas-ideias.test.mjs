@@ -1,4 +1,4 @@
-// The new flow end to end on the real server, with the fake Claude (and the fake Apify).
+// The new flow end to end on the real server, with the fake Claude.
 import { paginasFalsas } from './fixtures/paginas.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -8,7 +8,6 @@ import path from 'node:path';
 import { criarServidor } from '../serve.mjs';
 import { loadConfig } from '../config.mjs';
 import { PERFIL } from './fixtures/perfil.mjs';
-import { iniciarApifyFalso, TOKEN_APIFY, reel } from './fixtures/apify-falso.mjs';
 
 const FAKE = path.resolve('tests/fixtures/claude-falso.mjs');
 async function subir(t, dados = fs.mkdtempSync(path.join(os.tmpdir(), 'ofc-rot-'))) {
@@ -74,16 +73,37 @@ test('approve as a style → three more like it → approve one → waits for th
   assert.equal((await ideias()).ideias.length, 3); // what was written stays
 });
 
-test('Apify connected: the numbers show up; the token never does', { timeout: 30000 }, async t => {
-  const f = await iniciarApifyFalso({ reels: [reel('REEL_A', 'um', 170_000), reel('REEL_B', 'dois', 40_000), reel('REEL_C', 'tres', 30_000)] }); t.after(() => f.fechar());
-  const antes = process.env.OFC_APIFY_URL; process.env.OFC_APIFY_URL = f.base; t.after(() => { if (antes === undefined) delete process.env.OFC_APIFY_URL; else process.env.OFC_APIFY_URL = antes; });
-  const { post, ideias, ate, base } = await subir(t);
-  assert.equal((await post('/api/conexoes', { servico: 'apify', chave: 'apify_api_' + 'x'.repeat(30) })).status, 400);
-  assert.equal((await post('/api/conexoes', { servico: 'apify', chave: TOKEN_APIFY })).corpo.conexoes.apify, true);
-  await post('/api/pesquisas', { texto: 'ia' }); // no folder yet: the default ones are created
+test('a search with no folder yet creates the default ones, and the signal the search saw reaches the bank', { timeout: 30000 }, async t => {
+  const { post, ideias, ate } = await subir(t);
+  await post('/api/pesquisas', { texto: 'ia' });
   const b = await ate(ideias, b => b.ideias.length); assert.equal(b.pastas.length, 3);
-  assert.deepEqual([b.ideias[0].referencia.views, b.ideias[0].referencia.vezesAMedia], [170_000, 8.5]);
-  for (const p of ['/api/estado', '/api/ideias']) assert.ok(!(await (await fetch(base + p)).text()).includes(TOKEN_APIFY));
+  assert.deepEqual(b.ideias.map(i => i.sinal), ['Aparece copiado em outros perfis', '', '']); // the second came with a number, the third with nothing
+  assert.ok(b.ideias.every(i => i.referencia.views === null && i.referencia.vezesAMedia === null)); assert.equal(b.pedidos.length, 0); // and no notice left behind
+});
+
+test('an idea from before keeps the numbers it was measured with', async t => {
+  const dados = fs.mkdtempSync(path.join(os.tmpdir(), 'ofc-rot-'));
+  const antiga = { id: 'ideia-1', numero: 1, pastaId: 'p1', titulo: 'Antiga', abertura: 'a', referencia: { titulo: 'r', url: 'https://x.com/1', views: 170000, vezesAMedia: 8.5 }, porQueDeuCerto: 'b', porQueServe: 'c', status: 'nova', vista: true, destinos: { video: null, carrossel: null }, objetivo: null, criadaEm: 1 };
+  fs.mkdirSync(path.join(dados, 'pesquisa')); fs.writeFileSync(path.join(dados, 'pesquisa', 'banco.json'), JSON.stringify({ versao: 1, rev: 1, feitas: 1, pastas: [{ id: 'p1', nome: 'Vendas', sobre: '' }], pedidos: [], ideias: [antiga], modelos: [] }));
+  const { ideias } = await subir(t, dados); assert.deepEqual((await ideias()).ideias, [antiga]);
+});
+
+test('the old Apify key leaves the computer when the Oficina opens, and the connection does not exist any more', async t => {
+  const dados = fs.mkdtempSync(path.join(os.tmpdir(), 'ofc-rot-')), arq = path.join(dados, 'config.json');
+  fs.writeFileSync(arq, JSON.stringify({ apify: 'apify_api_' + 'x'.repeat(30), modelo: 'm' }));
+  const { post, chamar, estado } = await subir(t, dados);
+  assert.deepEqual(JSON.parse(fs.readFileSync(arq, 'utf8')), { modelo: 'm' });
+  assert.deepEqual((await estado()).conexoes, { postForMe: false });
+  for (const r of [await post('/api/conexoes', { servico: 'apify', chave: 'apify_api_' + 'x'.repeat(30) }), await chamar('DELETE', '/api/conexoes/apify')]) { assert.equal(r.status, 400); assert.equal(r.corpo.erro, 'Essa conexão eu não conheço.'); }
+  assert.deepEqual(JSON.parse(fs.readFileSync(arq, 'utf8')), { modelo: 'm' });
+});
+
+test('a config.json that cannot be read, or written, does not stop the Oficina from opening', async t => {
+  const dados = fs.mkdtempSync(path.join(os.tmpdir(), 'ofc-rot-')), arq = path.join(dados, 'config.json');
+  fs.writeFileSync(arq, '{ "apify": '); assert.equal((await (await subir(t, dados)).chamar('GET', '/api/estado')).status, 200); assert.equal(fs.readFileSync(arq, 'utf8'), '{ "apify": ');
+  const outra = fs.mkdtempSync(path.join(os.tmpdir(), 'ofc-rot-')); fs.writeFileSync(path.join(outra, 'config.json'), '{"apify":"x"}');
+  fs.mkdirSync(path.join(outra, `config.json.tmp-${process.pid}`)); // the write fails: a folder is in its place
+  t.mock.method(console, 'error', () => {}); assert.equal((await (await subir(t, outra)).chamar('GET', '/api/estado')).status, 200); assert.ok(console.error.mock.calls.some(c => /Apify/.test(c.arguments[0])));
 });
 
 test('ideia vira Tweet, sem nenhum estilo; visual que não existe é recusado e a ideia continua aberta', { timeout: 30000 }, async t => {

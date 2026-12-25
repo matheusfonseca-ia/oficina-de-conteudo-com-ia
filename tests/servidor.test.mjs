@@ -272,16 +272,16 @@ test('conexões: conectar o Post for Me testa a chave, o estado nunca mostra a c
   await comPostForMe(t);
   const { post, estado, base } = await subir(t);
   const e0 = await estado();
-  assert.deepEqual(e0.conexoes, { postForMe: false, apify: false });
+  assert.deepEqual(e0.conexoes, { postForMe: false });
   assert.deepEqual(e0.avisos, { postForMe: null }); assert.equal(e0.resumo, null);
   const errada = await conectarPostForMe(post, 'chave-errada-1234567');
   assert.equal(errada.status, 400); assert.match((await errada.json()).erro, /não funcionou/);
   const certa = await conectarPostForMe(post);
-  assert.equal(certa.status, 200); assert.deepEqual((await certa.json()).conexoes, { postForMe: true, apify: false });
+  assert.equal(certa.status, 200); assert.deepEqual((await certa.json()).conexoes, { postForMe: true });
   const texto = await (await fetch(base + '/api/estado')).text();
   assert.ok(texto.includes('"postForMe":true') && !texto.includes(CHAVE_PFM));
   const sai = await fetch(base + '/api/conexoes/postForMe', { method: 'DELETE', headers: { 'x-oficina': '1' } });
-  assert.deepEqual((await sai.json()).conexoes, { postForMe: false, apify: false });
+  assert.deepEqual((await sai.json()).conexoes, { postForMe: false });
 });
 
 test('GET /api/postforme/contas: sem chave é 400; com chave traz as 3 contas e as redes do último post; sem internet é 502', { timeout: 20000 }, async t => {

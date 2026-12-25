@@ -34,7 +34,7 @@ ok((await page.locator('.badge[data-sala="analise"]').innerText()).includes('Con
 await page.click('.badge[data-sala="postagem"] [data-acao="conectar"]');
 await page.waitForSelector('#cerebro.aberta #conexoes:not([hidden])', { timeout: 5000 }).then(() => ok(true, 'aba Conexões abre pela placa da Postagem'), () => ok(false, 'aba Conexões abre pela placa da Postagem'));
 ok(await page.locator('#sala.aberta').count() === 0, 'e o botão da placa não abre a sala');
-ok(await page.locator('#conexoes .conexao').count() === 2, 'só Post for Me e Apify nas conexões');
+ok(await page.locator('#conexoes .conexao').count() === 1, 'só o Post for Me nas conexões');
 await page.fill('#conexoes [data-servico="postForMe"] input', 'chave-errada-1234567');
 await page.click('#conexoes [data-servico="postForMe"] [data-con="conectar"]');
 await page.waitForFunction(() => /não funcionou/.test(document.querySelector('#conexoes-erro').textContent), null, { timeout: 5000 })
