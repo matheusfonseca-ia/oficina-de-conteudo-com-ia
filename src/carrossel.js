@@ -111,6 +111,7 @@ export function doCarrossel(secao, v, mexer) {
   const x = slideAtual(), i = dados.slides.indexOf(x);
   const recado = dados.recado && mexer && !ehTweet() ? `<div class="aviso-sala">${esc(dados.recado)}${dados.recadoDoEstilo ? `<div class="acoes"><button data-acao="estilo-de-carrossel" data-estilo="${esc(dados.estilo?.id || '')}">Mudar o estilo</button></div>` : ''}</div>` : '';
   const erro = dados.erro && mexer ? `<div class="ficha"><div class="erro">${esc(dados.erro)}</div><div class="acoes"><button class="forte" data-acao="refazer-imagens">Tentar de novo</button></div></div>` : '';
+  if (!mexer) lidos.delete(v.id); // the room is at it: what it says after that is news, even in the same words
   if (!mexer) return so(`<div class="slides-do-post${ehTweet() ? ' de-tweet' : ''}">${mostrador(v, x, i)}${tira(v, x)}${v.etapa === 'aprovacao-pacote' || mudandoSlides(v) || v.etapa === 'postagem' ? '' : '<div class="acoes"><button data-acao="baixar-slides">Baixar os slides</button></div>'}</div>`);
   const slides = `<div class="slides-do-post${ehTweet() ? ' de-tweet' : ''}">${mostrador(v, x, i, ehTweet() ? '' : undefined)}${tira(v, x)}</div><div class="ficha"><h3>Este slide</h3>${ordemDo(x, i)}</div>${doConjunto(v)}`, veio = deOndeVeio(dados, dobras.has('veio'));
   // In a Tweet the warnings are next to the text they are about: over the picture they would move the arrows from under the mouse of who goes through the slides.
@@ -221,7 +222,7 @@ export const enviarNoCarrossel = enviarNasImagens;
 // Before a Tweet goes out: what is still open in it and what it tells people to do. → may it go on? `fazer`: what the button that was clicked says.
 export async function podeAprovar(v, fazer, quem) {
   if (dados?.id !== v.id || !ehTweet()) return true; const recado = recadoAberto(), corpo = antesDeAprovar(dados, recado); if (!corpo) return true;
-  const r = await conferir({ quem, titulo: 'Antes de aprovar', corpo, botao: comAviso(dados).length || recado ? `${fazer} assim mesmo` : `Sim, ${fazer.toLowerCase()}` });
+  const r = await conferir({ quem, titulo: `Antes de ${fazer.toLowerCase()}`, corpo, botao: comAviso(dados).length || recado ? `${fazer} assim mesmo` : `Sim, ${fazer.toLowerCase()}` });
   if (r?.slide) irProSlide(r.slide); return !!r?.ok;
 }
 export async function desfazerCarrossel(id) { clearTimeout(relogio); if (dados?.id === id) esquecerTextos(); const d = await api.post(`${cada(id)}/desfazer`); if (dados?.id === id) { receber(d); esquecerTextos(); } }
