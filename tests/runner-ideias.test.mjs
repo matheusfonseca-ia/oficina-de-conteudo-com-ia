@@ -45,7 +45,18 @@ test('sinal: dizer que não viu nenhum é não ter sinal, e o comprido é cortad
 test('cada ideia traz o sinal que a busca viu, e o pedido diz como', () => {
   const [a, b] = lerRespostaIdeias(J({ ideias: [X({ sinal: 'comentários pedindo a parte 2' }), X({ sinal: '80k views', referencia: { ...REF, url: 'https://x.com/2' } })] }), { pastas: PASTAS });
   assert.deepEqual([a.sinal, b.sinal], ['comentários pedindo a parte 2', '']);
-  const p = montarPromptIdeias({ ...base, recusadas: [], existentes: [] }); assert.match(p, /- "sinal": .*até 12 palavras.*Nunca deduza/); assert.match(p, /"perfil": "https:\/\/\.\.\."}, "sinal": "\.\.\."/);
+  const p = montarPromptIdeias({ ...base, recusadas: [], existentes: [] }); assert.match(p, /- "sinal": .*até 12 palavras.*Nunca deduza/i); assert.match(p, /"perfil": "https:\/\/\.\.\."}, "sinal": "\.\.\."/);
+});
+
+test('o sinal pede o que um resultado de busca mostra, e o que ele mostra passa', () => {
+  const p = montarPromptIdeias({ ...base, recusadas: [], existentes: [] }), regra = /^- "sinal":.*$/m.exec(p)[0];
+  assert.match(regra, /vários resultados/); assert.match(regra, /parte 2/); assert.match(regra, /refeito/); assert.doesNotMatch(regra, /comentários/);
+  for (const x of ['a mesma ideia volta em vários resultados', 'virou série, com parte 2 e parte 3', 'post refeito por outros perfis', 'citado num portal de notícias', 'a mesma dica aparece em três perfis diferentes']) assert.equal(lerSinal(x), x);
+});
+
+test('quem lê os porquês é o dono: o pedido manda falar com ele, na ideia nova e na refeita', async () => {
+  const v = []; await modificarIdeia({ ideia: { titulo: 'T', abertura: 'A', referencia: null, porQueDeuCerto: '', porQueServe: '' }, texto: 'curta', perfil: 'x', config: { claude: { command: 'x', prefixArgs: [] } }, pastaTrabalho: '.', run: roda([J({ ideia: 'N', abertura: 'B', referencia: 'mesma' })], v) });
+  for (const p of [montarPromptIdeias({ ...base, recusadas: [], existentes: [] }), v[0].prompt]) assert.match(p, /"porQueDeuCerto" e "porQueServe".*"você" e "seu"/);
 });
 
 test('the prompt treats pages as data and carries folders, taste and what to avoid', () => {
