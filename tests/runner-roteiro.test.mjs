@@ -3,14 +3,13 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createHash } from 'node:crypto';
 import { montarPromptRoteiro, lerRespostaRoteiro, rodarRoteiro, roteiroEmTexto, montarPromptEstilo, lerRespostaEstilo } from '../lib/runner-roteiro.mjs';
 
 const FAKE = path.resolve('tests/fixtures/claude-falso.mjs');
 const config = { claude: { command: process.execPath, prefixArgs: [FAKE] } };
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'ofc-rot-'));
 const TRES = r => ({ roteiros: ['passos', 'erro', 'pergunta'].map((angulo, i) => ({ angulo, ...r, gancho: `${r.gancho}${i || ''}` })) });
-const ROT = { titulo: 'T', gancho: 'G', desenvolvimento: ['d1', 'd2'], cta: 'C', duracaoSegundos: 40 };
+const ROT = { titulo: 'T', gancho: 'G', desenvolvimento: ['d1', 'd2'], cta: 'C', duracaoSegundos: 5 };
 
 test('prompt carries idea, profile, chosen reference, past adjustments, previous version and the request', () => {
   const p = montarPromptRoteiro({ tema: 'IA no varejo', perfil: 'Tom: direto', referencia: { titulo: 'Ref X', url: 'https://x', porQueFuncionou: 'número no gancho', gancho: '3 erros' },
@@ -24,17 +23,33 @@ test('prompt without reference or revision has no empty sections', () => {
   assert.ok(!p.includes('Referência escolhida')); assert.ok(!p.includes('Versão anterior')); assert.ok(p.includes('tom direto e casual'));
 });
 
-// Hashes taken before the angles existed (a51525a). Changed the request on purpose? Put the new ones here.
-test('without an angle nor other scripts, the request is the one from before the angles, letter by letter', () => {
-  const R = { titulo: 'T', gancho: 'G', desenvolvimento: ['a', 'b'], cta: 'c', duracaoSegundos: 30 }, referencia = { titulo: 'r', url: 'https://x', porQueFuncionou: 'p', gancho: 'g' }, modelos = [{ roteiro: R }];
-  const casos = [{ tema: 'x' }, { tema: 'x', abertura: 'A', perfil: 'P', referencia, oQueFuncionou: 'O', aprendizados: '- z', modelos }, { tema: 'x', revisao: 'curto', anterior: R, perfil: 'P', referencia, modelos }];
-  assert.deepEqual(casos.map(c => createHash('sha1').update(montarPromptRoteiro(c)).digest('hex')), ['fbb1eba0dc687cf7b25582e24cabfda84e0f2091', 'd876e1d23d46cf2669aec64a926ee7077c3aea77', '5909992c82a3d80d5c1ae2c7ed7abaa0f399dddb']);
+test('without an angle nor other scripts, the request is the same one without those two parts, letter by letter', () => {
+  const anterior = { titulo: 'T', gancho: 'G', desenvolvimento: ['a', 'b'], cta: 'c' }, referencia = { titulo: 'r', url: 'https://x', porQueFuncionou: 'p', gancho: 'g' }, caso = { tema: 'x', revisao: 'curto', anterior, perfil: 'P', referencia, modelos: [{ roteiro: anterior }] };
+  const sem = montarPromptRoteiro(caso), com = montarPromptRoteiro({ ...caso, angulo: 'erro', outros: [{ angulo: 'passos', roteiro: anterior }] }), de = com.indexOf('## O ângulo deste roteiro'), ate = com.indexOf('## Versão anterior');
+  assert.ok(de > 0 && ate > de); assert.equal(com.slice(0, de) + com.slice(ate), sem); assert.doesNotMatch(sem, /ângulo|já tem desta ideia/); assert.equal(montarPromptRoteiro({ ...caso, angulo: null, outros: [] }), sem);
+});
+
+test('a duração vem da conta das palavras faladas, a 160 por minuto, e não do que o modelo diz', () => {
+  const com = n => JSON.stringify({ gancho: 'um dois', desenvolvimento: [Array(n - 5).fill('fala').join(' '), 'mais - uma'], cta: 'fim', duracaoSegundos: 45 }), dura = n => lerRespostaRoteiro(com(n)).duracaoSegundos;
+  assert.deepEqual([160, 150, 207, 240, 6].map(dura), [60, 55, 80, 90, 5]);
+  assert.equal(lerRespostaEstilo(`{"roteiros":[${com(160)}]}`)[0].duracaoSegundos, 60);
+  for (const p of [montarPromptRoteiro({ tema: 'x' }), montarPromptEstilo({ modelo: MODELO('M') })]) { assert.doesNotMatch(p, /duracaoSegundos/); assert.match(p, /80 a 240 palavras/); }
+});
+
+test('o ajuste sabe quantas palavras tem a versão de agora e até onde vai uma mais curta', () => {
+  const anterior = { ...ROT, desenvolvimento: [Array(198).fill('fala').join(' ')] }, p = montarPromptRoteiro({ tema: 'x', revisao: 'mais curto', anterior }); // 1 + 198 + 1
+  assert.match(p, /200 palavras/); assert.match(p, /no máximo 140/); assert.doesNotMatch(montarPromptRoteiro({ tema: 'x' }), /no máximo/);
+});
+
+test('todo pedido de roteiro protege o dono e quem assiste', () => {
+  for (const p of [montarPromptRoteiro({ tema: 'x' }), montarPromptEstilo({ modelo: MODELO('M') })]) {
+    assert.match(p, /costuma ouvir, ver ou responder/); assert.match(p, /prometa.*resposta, diagnóstico ou presente/); assert.match(p, /imposto, lei, saúde, dinheiro.*na dúvida, fica de fora/i);
+  }
 });
 
 test('lerRespostaRoteiro cleans the answer; missing hook or body is a pt-BR error', () => {
   const r = lerRespostaRoteiro('Pronto:\n{"titulo":"","gancho":" G ","desenvolvimento":[" a ",""," b "],"cta":"C","duracaoSegundos":"40"}');
-  assert.deepEqual(r, { titulo: 'Roteiro', gancho: 'G', desenvolvimento: ['a', 'b'], cta: 'C', duracaoSegundos: 40 });
-  assert.equal(lerRespostaRoteiro('{"gancho":"G","desenvolvimento":["a"],"duracaoSegundos":9999}').duracaoSegundos, null);
+  assert.deepEqual(r, { titulo: 'Roteiro', gancho: 'G', desenvolvimento: ['a', 'b'], cta: 'C', duracaoSegundos: 5 });
   assert.throws(() => lerRespostaRoteiro('{"gancho":"","desenvolvimento":["a"]}'), /não devolveu o roteiro/);
   assert.throws(() => lerRespostaRoteiro('nada'), /não devolveu o roteiro/);
 });

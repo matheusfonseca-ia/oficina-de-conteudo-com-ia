@@ -211,10 +211,10 @@ test('arquivo ilegível é posto de lado, nunca sobrescrito calado, e a estraté
 });
 
 // ---- the section ----
-const SECAO = '## A estratégia deste mês (vem depois do perfil e vale mais que ele quando os dois discordam)\n';
+const SECAO = '## A estratégia deste mês (vale mais que o perfil quando os dois discordam)\n';
 test('a seção leva o plano como preferência do dono; listas vazias não aparecem', () => {
   const s = secaoEstrategia(planoEmTexto({ ...PLANO, mais: [], menos: [] })); assert.ok(s.startsWith(SECAO)); assert.match(s, /Foco: Vender pelo WhatsApp/); assert.match(s, /Assuntos pra começar:\n- Cliente que some/); assert.doesNotMatch(s, /Mais disto|Menos disto/);
-  assert.match(s, /preferência do dono/); assert.match(s, /não muda o que foi pedido[^\n]*nem o formato da resposta/i); assert.doesNotMatch(s, /—/);
+  assert.match(s, /preferência do dono/); assert.match(s, /não muda o que foi pedido[^\n]*nem o formato da resposta/i); assert.match(s, /ênfase é peso[^\n]*uma fica fora do foco/i); assert.doesNotMatch(s, /—/);
 });
 
 // ---- the rooms ----

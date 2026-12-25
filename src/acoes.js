@@ -8,12 +8,12 @@ import { registrarCamada, aoAbrir, aoFechar, cuidarDoFoco, lembrar } from './cam
 import { cliqueSemQuerer } from './cliques.js';
 import { ehCarrossel, outrosAngulos } from '../lib/ficha.mjs';
 import { nomeDoAngulo, roteiroNaFrase, roteirosDe } from '../lib/angulos.mjs';
-import { irmaoDe, rascunhoDoAngulo } from './angulos.js';
+import { irmaoDe, rascunhoDoAngulo, rascunhosDe } from './angulos.js';
 import { perguntarCarrossel, tempoDoCarrossel } from './novo-carrossel.js';
 import { perfilGuardado } from './perfil-do-tweet.js';
 import { pedidoDePublicacao } from './publicar.js';
 import { escolhidaDaPostagem, legendaInteira, opcoesDaPostagem } from '../lib/postagem.mjs';
-import { $, avisar, comeco, copiar, esquecer } from './util.js';
+import { $, avisar, comeco, copiar, esquecer, tirarAvisoDe } from './util.js';
 
 const ir = {}; // where the other places open: set by the panel, which knows them all
 export const ligarCaminhos = caminhos => Object.assign(ir, caminhos);
@@ -60,7 +60,8 @@ export async function agir(btn) {
   if (acao === 'ver-video') return ir.video(btn.dataset.video);
   // Which script the button is about: null is the one from before the angles, and the server wants to hear that too.
   const lista = roteirosDe(v), varios = v?.etapa === 'aprovacao-roteiro' && lista.length > 1, angulo = btn.dataset.angulo === undefined ? lista[0]?.angulo ?? null : btn.dataset.angulo || null, doRoteiro = v?.etapa === 'aprovacao-roteiro' ? { angulo } : {};
-  if (acao === 'ler') return varios ? lerVarios(v, lista, angulo) : btn.dataset.angulo !== undefined ? lerVarios(v, outrosAngulos(v), angulo) : abrirLeitura(v.roteiro || lista[0]?.roteiro);
+  // While the room works on them, or after it failed, the ones there are can be read too.
+  if (acao === 'ler') return varios || (v?.etapa === 'roteiro' && lista.length > 1) ? lerVarios(v, lista, angulo) : btn.dataset.angulo !== undefined ? lerVarios(v, outrosAngulos(v), angulo) : abrirLeitura(v.roteiro || lista[0]?.roteiro);
   if (acao === 'outros-angulos') return lerVarios(v, outrosAngulos(v), null, true);
   if (btn.dataset.trava !== undefined && travado(v)) return avisar(`${porQueTravado(v)}.`);
   // On the final screen there may be changes made by hand after that; anywhere else (an error halfway) there is nothing more to lose.
@@ -84,9 +85,8 @@ export async function agir(btn) {
     }
     else if (acao === 'montar-previa') await api.post(base + '/previa');
     else if (acao === 'revisar') {
-      const campo = (btn.closest('.mudanca') || el).querySelector('[data-campo="revisao"]'), texto = campo.value.trim(); if (!texto) { campo.focus(); throw new Error('Escreva o que mudar.'); }
-      await evento({ tipo: 'revisar', texto, ...doRoteiro });
-      if (varios) esquecer(rascunhoDoAngulo(id, angulo));
+      const campo = (btn.closest('.mudanca') || el).querySelector('[data-campo="revisao"]'), texto = campo.value.trim(); if (!texto) { campo.focus(); return avisar('Escreva o que mudar.', null, null, 'falta-escrever'); }
+      await evento({ tipo: 'revisar', texto, ...doRoteiro }); tirarAvisoDe('falta-escrever');
     }
     else if (acao === 'aprovar') await evento({ tipo: 'aprovou', ...opcao, ...doRoteiro });
     else if (acao === 'aprovar-estilo') { await evento({ tipo: 'aprovou', comoEstilo: true, ...doRoteiro }); avisar('Roteiro aprovado. Ele virou modelo, na sala Roteiro.', 'Ver', () => abrirSala('roteiro', { chave: 'modelos' })); }
@@ -119,8 +119,8 @@ export async function agir(btn) {
       await window.ESC.lerEstado(); abrirSala('edicao', { item: nova.id });
       avisar(pedido.modo === 'ajuste' ? 'A Edição já está mudando. A versão atual continua em Prontos.' : 'Preparando a gravação de novo. Já já dá pra escolher outro formato e estilo.');
     }
-    if (LIMPAM.includes(acao)) esquecer('revisao-' + id);
-    if (varios && ['aprovar', 'aprovar-estilo'].includes(acao)) for (const r of lista) esquecer(rascunhoDoAngulo(id, r.angulo)); // one was chosen
+    // Of several scripts, a request ends only its own draft; the choice of one ends them all.
+    if (LIMPAM.includes(acao)) for (const chave of !varios ? ['revisao-' + id] : acao === 'revisar' ? [rascunhoDoAngulo(v, angulo)] : rascunhosDe(v)) esquecer(chave);
     if (acao === 'aprovar' && window.Notification?.permission === 'default') Notification.requestPermission();
     if (acao !== 'copiar') await window.ESC.lerEstado();
   } catch (e) { avisar(e.message); }

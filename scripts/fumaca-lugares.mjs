@@ -112,7 +112,7 @@ async function escritorio(p) {
   await p.click('#sala-fechar'); await p.keyboard.press('4'); ok(await aberta(p) === 'postagem', 'a tecla 4 abre a Postagem'); await p.keyboard.press('5'); ok(await aberta(p) === 'analise', 'e a 5 troca pra Análise sem fechar');
   await p.keyboard.press('Escape'); await p.focus('.badge[data-sala="edicao"]'); await p.keyboard.press('Enter'); ok(await aberta(p) === 'edicao', 'Enter na placa abre a sala'); await p.keyboard.press('Escape');
   await ate(p.waitForFunction(() => document.activeElement?.matches('.badge[data-sala="edicao"]')), 'e fechar devolve o foco pra placa');
-  await clicar(p, 'roteiro', V.roteiroQuebrou, 'tentar', () => nota(V.roteiroQuebrou, 'tentar de novo'));
+  await clicar(p, 'roteiro', V.roteiroQuebrou, 'tentar', () => nota(V.roteiroQuebrou, 'tentar de novo')); await p.waitForSelector(`#sec-roteiro [data-id="${V.roteiroQuebrou}"] .angulos`); // they take the place of the list when they arrive
   await clicar(p, 'roteiro', V.aprovar, 'aprovar', () => nota(V.aprovar, 'aprovado'));
   // The angles: how they look and everything that may go wrong is in scripts/fumaca-angulos.mjs.
   await clicar(p, 'roteiro', V.tres, 'aprovar', () => nota(V.tres, 'aprovado')); await p.waitForSelector('#sec-roteiro .outros-angulos summary'); await p.click('#sec-roteiro .outros-angulos summary'); await p.waitForTimeout(620); await clicar(p, 'roteiro', V.tres, 'trocar-angulo', () => nota(V.tres, 'trocou o ângulo'));

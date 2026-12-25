@@ -267,8 +267,9 @@
   .angulo { display: none; flex-direction: column; min-width: 0; background: var(--surface-soft); border: 1px solid var(--hairline); border-radius: 14px; } .angulo.na-tela { display: flex; }
   .angulo > header { display: none; } .angulo header b { font-size: 21px; line-height: 1.25; letter-spacing: -.01em; color: var(--sala); } .angulo header > span:not(.selo-ideia) { font-size: 15px; line-height: 1.4; color: var(--ink-suave); }
   .angulo .folha { flex: 1; width: 100%; max-width: 76ch; border: 0; background: none; padding: 20px 22px 22px; } .angulo .folha h3 { font-size: 17px; line-height: 1.4; letter-spacing: 0; } .angulo .folha h4 { margin: 16px 0 4px; color: var(--grey); } .angulo .folha p, .angulo .folha li { font-size: 16px; line-height: 1.55; } .angulo .folha h3 + h4 + p { font-size: 18px; line-height: 1.45; font-weight: 700; }
-  .gravar { position: sticky; bottom: calc(-1 * var(--fim-da-coluna, 26px)); padding: 12px 18px; background: var(--surface-soft); border-top: 1px solid var(--hairline); border-radius: 0 0 14px 14px; } .gravar-este { display: flex; align-items: center; gap: 14px; } .gravar-este span { flex-shrink: 0; font-size: 14px; color: var(--grey); } .gravar-este button { flex: 1; padding: 13px 10px; font-size: 15px; }
+  .gravar { position: sticky; bottom: calc(-1 * var(--fim-da-coluna, 26px)); padding: 12px 18px; background: var(--surface-soft); border-top: 1px solid var(--hairline); border-radius: 0 0 14px 14px; } .gravar-este { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 12px; } .gravar-este span { flex-shrink: 0; font-size: 14px; color: var(--grey); } .gravar-este .forte { flex: 1 1 116px; padding: 13px 8px; font-size: 15px; } .gravar-este .link { flex-shrink: 0; margin: 0; padding: 6px 0; }
   .angulo .mudanca textarea { width: 100%; margin-top: 12px; padding: 9px 10px; font: 14px/1.45 var(--ui); color: var(--ink); background: var(--campo); border: 1px solid var(--linha-campo); border-radius: 8px; max-height: 34vh; } .angulo .mudanca textarea:focus { outline: none; border-color: var(--realce); box-shadow: 0 0 0 3px color-mix(in srgb, var(--realce) 16%, transparent); } .angulo .mudanca .acoes { justify-content: flex-end; }
+  .lado-a-lado { display: none; } @media (min-width: 900px) { .lado-lista + .lado-detalhe .lado-a-lado { display: block; flex-shrink: 0; margin-left: auto; } .lado-lista + .lado-detalhe .topo-dos-angulos .trilha { margin-top: 13px; } }
   .quietos { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 16px; padding: 2px 14px 12px; } .quietos .link { margin: 0; padding: 6px 0; }
   .depois-dos-angulos { display: grid; gap: 10px; margin: 14px 4px 0; } .depois-dos-angulos .etapa b, .outros-angulos .etapa b { color: var(--ink); } .depois-dos-angulos .acoes { margin: 0; } .depois-dos-angulos .acoes button { padding: 4px 0; border: 0; background: none; font-weight: 500; color: var(--grey); text-decoration: underline; } .depois-dos-angulos .acoes button:hover { color: var(--ink); }
   @media (min-width: 900px) {
@@ -278,7 +279,7 @@
     .lado-detalhe:only-child .angulo .folha { padding: 14px 18px 18px; }
   }
   @media (max-width: 899px) { .angulo { --fim-da-coluna: 14px; } }
-  .o-que-fica { margin-top: 10px; }
+  .o-que-fica { margin-top: 10px; } .decidir [data-ver-outros] { padding: 5px 0; text-align: center; }
   /* the script that was chosen, and the others */
   .nome-do-angulo { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; margin: 0 4px 10px; } .nome-do-angulo b { font-size: 17px; color: var(--sala); } .nome-do-angulo span { font-size: 14px; color: var(--grey); }
   .ver-outros { display: grid; justify-items: start; gap: 6px; } .lado-do-texto .ver-outros { margin: 16px 4px 0; } .decidir .ver-outros { justify-items: stretch; } .decidir .ver-outros button { padding: 11px 10px; }
