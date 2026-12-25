@@ -1,6 +1,6 @@
 {
   "name": "oficina-de-conteudo",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "Oficina de Conteúdo — cinco salas de agentes que levam o seu vídeo do bruto ao post e o seu carrossel do tema ao post",
   "type": "module",
   "private": true,
