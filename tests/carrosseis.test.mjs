@@ -4,7 +4,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { Carrosseis } from '../lib/carrosseis.mjs';
+import { Carrosseis, juntarRecado, recadoQueFica } from '../lib/carrosseis.mjs';
+import { FALTOU_PAGINA } from '../lib/conferir-nas-paginas.mjs';
 import { fazerZip } from '../lib/zip.mjs';
 import { FichasStore } from '../lib/fichas-store.mjs';
 import { Marca } from '../lib/marca.mjs';
@@ -296,6 +297,10 @@ test('Tweet: link colado num par tem que aguentar o quadro em pé, e não só te
 test('Tweet: o lembrete de foto sai quando o dono muda o texto daquele slide', async t => {
   const { cs } = await comTweet(t); cs.guardar(T, c => { for (const s of c.slides) s.fotoSua = 'o kit'; }); const { texto } = cs.ler(T).slides[0].campos;
   await cs.mudar(T, { tipo: 'texto', slide: 's1', campos: { texto } }); assert.equal(cs.ler(T).slides[0].fotoSua, 'o kit', 'salvou sem mudar nada'); await cs.mudar(T, { tipo: 'texto', slide: 's1', campos: { texto: 'Outro assunto' } }); assert.deepEqual(cs.ler(T).slides.map(s => s.fotoSua ?? null), [null, 'o kit', 'o kit']);
+});
+test('cada recado fica numa linha, pra tela mostrar um por um; tirar o das legendas não deixa linha vazia', async t => {
+  const { cs } = await comTweet(t), SEM = 'Desta vez não consegui conferir as legendas. Leia cada uma antes de aprovar.', recado = () => cs.ler(T).recado; cs.guardar(T, c => { c.recado = null; juntarRecado(c, 'Um. Dois.'); juntarRecado(c, FALTOU_PAGINA); juntarRecado(c, 'Um. Dois.'); });
+  cs.recadoDasLegendas(T, SEM); assert.deepEqual(recado().split('\n'), ['Um. Dois.', FALTOU_PAGINA, SEM]); assert.equal(recadoQueFica(recado()), `${FALTOU_PAGINA}\n${SEM}`); cs.guardar(T, c => juntarRecado(c, 'Três.')); cs.recadoDasLegendas(T, null); assert.deepEqual(recado().split('\n'), ['Um. Dois.', FALTOU_PAGINA, 'Três.']);
 });
 test('refazer uma legenda só não apaga o aviso das outras duas', async t => {
   const { cs } = await comTweet(t), SEM = 'Desta vez não consegui conferir as legendas. Leia cada uma antes de aprovar.', recado = () => cs.ler(T).recado; cs.recadoDasLegendas(T, SEM); assert.equal(recado(), SEM);

@@ -1,0 +1,113 @@
+{
+  "versao": 1,
+  "tipo": "carrossel",
+  "id": "2026-12-25-vender-bolo-por-encomenda",
+  "porta": "carrossel",
+  "tema": "Vender bolo por encomenda",
+  "etapa": "aprovacao-pacote",
+  "pular": [],
+  "revisao": null,
+  "referencia": null,
+  "ideiaId": null,
+  "carrossel": {
+    "slides": 6,
+    "revisao": 12,
+    "avisos": 0,
+    "desfazer": true,
+    "legendasVelhas": true,
+    "estilo": "Caderno"
+  },
+  "pedidoNosSlides": null,
+  "edicao": {
+    "sessao": null
+  },
+  "postagem": {
+    "horario": "2099-01-01T21:00:00.000Z",
+    "motivoHorario": "fim de tarde",
+    "opcoes": [
+      {
+        "angulo": "Direto ao ponto",
+        "titulo": "Título 1",
+        "legenda": "Legenda de teste",
+        "hashtags": [
+          "#ia",
+          "#reels"
+        ],
+        "numero": 1,
+        "recusada": false
+      },
+      {
+        "angulo": "Conta a história",
+        "titulo": "Título 2",
+        "legenda": "Legenda que conta a história",
+        "hashtags": [
+          "#ia",
+          "#reels"
+        ],
+        "numero": 2,
+        "recusada": false
+      },
+      {
+        "angulo": "Pergunta",
+        "titulo": "Título 3",
+        "legenda": "Legenda que pergunta?",
+        "hashtags": [
+          "#ia",
+          "#reels"
+        ],
+        "numero": 3,
+        "recusada": false
+      }
+    ],
+    "escolhida": 0,
+    "titulo": "Título 1",
+    "legenda": "Legenda de teste",
+    "hashtags": [
+      "#ia",
+      "#reels"
+    ]
+  },
+  "publicacao": null,
+  "tentativasPublicacao": 0,
+  "analise": null,
+  "erro": null,
+  "criadaEm": 1798162610165,
+  "atualizadaEm": 1798162610653,
+  "historico": [
+    {
+      "em": 1798162610165,
+      "etapa": "roteiro",
+      "nota": "criado"
+    },
+    {
+      "em": 1798162610284,
+      "etapa": "montando-carrossel",
+      "nota": "concluiu"
+    },
+    {
+      "em": 1798162610405,
+      "etapa": "postagem",
+      "nota": "concluiu"
+    },
+    {
+      "em": 1798162610473,
+      "etapa": "aprovacao-pacote",
+      "nota": "concluiu"
+    },
+    {
+      "em": 1798162610484,
+      "etapa": "roteiro",
+      "nota": "pedido nos slides"
+    },
+    {
+      "em": 1798162610594,
+      "etapa": "montando-carrossel",
+      "nota": "concluiu"
+    },
+    {
+      "em": 1798162610653,
+      "etapa": "aprovacao-pacote",
+      "nota": "concluiu"
+    }
+  ]
+}

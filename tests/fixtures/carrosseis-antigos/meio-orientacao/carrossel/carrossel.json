@@ -1,0 +1,225 @@
+{
+  "versao": 1,
+  "revisao": 14,
+  "de": "tema",
+  "objetivo": "ensinar",
+  "chamada": {
+    "para": "comentar",
+    "palavra": "GUIA"
+  },
+  "visual": "tweet",
+  "estilo": null,
+  "fixos": {
+    "arroba": "@ana.ia",
+    "logo": null,
+    "nome": "Ana Souza",
+    "foto": null,
+    "recorte": null
+  },
+  "proximo": 7,
+  "slides": [
+    {
+      "id": "s1",
+      "tipo": "tweet",
+      "campos": {
+        "texto": "Um sapateiro fechou a loja **em 2021**.\n\nQuem salvou foi a bicicleta."
+      },
+      "ajustes": {
+        "titulo": "normal",
+        "texto": "normal",
+        "alinhamento": null,
+        "enquadramento": {
+          "x": 50,
+          "y": 50,
+          "zoom": 1
+        },
+        "cor": 0,
+        "enquadramentoDaSegunda": {
+          "x": 50,
+          "y": 50,
+          "zoom": 1
+        }
+      },
+      "desenho": null,
+      "imagem": null,
+      "opcoes": [],
+      "segunda": null
+    },
+    {
+      "id": "s2",
+      "tipo": "tweet",
+      "campos": {
+        "texto": "Em 2019 ela vendia bolo **no balcão**.\n\nEsperava o cliente entrar. E ele parou de entrar."
+      },
+      "ajustes": {
+        "titulo": "normal",
+        "texto": "normal",
+        "alinhamento": null,
+        "enquadramento": {
+          "x": 50,
+          "y": 50,
+          "zoom": 1
+        },
+        "cor": 0,
+        "enquadramentoDaSegunda": {
+          "x": 50,
+          "y": 50,
+          "zoom": 1
+        }
+      },
+      "desenho": null,
+      "imagem": null,
+      "opcoes": [],
+      "segunda": null
+    },
+    {
+      "id": "s3",
+      "tipo": "tweet",
+      "campos": {
+        "texto": "Aí ela passou a anotar **cada encomenda** num caderno.\n\nRepare no que apareceu ali:"
+      },
+      "ajustes": {
+        "titulo": "normal",
+        "texto": "normal",
+        "alinhamento": null,
+        "enquadramento": {
+          "x": 50,
+          "y": 50,
+          "zoom": 1
+        },
+        "cor": 0,
+        "enquadramentoDaSegunda": {
+          "x": 50,
+          "y": 50,
+          "zoom": 1
+        }
+      },
+      "desenho": null,
+      "imagem": null,
+      "opcoes": [],
+      "segunda": null
+    },
+    {
+      "id": "s4",
+      "tipo": "tweet",
+      "campos": {
+        "texto": "Em um ano, foram **300 bolos** por encomenda.\n\nE a lição está no caderno, antes do bolo."
+      },
+      "ajustes": {
+        "titulo": "normal",
+        "texto": "normal",
+        "alinhamento": null,
+        "enquadramento": {
+          "x": 50,
+          "y": 50,
+          "zoom": 1
+        },
+        "cor": 0,
+        "enquadramentoDaSegunda": {
+          "x": 50,
+          "y": 50,
+          "zoom": 1
+        }
+      },
+      "desenho": null,
+      "imagem": null,
+      "opcoes": [],
+      "segunda": null
+    },
+    {
+      "id": "s5",
+      "tipo": "tweet",
+      "campos": {
+        "texto": "Quem anota o pedido sabe **o que vai vender**.\n\nNa sua semana, qual pedido ficou só na cabeça?"
+      },
+      "ajustes": {
+        "titulo": "normal",
+        "texto": "normal",
+        "alinhamento": null,
+        "enquadramento": {
+          "x": 50,
+          "y": 50,
+          "zoom": 1
+        },
+        "cor": 0,
+        "enquadramentoDaSegunda": {
+          "x": 50,
+          "y": 50,
+          "zoom": 1
+        }
+      },
+      "desenho": null,
+      "imagem": null,
+      "opcoes": [],
+      "segunda": null
+    },
+    {
+      "id": "s6",
+      "tipo": "tweet",
+      "campos": {
+        "texto": "Quer mais histórias assim? **O convite** é este: comentar a palavra GUIA."
+      },
+      "ajustes": {
+        "titulo": "normal",
+        "texto": "normal",
+        "alinhamento": null,
+        "enquadramento": {
+          "x": 50,
+          "y": 50,
+          "zoom": 1
+        },
+        "cor": 0,
+        "enquadramentoDaSegunda": {
+          "x": 50,
+          "y": 50,
+          "zoom": 1
+        }
+      },
+      "desenho": null,
+      "imagem": null,
+      "opcoes": [],
+      "segunda": null
+    }
+  ],
+  "desenhosTirados": {},
+  "daWeb": {},
+  "candidatas": {},
+  "vistos": [],
+  "legendasDe": "22c456f2d84a",
+  "recado": "O primeiro slide ficou sem imagem, e é ela que mais faz alguém parar pra ler. Você pode pôr uma foto sua antes de aprovar.",
+  "recadoDoEstilo": false,
+  "paraArte": [],
+  "mudados": null,
+  "semFonte": {
+    "s1": {
+      "texto": "Um sapateiro fechou a loja **em 2021**.\n\nQuem salvou foi a bicicleta.",
+      "quais": [
+        "2021"
+      ]
+    }
+  },
+  "naoAchei": {},
+  "conferencia": {
+    "passo": "feita",
+    "slides": [],
+    "achados": []
+  },
+  "jeito": {
+    "entrada": "objeto"
+  },
+  "convertido": "",
+  "digitados": [],
+  "numerosDoPedido": [],
+  "deAntes": {},
+  "feito": [
+    "enderecos",
+    "buscar",
+    "arte",
+    "encurtar",
+    "olhar-1"
+  ],
+  "medicao": {
+    "chamadas": 6,
+    "ms": 283
+  }
+}

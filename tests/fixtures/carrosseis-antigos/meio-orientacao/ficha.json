@@ -1,0 +1,102 @@
+{
+  "versao": 1,
+  "tipo": "carrossel",
+  "id": "2026-12-25-tweet-que-ficou-quieto",
+  "porta": "carrossel",
+  "tema": "Tweet que ficou quieto",
+  "etapa": "aprovacao-pacote",
+  "pular": [],
+  "revisao": null,
+  "referencia": null,
+  "ideiaId": null,
+  "videoId": null,
+  "carrossel": {
+    "slides": 6,
+    "revisao": 14,
+    "avisos": 1,
+    "desfazer": false,
+    "legendasVelhas": false,
+    "estilo": null
+  },
+  "pedidoNosSlides": null,
+  "buscaDeImagem": null,
+  "trocaDeVisual": null,
+  "outraHistoria": null,
+  "edicao": {
+    "sessao": null
+  },
+  "postagem": {
+    "horario": "2099-01-01T21:00:00.000Z",
+    "motivoHorario": "fim de tarde",
+    "opcoes": [
+      {
+        "angulo": "Direto ao ponto",
+        "titulo": "Título 1",
+        "legenda": "Legenda de teste",
+        "hashtags": [
+          "#ia",
+          "#reels"
+        ],
+        "numero": 1,
+        "recusada": false
+      },
+      {
+        "angulo": "Conta a história",
+        "titulo": "Título 2",
+        "legenda": "Legenda que conta a história",
+        "hashtags": [
+          "#ia",
+          "#reels"
+        ],
+        "numero": 2,
+        "recusada": false
+      },
+      {
+        "angulo": "Pergunta",
+        "titulo": "Título 3",
+        "legenda": "Legenda que pergunta?",
+        "hashtags": [
+          "#ia",
+          "#reels"
+        ],
+        "numero": 3,
+        "recusada": false
+      }
+    ],
+    "escolhida": 0,
+    "titulo": "Título 1",
+    "legenda": "Legenda de teste",
+    "hashtags": [
+      "#ia",
+      "#reels"
+    ]
+  },
+  "publicacao": null,
+  "tentativasPublicacao": 0,
+  "analise": null,
+  "erro": null,
+  "criadaEm": 1798162616894,
+  "atualizadaEm": 1798162617350,
+  "historico": [
+    {
+      "em": 1798162616894,
+      "etapa": "roteiro",
+      "nota": "criado"
+    },
+    {
+      "em": 1798162617120,
+      "etapa": "montando-carrossel",
+      "nota": "concluiu"
+    },
+    {
+      "em": 1798162617238,
+      "etapa": "postagem",
+      "nota": "concluiu"
+    },
+    {
+      "em": 1798162617350,
+      "etapa": "aprovacao-pacote",
+      "nota": "concluiu"
+    }
+  ]
+}

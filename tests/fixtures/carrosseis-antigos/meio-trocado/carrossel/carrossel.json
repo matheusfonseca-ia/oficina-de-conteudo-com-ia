@@ -1,0 +1,181 @@
+{
+  "versao": 1,
+  "revisao": 17,
+  "de": "tema",
+  "objetivo": "ensinar",
+  "chamada": {
+    "para": "comentar",
+    "palavra": "GUIA"
+  },
+  "visual": "estilo",
+  "estilo": {
+    "id": "e1",
+    "versao": 1,
+    "nome": "Caderno"
+  },
+  "fixos": {
+    "arroba": "@ana.ia",
+    "logo": null
+  },
+  "proximo": 13,
+  "slides": [
+    {
+      "id": "s7",
+      "tipo": "capa",
+      "campos": {
+        "titulo": "Uma confeiteira perdeu metade dos pedidos em um mês. O que e",
+        "apoio": ""
+      },
+      "ajustes": {
+        "titulo": "normal",
+        "texto": "normal",
+        "alinhamento": null,
+        "enquadramento": {
+          "x": 50,
+          "y": 50,
+          "zoom": 1
+        },
+        "cor": 0
+      },
+      "desenho": null,
+      "imagem": null,
+      "opcoes": []
+    },
+    {
+      "id": "s8",
+      "tipo": "frase",
+      "campos": {
+        "frase": "Em 2019 ela vendia bolo no balcão. Esperava o cliente entrar. E ele parou de entrar.",
+        "autor": ""
+      },
+      "ajustes": {
+        "titulo": "normal",
+        "texto": "normal",
+        "alinhamento": null,
+        "enquadramento": {
+          "x": 50,
+          "y": 50,
+          "zoom": 1
+        },
+        "cor": 0
+      },
+      "desenho": null,
+      "imagem": null,
+      "opcoes": []
+    },
+    {
+      "id": "s9",
+      "tipo": "frase",
+      "campos": {
+        "frase": "Aí ela passou a anotar cada encomenda num caderno. Repare no que apareceu ali:",
+        "autor": ""
+      },
+      "ajustes": {
+        "titulo": "normal",
+        "texto": "normal",
+        "alinhamento": null,
+        "enquadramento": {
+          "x": 50,
+          "y": 50,
+          "zoom": 1
+        },
+        "cor": 0
+      },
+      "desenho": null,
+      "imagem": null,
+      "opcoes": []
+    },
+    {
+      "id": "s10",
+      "tipo": "frase",
+      "campos": {
+        "frase": "Em um ano, foram 300 bolos por encomenda. E a lição está no caderno, antes do bolo.",
+        "autor": ""
+      },
+      "ajustes": {
+        "titulo": "normal",
+        "texto": "normal",
+        "alinhamento": null,
+        "enquadramento": {
+          "x": 50,
+          "y": 50,
+          "zoom": 1
+        },
+        "cor": 0
+      },
+      "desenho": null,
+      "imagem": null,
+      "opcoes": []
+    },
+    {
+      "id": "s11",
+      "tipo": "frase",
+      "campos": {
+        "frase": "Quem anota o pedido sabe o que vai vender. Na sua semana, qual pedido ficou só na cabeça?",
+        "autor": ""
+      },
+      "ajustes": {
+        "titulo": "normal",
+        "texto": "normal",
+        "alinhamento": null,
+        "enquadramento": {
+          "x": 50,
+          "y": 50,
+          "zoom": 1
+        },
+        "cor": 0
+      },
+      "desenho": null,
+      "imagem": null,
+      "opcoes": []
+    },
+    {
+      "id": "s12",
+      "tipo": "chamada",
+      "campos": {
+        "titulo": "Quer o modelo que eu uso?",
+        "texto": "",
+        "acao": "Comente GUIA.\"}}"
+      },
+      "ajustes": {
+        "titulo": "normal",
+        "texto": "normal",
+        "alinhamento": null,
+        "enquadramento": {
+          "x": 50,
+          "y": 50,
+          "zoom": 1
+        },
+        "cor": 0
+      },
+      "desenho": null,
+      "imagem": null,
+      "opcoes": []
+    }
+  ],
+  "desenhosTirados": {},
+  "daWeb": {},
+  "candidatas": {},
+  "vistos": [],
+  "legendasDe": "8a8ee4f8d46a",
+  "recado": null,
+  "recadoDoEstilo": false,
+  "paraArte": [],
+  "mudados": null,
+  "semFonte": {},
+  "convertido": "Uma confeiteira perdeu metade dos pedidos em um mês.\n\nO que ela fez depois cabe num caderno.\n\nEm 2019 ela vendia bolo no balcão.\n\nEsperava o cliente entrar. E ele parou de entrar.\n\nAí ela passou a anotar cada encomenda num caderno.\n\nRepare no que apareceu ali:\n\nEm um ano, foram 300 bolos por encomenda.\n\nE a lição está no caderno, antes do bolo.\n\nQuem anota o pedido sabe o que vai vender.\n\nNa sua semana, qual pedido ficou só na cabeça?\n\nQuer mais histórias assim? O convite é este: comentar a palavra GUIA.",
+  "digitados": [],
+  "numerosDoPedido": [],
+  "deAntes": {},
+  "feito": [
+    "encurtar",
+    "enderecos",
+    "buscar",
+    "arte",
+    "olhar-1"
+  ],
+  "medicao": {
+    "chamadas": 5,
+    "ms": 333
+  }
+}

@@ -1,0 +1,180 @@
+{
+  "versao": 1,
+  "revisao": 12,
+  "de": "tema",
+  "objetivo": "ensinar",
+  "chamada": {
+    "para": "comentar",
+    "palavra": "GUIA"
+  },
+  "estilo": {
+    "id": "e1",
+    "versao": 1,
+    "nome": "Caderno"
+  },
+  "fixos": {
+    "arroba": "@ana.ia",
+    "logo": null
+  },
+  "proximo": 7,
+  "slides": [
+    {
+      "id": "s1",
+      "tipo": "capa",
+      "campos": {
+        "titulo": "Texto mudado",
+        "apoio": "Um jeito simples de começar"
+      },
+      "ajustes": {
+        "titulo": "normal",
+        "texto": "normal",
+        "alinhamento": null,
+        "enquadramento": {
+          "x": 50,
+          "y": 50,
+          "zoom": 1
+        },
+        "cor": 0
+      },
+      "desenho": null,
+      "imagem": null,
+      "opcoes": []
+    },
+    {
+      "id": "s2",
+      "tipo": "lista",
+      "campos": {
+        "titulo": "O que separar antes",
+        "itens": [
+          "O que tem data",
+          "O que só você faz",
+          "O que pode esperar"
+        ]
+      },
+      "ajustes": {
+        "titulo": "normal",
+        "texto": "normal",
+        "alinhamento": null,
+        "enquadramento": {
+          "x": 50,
+          "y": 50,
+          "zoom": 1
+        },
+        "cor": 0
+      },
+      "desenho": null,
+      "imagem": null,
+      "opcoes": []
+    },
+    {
+      "id": "s3",
+      "tipo": "numero",
+      "campos": {
+        "numero": "1",
+        "titulo": "lista só, no mesmo lugar",
+        "texto": "Papel ou celular, tanto faz."
+      },
+      "ajustes": {
+        "titulo": "normal",
+        "texto": "normal",
+        "alinhamento": null,
+        "enquadramento": {
+          "x": 50,
+          "y": 50,
+          "zoom": 1
+        },
+        "cor": 0
+      },
+      "desenho": null,
+      "imagem": null,
+      "opcoes": []
+    },
+    {
+      "id": "s4",
+      "tipo": "passos",
+      "campos": {
+        "titulo": "Como fazer",
+        "passos": [
+          "Escreva tudo",
+          "Risque o que não é seu",
+          "Marque a hora do resto"
+        ]
+      },
+      "ajustes": {
+        "titulo": "normal",
+        "texto": "normal",
+        "alinhamento": null,
+        "enquadramento": {
+          "x": 50,
+          "y": 50,
+          "zoom": 1
+        },
+        "cor": 0
+      },
+      "desenho": null,
+      "imagem": null,
+      "opcoes": []
+    },
+    {
+      "id": "s5",
+      "tipo": "frase",
+      "campos": {
+        "frase": "Agenda cheia não quer dizer semana boa.",
+        "autor": ""
+      },
+      "ajustes": {
+        "titulo": "normal",
+        "texto": "normal",
+        "alinhamento": null,
+        "enquadramento": {
+          "x": 50,
+          "y": 50,
+          "zoom": 1
+        },
+        "cor": 0
+      },
+      "desenho": null,
+      "imagem": null,
+      "opcoes": []
+    },
+    {
+      "id": "s6",
+      "tipo": "chamada",
+      "campos": {
+        "titulo": "Quer o modelo que eu uso?",
+        "texto": "",
+        "acao": "Comente GUIA."
+      },
+      "ajustes": {
+        "titulo": "normal",
+        "texto": "normal",
+        "alinhamento": null,
+        "enquadramento": {
+          "x": 50,
+          "y": 50,
+          "zoom": 1
+        },
+        "cor": 0
+      },
+      "desenho": null,
+      "imagem": null,
+      "opcoes": []
+    }
+  ],
+  "desenhosTirados": {},
+  "vistos": [],
+  "legendasDe": "f0f98c9b6791",
+  "recado": null,
+  "paraArte": [],
+  "feito": [
+    "encurtar",
+    "arte",
+    "olhar-1"
+  ],
+  "medicao": {
+    "chamadas": 3,
+    "ms": 167
+  },
+  "mudados": null,
+  "recadoDoEstilo": false
+}

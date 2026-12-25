@@ -1,0 +1,21 @@
+.quadro { padding: 96px 88px 88px; display: flex; flex-direction: column; gap: 36px; }
+.quadro [data-visual] { background: var(--cor-apoio); }
+.titulo { font-family: var(--fonte-titulo); font-size: 84px; line-height: 1.05; margin: 0; letter-spacing: -1px; }
+.texto { font-size: 42px; line-height: 1.35; margin: 0; }
+.fio { width: 140px; height: 14px; background: var(--cor-destaque); flex: none; }
+.pe { margin-top: auto; display: flex; justify-content: space-between; align-items: center; font-size: 32px; line-height: 1.2; flex: none; }
+.pe [data-fixo="logo"] { height: 56px; width: 160px; }
+.visual { flex: 1; min-height: 0; }
+.capa .titulo { font-size: 104px; }
+.itens { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 26px; }
+.itens li { display: flex; gap: 28px; font-size: 42px; line-height: 1.25; }
+.itens .marca { font-family: var(--fonte-titulo); color: var(--cor-destaque); flex: none; width: 56px; }
+.itens .item { flex: 1; }
+.numero .grande { font-family: var(--fonte-titulo); font-size: 260px; line-height: 1; color: var(--cor-destaque); margin: 0; }
+.numero .titulo { font-size: 64px; }
+.lados { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; }
+.lado { background: var(--cor-apoio); padding: 40px 36px; }
+.lado .nome { font-family: var(--fonte-titulo); font-size: 38px; line-height: 1.15; margin: 0 0 28px; }
+.lado .itens li { font-size: 36px; }
+.frase .dita { font-family: var(--fonte-titulo); font-size: 80px; line-height: 1.1; margin: 0; }
+.chamada .botao { align-self: flex-start; background: var(--cor-destaque); color: var(--cor-fundo); font-family: var(--fonte-titulo); font-size: 48px; line-height: 1.2; padding: 32px 44px; margin: 0; }

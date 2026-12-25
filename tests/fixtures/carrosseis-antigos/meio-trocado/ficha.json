@@ -1,0 +1,122 @@
+{
+  "versao": 1,
+  "tipo": "carrossel",
+  "id": "2026-12-25-tweet-do-meio",
+  "porta": "carrossel",
+  "tema": "Tweet do meio",
+  "etapa": "aprovacao-pacote",
+  "pular": [],
+  "revisao": null,
+  "referencia": null,
+  "ideiaId": null,
+  "videoId": null,
+  "carrossel": {
+    "slides": 6,
+    "revisao": 17,
+    "avisos": 0,
+    "desfazer": true,
+    "legendasVelhas": false,
+    "estilo": "Caderno"
+  },
+  "pedidoNosSlides": null,
+  "buscaDeImagem": null,
+  "trocaDeVisual": null,
+  "outraHistoria": null,
+  "edicao": {
+    "sessao": null
+  },
+  "postagem": {
+    "horario": "2099-01-01T21:00:00.000Z",
+    "motivoHorario": "fim de tarde",
+    "opcoes": [
+      {
+        "angulo": "Direto ao ponto",
+        "titulo": "Título 1",
+        "legenda": "Legenda de teste",
+        "hashtags": [
+          "#ia",
+          "#reels"
+        ],
+        "numero": 1,
+        "recusada": false
+      },
+      {
+        "angulo": "Conta a história",
+        "titulo": "Título 2",
+        "legenda": "Legenda que conta a história",
+        "hashtags": [
+          "#ia",
+          "#reels"
+        ],
+        "numero": 2,
+        "recusada": false
+      },
+      {
+        "angulo": "Pergunta",
+        "titulo": "Título 3",
+        "legenda": "Legenda que pergunta?",
+        "hashtags": [
+          "#ia",
+          "#reels"
+        ],
+        "numero": 3,
+        "recusada": false
+      }
+    ],
+    "escolhida": 0,
+    "titulo": "Título 1",
+    "legenda": "Legenda de teste",
+    "hashtags": [
+      "#ia",
+      "#reels"
+    ]
+  },
+  "publicacao": null,
+  "tentativasPublicacao": 0,
+  "analise": null,
+  "erro": null,
+  "criadaEm": 1798162611711,
+  "atualizadaEm": 1798162613343,
+  "historico": [
+    {
+      "em": 1798162611711,
+      "etapa": "roteiro",
+      "nota": "criado"
+    },
+    {
+      "em": 1798162611891,
+      "etapa": "montando-carrossel",
+      "nota": "concluiu"
+    },
+    {
+      "em": 1798162612005,
+      "etapa": "postagem",
+      "nota": "concluiu"
+    },
+    {
+      "em": 1798162612062,
+      "etapa": "aprovacao-pacote",
+      "nota": "concluiu"
+    },
+    {
+      "em": 1798162612950,
+      "etapa": "roteiro",
+      "nota": "visual trocado"
+    },
+    {
+      "em": 1798162613064,
+      "etapa": "montando-carrossel",
+      "nota": "concluiu"
+    },
+    {
+      "em": 1798162613288,
+      "etapa": "postagem",
+      "nota": "concluiu"
+    },
+    {
+      "em": 1798162613343,
+      "etapa": "aprovacao-pacote",
+      "nota": "concluiu"
+    }
+  ]
+}

@@ -34,15 +34,15 @@ const daGente = ({ nome, ano }) => `<p>A história é de gente de verdade${nome 
 // ---- the warnings ----
 // In a Tweet there is one text, so its warnings do not have to say which field they are about.
 export const motivoDe = (d, a) => (d.visual !== 'tweet' ? a.motivo : a.codigo === 'falta-texto' ? 'Este slide está sem texto.' : a.codigo === 'limite' ? a.motivo.replace(/^Texto: /, 'O texto ') : a.motivo);
-// The message of the Oficina without what he already solved: the first slide has an image now. (The sentence is CAPA_SEM_IMAGEM, in lib/arte-do-tweet.mjs.)
-export const recadoDeAgora = d => (d.recado || '').replace(d.slides[0]?.temFoto ? /O primeiro slide ficou sem imagem[^.]*\.(?: Você pode pôr uma foto sua antes de aprovar\.)?/ : '', '').replace(/ {2,}/g, ' ').trim();
+// The messages of the Oficina, one by one, without what he already solved: the first slide has an image now. (The sentence is CAPA_SEM_IMAGEM, in lib/arte-do-tweet.mjs.)
+export const recadosDeAgora = d => (d.recado || '').replace(d.slides[0]?.temFoto ? /O primeiro slide ficou sem imagem[^.]*\.(?: Você pode pôr uma foto sua antes de aprovar\.)?/ : '', '').split('\n').map(r => r.replace(/ {2,}/g, ' ').trim()).filter(Boolean);
 export const comAviso = d => d.slides.flatMap((x, i) => (x.avisos.length ? [{ id: x.id, n: i + 1, motivos: x.avisos.map(a => motivoDe(d, a)) }] : []));
 export const listaDeAvisos = d => { const l = comAviso(d); return l.length ? `<div class="conferir-antes"><span>${l.length === 1 ? 'Um slide pede a sua conferência:' : `${l.length} slides pedem a sua conferência:`}</span>${l.map(x => `<button data-slide="${esc(x.id)}" data-foco="aviso-${esc(x.id)}">Slide ${x.n}</button>`).join('')}</div>` : ''; };
-// What has to be seen before a Tweet goes out: '' = nothing, and approving is one click. `recado`: what the Oficina said and nobody said to have read.
-export function antesDeAprovar(d, recado) {
+// What has to be seen before a Tweet goes out: '' = nothing, and approving is one click. `recados`: what the Oficina said and nobody said to have read.
+export function antesDeAprovar(d, recados) {
   const l = comAviso(d), tarefa = tarefaDe(d), gente = d.podeContarOutra ? d.gente : null;
   return [l.length && `<h3>${l.length === 1 ? 'Um slide tem aviso' : `${l.length} slides têm aviso`}</h3><ul class="avisos-abertos">${l.map(x => `<li><button type="button" data-ir-pro-slide="${esc(x.id)}">Slide ${x.n}</button><div>${x.motivos.map(m => `<p>${esc(m)}</p>`).join('')}</div></li>`).join('')}</ul>`,
-    recado && `<h3>A Oficina avisou</h3><p>${esc(recado)}</p>`,
+    recados.length && `<h3>A Oficina avisou</h3><ul class="recados">${recados.map(r => `<li>${esc(r)}</li>`).join('')}</ul>`,
     tarefa && `<h3>No slide ${d.slides.findIndex(x => x.id === tarefa.slide) + 1}, o seu post manda a pessoa fazer isto</h3><blockquote>${esc(tarefa.frase)}</blockquote><p><b>Você recomendaria isso a um cliente seu? Pode fazer mal a alguém?</b></p>`,
     gente && `${tarefa ? '' : '<h3>De quem é a história</h3>'}${daGente(gente)}`, (tarefa || gente) && paginas(d)].filter(Boolean).join('');
 }

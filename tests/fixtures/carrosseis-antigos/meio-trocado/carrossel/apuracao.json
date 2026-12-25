@@ -1,0 +1,29 @@
+{
+  "achou": true,
+  "historia": "Uma confeiteira trocou o balcão pela encomenda e vendeu mais.",
+  "fatos": [
+    {
+      "fato": "Uma confeiteira vendia bolo no balcão em 2019.",
+      "link": "https://jornal.example.com/confeiteira-1",
+      "pagina": "Jornal de teste"
+    },
+    {
+      "fato": "Ela perdeu metade dos pedidos num mês.",
+      "link": "https://jornal.example.com/confeiteira-2",
+      "pagina": "Jornal de teste"
+    },
+    {
+      "fato": "Passou a anotar cada encomenda num caderno.",
+      "link": "https://jornal.example.com/confeiteira-3",
+      "pagina": "Jornal de teste"
+    },
+    {
+      "fato": "Em um ano vendeu 300 bolos por encomenda.",
+      "link": "https://jornal.example.com/confeiteira-4",
+      "pagina": "Jornal de teste"
+    }
+  ],
+  "motivo": null,
+  "chamadas": 1,
+  "anteriores": []
+}

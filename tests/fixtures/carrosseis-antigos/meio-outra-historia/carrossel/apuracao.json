@@ -1,0 +1,42 @@
+{
+  "achou": true,
+  "historia": "Um sapateiro passou a buscar o sapato na casa do cliente.",
+  "fatos": [
+    {
+      "fato": "Um sapateiro fechou a loja em 2021.",
+      "link": "https://jornal.example.com/sapateiro-1",
+      "pagina": "Jornal de teste"
+    },
+    {
+      "fato": "Ele devia três aluguéis.",
+      "link": "https://jornal.example.com/sapateiro-2",
+      "pagina": "Jornal de teste"
+    },
+    {
+      "fato": "Passou a buscar o sapato na casa do cliente.",
+      "link": "https://jornal.example.com/sapateiro-3",
+      "pagina": "Jornal de teste"
+    },
+    {
+      "fato": "No primeiro mês consertou 40 pares.",
+      "link": "https://jornal.example.com/sapateiro-4",
+      "pagina": "Jornal de teste"
+    },
+    {
+      "fato": "Em 2023 abriu a loja de novo.",
+      "link": "https://jornal.example.com/sapateiro-5",
+      "pagina": "Jornal de teste"
+    },
+    {
+      "fato": "Hoje atende 5 bairros.",
+      "link": "https://jornal.example.com/sapateiro-6",
+      "pagina": "Jornal de teste"
+    }
+  ],
+  "motivo": null,
+  "chamadas": 1,
+  "pedidaEm": 1798162612537,
+  "anteriores": [
+    "Uma confeiteira trocou o balcão pela encomenda e vendeu mais."
+  ]
+}

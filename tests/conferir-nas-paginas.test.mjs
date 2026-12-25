@@ -215,3 +215,7 @@ test('a regra de só uma parte do público que ninguém resolveu tem o seu aviso
   const c = { slides: deTexto('Todo MEI entrega a ECD. Ela vendia.'), naoAchei: {} }; marcarNaoAchei(c, ['s1'], [{ slide: 's1', frase: 'Todo MEI entrega a ECD', sobre: 'publico' }, { slide: 's1', frase: 'Ela vendia' }]);
   assert.deepEqual(avisosDaFonte(c, c.slides[0]).map(a => a.motivo), ['Isto só vale pra uma parte das pessoas: “Todo MEI entrega a ECD”. Diga pra quem é, ou confira antes de aprovar.', 'Não achei isto na fonte: “Ela vendia”. Confira antes de aprovar.']);
 });
+test('a frase que o aviso cita não leva o próprio ponto: um só, depois das aspas', () => {
+  const s = { id: 's1', tipo: 'tweet', campos: { texto: 'Ele parou de entrar. Será?' } }, motivos = frases => avisosDaFonte({ naoAchei: { s1: { texto: s.campos.texto, frases } } }, s).map(a => a.motivo);
+  assert.deepEqual(motivos(['Ele parou de entrar.', 'Será?']), ['Não achei isto na fonte: “Ele parou de entrar”. Confira antes de aprovar.', 'Não achei isto na fonte: “Será?”. Confira antes de aprovar.']);
+});

@@ -10,7 +10,7 @@ import { ehCarrossel, podeDesfazer } from '../lib/ficha.mjs';
 import { letrasDoTweet, limparTweet } from '../lib/tweet.mjs';
 import { enderecoDoSlide } from './cartoes.js';
 import { conferir } from './conferir.js';
-import { antesDeAprovar, comAviso, daTarefa, deOndeVeio, listaDeAvisos, motivoDe, recadoDeAgora, tarefaDe } from './de-onde-veio.js';
+import { antesDeAprovar, comAviso, daTarefa, deOndeVeio, listaDeAvisos, motivoDe, recadosDeAgora, tarefaDe } from './de-onde-veio.js';
 import { estilosAprovados } from './estilos-de-carrossel.js';
 import { segueNoMesmoPonto } from './cliques.js';
 import { cliqueNasImagens, enviarNasImagens, enviandoImagem, guardarPonto, imagemDoEstilo, imagemOcupada, imagensDoTweet, iniciarImagens, lerFotos, pintarPonto, tirarImagem } from './imagens-do-slide.js';
@@ -103,11 +103,17 @@ function doConjunto(v) {
     ${linha('Visual', linhaDoVisual())}${linha('Objetivo', doObjetivo())}</div>`;
 }
 // What the server has to say about the whole Tweet, with the way to what it talks about.
-const recadoAberto = () => (dados.recado && lidos.get(dados.id) !== dados.recado ? recadoDeAgora(dados) : '');
+const recadosAbertos = () => (dados.recado && lidos.get(dados.id) !== dados.recado ? recadosDeAgora(dados) : []);
+function botoesDoRecado(t, i) {
+  const n = Number(/ponha no slide (\d+)/.exec(t)?.[1]), alvo = n && dados.slides[n - 1];
+  return [dados.podeContarOutra && /Contar outra história|qual história você quer|pesquisa de outra história/.test(t) && `<button data-slide-acao="outra-historia" data-foco="recado-historia-${i}">Contar outra história</button>`,
+    /Trocar o visual/.test(t) && !semEstilo() && `<button data-slide-acao="trocar-visual" data-foco="recado-visual-${i}">Trocar o visual</button>`, /De onde veio/.test(t) && `<button data-slide-acao="ver-veio" data-foco="recado-veio-${i}">Ver De onde veio</button>`, alvo && `<button data-slide="${esc(alvo.id)}" data-foco="recado-slide-${i}">Ir pro slide ${n}</button>`].filter(Boolean).join('');
+}
+// One is a line with its button. Several are one line that opens, so that the slide is still what she sees first; whoever does not open it reads them before approving.
+const LI = '<button data-slide-acao="li-o-recado">Entendi</button>';
 function recadoDoTweet() {
-  const t = recadoAberto(), botoes = [dados.podeContarOutra && /Contar outra história|qual história você quer/.test(t) && '<button data-slide-acao="outra-historia" data-foco="recado-historia">Contar outra história</button>',
-    /Trocar o visual/.test(t) && !semEstilo() && '<button data-slide-acao="trocar-visual" data-foco="recado-visual">Trocar o visual</button>', /De onde veio/.test(t) && '<button data-slide-acao="ver-veio">Ver De onde veio</button>'].filter(Boolean).join('');
-  return `${t ? `<div class="recado-geral"><span>${esc(t)}</span><div class="acoes">${botoes}<button data-slide-acao="li-o-recado">Entendi</button></div></div>` : ''}${listaDeAvisos(dados)}`;
+  const l = recadosAbertos(), um = (t, i, mais = '') => { const b = botoesDoRecado(t, i) + mais; return `<span>${esc(t)}</span>${b ? `<div class="acoes">${b}</div>` : ''}`; };
+  return `${!l.length ? '' : l.length === 1 ? `<div class="recado-geral">${um(l[0], 0, LI)}</div>` : `<details class="recado-geral dobra varios" data-dobra="recados-${esc(dados.id)}"${dobras.has(`recados-${dados.id}`) ? ' open' : ''}><summary><b>A Oficina deixou ${l.length} recados</b> <span>sobre este carrossel</span></summary><ul class="recados">${l.map((t, i) => `<li>${um(t, i)}</li>`).join('')}</ul><div class="acoes">${LI}</div></details>`}${listaDeAvisos(dados)}`;
 }
 // What the room is doing with the slides that are still on the screen, and how long it may take.
 export function oQueAnda(v) {
@@ -237,8 +243,8 @@ export function cliqueNoCarrossel(d, b) {
 export const enviarNoCarrossel = enviarNasImagens;
 // Before a Tweet goes out: what is still open in it and what it tells people to do. → may it go on? `fazer`: what the button that was clicked says.
 export async function podeAprovar(v, fazer, quem) {
-  if (dados?.id !== v.id || !ehTweet()) return true; const recado = recadoAberto(), corpo = antesDeAprovar(dados, recado); if (!corpo) return true;
-  const r = await conferir({ quem, titulo: `Antes de ${fazer.toLowerCase()}`, corpo, botao: comAviso(dados).length || recado ? `${fazer} assim mesmo` : `Já conferi, ${fazer.toLowerCase()}` });
+  if (dados?.id !== v.id || !ehTweet()) return true; const recados = recadosAbertos(), corpo = antesDeAprovar(dados, recados); if (!corpo) return true;
+  const r = await conferir({ quem, titulo: `Antes de ${fazer.toLowerCase()}`, corpo, botao: comAviso(dados).length || recados.length ? `${fazer} assim mesmo` : `Já conferi, ${fazer.toLowerCase()}` });
   if (r?.slide) irProSlide(r.slide); return !!r?.ok;
 }
 export async function desfazerCarrossel(id) { clearTimeout(relogio); if (dados?.id === id) esquecerTextos(); const d = await api.post(`${cada(id)}/desfazer`); if (dados?.id === id) { receber(d); esquecerTextos(); } }
