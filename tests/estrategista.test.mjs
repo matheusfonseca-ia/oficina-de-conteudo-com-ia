@@ -124,6 +124,7 @@ const escrever = (c, extra = {}) => escreverPlano({ perfil: 'Falo de vendas', es
 test('o pedido leva o mês em palavras, com número só do que foi medido, e nenhuma ferramenta', async () => {
   const c = chefe(PLANO); assert.deepEqual(await escrever(c, { resumo: RESUMO, estrategia: "Foco: antigo", oQueFuncionou: "- Bastidor" }), PLANO); const { entrada, args } = c.vistos[0]; assert.equal(args[args.indexOf('--tools') + 1], '');
   for (const x of ['postou 9 vezes', '“Cobrar sem medo”', '12.000 visualizações', '7 dias depois', '3x a mediana', '“Cinco ferramentas”', 'Foco: antigo', '- Bastidor', 'Falo de vendas', 'dezembro', 'janeiro']) assert.ok(entrada.includes(x), x);
+  assert.match(entrada, /histórias só se o perfil conta alguma/i); assert.doesNotMatch(entrada, /tipo de assunto, de história/);
   const nada = chefe(PLANO); await escrever(nada); assert.match(nada.vistos[0].entrada, /Nenhum número foi lido/); assert.doesNotMatch(nada.vistos[0].entrada, /Foi melhor|Foi pior|mediana|null|undefined|NaN/); assert.doesNotMatch(entrada, /—/);
   const um = chefe(PLANO); await escrever(um, { resumo: { ...VAZIO, postados: 1 } }); assert.match(um.vistos[0].entrada, /postou 1 vez\./);
 });

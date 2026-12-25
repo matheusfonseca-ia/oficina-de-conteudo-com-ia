@@ -17,6 +17,8 @@ import { iniciarPosts } from './posts.js';
 import { iniciarAnalise } from './analise.js';
 import { iniciarHistorico, atualizarHistorico, abrirHistorico, fecharHistorico } from './historico.js';
 import { iniciarDuvidas } from './duvidas.js';
+import { atualizarEstrategia, vendoEstrategia } from './estrategia.js';
+import { nomeDoMes } from '../lib/mes-da-estrategia.mjs';
 import { iniciarTema } from './tema.js';
 import { iniciarPrevia, atualizarPrevia, abrirPrevia, fecharPrevia } from './previa.js';
 import { atualizarEstilo, fecharEstilo } from './ver-estilo.js';
@@ -108,7 +110,7 @@ function avisarHora(e) {
 }
 
 // A video whose export just ended: a notice with the way to watch it. The file alone does not say so, because the engine still checks it.
-let comMp4 = null, comPrevia = null, comSlides = null;
+let comMp4 = null, comPrevia = null, comSlides = null, pensava = false;
 let olhandoOPost = () => false; // set below, with the rooms
 function avisarProntos(e) {
   const agora = new Map(e.videos.filter(v => v.exportadoEm && v.etapa !== 'exportando').map(v => [v.exportadoEm + v.tema, v]));
@@ -122,6 +124,10 @@ function avisarProntos(e) {
   const montados = new Map(e.videos.filter(v => ehCarrossel(v) && v.etapa === 'aprovacao-pacote').map(v => [v.id, v]));
   if (comSlides) for (const [id, v] of montados) if (!comSlides.has(id) && !olhandoOPost(id)) avisar(`“${comeco(v.tema || 'O carrossel')}” está pronto pra você ver.`, 'Ver', () => abrirSala('postagem', { item: id }), id);
   comSlides = new Set(montados.keys());
+  // The plan of the month, asked for and left to the boss. Like a room, his window takes what is at the same height out of the way.
+  const { pensando, pronta, mes } = e.estrategia;
+  if (pensava && pronta && !vendoEstrategia()) avisar(`O plano de ${nomeDoMes(mes)} está pronto pra você ler.`, 'Ler', () => { fecharHistorico(); fecharPrevia(); fecharEstilo(); dispatchEvent(new CustomEvent('abrir-chefe', { detail: { aba: 'estrategia' } })); });
+  pensava = pensando;
 }
 
 // "Conferir de novo", on the card and in the window of the Edição: it looks for the programs again, which takes some seconds.
@@ -268,7 +274,7 @@ export function iniciarPainel(ESC) {
     aplicarEstado(ESC, e, pacotes); ESC.aoEstado?.(e); placas(e, itens); convite.desenhar(e, itens);
     $('#novidade').hidden = novidadeVista || !e.inicio?.novidade;
     cuidarDasContas(e); avisarProntos(e); avisarHora(e);
-    mostrarReparo(); desenharColuna(e); for (const s of dasSalas) s.desenhar(); atualizarHistorico(e); atualizarPrevia(e); atualizarEstilo(); cuidarDoFoco();
+    mostrarReparo(); desenharColuna(e); for (const s of dasSalas) s.desenhar(); atualizarHistorico(e); atualizarPrevia(e); atualizarEstilo(); atualizarEstrategia(e); cuidarDoFoco();
     document.body.classList.remove('carregando');
     primeiraVisita(ESC, e);
     contarSalas(contarPorSala(itensDaColuna(e)));

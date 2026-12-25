@@ -4,8 +4,11 @@ import { api } from './api.js';
 import { camadaDeCima } from './camadas.js';
 import { aoMudarSala } from './janela.js';
 
-// One room calls at a time: the one of the first thing that waits (as in the column) or, with nothing, where everything starts.
-export const salaDoConvite = itens => itens[0]?.sala ?? 'pesquisa';
+// One room calls at a time: the one of the first thing that waits (as in the column) or, with nothing, where everything starts. The boss is not a
+// room: the balloon says "sala".
+export const salaDoConvite = itens => itens.find(i => i.sala !== 'chefe')?.sala ?? 'pesquisa';
+// The boss's button keeps its name: it is filled when he waits, and it is the one that calls when nothing else does.
+export function botaoDoChefe(itens) { const i = itens.find(x => x.sala === 'chefe'); return { espera: !!i, chama: !!i && itens[0] === i, rotulo: `Falar com o chefe${i ? `: ${i.nome}` : ''}` }; }
 // `semPrograma`: a program is missing, and the window says how to install it.
 export function textoDaPlaca(sala, itens, semPrograma = false) {
   const i = itens.find(x => x.sala === sala);
@@ -16,7 +19,7 @@ export function textoDaPlaca(sala, itens, semPrograma = false) {
 // close together, and it has two lines, not to cover the one beside.
 const medidas = () => (innerWidth < 900 ? { MEIA: 66, FOLGA: 78 } : { MEIA: 110, FOLGA: 58 });
 export function iniciarConvite(ESC) {
-  const hud = document.getElementById('hud'), el = document.createElement('button');
+  const hud = document.getElementById('hud'), chefe = hud.querySelector('.do-chefe'), el = document.createElement('button');
   el.type = 'button'; el.id = 'convite'; el.hidden = true; el.innerHTML = '<span>Clique numa sala pra entrar</span>'; hud.append(el);
   let sala = null, abriu = false, peloGuia = false, onde = '';
   // It is gone when the room closes: the focus goes back to the card it pointed to.
@@ -55,6 +58,7 @@ export function iniciarConvite(ESC) {
       const pendente = !abriu && !!estado.inicio?.convite;
       sala = pendente && estado.inicio.onboarding && estado.inicio.guia ? salaDoConvite(itens) : null;
       for (const [k, p] of Object.entries(ESC.placas)) p.classList.toggle('chama', !pendente && itens[0]?.sala === k);
+      const { espera, chama, rotulo } = botaoDoChefe(itens); chefe.classList.toggle('espera', espera); chefe.classList.toggle('chama', !pendente && chama); chefe.setAttribute('aria-label', rotulo);
     },
     // The room the guide opens at its end was not opened by a click on the office: the invitation still has something to say.
     semContar(abrir) { peloGuia = true; try { abrir(); } finally { peloGuia = false; } },

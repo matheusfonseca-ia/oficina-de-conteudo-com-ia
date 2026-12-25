@@ -145,11 +145,11 @@ try {
   const VIU = { guiaVistoEm: '2026-11-20T10:00:00.000Z' }, chegar = async (inicio) => {
     fs.writeFileSync(path.join(dados, 'inicio.json'), JSON.stringify(inicio)); await page.reload(); await page.waitForSelector('#lista .linha, #lista .grupo');
   };
-  const MUDOU = 'Novidades da Oficina', GANHOS = [/numa janela/, /cara de tweet/, /vídeo que você já editou/, /prints/, /limite de letras/], oAviso = '#novidade:has(h3:text-is("' + MUDOU + '"))';
-  for (const [de, inicio] of [['da 0.8.0', { ...VIU, novidade: '0.8.0', salaAbertaEm: VIU.guiaVistoEm }], ['de uma versão mais antiga', VIU]]) {
+  const MUDOU = 'Novidades da Oficina', GANHOS = [/Três roteiros/, /Estratégia do mês/, /não usa mais o Apify/, /apagada deste computador/], oAviso = '#novidade:has(h3:text-is("' + MUDOU + '"))';
+  for (const [de, inicio] of [['da 0.9.0', { ...VIU, novidade: '0.9.0', salaAbertaEm: VIU.guiaVistoEm }], ['de uma versão mais antiga', VIU]]) {
     await chegar(inicio); await ate(page.waitForSelector(oAviso, { state: 'visible' }), `quem vem ${de} recebe o aviso da tela nova`);
     ok(!(await visivel('#guia')) && !(await visivel('#onboarding')), `quem vem ${de} não refaz onboarding nem guia`);
-    const lido = await page.innerText('#novidade'); ok(GANHOS.every(g => g.test(lido)) && await page.locator('#novidade li').count() === GANHOS.length, `quem vem ${de} lê o que ganhou: as janelas, o Tweet, o vídeo pronto, os prints e os campos (${GANHOS.filter(g => !g.test(lido))})`); ok(await page.locator('#painel [role="status"]:visible').count() === 1, `quem vem ${de} vê um aviso só`);
+    const lido = await page.innerText('#novidade'); ok(GANHOS.every(g => g.test(lido)) && await page.locator('#novidade li').count() === GANHOS.length, `quem vem ${de} lê o que mudou: os três roteiros, a estratégia, a Pesquisa sem Apify e a chave apagada (${GANHOS.filter(g => !g.test(lido))})`); ok(await page.locator('#painel [role="status"]:visible').count() === 1, `quem vem ${de} vê um aviso só`);
   }
   // In a small window, with the invitation to click there too.
   for (const [width, height] of [[1440, 900], [800, 700]]) {
@@ -173,19 +173,20 @@ try {
   ok(!(await visivel('#novidade')) && await page.evaluate(() => document.activeElement?.id) === 'ver-guia', 'fechado o guia, o aviso já foi, e o teclado continua no botão do guia');
   await page.reload(); await page.waitForSelector('#lista .linha, #lista .grupo'); await page.waitForTimeout(400); ok(!(await visivel('#novidade')) && !(await visivel('#guia')), 'e não volta');
   passo = 'entendi';
-  await page.setViewportSize({ width: 1440, height: 900 }); await chegar({ ...VIU, novidade: '0.8.0' }); await page.waitForSelector(oAviso, { state: 'visible' }); await page.screenshot({ path: captura('fumaca-novidade') });
+  await page.setViewportSize({ width: 1440, height: 900 }); await chegar({ ...VIU, novidade: '0.9.0' }); await page.waitForSelector(oAviso, { state: 'visible' }); await page.screenshot({ path: captura('fumaca-novidade') });
   const janelas = () => page.locator('.janela.aberta, #sala.aberta, #guia:not([hidden])').count(), naColuna = () => page.evaluate(() => !!document.activeElement?.closest('#painel'));
   await page.focus('#novidade button:text-is("Entendi")'); await page.keyboard.press('Enter'); ok(!(await visivel('#novidade')), 'Entendi fecha na hora'); ok(await naColuna(), 'e o teclado continua na coluna');
   for (const tecla of ['Enter', 'Space']) { await page.keyboard.press(tecla); await page.waitForTimeout(150); } ok(await janelas() === 0 && await naColuna(), `apertar de novo não abre nada (${await janelas()} janelas)`);
   await page.keyboard.press('Tab'); ok(await page.evaluate(() => document.activeElement?.id) === 'tenho-ideia', 'e o Tab segue pro primeiro botão da coluna');
-  for (let i = 0; i < 100 && JSON.parse(fs.readFileSync(path.join(dados, 'inicio.json'), 'utf8')).novidade === '0.8.0'; i++) await page.waitForTimeout(50);
+  for (let i = 0; i < 100 && JSON.parse(fs.readFileSync(path.join(dados, 'inicio.json'), 'utf8')).novidade === '0.9.0'; i++) await page.waitForTimeout(50);
   await page.reload(); await page.waitForSelector('#lista .linha, #lista .grupo'); await page.waitForTimeout(400); ok(!(await visivel('#novidade')), 'Entendi também vale pra sempre');
   await page.click('#ver-guia'); for (let i = 0; i < 6; i++) { await page.click('#guia-seguir'); if (i === 2) { await page.waitForTimeout(500); await page.screenshot({ path: captura('fumaca-guia-edicao') }); } } await page.waitForTimeout(500); await page.screenshot({ path: captura('fumaca-guia-fim') });
   await page.click('#guia-inicio [data-destino="carrossel"]'); await ate(page.waitForSelector('#pedir-carrossel.aberta'), 'o guia também leva pro carrossel novo'); await page.keyboard.press('Escape');
   passo = 'dúvidas';
   await page.click('#ver-duvidas'); await page.waitForSelector('#duvidas.aberta');
   // [question, what the answer has to say]
-  const NOVAS = [['Quanto posso escrever nos campos?', /65 de 400.*240 com imagem/s], ['Tweet ou Meu estilo: qual eu escolho?', /Fazer no visual Tweet/], ['De onde vem a história do Tweet?', /De onde veio.*Contar outra história/s], ['Posso usar qualquer imagem da internet?', /de quem fez.*De onde veio.*Buscar outra/s],
+  const NOVAS = [['Por que aparecem três roteiros?', /Gravar este.*Gravar também/s], ['Preciso conferir o roteiro antes de gravar?', /rascunho.*voz alta/s], ['Como mudo o foco do meu conteúdo?', /Estratégia.*Aprovar o plano/s], ['Por que as ideias não mostram mais as views?', /Sinal/],
+    ['Quanto posso escrever nos campos?', /65 de 400.*240 com imagem/s], ['Tweet ou Meu estilo: qual eu escolho?', /Fazer no visual Tweet/], ['De onde vem a história do Tweet?', /De onde veio.*Contar outra história/s], ['Posso usar qualquer imagem da internet?', /de quem fez.*De onde veio.*Buscar outra/s],
     ['Como faço um carrossel de um vídeo que já editei?', /Prontos.*Fazer carrossel/s], ['Como copio o jeito de um carrossel que eu gosto?', /De um carrossel que admiro.*3 a 10 prints/s], ['Quanto tempo leva e quanto gasta?', /5 a 12 minutos.*limite/s], ['Preciso conferir antes de postar?', /rascunho.*trocar um ou outro slide/s]];
   for (const [pergunta, diz] of NOVAS) {
     const q = page.locator('#duvidas summary', { hasText: pergunta }), tem = await q.count() === 1; if (tem) await q.click(); const resposta = tem ? await page.innerText('#duvidas details[open] p') : '';

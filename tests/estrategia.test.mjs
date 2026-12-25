@@ -7,7 +7,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { mesAnterior, mesDe, mesParaAlinhar, nomeDoMes, resumoDoMes } from '../lib/mes-da-estrategia.mjs';
-import { adiar, aprovar, estrategiaDoMes, guardarPedido, lerEstrategia, manter, planoEmTexto, secaoEstrategia, textoDaEstrategia } from '../lib/estrategia.mjs';
+import { adiar, aprovar, estrategiaDoMes, guardarPedido, lerEstrategia, manter, secaoEstrategia, textoDaEstrategia } from '../lib/estrategia.mjs';
+import { planoEmTexto } from '../lib/plano-do-mes.mjs';
 import { aplicar, criarCarrossel, criarFicha, fichaRefeita, separarVersao } from '../lib/ficha.mjs';
 import { quandoViuOGuia } from '../lib/inicio.mjs';
 import { salvarPerfil } from '../lib/cerebro.mjs';
@@ -211,10 +212,10 @@ test('arquivo ilegível é posto de lado, nunca sobrescrito calado, e a estraté
 });
 
 // ---- the section ----
-const SECAO = '## A estratégia deste mês (vem depois do perfil e vale mais que ele quando os dois discordam)\n';
+const SECAO = '## A estratégia deste mês (vale mais que o perfil quando os dois discordam)\n';
 test('a seção leva o plano como preferência do dono; listas vazias não aparecem', () => {
   const s = secaoEstrategia(planoEmTexto({ ...PLANO, mais: [], menos: [] })); assert.ok(s.startsWith(SECAO)); assert.match(s, /Foco: Vender pelo WhatsApp/); assert.match(s, /Assuntos pra começar:\n- Cliente que some/); assert.doesNotMatch(s, /Mais disto|Menos disto/);
-  assert.match(s, /preferência do dono/); assert.match(s, /não muda o que foi pedido[^\n]*nem o formato da resposta/i); assert.doesNotMatch(s, /—/);
+  assert.match(s, /preferência do dono/); assert.match(s, /não muda o que foi pedido[^\n]*nem o formato da resposta/i); assert.match(s, /ênfase é peso[^\n]*uma fica fora do foco/i); assert.doesNotMatch(s, /—/);
 });
 
 // ---- the rooms ----

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { makePlinth, makeDesk, makeChair, makeRobot, poseWork, makeWalkway, makeWarnSprite, makePlant, makeServerRack, PLINTH_H } from './builders.js';
 import { LAYOUT, ORDEM, CORES, coresDaSala, NOMES, ROBOS, LADO_PLACA, LARGURA_COLUNA } from './layout.js';
 import { camadaDeCima } from './camadas.js';
+import { sobrouDaJanela } from './cliques.js';
 import { criarContorno } from './contorno.js';
 import { criarTela } from './tela.js';
 import { decorar, mobiliar } from './decor.js';
@@ -274,7 +275,7 @@ const chefe = (() => {
   scene.add(robo);
   // He has no card: his name is the button that opens his window.
   const pill = document.createElement('button');
-  pill.type = 'button'; pill.className = 'pill do-chefe'; pill.dataset.sala = 'cerebro';
+  pill.type = 'button'; pill.className = 'pill do-chefe da-sala'; pill.dataset.sala = 'cerebro'; pill.style.cssText = coresDaSala('cerebro');
   pill.innerHTML = '<span class="star">★</span>Falar com o chefe ›';
   pill.title = 'O que a Oficina sabe sobre você';
   pill.addEventListener('click', () => clicarSala('cerebro'));
@@ -450,13 +451,13 @@ addEventListener('pointerup', (e) => {
   if (!drag) return;
   const wasDrag = drag.moved;
   drag = null;
-  if (wasDrag || e.target !== canvas) return;
+  if (wasDrag || e.target !== canvas || sobrouDaJanela(e)) return;
   const k = salaEm(e.clientX, e.clientY);
   if (k) clicarSala(k);
 });
 // double-click empty space → straight back to overview
 canvas.addEventListener('dblclick', (e) => {
-  if (travada) return;
+  if (travada || sobrouDaJanela(e)) return;
   if (!salaEm(e.clientX, e.clientY)) zoomOut();
 });
 

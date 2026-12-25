@@ -19,6 +19,7 @@ export function primeiraFrase(texto) {
 export function regraNaTela(regra, dele = false) { const r = String(regra ?? '').trim(), f = primeiraFrase(r); return dele || f === r ? r : /[^.]\.$/.test(f) ? `${f.slice(0, -1)}…` : `${f.replace(/…$/, '')} …`; }
 
 export const dois = n => String(n).padStart(2, '0');
+export const compacto = new Intl.NumberFormat('pt-BR', { notation: 'compact', maximumFractionDigits: 1 }); // 12000 → "12 mil"
 export const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
 export const horaTexto = iso => new Date(iso).toLocaleString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 export const diaTexto = quando => new Date(quando).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' });

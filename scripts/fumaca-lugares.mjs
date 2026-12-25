@@ -77,7 +77,7 @@ async function pesquisa(p) {
   { const c = await p.locator('#sec-pesquisa .ideia:has-text("Ideia com sinal")').innerText(); ok(c.includes('Sinal: Copiado em <b>outros</b> perfis') && !/views|a média/.test(c), `a ideia diz o sinal que a busca viu, como texto e sem número (${c.replace(/\s+/g, ' ').slice(0, 160)})`); }
   const cartao = `#sec-pesquisa .ideia[data-id="${id}"]`; await ate(p.waitForSelector(cartao), 'a ideia está na grade da pasta'); ok(!/Sinal/.test(await p.locator(cartao).innerText()), 'e sem sinal nada aparece no lugar'); for (const b of ['modificar', 'cancelar-mudanca', 'modificar']) { await p.waitForTimeout(620); await p.click(`${cartao} [data-ideia="${b}"]`); } // one stands where the other was: sooner, it is a double click
   await p.fill(`#sec-pesquisa [data-rascunho="modificar-${id}"]`, 'mais curta'); await p.click('#sec-pesquisa [data-ideia="mandar-mudanca"]'); await ate(p.waitForSelector('#sec-pesquisa .ideia:has-text("Ideia refeita")'), 'data-ideia modificar, cancelar e mandar: pesquisa');
-  await p.click(`${cartao} [data-ideia="aprovar"]`); await p.click(`${cartao} [data-ideia="video"]`); await ate(p.waitForSelector('#sec-roteiro .nome-pasta:has-text("Ideia refeita")', { state: 'visible' }), 'data-ideia video ("Ver o vídeo"): abre a sala dele'); await abrirNaSala(p, 'pesquisa');
+  await p.click(`${cartao} [data-ideia="aprovar"]`); await p.click(`${cartao} [data-ideia="video"]`); await ate(p.waitForSelector('#sec-roteiro .lado-detalhe:has-text("Ideia refeita")', { state: 'visible' }), /* the title, until the three scripts arrive, and then the line under it */ 'data-ideia video ("Ver o vídeo"): abre a sala dele'); await abrirNaSala(p, 'pesquisa');
   // The keyboard follows: into a folder, back to the same one, and from a room to another by the shortcut.
   const daPasta = `#sec-pesquisa [data-pasta="pasta:${pastaId}"]`; await p.focus(daPasta); await p.keyboard.press('Enter'); await ate(foco(p, `${daPasta}.aqui`), 'abrir uma pasta pelo teclado mantém o foco nela, na lista');
   await p.setViewportSize({ width: 800, height: 700 }); await p.click('#sec-pesquisa .voltar'); await p.focus(daPasta); await p.keyboard.press('Enter'); await ate(foco(p, '#sec-pesquisa .voltar'), 'na janela estreita, abrir uma pasta pelo teclado põe o foco no Voltar');
@@ -90,6 +90,13 @@ async function escritorio(p) {
   // The button of a badge does its own thing and does not open the room.
   await p.route('**/api/estado', async x => { const j = await (await x.fetch()).json(); j.checagem.ok = false; await x.fulfill({ json: j }); });
   const conferir = p.waitForRequest('**/api/checagem'); await p.click('.badge[data-sala="edicao"] [data-acao="checar"]'); await ate(conferir, 'checar: placa da Edição'); ok(await aberta(p) === null, 'e não abre a sala'); await p.unrouteAll({ behavior: 'wait' });
+  // The boss is not a room: his line in the column, whatever it says, opens the Estratégia tab, and so does he while he waits.
+  for (const [estado, chave, falta] of [['convite', 'estrategia', 'Manter ou mudar'], ['pronta', 'estrategia-pronta', 'Aprovar plano'], ['erro', 'erro-estrategia', 'Resolver'], ['pensando', 'estrategia-pensando', 'O chefe está montando o plano']]) {
+    await p.route('**/api/estado', async x => { const j = await (await x.fetch()).json(); j.estrategia[estado] = estado === 'convite' ? '2027-01' : true; await x.fulfill({ json: j }); }); const linha = `#lista [data-abrir="chefe"][data-chave="${chave}"]`; await p.waitForSelector(linha);
+    ok((await p.innerText(linha)).includes(falta), `chefe na coluna: ${falta}`); await p.click(linha); await ate(p.waitForSelector('#cerebro.aberta #estrategia:not([hidden])'), `${chave}: a linha abre a aba Estratégia`); ok(await aberta(p) === null, 'e nenhuma sala'); await p.keyboard.press('Escape');
+    if (estado === 'convite') { await p.click('.do-chefe'); await ate(p.waitForSelector('#cerebro.aberta #estrategia:not([hidden])'), 'esperando, o chefe abre na Estratégia'); await p.keyboard.press('Escape'); await p.evaluate(() => window.ESC.visaoGeral()); }
+    await p.unrouteAll({ behavior: 'wait' });
+  }
   // Typed text, the layers and the ways in and out of the window.
   await abrirNaSala(p, 'roteiro', V.ajuste); await p.click(acao('roteiro', 'ler')); await p.waitForSelector('#leitura.aberta'); ok((await p.innerText('#leitura-texto')).includes('Você ainda erra nisso?'), 'ler: roteiro');
   await p.keyboard.press('2'); await p.keyboard.press('3'); ok(await aberta(p) === 'roteiro', 'com outra janela por cima, as teclas 1 a 5 não trocam de sala');

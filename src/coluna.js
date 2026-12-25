@@ -1,10 +1,11 @@
 // The column on the right: only a summary. What waits for the student, what the rooms are doing and the way to what is ready or
-// was cancelled. Nothing is solved here: each line opens its room, right on that item.
+// was cancelled. Nothing is solved here: each line opens its room, right on that item, or the window of the boss.
 import { esperandoVoce, estiloSaindo, itensEsperando, salaDoVideo, salasSemVideo } from '../lib/esperando.mjs';
 import { resumoVisto } from './analise.js';
 import { barra, grupo, selo, seloDoTipo, situacaoDe } from './cartoes.js';
 import { abrirHistorico, prontos } from './historico.js';
 import { abrirSala } from './janela.js';
+import { nomeDoMes } from '../lib/mes-da-estrategia.mjs';
 import { $, comeco, esc, pintar } from './util.js';
 
 // The one list of what waits: the column, the counts of the rooms and the room that opens without an item read it.
@@ -19,19 +20,21 @@ const trabalhando = (v, estado) => linha({ sala: salaDoVideo(v), item: v.id, cha
   resto: `<span class="o-que">${seloDoTipo(v)}<span>${esc(estiloSaindo(v, estado) ? 'A Edição está desenhando o seu estilo' : situacaoDe(v))}</span></span>${barra(v)}${v.tempo ? `<small>${esc(v.tempo.texto)}</small>` : ''}` });
 
 const salaTrabalhando = s => linha({ sala: s.chave, chave: 'lista', foco: `sala:${s.chave}`, nome: s.nome, resto: `<span class="o-que"><span>${esc(s.texto)}</span></span>` });
+const chefePensando = ({ mes }) => linha({ sala: 'chefe', chave: 'estrategia-pensando', nome: `Plano de ${nomeDoMes(mes)}`, resto: '<span class="o-que"><span>O chefe está montando o plano</span></span>' });
 
 // `estado.salas` the way the page shows them (salasComoEstao).
 export function desenharColuna(estado) {
   const itens = itensDaColuna(estado), feitos = prontos(estado).length, cancelados = estado.videos.filter(v => v.etapa === 'cancelado').length;
-  const andando = estado.videos.filter(v => !PARADOS.includes(v.etapa) && !v.erro && !esperandoVoce(v, estado)), salas = salasSemVideo(estado.salas, andando);
-  pintar($('#lista'), grupo('Esperando você', itens.map(esperando).join('')) + grupo('Trabalhando', andando.map(v => trabalhando(v, estado)).join('') + salas.map(salaTrabalhando).join(''))
-    + (estado.videos.length || itens.length || salas.length ? '' : '<p class="etapa">Nada por aqui ainda. Clique em <b>Já gravei</b>, solte uma gravação em qualquer lugar da tela ou comece um <b>Novo carrossel</b>.</p>')
+  const andando = estado.videos.filter(v => !PARADOS.includes(v.etapa) && !v.erro && !esperandoVoce(v, estado)), salas = salasSemVideo(estado.salas, andando), pensando = estado.estrategia?.pensando ? chefePensando(estado.estrategia) : '';
+  pintar($('#lista'), grupo('Esperando você', itens.map(esperando).join('')) + grupo('Trabalhando', andando.map(v => trabalhando(v, estado)).join('') + salas.map(salaTrabalhando).join('') + pensando)
+    + (estado.videos.length || itens.length || salas.length || pensando ? '' : '<p class="etapa">Nada por aqui ainda. Clique em <b>Já gravei</b>, solte uma gravação em qualquer lugar da tela ou comece um <b>Novo carrossel</b>.</p>')
     + (feitos || cancelados ? `<div class="guardados">${feitos ? `<button class="linha" data-acao-lista="historico"><b>Prontos (${feitos})</b></button>` : ''}${cancelados ? linha({ sala: 'edicao', chave: 'cancelados', nome: `Cancelados (${cancelados})`, resto: '' }) : ''}</div>` : ''));
 }
 export function iniciarColuna() {
   $('#lista').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.acaoLista === 'historico') abrirHistorico();
+    else if (b.dataset.abrir === 'chefe') dispatchEvent(new CustomEvent('abrir-chefe', { detail: { aba: 'estrategia' } })); // not a room: src/formularios.js
     else if (b.dataset.abrir) abrirSala(b.dataset.abrir, { item: b.dataset.item || null, chave: b.dataset.chave });
   });
 }

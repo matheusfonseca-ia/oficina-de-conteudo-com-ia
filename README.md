@@ -5,12 +5,14 @@ Uma oficina que roda no seu computador: cinco salas com agentes de IA que levam 
 ## As cinco salas
 
 1. **Pesquisa** (funciona): traz ideias pro seu conteúdo, cada uma com a abertura pronta e um vídeo que já deu certo como referência. A mesma ideia pode virar vídeo e carrossel
-2. **Roteiro** (funciona): escreve o roteiro no seu tom de voz pra você gravar lendo, e aprende com os roteiros que você aprova como estilo. No carrossel, escreve o texto dos slides e, num Tweet feito de um tema ou de uma ideia, procura antes uma história real na internet
+2. **Roteiro** (funciona): escreve três roteiros da mesma ideia, no seu tom de voz, pra você escolher qual gravar, e aprende com os roteiros que você aprova como estilo. No carrossel, escreve o texto dos slides e, num Tweet feito de um tema ou de uma ideia, procura antes uma história real na internet
 3. **Edição** (funciona): edita o vídeo com a Máquina de Edição e aprende os estilos de edição que você gosta. No carrossel, escolhe as imagens, monta e confere cada slide, e desenha o seu estilo se você quiser um
 4. **Postagem** (funciona): escreve três legendas pra você escolher; com o Post for Me, publica ou agenda nas suas redes
 5. **Análise** (funciona, com o Post for Me): lê os números de 48 horas e 7 dias, conta o que funcionou e faz um resumo por semana
 
-Você pode começar de três jeitos. **Tenho uma ideia**: a Pesquisa traz de 3 a 5 ideias com referência, você lê o roteiro das que quiser, aprova a melhor, grava lendo e manda a gravação pelo próprio cartão. As outras ideias continuam guardadas. **Novo carrossel**: você escreve um tema ou cola um texto e só volta no fim, pra conferir os slides e aprovar. **Já gravei**: você joga o vídeo e ele vai direto pra Edição. Nos vídeos, você escolhe o formato e o estilo, aprova o vídeo e escolhe uma das três legendas.
+No meio fica o **chefe**. Ele guarda o seu perfil e, uma vez por mês, pergunta se você quer manter ou mudar a estratégia do seu conteúdo. As salas seguem o que você aprovar.
+
+Você pode começar de três jeitos. **Tenho uma ideia**: a Pesquisa traz de 3 a 5 ideias com referência, você escolhe uma, lê três roteiros dela, grava o que preferir e manda a gravação pela sala **Roteiro**. As outras ideias continuam guardadas. **Novo carrossel**: você escreve um tema ou cola um texto e só volta no fim, pra conferir os slides e aprovar. **Já gravei**: você joga o vídeo e ele vai direto pra Edição. Nos vídeos, você escolhe o formato e o estilo, aprova o vídeo e escolhe uma das três legendas.
 
 Se você conectar o Post for Me, a Postagem publica (ou agenda) nas suas redes e a Análise volta nos posts depois de 48 horas e de 7 dias pra ler os números e contar o que funcionou. Sem o Post for Me, você copia a legenda, baixa o vídeo ou os slides e posta na mão; a Análise fica parada, porque não tem de onde ler os números.
 
@@ -24,7 +26,7 @@ Se você conectar o Post for Me, a Postagem publica (ou agenda) nas suas redes e
 
 ## Onde esta versão foi testada
 
-A 0.9.0 foi testada no Mac, com o Chrome. **Windows, Linux, Safari e Firefox: não testados nesta versão.** Se algo sair estranho no Safari ou no Firefox, abra o mesmo endereço no Chrome.
+A 0.10.0 foi testada no Mac, com o Chrome. **Windows, Linux, Safari e Firefox: não testados nesta versão.** Se algo sair estranho no Safari ou no Firefox, abra o mesmo endereço no Chrome.
 
 ## Instalar
 
@@ -40,7 +42,7 @@ O instalador confere tudo, prepara a Oficina e instala no seu Claude Code o coma
 1. No Claude Code, digite `/oficina-de-conteudo`. A Oficina abre no navegador (endereço `http://localhost:4540`).
 2. Na primeira vez, o **chefe** faz algumas perguntas sobre você e o seu negócio e sugere as suas pastas de conteúdo. Dá pra parar no meio e continuar depois.
 3. Logo em seguida começa o **guia**, que mostra cada sala de perto e o que ela faz. Pra ver de novo, clique em **Ver o guia**, no canto de baixo da tela. Ao lado dele, **Dúvidas** abre as perguntas mais comuns e **Modo claro** troca as cores.
-4. Escolha como começar: **Tenho uma ideia** (a Pesquisa traz ideias e o Roteiro escreve o texto pra você gravar), **Novo carrossel** (veja "Carrosséis", mais abaixo) ou **Já gravei** / solte o vídeo bruto na tela (ele vai direto pra Edição).
+4. Escolha como começar: **Tenho uma ideia** (a Pesquisa traz ideias e o Roteiro escreve três jeitos de gravar a que você escolher), **Novo carrossel** (veja "Carrosséis", mais abaixo) ou **Já gravei** / solte o vídeo bruto na tela (ele vai direto pra Edição).
 5. Quando a Oficina pedir, abra o vídeo na sala **Edição** e escolha o estilo: o de um vídeo que você já fez, ou **Escolher do zero**, pra decidir o formato, o visual, a música e os efeitos.
 6. Quando a edição terminar, assista ali mesmo, na sala **Edição** (**Ver maior** abre em tamanho grande). Se gostou, clique em **Aprovar e exportar**, e a Oficina gera o vídeo final na qualidade que você escolheu. Se não, clique em **Modificar** e escreva o que mudar. Desistiu no meio? Clique em **Cancelar a edição**: a sala para na hora e o vídeo fica em **Cancelados**, no fim da coluna da direita. Pra continuar, clique em **Voltar pra edição**.
 7. Escolha uma das três legendas e aprove. Com o Post for Me conectado, marque as redes e clique em **Publicar** (agora) ou em **Agendar**. Sem ele, copie o texto, baixe o vídeo e poste na mão.
@@ -50,12 +52,12 @@ Se preferir, também dá pra abrir sem o Claude Code: `npm start` dentro da past
 
 ## As salas e a coluna
 
-**Pra abrir uma sala, clique nela no escritório**: no chão, nos móveis, no robô ou no botão da placa. O botão diz **Abrir** ou, quando a sala espera por você, o que falta (**Aprovar roteiro**, **Escolher estilo**...). As teclas de 1 a 5 fazem o mesmo.
+**Pra abrir uma sala, clique nela no escritório**: no chão, nos móveis, no robô ou no botão da placa. O botão diz **Abrir** ou, quando a sala espera por você, o que falta (**Escolher roteiro**, **Escolher estilo**...). As teclas de 1 a 5 fazem o mesmo.
 
 Cada sala abre numa janela grande: a lista fica na esquerda e o que você escolheu, na direita. No topo ficam as outras salas, com o número do que espera você em cada uma. Pra fechar, clique no × ou aperte Esc. O que você estava escrevendo continua lá quando você voltar.
 
 - **Pesquisa:** as suas pastas e as ideias
-- **Roteiro:** os roteiros pra ler e aprovar, os que esperam a gravação e os seus roteiros-modelo
+- **Roteiro:** os roteiros pra ler e escolher, os que esperam a gravação e os seus roteiros-modelo
 - **Edição:** o que está sendo editado agora, o estilo de cada vídeo, a prévia pra aprovar, os seus estilos e os cancelados
 - **Postagem:** as legendas, os slides dos carrosséis e a publicação
 - **Análise:** os relatórios e os resumos da semana
@@ -139,7 +141,19 @@ As ideias de uma pasta aparecem lado a lado. Em cada uma você pode **fazer víd
 
 Pra comparar antes de escolher, clique em **Ver roteiro** na ideia, ou em **Escrever o roteiro de todas**, dentro da pasta. Cada roteiro usa o seu plano do Claude, por isso ele só é escrito quando você pede.
 
-Quando um roteiro ficar com a sua cara, clique em **Aprovar e usar como estilo**. Ele fica na sala **Roteiro**, em **Seus roteiros-modelo**, e os próximos passam a sair parecidos. Ali, **Gerar mais nesse estilo** pede mais três de uma vez.
+**Três jeitos de gravar.** Quando você clica em **Fazer vídeo**, a sala **Roteiro** escreve três roteiros inteiros da mesma ideia, cada um por um ângulo: História, Passo a passo, Opinião contrária, Erro comum, Bastidor, Comparação ou Pergunta do público. Ela usa os três que mais combinam (História, só se o seu perfil ou a ideia conta algo que você viveu). Aí você:
+
+- clica em **Gravar este** no que preferir
+- clica em **Pedir ajuste** pra mudar um deles, sem mexer nos outros
+- encontra os que não escolheu em **Outros ângulos**, no mesmo vídeo. Dá pra trocar enquanto você não mandou a gravação, ou clicar em **Gravar também**, que faz outro vídeo com aquele roteiro sem gastar de novo
+
+Se a ideia já tinha um roteiro escrito, aparece só ele, com o botão **Ver outros ângulos**.
+
+**Confira antes de gravar.** O roteiro é um rascunho no seu tom, e a IA pode errar, principalmente em imposto, lei, saúde e dinheiro. A Oficina não confere os fatos dele na internet. Leia em voz alta, corrija o que estiver errado e troque o que você não diria.
+
+**Quanto demora.** Nos nossos testes, uma busca de ideias levou cerca de um minuto, e os três roteiros, cerca de meio minuto. Os três saem de um pedido só pra IA, que gasta mais que escrever um.
+
+Quando um roteiro ficar com a sua cara, clique em **Usar como estilo** (com um roteiro só, o botão é **Aprovar e usar como estilo**). Isso também escolhe ele pra gravar. Ele fica na sala **Roteiro**, em **Seus roteiros-modelo**, e os próximos passam a sair parecidos. Ali, **Gerar mais nesse estilo** pede mais três de uma vez.
 
 ## Usar outro agente (Codex ou OpenCode)
 
@@ -174,6 +188,19 @@ Nenhum campo de texto tem limite de letras. Nos slides, uma conta como “65 de 
 Pra mudar depois, clique no **chefe**, no meio da Oficina, nas abas **Perfil** e **Pastas**. Se você já usava a Oficina antes, essas perguntas aparecem uma vez, com o que você já tinha respondido.
 
 Cada vez que você pede um ajuste na Pesquisa, no Roteiro ou na legenda, a Oficina anota e leva em conta nos próximos vídeos (fica em `~/.oficina-de-conteudo/cerebro/aprendizados/`).
+
+## A estratégia do mês
+
+O perfil diz quem você é. A estratégia diz do que você quer falar mais agora. Depois das primeiras semanas de uso, o chefe pergunta uma vez por mês, em **Esperando você**, se você quer:
+
+- **manter:** tudo continua como está, sem gastar nada
+- **mudar:** você escreve o que quer (“dar mais ênfase em vendas pelo WhatsApp”) e o chefe monta um plano curto, com o foco, o que fazer mais, o que fazer menos e três assuntos pra começar. Nos nossos testes, levou menos de 10 segundos
+
+Leia o plano e clique em **Aprovar o plano**, **Pedir ajuste** ou **Desistir**. Depois de aprovado, a Pesquisa, o Roteiro e a Postagem seguem ele em cada trabalho novo, e ele vale mais que o perfil quando os dois discordam. O que já estava em andamento não muda. Em cada assunto, **Pesquisar isto** manda a Pesquisa procurar ideias.
+
+Junto da pergunta, o chefe conta como foi o mês que passou: quantas vezes você postou e, se a Análise leu os números, qual post foi melhor. Sem números lidos, ele não compara nada.
+
+Pra mudar em qualquer dia, clique no chefe e abra a aba **Estratégia**. As dos meses anteriores ficam lá também.
 
 ## Conexões
 

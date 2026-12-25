@@ -516,10 +516,10 @@
   /* above the bar with the main button: of the post, of the Edição and of a style */
   body:has(#sala.aberta :is(#sec-postagem, #sec-edicao):not([hidden]) .barra-do-post:not(:empty)) #aviso { bottom: calc(6vh + 84px); } @media (max-width: 899px) { body:has(#sala.aberta :is(#sec-postagem, #sec-edicao):not([hidden]) .barra-do-post:not(:empty)) #aviso { bottom: 84px; } }
   body:has(#ver-estilo.aberta) #aviso#aviso#aviso { bottom: calc(max(5vh, 50vh - 360px) + 84px); } body:has(#ver-estilo.aberta.deitado) #aviso#aviso#aviso { bottom: calc(max(5vh, 50vh - 290px) + 84px); }
-  /* these two may be as tall as the screen: the notice goes to the top and, when there is no room left there, the window gives it some, from its own top. The bottom, with the buttons, stays where it was. */
-  body:has(:is(#pedir-carrossel, #conferir).aberta) #aviso#aviso#aviso { top: 10px; bottom: auto; }
-  body:has(#aviso:not([hidden])) :is(#pedir-carrossel, #conferir).aberta { --em-cima: calc(var(--alto-do-aviso, 44px) + 20px); --embaixo: 1.5vh; display: grid; justify-content: center; grid-template: minmax(var(--em-cima), 1fr) auto minmax(var(--embaixo), 1fr) / auto; } body:has(#aviso:not([hidden])) #conferir.aberta { --embaixo: 5vh; }
-  body:has(#aviso:not([hidden])) :is(#pedir-carrossel, #conferir).aberta .caixa { grid-row: 2; max-height: calc(100vh - var(--em-cima) - var(--embaixo)); }
+  /* these may be as tall as the screen: the notice goes to the top and, when there is no room left there, the window gives it some, from its own top. The bottom, with the buttons, stays where it was. */
+  body:has(:is(#pedir-carrossel, #conferir, #cerebro).aberta):not(:has(#leitura.aberta)) #aviso#aviso#aviso { top: 10px; bottom: auto; }
+  body:has(#aviso:not([hidden])) :is(#pedir-carrossel, #conferir, #cerebro).aberta { --em-cima: calc(var(--alto-do-aviso, 44px) + 20px); --embaixo: 1.5vh; display: grid; justify-content: center; grid-template: minmax(var(--em-cima), 1fr) auto minmax(var(--embaixo), 1fr) / auto; } body:has(#aviso:not([hidden])) :is(#conferir, #cerebro).aberta { --embaixo: 5vh; }
+  body:has(#aviso:not([hidden])) :is(#pedir-carrossel, #conferir, #cerebro).aberta .caixa { grid-row: 2; max-height: calc(100vh - var(--em-cima) - var(--embaixo)); }
   #aviso button { background: var(--cream); color: var(--ink); border: 0; flex-shrink: 0; }
   :focus-visible { outline: 2px solid var(--realce); outline-offset: 2px; } #leitura-texto:focus-visible { outline-offset: -2px; border-radius: 8px; } #cerebro [data-painel]:focus-visible { outline-offset: 6px; border-radius: 4px; } :is(.tira, .grade-de-fotos) button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; } /* the one on the screen already has a line around it */
   @media (max-height: 760px) { #onb-telas { padding-top: 20px; } #guia-corpo { min-height: 240px; padding-top: 20px; } }
@@ -556,6 +556,16 @@
   #cerebro .blocos { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 4px; } #cerebro .blocos button { border-radius: 99px; padding: 7px 13px; font-size: 13px; color: var(--grey); } #cerebro .blocos .ativa { background: var(--ink); color: var(--cream); border-color: var(--ink); }
   #cerebro .perguntas section { padding: 14px 0; } #cerebro .perguntas section h2 { font-size: 16px; } #cerebro .perguntas section .dica { margin: 2px 0 6px; }
   #cerebro .pe { position: sticky; bottom: -22px; margin: 0 -22px -22px; padding: 10px 22px 18px; background: var(--surface); border-top: 1px solid var(--hairline); display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; } #cerebro .pe [role=alert] { flex: 1 1 100%; margin: 0; }
+  /* ---- the strategy of the month: the boss's tab (src/estrategia.js) and his button on the scene when he waits ---- */
+  .pill.do-chefe.espera { background: var(--sala); color: var(--cream); border-color: var(--sala); } .do-chefe.espera .star { color: inherit; } .pill.do-chefe.chama { animation: chama 2.4s ease-in-out infinite; }
+  #estrategia .do-mes { margin-top: 14px; } .do-mes p { margin: 0; font-size: 16px; line-height: 1.5; color: var(--ink-suave); overflow-wrap: anywhere; text-wrap: pretty; } .do-mes p + p { margin-top: 5px; } .do-mes p:last-child { margin-top: 14px; color: var(--ink); font-weight: 600; } .do-mes p:only-child { margin-top: 0; }
+  .escolhas-do-mes { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 24px; } .escolhas-do-mes button { display: flex; flex-direction: column; gap: 7px; padding: 22px 20px 24px; border-radius: 14px; border-color: var(--sala); background: color-mix(in srgb, var(--sala) 10%, var(--surface)); text-align: left; } .escolhas-do-mes button:hover { background: color-mix(in srgb, var(--sala) 20%, var(--surface)); border-color: var(--sala); }
+  .escolhas-do-mes b { font-size: 19px; line-height: 1.25; letter-spacing: -.01em; } .escolhas-do-mes small { font-size: 14px; font-weight: 500; line-height: 1.45; color: var(--ink-suave); text-wrap: pretty; } #estrategia > .link { margin: 16px 0 0 auto; padding: 4px 0; font-size: 14px; } @media (max-width: 560px) { .escolhas-do-mes { grid-template-columns: 1fr; } }
+  #cerebro .caixa:has(#estrategia:not([hidden])) { scroll-padding-bottom: 90px; } /* the field that gets the cursor stops over the bar with the buttons */
+  #estrategia .o-que-mudar { margin-top: 22px; font-size: 16px; } .o-que-mudar textarea { margin-top: 9px; font-size: 16px; }
+  #estrategia > .dica { margin-bottom: 12px; } .folha.plano-do-mes { padding: 16px 20px 18px; } .do-chefe-lido { white-space: normal; } .do-chefe-lido > p { margin: 16px 2px 10px; font-size: 14px; color: var(--grey); } .plano-do-mes h3 { font-size: 20px; text-wrap: balance; } .plano-do-mes h4 { margin: 15px 0 4px; } .plano-do-mes > h4:first-child { margin-top: 0; } .plano-do-mes ul { margin: 0; padding-left: 18px; } .folha.plano-do-mes li { font-size: 15px; line-height: 1.45; } .folha.plano-do-mes li + li { margin-top: 5px; } .mais-e-menos { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0 26px; } .escrita-a-mao { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 15px; line-height: 1.55; }
+  .assunto { display: flex; align-items: center; justify-content: space-between; gap: 4px 16px; } .assunto:has(button) { padding: 3px 0; } .folha.plano-do-mes li:has(button) + li { margin-top: 0; } .assunto button { flex: none; min-width: 118px; padding: 6px 11px; font-size: 14px; background: var(--surface); text-align: center; } .assunto button[aria-disabled] { background: none; border-color: transparent; color: var(--verde); cursor: default; }
+  .meses { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 4px; } .chefe-pensando p:last-child { margin: 18px 0 26px; font-size: 15px; line-height: 1.5; color: var(--ink-suave); } .chefe-pensando .barra { margin-top: 4px; } #estrategia .pe { margin-top: 16px; } #estrategia .pe .sai { margin-right: auto; } #estrategia .pe .erro { flex: 1 1 100%; } #estrategia .pe button { padding: 10px 14px; }
   @keyframes entrar { from { opacity: 0; transform: translateX(14px); } to { opacity: 1; transform: none; } }
   .janela label.checar { display: flex; gap: 8px; align-items: center; color: var(--ink); }
   .janela label.checar input { width: auto; margin: 0; } .janela label.checar input:focus-visible { outline: 2px solid var(--realce); outline-offset: 2px; box-shadow: none; }
@@ -587,7 +597,7 @@
     <button id="novo-carrossel">Novo carrossel</button>
     <button id="ja-gravei" class="forte" data-arquivo="video">Já gravei</button>
   </div>
-  <div id="novidade" class="ficha" role="status" hidden><h3>Novidades da Oficina</h3><ul><li>Clique numa sala do escritório: ela abre numa janela, com o que antes ficava nas abas.</li><li>Carrossel com cara de tweet. A Oficina procura na internet uma história real pra contar.</li><li>Carrossel de um vídeo que você já editou.</li><li>Estilo de carrossel feito a partir de prints de um que você admira.</li><li>Escreva quanto quiser: os campos não têm mais limite de letras.</li></ul><div class="acoes"><button type="button" class="forte" data-novidade="guia">Ver o guia</button><button type="button" data-novidade="entendi">Entendi</button></div></div>
+  <div id="novidade" class="ficha" role="status" hidden><h3>Novidades da Oficina</h3><ul><li>Três roteiros pra cada vídeo. Leia, escolha qual gravar, e os outros ficam guardados.</li><li>Estratégia do mês: clique no chefe, abra <b>Estratégia</b>, diga do que quer falar mais e aprove o plano que as salas vão seguir.</li><li>A Pesquisa não usa mais o Apify: ela procura na internet com a sua própria IA, sem outro serviço.</li><li>Se você tinha guardado a chave do Apify, ela foi apagada deste computador.</li></ul><div class="acoes"><button type="button" class="forte" data-novidade="guia">Ver o guia</button><button type="button" data-novidade="entendi">Entendi</button></div></div>
   <div id="lista"></div>
 </aside>
 <div id="sala" class="da-sala" role="dialog" aria-modal="true" aria-labelledby="sala-nome"><div class="sala-caixa">
@@ -624,13 +634,14 @@
   <label class="checar"><input type="checkbox" id="ideia-pular"> Já sei o que quero: pular a pesquisa</label>
   <div class="acoes"><button type="button" id="ideia-cancelar">Cancelar</button><button type="submit" id="ideia-enviar" class="forte">Começar</button></div>
 </form></div>
-<div id="cerebro" class="janela" role="dialog" aria-modal="true" aria-label="O que a Oficina sabe sobre você"><div class="caixa">
-  <div class="abas" role="tablist"><button type="button" class="aba ativa" data-aba="perfil" role="tab">Perfil</button><button type="button" class="aba" data-aba="pastas" role="tab">Pastas</button><button type="button" class="aba" data-aba="conexoes" role="tab">Conexões</button></div>
+<div id="cerebro" class="janela da-sala" role="dialog" aria-modal="true" aria-label="O que a Oficina sabe sobre você"><div class="caixa">
+  <div class="abas" role="tablist"><button type="button" class="aba ativa" data-aba="perfil" role="tab">Perfil</button><button type="button" class="aba" data-aba="estrategia" role="tab">Estratégia</button><button type="button" class="aba" data-aba="pastas" role="tab">Pastas</button><button type="button" class="aba" data-aba="conexoes" role="tab">Conexões</button></div>
   <form id="cerebro-form" data-painel="perfil" aria-label="Perfil" novalidate>
     <div class="blocos" id="cerebro-blocos"></div>
     <div id="cerebro-perguntas" class="perguntas"></div>
     <div class="pe"><div id="cerebro-erro" role="alert"></div><button type="button" id="cerebro-cancelar">Cancelar</button><button type="submit" id="cerebro-salvar" class="forte">Salvar</button></div>
   </form>
+  <div id="estrategia" class="perguntas" data-painel="estrategia" role="group" aria-label="Estratégia" hidden></div>
   <form id="pastas-form" data-painel="pastas" aria-label="Pastas" novalidate hidden>
     <h2>Suas pastas de conteúdo</h2>
     <div class="etapa">Cada ideia da Pesquisa cai numa destas. Se você tirar uma pasta, as ideias dela vão pra primeira da lista.</div>

@@ -1,11 +1,13 @@
-// The page's dialogs: a new idea, the boss window (profile, folders, connections), reading a script full screen,
+// The page's dialogs: a new idea, the boss window (profile, strategy of the month, folders, connections), reading a script full screen,
 // and asking which video a recording belongs to.
 import { api } from './api.js';
 import { validarPerfil } from '../lib/perfil.mjs';
 import { comoEditarDeNovo } from '../lib/ficha.mjs';
 import { ETAPAS, TELAS, preencher, lerRespostas, mostrarProdutos, editorDePastas, lerPastas } from './perfil-form.js';
-import { abrirSala } from './janela.js';
-import { registrarCamada, aoAbrir, aoFechar } from './camadas.js';
+import { abrirSala, antesDeAbrirSala } from './janela.js';
+import { iniciarEstrategia, lerEstrategia } from './estrategia.js';
+import { coresDaSala } from './layout.js';
+import { registrarCamada, aoAbrir, aoFechar, camadaDeCima } from './camadas.js';
 import { cliqueNoFundo, cliqueSemQuerer } from './cliques.js';
 import { $, comeco, esc, avisar, guardarRascunhos, rascunho } from './util.js';
 
@@ -18,6 +20,8 @@ const LER = { perfil: () => lerRespostas($('#cerebro-perguntas')), pastas: () =>
 let comoEstava = null;
 const podeSair = () => agora() === comoEstava || confirm('Sair sem salvar?\n\nO que você mudou aqui se perde.');
 const sairDoChefe = () => { if (podeSair()) fechar('#cerebro'); };
+
+const chefeEspera = () => { const { convite, pronta, erro } = window.ESC.ultimoEstado?.estrategia || {}; return !!(convite || pronta || erro); };
 
 export const textoDoRoteiro = r => r ? [r.gancho, ...r.desenvolvimento, r.cta].filter(Boolean).join('\n\n') : '';
 
@@ -36,8 +40,11 @@ export function iniciarFormularios() {
     finally { btn.disabled = false; }
   });
 
-  // Clicking the boss (src/main.js) opens his window; a room card can ask for the Conexões tab.
-  addEventListener('abrir-chefe', e => abrirChefe(e.detail?.aba, e.detail?.servico).catch(err => alert(err.message)));
+  // Clicking the boss (src/main.js) opens his window, on the strategy when it waits for the person; a room card can ask for the Conexões tab.
+  addEventListener('abrir-chefe', e => { if (!$('#cerebro').classList.contains('aberta') || podeSair()) abrirChefe(e.detail?.aba ?? (chefeEspera() ? 'estrategia' : 'perfil'), e.detail?.servico).catch(err => alert(err.message)); });
+  $('#cerebro').style.cssText = coresDaSala('cerebro');
+  iniciarEstrategia({ sair: () => fechar('#cerebro'), lerTexto: (titulo, texto, quem) => abrirTexto(titulo, texto, { compacto: true, html: true, quem }), irPraPesquisa: () => abrirSala('pesquisa', { chave: 'lista' }) });
+  antesDeAbrirSala(() => { if ($('#cerebro').classList.contains('aberta')) sairDoChefe(); return !$('#cerebro').classList.contains('aberta'); });
   for (const b of document.querySelectorAll('#cerebro .aba')) b.addEventListener('click', () => { if (b.dataset.aba !== abaAberta() && podeSair()) abrirChefe(b.dataset.aba).catch(err => alert(err.message)); });
   $('#conexoes-fechar').addEventListener('click', () => fechar('#cerebro'));
   $('#conexoes').addEventListener('click', e => { const b = e.target.closest('[data-con]'); if (b) agirConexao(b); });
@@ -105,6 +112,8 @@ async function abrirPastas() {
 export async function abrirChefe(aba = 'perfil', servico = null) {
   if (aba === 'perfil') return abrirPerfil();
   if (aba === 'pastas') return abrirPastas();
+  // The keyboard begins on the name of the tab: a second Enter there answers nothing.
+  if (aba === 'estrategia') { await lerEstrategia(); const ja = $('#cerebro').classList.contains('aberta'); mostrarAba('estrategia'); comoEstava = agora(); abrir('#cerebro'); if (!ja && camadaDeCima().id === 'cerebro') $('#cerebro .aba.ativa').focus({ preventScroll: true }); return; }
   mostrarAba('conexoes'); comoEstava = agora(); abrir('#cerebro');
   pintarConexoes((await api.estado()).conexoes || {});
   const campos = [...document.querySelectorAll('#conexoes .desligada:not([hidden]) input')];
@@ -170,12 +179,13 @@ export function pedirOutraVersao(v, quem) {
 export function abrirLeitura(roteiro) { abrirTexto(roteiro?.titulo || 'Roteiro', textoDoRoteiro(roteiro)); }
 
 // The same reading screen for any text (the weekly summary is smaller, so a long text fits).
-export function abrirTexto(titulo, texto, { compacto = false } = {}) {
+// `html`: `texto` is a piece of page, already escaped (a card).
+export function abrirTexto(titulo, texto, { compacto = false, html = false, quem } = {}) {
   leituras = []; $('#leitura-abas').hidden = $('#leitura-acao').hidden = true; for (const a of ['role', 'aria-labelledby']) $('#leitura-texto').removeAttribute(a);
   $('#leitura-titulo').textContent = titulo;
-  $('#leitura-texto').textContent = texto;
+  $('#leitura-texto')[html ? 'innerHTML' : 'textContent'] = texto;
   $('#leitura-texto').classList.toggle('compacto', compacto);
-  abrir('#leitura');
+  abrir('#leitura', quem);
 }
 
 // The same screen with several scripts, a tab for each: [{ nome, roteiro, acao }]. `aberta`: the place of the one to begin with. `acao`: { texto, fazer }, a

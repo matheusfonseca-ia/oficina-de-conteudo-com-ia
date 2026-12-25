@@ -62,7 +62,8 @@ try {
   // Whatever shows up under the mouse gets the second click: here the buttons are put right there.
   passo = 'dois cliques no cartão'; const outro = por('Outra gravação', 'escolhas-edicao'); await p.waitForSelector(`${E} [data-pasta="${outro}"]`); await parar();
   const embaixo = async (alvo, de) => { const c = await caixa(p, de), x = c.x + c.width / 2, y = c.y + Math.min(40, c.height / 2); await p.evaluate(([s, l, t]) => document.head.insertAdjacentHTML('beforeend', `<style id="por-cima">${s} { position: fixed !important; z-index: 99; left: ${l - 60}px; top: ${t - 20}px; }</style>`), [alvo, x, y]); return [x, y]; }, tirar = () => p.evaluate(() => document.querySelector('#por-cima')?.remove());
-  await p.evaluate(() => { window.__alvos = []; document.addEventListener('click', e => { const d = e.target.closest('button')?.dataset; window.__alvos.push(d?.ve || d?.acao || (d?.verEstilo ? 'cartao' : '')); }, true); });
+  // On the window, before the page decides whose click it is (src/cliques.js).
+  await p.evaluate(() => { window.__alvos = []; addEventListener('click', e => { const d = e.target.closest('button')?.dataset; window.__alvos.push(d?.ve || d?.acao || (d?.verEstilo ? 'cartao' : '')); }, true); });
   const alvos = () => p.evaluate(() => window.__alvos.splice(0).join());
   for (const [faz, ms] of [['usar', 60], ['usar', 350], ['todos', 150], ['esconder', 150]]) { const de = cartao('Cliente indeciso'), [x, y] = await embaixo(ve(faz), de); await doisCliques(p, x, y, ms); await parar(); const quem = await alvos(); await tirar();
     ok(quem === `cartao,${faz}` && await visivel(p, J) && !pedidos.length && etapa(novo) === 'escolhas-edicao' && etapa(outro) === 'escolhas-edicao' && (await nomes()).includes('Cliente indeciso'), `dois cliques no cartão (${ms} ms) com "${faz}" embaixo do mouse: só abre (${quem})`); await p.keyboard.press('Escape'); await parar(); }
