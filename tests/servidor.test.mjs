@@ -1060,6 +1060,35 @@ test('envio perdido e o mesmo pedido de novo: aproveita o que já está lá', { 
 test('envio perdido que já está saindo ou saiu: aproveita, e os resultados dizem', { timeout: 40000 }, async t => {
   const s = await envioPerdido(t); s.pfm.mudarPost('sp_1', { status: 'processed' }); await s.voltar(); const f = await s.aprovar(emDias(6)); assert.equal(f.publicacao.contas.spc_tt.postId, 'sp_1'); assert.equal(s.pfm.vivos().length, 1); assert.equal(s.apagou(), 0);
 });
+test('envio perdido que já saiu com outras redes: cada uma fica com o que aconteceu com ela', { timeout: 60000 }, async t => {
+  const JA_TINHA = 'O envio anterior já tinha saído sem esta rede.', status = f => Object.fromEntries(Object.entries(f.publicacao.contas).map(([id, c]) => [id, c.status]));
+  await t.test('uma rede a mais agora: falhou, e dá pra tentar de novo só nela', async t => {
+    const s = await envioPerdido(t, { quando: null }); await s.voltar(); let f = await s.aprovar(emDias(6), [TT, YT]); assert.deepEqual(status(f), { spc_tt: 'esperando', spc_yt: 'falhou' }); assert.equal(f.publicacao.contas.spc_yt.erro, JA_TINHA); assert.equal(f.publicacao.pedido.quando, null, 'saiu na hora, e não no dia pedido agora');
+    await s.app.relogio.volta(); f = s.ficha(); assert.equal(f.etapa, 'aguardando-numeros'); assert.deepEqual(status(f), { spc_tt: 'publicado', spc_yt: 'falhou' }); assert.equal(s.pfm.vivos().length, 1);
+    f = await s.ev('republicar', { conta: 'spc_yt' }); assert.deepEqual(status(f), { spc_tt: 'publicado', spc_yt: 'esperando' }); assert.deepEqual(s.pfm.vivos().map(p => p.social_accounts), [['spc_tt'], ['spc_yt']]);
+  });
+  await t.test('uma rede a menos agora: saiu mesmo assim, e fica registrada', async t => {
+    const s = await envioPerdido(t, { contas: [TT, YT] }); s.pfm.mudarPost('sp_1', { status: 'processed' }); await s.voltar(); const f = await s.aprovar(emDias(6), [TT]), yt = f.publicacao.contas.spc_yt;
+    assert.deepEqual(status(f), { spc_tt: 'esperando', spc_yt: 'esperando' }); assert.deepEqual([yt.plataforma, yt.usuario, yt.postId], ['youtube', 'Teste', 'sp_1']); assert.deepEqual(f.publicacao.pedido.contas.map(c => c.id), ['spc_tt', 'spc_yt']); assert.equal(f.publicacao.pedido.quando, s.quando, 'o dia que ele tinha lá');
+  });
+  await t.test('só redes diferentes', async t => {
+    const s = await envioPerdido(t, { quando: null }); await s.voltar(); const f = await s.aprovar(null, [YT]); assert.deepEqual(status(f), { spc_yt: 'falhou', spc_tt: 'esperando' }); assert.equal(s.pfm.vivos().length, 1);
+  });
+  await t.test('as contas do post vêm só com o id: o nome vem da lista de contas', async t => {
+    const s = await envioPerdido(t, { contas: [TT, YT], quando: null }); await s.voltar(); s.pfm.defeito = ({ metodo, caminho }) => (metodo === 'GET' && caminho.endsWith('/sp_1') ? { status: 200, corpo: { id: 'sp_1', status: 'processed', scheduled_at: null, social_accounts: ['spc_tt', 'spc_yt'] } } : undefined);
+    const c = (await s.aprovar(null, [TT])).publicacao.contas.spc_yt; assert.deepEqual([c.status, c.plataforma, c.usuario], ['esperando', 'youtube', 'Teste']);
+  });
+});
+// Another post with the same external_id, as two losses in a row could leave.
+const outroIgual = (pfm, mais = {}) => fetch(`${pfm.base}/v1/social-posts`, { method: 'POST', headers: { authorization: `Bearer ${CHAVE_PFM}` }, body: JSON.stringify({ ...pfm.posts[0], ...mais }) });
+test('dois envios perdidos com o mesmo nome: a regra vale pra todos, e só se cria quando não sobrou nenhum', { timeout: 60000 }, async t => {
+  await t.test('os dois agendados saem do caminho', async t => { const s = await envioPerdido(t); await outroIgual(s.pfm); await s.voltar(); await s.aprovar(emDias(6)); assert.deepEqual(s.pfm.vivos().map(deGrupo), [['sp_3', emDias(6)]]); });
+  await t.test('um já saiu: o agendado é apagado e nada novo é criado', async t => { const s = await envioPerdido(t); await outroIgual(s.pfm); s.pfm.mudarPost('sp_2', { status: 'processed' }); await s.voltar(); const f = await s.aprovar(emDias(6)); assert.deepEqual(s.pfm.vivos().map(p => p.id), ['sp_2']); assert.equal(f.publicacao.contas.spc_tt.postId, 'sp_2'); });
+  await t.test('os dois saíram, cada um numa rede', async t => { const s = await envioPerdido(t); await outroIgual(s.pfm, { social_accounts: ['spc_yt'] }); for (const id of ['sp_1', 'sp_2']) s.pfm.mudarPost(id, { status: 'processed' }); await s.voltar(); const { contas, postIds } = (await s.aprovar(null, [TT, YT])).publicacao; assert.deepEqual([contas.spc_tt.postId, contas.spc_yt.postId, contas.spc_yt.status], ['sp_1', 'sp_2', 'esperando']); assert.deepEqual(postIds, ['sp_1', 'sp_2']); });
+  await t.test('na mesma aprovação fica um só', async t => { const s = await envioPerdido(t); await outroIgual(s.pfm); await s.ev('tentar-de-novo'); assert.deepEqual(s.pfm.vivos().map(p => p.id), ['sp_1']); });
+  await t.test('um deles saindo agora: nenhum é apagado', async t => { const s = await envioPerdido(t); await outroIgual(s.pfm, { scheduled_at: new Date(Date.now() + 60_000).toISOString() }); await s.voltar(); assert.match((await s.aprovar(emDias(6))).erro.mensagem, /está saindo agora/); assert.equal(s.apagou(), 0); });
+  await t.test('o segundo não dá pra apagar: não cria', async t => { const s = await envioPerdido(t); await outroIgual(s.pfm); await s.voltar(); s.pfm.defeito = ({ metodo, caminho }) => (metodo === 'DELETE' && caminho.endsWith('sp_2') ? 'cai' : undefined); assert.match((await s.aprovar(emDias(6))).erro.mensagem, /Não consegui apagar/); assert.deepEqual(s.pfm.vivos().map(p => p.id), ['sp_2']); s.pfm.defeito = null; await s.ev('tentar-de-novo'); assert.equal(s.pfm.vivos().length, 1); assert.equal(s.pfm.vivos()[0].id, 'sp_3'); });
+});
 test('envio perdido e o DELETE não dá certo: erro claro e nada mais muda; depois, tenta de novo e fica um só', { timeout: 60000 }, async t => {
   for (const defeito of [{ status: 409, corpo: { message: 'cannot delete' } }, 'cai', 'faz-e-cai']) await t.test(JSON.stringify(defeito), async t => {
     const s = await envioPerdido(t); await s.voltar(); const mandados = s.pfm.posts.length; s.pfm.defeito = ({ metodo }) => (metodo === 'DELETE' ? defeito : undefined);

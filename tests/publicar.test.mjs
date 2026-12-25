@@ -185,6 +185,10 @@ test('Review Focus 1: post já criado com o mesmo external_id é reaproveitado, 
   assert.deepEqual(pub.pendentes, []);
 });
 
+test('o serviço disse que sim sem dizer qual post: é um envio sem resposta, e nenhuma rede fica com erro inventado', async t => {
+  const { cliente, rodar } = await cenario(t), ficha = fichaPublicando({ contas: [TT] }); await assert.rejects(rodar(ficha, { deps: { cliente: { ...cliente, criarPost: async () => ({}) } } }), e => e.semResposta === true && /não confirmou/.test(e.message));
+});
+
 test('reaproveitar o post existente vale mesmo sem o vídeo no disco', async t => {
   const { pfm, cliente, rodar } = await cenario(t, { videoNoDisco: false });
   await cliente.criarPost({ caption: 'x', social_accounts: ['spc_tt', 'spc_yt'], external_id: 'v1:1' });
