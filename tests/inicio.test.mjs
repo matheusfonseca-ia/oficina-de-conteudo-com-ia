@@ -5,6 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { lerInicio, marcarGuiaVisto, marcarNovidadeVista, marcarSalaAberta } from '../lib/inicio.mjs';
 import { criarRotasIdeias } from '../lib/rotas-ideias.mjs';
+import { MAX_PRINTS, MIN_PRINTS } from '../lib/carrossel.mjs';
+import { LIMITE_COM_IMAGEM, LIMITE_SEM_IMAGEM } from '../lib/tweet.mjs';
 import { DUVIDAS } from '../src/duvidas.js';
 import { PASSOS } from '../src/guia.js';
 
@@ -61,6 +63,22 @@ test('a conferência dos nomes acusa um botão que mudou de nome', () => {
     assert.ok(naTela(nome), nome); const mudou = TELA.replace(new RegExp(`(?<=[>'"\`‹ ])${nome}(?=[<'" ‹›\`])`, 'g'), 'Outro nome'); assert.ok(!naTela(nome, mudou), `“${nome}” trocado na tela devia ser acusado`);
   }
   assert.ok(!naTela('Botão antigo', semComentarios("const x = 1; // Botão antigo\n// Botão antigo\n/* Botão antigo */")), 'comentário não conta'); assert.ok(!naTela('Abrir', 'aoAbrir() abrirSala Abrirá'), 'pedaço de outra palavra não conta');
+});
+// ---- the 0.9.0: what the answers promise is what the code does ----
+const resposta = p => DUVIDAS.flatMap(([, itens]) => itens).find(([q]) => q === p)?.[1] || '', shell = fs.readFileSync('src/shell.html', 'utf8');
+const AVISO = /<div id="novidade"[\s\S]*?<\/ul>/.exec(shell)?.[0] || '';
+test('Dúvidas: as perguntas dos carrosséis da 0.9.0, com os números do código', () => {
+  for (const p of ['Tweet ou Meu estilo: qual eu escolho?', 'De onde vem a história do Tweet?', 'Posso usar qualquer imagem da internet?', 'Como faço um carrossel de um vídeo que já editei?', 'Como copio o jeito de um carrossel que eu gosto?', 'Quanto posso escrever nos campos?', 'Quanto tempo leva e quanto gasta?', 'Preciso conferir antes de postar?']) assert.ok(resposta(p), p);
+  assert.ok(resposta('Quanto posso escrever nos campos?').includes(`${LIMITE_SEM_IMAGEM} letras sem imagem e ${LIMITE_COM_IMAGEM} com imagem`)); assert.ok(resposta('Como copio o jeito de um carrossel que eu gosto?').includes(`de ${MIN_PRINTS} a ${MAX_PRINTS} prints`));
+  assert.match(resposta('Preciso conferir antes de postar?'), /^Precisa\..*rascunho.*trocar um ou outro slide/);
+  assert.ok(!DUVIDAS.flatMap(([, i]) => i).some(([p, r]) => /primeiro carrossel demora/.test(p) || /nome e o seu e-mail não vão/.test(r)), 'o Tweet não espera estilo, e o nome aparece na imagem que a IA olha');
+});
+test('o aviso, o guia e as Dúvidas: sem travessão e sem promessa', () => {
+  assert.match(AVISO, /<li>/);
+  for (const t of [AVISO, ...DUVIDAS.flatMap(([, i]) => i.flat()), ...PASSOS.flatMap(p => [p.titulo, p.texto, p.voce || ''])]) assert.doesNotMatch(t, /[—–]|\bsempre\b|perfeit|garanti/i, t);
+});
+test('o guia não diz que o primeiro carrossel precisa de um estilo', () => {
+  const de = s => PASSOS.find(p => p.sala === s); assert.doesNotMatch(de('edicao').voce, /primeiro carrossel/); assert.match(de('edicao').voce, /prints/); assert.match(de('roteiro').texto, /Tweet.*história real/);
 });
 test('o guia ensina a abrir cada sala', () => {
   for (const p of PASSOS.filter(x => x.sala && x.sala !== 'cerebro')) assert.match(p.voce, /^Depois do guia, clique na sala pra abrir\. /, p.sala);

@@ -485,7 +485,7 @@
   #conferir .caixa { width: min(560px, 94vw); padding: 22px; } #conferir h2 { font-size: 19px; } #conferir h3 { margin: 16px 0 6px; font-size: 15px; } #conferir p { margin: 6px 0; font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; } #conferir .caixa > .acoes { position: sticky; bottom: -22px; margin: 16px -22px -22px; padding: 12px 22px 18px; background: var(--surface); border-top: 1px solid var(--hairline); justify-content: flex-end; } #conferir-erro { flex: 1 1 200px; align-self: center; color: var(--vermelho-suave); font-size: 13px; line-height: 1.4; }
   .avisos-abertos { list-style: none; margin: 0; padding: 0; } .avisos-abertos li { display: flex; align-items: flex-start; gap: 12px; padding: 8px 0; border-top: 1px solid var(--hairline); } .avisos-abertos li:first-child { border-top: 0; } .avisos-abertos button { flex: none; padding: 6px 11px; font-size: 14px; } .avisos-abertos div { min-width: 0; } #conferir .avisos-abertos p { margin: 3px 0; }
   .rede.desligada { opacity: var(--desligado); cursor: default; } .aprovacao-final .publicar { margin-top: 0; border-top: 0; padding-top: 0; }
-  #novidade { border-color: var(--realce); } #novidade h3 { font-size: 16px; } #novidade p { margin: 0; font-size: 14px; line-height: 1.5; color: var(--ink-suave); }
+  #novidade { border-color: var(--realce); } #novidade h3 { font-size: 16px; } #novidade ul { margin: 0; padding-left: 17px; font-size: 14px; line-height: 1.45; color: var(--ink-suave); } #novidade li + li { margin-top: 5px; }
   @media (max-width: 560px) { .opcoes.tres-lado { grid-template-columns: 1fr; } }
   #aviso { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); z-index: 80; display: flex; align-items: center; gap: 12px; max-width: min(560px, 92vw); background: var(--ink); color: var(--cream); border-radius: 12px; padding: 11px 14px; font-size: 14px; font-weight: 600; box-shadow: var(--sombra-janela); }
   /* above the bar with the main button: of the post, of the Edição and of a style */
@@ -558,7 +558,7 @@
     <button id="novo-carrossel">Novo carrossel</button>
     <button id="ja-gravei" class="forte" data-arquivo="video">Já gravei</button>
   </div>
-  <div id="novidade" class="ficha" role="status" hidden><h3>A Oficina mudou: agora cada sala abre a própria janela</h3><p>Clique numa sala do escritório pra abrir. O que ficava nas abas está dentro das salas, e esta coluna mostra o que espera você e o que já ficou pronto.</p><div class="acoes"><button type="button" class="forte" data-novidade="guia">Ver o guia</button><button type="button" data-novidade="entendi">Entendi</button></div></div>
+  <div id="novidade" class="ficha" role="status" hidden><h3>Novidades da Oficina</h3><ul><li>Clique numa sala do escritório: ela abre numa janela, com o que antes ficava nas abas.</li><li>Carrossel com cara de tweet. A Oficina procura na internet uma história real pra contar.</li><li>Carrossel de um vídeo que você já editou.</li><li>Estilo de carrossel feito a partir de prints de um que você admira.</li><li>Escreva quanto quiser: os campos não têm mais limite de letras.</li></ul><div class="acoes"><button type="button" class="forte" data-novidade="guia">Ver o guia</button><button type="button" data-novidade="entendi">Entendi</button></div></div>
   <div id="lista"></div>
 </aside>
 <div id="sala" class="da-sala" role="dialog" aria-modal="true" aria-labelledby="sala-nome"><div class="sala-caixa">
