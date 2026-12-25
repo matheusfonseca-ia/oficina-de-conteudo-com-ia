@@ -83,7 +83,7 @@ const PARTES = {
     await p.click(`${E} button:text-is("Continuar")`); await quantos(2); ok(/Falta 1 print/.test(await texto() + await p.innerText(`${E} .barra-do-post`)), 'reaberto, está onde parou'); await captar('rascunho-reaberto');
     // Two ways into it: from a carousel that waits for a style, and from the window that asks for one.
     await fecharASala(p); await p.click('#novo-carrossel'); await p.click('#pedir-carrossel label:has([data-visual="estilo"])'); ok(await visivel(p, '#nc-sem-estilo'), 'na janela de carrossel, ele não vale como estilo'); await p.keyboard.press('Escape');
-    const id = (await chamar('api/carrosseis', { de: 'tema', texto: 'Organizar a semana', objetivo: 'ensinar', chamada: { para: 'seguir' } })).id; await esperar(i => window.ESC.ultimoEstado.videos.find(v => v.id === i)?.etapa === 'esperando-estilo', id); await abrirNaSala(p, 'edicao', id); await p.click(`${E} button:text-is("Criar o meu estilo")`); await quantos(2); ok(true, 'e o carrossel que espera um estilo leva até ele'); return id;
+    const id = (await chamar('api/carrosseis', { de: 'tema', texto: 'Organizar a semana', objetivo: 'ensinar', chamada: { para: 'seguir' } })).id; await esperar(i => window.ESC.ultimoEstado.videos.find(v => v.id === i)?.etapa === 'esperando-estilo', id); await abrirNaSala(p, 'edicao', id); await p.click(`${E} button:text-is("Criar meu estilo")`); await quantos(2); ok(true, 'e o carrossel que espera um estilo leva até ele'); return id;
   },
   // ---- thrown away ----
   async cancelar() {
