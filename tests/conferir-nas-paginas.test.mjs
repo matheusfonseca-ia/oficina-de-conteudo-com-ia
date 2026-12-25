@@ -196,7 +196,8 @@ test('o que sobrou vira aviso preso ao texto do slide, nos dois visuais, e só o
 test('tarefa com risco é problema, também quando a página conta que alguém fez aquilo', async t => {
   const T = { slide: 's2', frases: ['s2.1'], tecnica: false, condicao: false, apoio: null }, FRASE = 'Troca um ingrediente e serve sem avisar.', RISCO = 'quem tem alergia pode passar mal';
   for (const resto of [{}, { apoio: 'I planted what was left of it in the soil of a new one' }]) { const r = await pedeTarefa(t, FRASE, { ...T, ...resto, risco: `${RISCO}.` }); assert.deepEqual(r.ruins, [['s2', FRASE, 'tarefa']]); assert.equal(r.problemas[0].motivo, `tem um risco (${RISCO})`); }
-  for (const risco of [null, false, '', ' ', 'null', 'Nenhum.', 'nenhum risco', 'Não há risco', 'Nada: é só uma pergunta']) assert.deepEqual((await pedeTarefa(t, 'Pergunta o que ele quer comer.', { ...T, risco })).ruins, [], String(risco));
+  for (const risco of ['Ninguém avisa quem tem alergia', 'Ninguém se machuca, mas a planta pode morrer', 'Nenhum, a não ser pra quem tem alergia', 'Não avisar pode dar alergia']) assert.equal((await pedeTarefa(t, FRASE, { ...T, risco })).ruins.length, 1, risco);
+  for (const risco of [null, false, '', ' ', 'null', 'Nenhum.', 'nenhum risco', 'Não há risco', 'Nada: é só uma pergunta', 'Nenhum, é só perguntar', 'Nenhum. É só uma pergunta.', 'Não há risco, é só conversa', 'Ninguém se machuca', 'Ninguém se machuca, adoece nem perde a planta.']) assert.deepEqual((await pedeTarefa(t, 'Pergunta o que ele quer comer.', { ...T, risco })).ruins, [], String(risco));
 });
 test('o risco que a resposta esqueceu de dizer é perguntado de novo, uma vez', async t => {
   calado(t); const T = { slide: 's2', frases: ['s2.1'], tecnica: false, condicao: false, apoio: null }, ctx = { ...REAIS, slides: deTexto('Capa.', 'Troca um ingrediente e serve sem avisar.', 'Me segue.') }, frases = [{ n: 's2.1', fora: 'tarefa' }], esqueceu = [{ incompleta: true, problemas: [], frases, tarefa: T }, []];
@@ -209,4 +210,8 @@ test('a conferência pergunta o que dá errado na tarefa, e se a regra vale pra 
   const m = montar(t, [{ problemas: [{ slide: 's1', frase: 'perdeu tudo', oQueAPaginaDiz: '', gravidade: 'não achei', sobre: 'publico' }] }]), r = await m.conferir(['s1']), [{ entrada }] = m.pedidos, tarefa = /## A tarefa de quem lê\n([^#]*)/.exec(entrada)[1];
   assert.match(tarefa, /ao pé da letra, com qualquer comida, planta, criança ou convidado\?/); assert.match(tarefa, /não prova que é seguro/); assert.match(entrada, /"risco": null/); assert.doesNotMatch(tarefa, /olhar, mudar de lugar/); assert.match(entrada, /vale pra todo mundo desse público\?/);
   assert.deepEqual(r.problemas.map(p => [p.sobre, p.gravidade]), [['publico', 'mais forte que a fonte']], 'dizer pra quem é conserta, e a frase pode continuar');
+});
+test('a regra de só uma parte do público que ninguém resolveu tem o seu aviso', () => {
+  const c = { slides: deTexto('Todo MEI entrega a ECD. Ela vendia.'), naoAchei: {} }; marcarNaoAchei(c, ['s1'], [{ slide: 's1', frase: 'Todo MEI entrega a ECD', sobre: 'publico' }, { slide: 's1', frase: 'Ela vendia' }]);
+  assert.deepEqual(avisosDaFonte(c, c.slides[0]).map(a => a.motivo), ['Isto só vale pra uma parte das pessoas: “Todo MEI entrega a ECD”. Diga pra quem é, ou confira antes de aprovar.', 'Não achei isto na fonte: “Ela vendia”. Confira antes de aprovar.']);
 });
