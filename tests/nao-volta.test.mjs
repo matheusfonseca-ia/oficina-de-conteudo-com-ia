@@ -81,3 +81,13 @@ test('a correção das páginas que não cabe, ou traz defeito novo, volta uma v
   const m = montar(t, { corrigir: com(longo) }); await m.rodar(); assert.deepEqual(m.marcas().slice(-3), ['CORRIGIR', 'CORRIGIR', 'CONFERIR']); assert.match(m.pedidos.at(-2).entrada, /passou do tamanho que cabe/); assert.equal(m.cs.ler('c').slides[4].campos.texto, longo);
   const n = montar(t, { corrigir: com('Em 2012 ela fez — uma vaquinha.') }); await n.rodar(); assert.match(n.pedidos.at(-2).entrada, /tem travessão/);
 });
+
+test('a tarefa com risco se troca, e o gesto dela não volta: quem conserta e quem escreve depois sabem por quê', async t => {
+  t.mock.method(console, 'error', () => {}); const GESTO = 'levar a planta pra janela da sala', RISCO = 'planta de sombra queima no sol', m = montar(t); m.por.APURAR[0].gesto = GESTO; m.por.CONFERIR = [{ problemas: [], tarefa: { slide: 's8', frases: ['s8.1'], tecnica: false, condicao: false, risco: RISCO, apoio: null } }, { problemas: [] }]; m.por.CORRIGIR = [{ slides: [{ id: 's8', campos: { texto: 'Pergunta quem cuida dela.' } }] }]; await m.rodar();
+  const p = m.pedidos.find(x => x.marca === 'CORRIGIR').entrada; assert.match(p, /é a tarefa, e tem um risco \(planta de sombra queima no sol\)/); assert.match(p, /TROQUE inteira/); assert.ok(!p.includes(GESTO)); assert.match(p, /não volte a ele[^#]*perguntar, escolher, separar, combinar/); assert.doesNotMatch(p, /[Vv]olte pro gesto/); assert.match(p, /era a tarefa, e tem um risco \(planta de sombra/);
+  const antes = m.pedidos.length; m.por.CONFERIR = [{ problemas: [] }]; m.cs.guardar('c', c => { c.objetivo = 'contato'; }); await m.rodar(); for (const x of m.pedidos.slice(antes).filter(y => ['ESCREVER', 'REVISAR'].includes(y.marca))) { assert.ok(!x.entrada.includes(GESTO), x.marca); assert.match(x.entrada, /tem um risco/, x.marca); }
+});
+test('a regra que vale só pra uma parte: dizer pra quem é conserta, com a frase no lugar', async t => {
+  const m = montar(t), FRASE = 'que saía', ruim = { slide: 's6', frase: FRASE, oQueAPaginaDiz: '', gravidade: 'não achei', sobre: 'publico' }; m.por.CONFERIR = [{ problemas: [ruim] }, { problemas: [] }]; m.por.CORRIGIR = [{ slides: [{ id: 's6', campos: { texto: `${REAL.slides[5]} Pra quem tem loja.` } }] }]; await m.rodar();
+  assert.deepEqual(m.marcas().slice(-3), ['CONFERIR', 'CORRIGIR', 'CONFERIR']); const p = m.pedidos.at(-2).entrada; assert.match(p, /“que saía” vale só pra uma parte desse público/); assert.match(p, /diga pra quem é/); assert.doesNotMatch(p, /“que saía” não está em nenhuma página|“que saía”: nenhuma página fala disso/); assert.deepEqual(m.cs.avisos('c'), {});
+});

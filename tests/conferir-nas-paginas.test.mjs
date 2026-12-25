@@ -132,9 +132,9 @@ test('regra técnica chamada de conselho, em qualquer slide, precisa de apoio', 
   const m = montar(t, [{ problemas: [], tarefa: null, frases: [{ n: 's1.1', fora: 'conselho' }, { n: 's2.1', fora: 'conselho' }] }, []]), r = await m.conferir(['s1', 's2'], { ...REAIS, slides: deTexto('Quem recebe de paciente paga carnê-leão todo mês.', 'Antes de comprar outra, olha a que você tem.') }); assert.deepEqual(r.problemas.map(p => p.frase), ['Quem recebe de paciente paga carnê-leão todo mês.']);
 });
 // The two medium errors of the seventh real run, both where the story turns into a rule: one passed as "opinião", the other as "imaginado".
-test('no slide da lição, a conferência pergunta se aquilo é verdade fora da história; e tarefa de segurança só com apoio', async t => {
+test('no slide da lição, a conferência pergunta se aquilo é verdade fora da história; e a que pode machucar é risco, com apoio ou sem', async t => {
   const REGRA = 'O gato só alcança o que fica no caminho dele.', m = montar(t, [{ problemas: [], tarefa: null, frases: [{ n: 's1.1', apoio: null }] }, []]), r = await m.conferir(['s1'], { ...REAIS, slides: deTexto(REGRA, 'Me segue.') }), { entrada } = m.pedidos[0]; assert.deepEqual(r.problemas.map(p => p.frase), [REGRA]);
-  const licao = /## O slide da lição\n([^#]*)/.exec(entrada)[1]; for (const x of [/verdade fora da história/, /"opinião" e "imaginado"/, /"apoio": null/]) assert.match(licao, x); assert.match(/## A tarefa de quem lê\n([^#]*)/.exec(entrada)[1], /segurança, que é o que pode machucar/);
+  const licao = /## O slide da lição\n([^#]*)/.exec(entrada)[1]; for (const x of [/verdade fora da história/, /"opinião" e "imaginado"/, /"apoio": null/]) assert.match(licao, x); assert.match(/## A tarefa de quem lê\n([^#]*)/.exec(entrada)[1], /Têm risco: remédio, fogo, elétrica, o que faz mal pra bicho ou criança/);
 });
 test('fato no meio da tarefa é fato: sem apoio, é problema; e a resposta sem "tarefa" é cobrada uma vez', async t => {
   calado(t); const T = { slide: 's2', frases: ['s2.1'], tecnica: false, condicao: false, apoio: null }, r = await pedeTarefa(t, 'Hoje, olha de quem veio o último Pix.\n\nEsse mês tem imposto pra pagar.', T, [{ n: 's2.2', apoio: null }]); assert.deepEqual(r.ruins, [['s2', 'Esse mês tem imposto pra pagar.', undefined]]);
@@ -190,4 +190,23 @@ test('o que sobrou vira aviso preso ao texto do slide, nos dois visuais, e só o
   marcarNaoAchei(c, ['s2', 's4'], [problema('s2', 'largou a escola'), problema('s2', 'largou a escola'), problema('s4', 'a')]); assert.deepEqual(Object.keys(c.naoAchei).sort(), ['s1', 's2', 's4']);
   assert.deepEqual(avisosDaFonte(c, slides[1]), [{ codigo: 'nao-achei', campo: null, motivo: 'Não achei isto na fonte: “largou a escola”. Confira antes de aprovar.' }]); assert.equal(avisosDaFonte(c, lista).length, 1);
   assert.deepEqual(avisosDaFonte(c, { ...slides[1], campos: { texto: 'Outro' } }), []); assert.deepEqual(avisosDaFonte({ slides }, slides[1]), [], 'carrossel antigo'); marcarNaoAchei(c, ['s2'], []); assert.equal(c.naoAchei.s2, undefined);
+});
+
+// ---- S13: a task that may hurt somebody, and a rule that is not of everybody ----
+test('tarefa com risco é problema, também quando a página conta que alguém fez aquilo', async t => {
+  const T = { slide: 's2', frases: ['s2.1'], tecnica: false, condicao: false, apoio: null }, FRASE = 'Troca um ingrediente e serve sem avisar.', RISCO = 'quem tem alergia pode passar mal';
+  for (const resto of [{}, { apoio: 'I planted what was left of it in the soil of a new one' }]) { const r = await pedeTarefa(t, FRASE, { ...T, ...resto, risco: `${RISCO}.` }); assert.deepEqual(r.ruins, [['s2', FRASE, 'tarefa']]); assert.equal(r.problemas[0].motivo, `tem um risco (${RISCO})`); }
+  for (const risco of [null, false, '', ' ', 'null', 'Nenhum.', 'nenhum risco', 'Não há risco', 'Nada: é só uma pergunta']) assert.deepEqual((await pedeTarefa(t, 'Pergunta o que ele quer comer.', { ...T, risco })).ruins, [], String(risco));
+});
+test('o risco que a resposta esqueceu de dizer é perguntado de novo, uma vez', async t => {
+  calado(t); const T = { slide: 's2', frases: ['s2.1'], tecnica: false, condicao: false, apoio: null }, ctx = { ...REAIS, slides: deTexto('Capa.', 'Troca um ingrediente e serve sem avisar.', 'Me segue.') }, frases = [{ n: 's2.1', fora: 'tarefa' }], esqueceu = [{ incompleta: true, problemas: [], frases, tarefa: T }, []];
+  const m = montar(t, esqueceu, [{ problemas: [], frases, tarefa: { ...T, risco: 'alergia' } }, []]), r = await m.conferir(['s2'], ctx); assert.equal(m.pedidos.length, 2); assert.match(m.pedidos[1].entrada, /faltou "tarefa"/); assert.equal(r.problemas.length, 1); const n = montar(t, esqueceu); assert.deepEqual((await n.conferir(['s2'], ctx)).problemas, []); assert.equal(n.pedidos.length, 2);
+});
+test('tarefa com risco que o dono ditou: só o aviso', async t => {
+  const DELE = 'Troca um ingrediente da receita e serve sem avisar ninguém.', r = await montar(t, [{ problemas: [], tarefa: { slide: 's1', frases: ['s1.1'], tecnica: false, condicao: false, risco: 'alergia', apoio: null } }, []]).conferir(['s1'], { ...REAIS, slides: deTexto(DELE, 'Me segue.'), ditado: DELE }); assert.deepEqual(r.problemas.map(p => [p.soAviso, p.motivo]), [[true, 'tem um risco (alergia)']]);
+});
+test('a conferência pergunta o que dá errado na tarefa, e se a regra vale pra todo mundo desse público', async t => {
+  const m = montar(t, [{ problemas: [{ slide: 's1', frase: 'perdeu tudo', oQueAPaginaDiz: '', gravidade: 'não achei', sobre: 'publico' }] }]), r = await m.conferir(['s1']), [{ entrada }] = m.pedidos, tarefa = /## A tarefa de quem lê\n([^#]*)/.exec(entrada)[1];
+  assert.match(tarefa, /ao pé da letra, com qualquer comida, planta, criança ou convidado\?/); assert.match(tarefa, /não prova que é seguro/); assert.match(entrada, /"risco": null/); assert.doesNotMatch(tarefa, /olhar, mudar de lugar/); assert.match(entrada, /vale pra todo mundo desse público\?/);
+  assert.deepEqual(r.problemas.map(p => [p.sobre, p.gravidade]), [['publico', 'mais forte que a fonte']], 'dizer pra quem é conserta, e a frase pode continuar');
 });

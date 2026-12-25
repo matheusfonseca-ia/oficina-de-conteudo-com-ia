@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { apurar, fatosEmTexto, historiaEmTexto, historiaNaTela, naoDizerEmTexto, provarNasPaginas, respostaDoTema } from '../lib/apuracao.mjs';
+import { apurar, fatosEmTexto, genteDaHistoria, historiaEmTexto, historiaNaTela, naoDizerEmTexto, provarNasPaginas, respostaDoTema } from '../lib/apuracao.mjs';
 import { todosOsFatos } from '../lib/paginas-da-historia.mjs';
 import { Carrosseis } from '../lib/carrosseis.mjs';
 import { salvarPerfil } from '../lib/cerebro.mjs';
@@ -215,8 +215,8 @@ test('história que caiu pelo tema não deixa a resposta dela, nem os fatos: o t
   const caso = async resto => { const x = achada(fatos(4), { pergunta: true, resposta: 'Custa caro.', provas: { ...PROVAS, resposta: [2] }, palavrasDoTema: ['quintal'], ondeNoTema: { quintal: [] }, ...resto }); return (await depois([usou(x, ...[...fatos(4), fato(20)].map(f => abriu(f.link)))])()).r; };
   const r = await caso({ fatosDeApoio: [fato(20)] }); assert.deepEqual([r.achou, r.resposta, r.pergunta, r.fatos], [false, undefined, true, [fato(20)]]); assert.deepEqual((await caso({})).fatos, []);
 });
-test('o pedido reparte o tema em assunto e caso, e o assunto não é obrigatório; segurança é o que pode machucar', async () => {
-  const { run, pedidos } = falso(achada(fatos(4), { palavrasDoTema: ['a', 'b', 'c'], ondeNoTema: { a: [1], b: [2], c: [] } })), r = await pedir(run), { entrada } = pedidos[0]; assert.deepEqual(r.palavrasDoTema, ['a', 'b']); assert.equal(r.achou, true); assert.match(entrada, /assunto e CASO/); assert.match(entrada, /OUTRO ramo/); assert.match(entrada, /pode machucar/); for (const x of ['no quintal', 'depois das festas', 'se a página conta o que ela fez pra receber']) assert.ok(entrada.includes(x), x);
+test('o pedido reparte o tema em assunto e caso, e o assunto não é obrigatório; risco é o que pode machucar', async () => {
+  const { run, pedidos } = falso(achada(fatos(4), { palavrasDoTema: ['a', 'b', 'c'], ondeNoTema: { a: [1], b: [2], c: [] } })), r = await pedir(run), { entrada } = pedidos[0]; assert.deepEqual(r.palavrasDoTema, ['a', 'b']); assert.equal(r.achou, true); assert.match(entrada, /assunto e CASO/); assert.match(entrada, /OUTRO ramo/); assert.match(entrada, /pode se machucar/); for (const x of ['no quintal', 'depois das festas', 'se a página conta o que ela fez pra receber']) assert.ok(entrada.includes(x), x);
 });
 test('palavra do tema cujo fato a página não tem também derruba a história', async () => {
   const falsa = daqui('Ela fazia tudo sozinha no quintal.', 'Ela fazia tudo sozinha no quintal da casa'), pecas = { provas: { queria: [1], obstaculo: [2], fez: [3], fim: [4] }, palavrasDoTema: ['quintal'] }; assert.equal((await lendo(achada([...VERDADES, falsa], { ...pecas, ondeNoTema: { quintal: [5] } }))).achou, false); assert.equal((await lendo(achada([...VERDADES, falsa], { ...pecas, ondeNoTema: { quintal: [5, 1] } }))).achou, true);
@@ -346,3 +346,22 @@ test('arquivo de fatos quebrado vale como nenhum e não derruba o carrossel', t 
   }
 });
 test('carrossel que não existe: null ao ler os fatos, frase clara ao guardar', t => { const { cs } = comCarrossel(t); assert.equal(cs.fatos('nada'), null); assert.equal(cs.fatos('../x'), null); assert.throws(() => cs.guardarFatos('nada', guardada('A')), /não existe mais/); });
+
+// ---- S13: who the real person is, from when, and what the page sells ----
+test('o pedido compara o método com quem conta, e a tarefa que nasce daqui não tem risco nem data', async () => {
+  const { run, pedidos } = falso(achada(fatos(4))); await pedir(run); const { entrada } = pedidos[0], gesto = /## O gesto\n([^#]*)/.exec(entrada)[1];
+  assert.match(entrada, /MÉTODO[^\n]*recomendaria isso a um cliente\?/); assert.match(gesto, /ao pé da letra, com qualquer comida, planta, criança ou convidado\?/); assert.match(gesto, /sem data comemorativa/); assert.doesNotMatch(gesto, /muda de lugar|congela/); for (const l of entrada.split('\n').filter(x => x.startsWith('{'))) assert.match(l, /"vende": null/); assert.match(entrada, /"ano": null/);
+});
+test('o ano da matéria só fica quando a página, ou o endereço dela, diz; página que não abriu, vale o que ele leu', async () => {
+  const provas = { queria: [1], obstaculo: [2], fez: [3], fim: [4] }, ver = async (ano, texto = `${MATERIA}\nPublicado em 12/03/2015.`) => (await pedir(falso(achada(VERDADES, { provas, ano })).run, { baixarPagina: paginasFalsas(texto ? { [LA]: texto } : {}) })).ano;
+  assert.equal(await ver(2015), 2015); assert.equal(await ver('2015'), 2015); assert.equal(await ver(2003), undefined); assert.equal(await ver(2015, null), 2015); for (const x of [null, undefined, 'antiga', 15, {}]) assert.equal(await ver(x), undefined);
+  const noEndereco = fatos(4).map(f => ({ ...f, link: 'https://jornal.example.com/23-08-2011/materia' })); assert.equal((await pedir(falso(achada(noEndereco, { ano: 2011 })).run)).ano, 2011);
+});
+test('o que a página vende fica guardado, com história ou só com os fatos que ajudam; o de uma história que caiu, não', async () => {
+  const ver = async resto => (await pedir(falso(usou({ ...achada(fatos(4)), ...resto }, ...[...fatos(4), fato(20)].map(f => abriu(f.link)))).run)).vende;
+  assert.equal(await ver({ vende: ' Whole30 ' }), 'Whole30'); for (const vende of [null, undefined, '', 'nenhum', 'null', 7]) assert.equal(await ver({ vende }), undefined, String(vende)); assert.equal(await ver({ vende: 'Whole30', achou: false, fatosDeApoio: [fato(20)] }), 'Whole30'); assert.equal(await ver({ vende: 'Whole30', fim: '', fatosDeApoio: [fato(20)] }), undefined);
+});
+test('a gente da história, pra tela: o nome, sem o resto, e o ano; sem história, nada; apuração antiga abre', () => {
+  const f = { achou: true, historia: HISTORIA, fatos: fatos(4) }; assert.deepEqual(genteDaHistoria({ ...f, quem: 'Fernanda Souza, atriz, em 2015.', ano: 2015 }), { nome: 'Fernanda Souza', ano: 2015 }); assert.deepEqual(genteDaHistoria({ ...f, quem: 'uma médica de Salvador que esperou meses' }), { nome: 'uma médica de Salvador', ano: null }); assert.deepEqual(genteDaHistoria({ ...f, quem: 'Neide.' }), { nome: 'Neide', ano: null });
+  assert.deepEqual(genteDaHistoria(f), { nome: null, ano: null }, 'guardada antes de haver "quem"'); for (const x of [null, undefined, { achou: false, fatos: fatos(2), quem: 'Ana', ano: 2015 }]) assert.equal(genteDaHistoria(x), null);
+});

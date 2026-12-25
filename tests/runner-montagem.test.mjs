@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { rodarMontagem } from '../lib/runner-montagem.mjs';
+import { FALTOU_PAGINA } from '../lib/conferir-nas-paginas.mjs';
 import { Carrosseis } from '../lib/carrosseis.mjs';
 import { FichasStore } from '../lib/fichas-store.mjs';
 import { Marca } from '../lib/marca.mjs';
@@ -415,7 +416,7 @@ const mexido = { ARTE: [entra(['s1', ['f1']])], OLHAR: [confusos, { problemas: [
 test('o texto que mudou depois da conferência é conferido mais uma vez, no fim, e o que sobrar vira aviso do slide', async t => {
   const m = comTweet(t, { por: { ...mexido, CONFERIR: [{ problemas: [naFonte('s2', 'resolveu mostrar'), naFonte('s4', 'Quatro'), naFonte('s1', 'padaria')] }] } }); m.cs.guardar(id, c => { c.conferencia = { passo: 'feita', slides: ['s4', 's99'], achados: [] }; }); const r = await m.rodar();
   assert.deepEqual(m.marcas(), ['BUSCAR', 'ARTE', 'OLHAR', 'CORRIGIR', 'REVISAR', 'OLHAR', 'CONFERIR']); assert.match(m.pedido('CONFERIR').prompt, /^Slides pra conferir: s4, s2$/m); assert.ok(m.andou.includes('Conferindo a história nas páginas'));
-  assert.deepEqual(naoAchei(m, 's2'), NAO_ACHEI_ISTO); assert.equal(naoAchei(m, 's4').length, 1); assert.deepEqual(naoAchei(m, 's1'), []); assert.equal(r.carrossel.avisos, 2); assert.equal(m.cs.ler(id).recado, null); assert.deepEqual(m.cs.ler(id).conferencia.slides, []); assert.equal(m.cs.ler(id).medicao.chamadas, 7);
+  assert.deepEqual(naoAchei(m, 's2'), NAO_ACHEI_ISTO); assert.equal(naoAchei(m, 's4').length, 1); assert.deepEqual(naoAchei(m, 's1'), []); assert.equal(r.carrossel.avisos, 2); assert.equal(m.cs.ler(id).recado, FALTOU_PAGINA, 'nenhuma página abre aqui'); assert.deepEqual(m.cs.ler(id).conferencia.slides, []); assert.equal(m.cs.ler(id).medicao.chamadas, 7);
   await m.cs.mudar(id, { tipo: 'texto', slide: 's4', campos: { texto: 'Outro' } }); assert.deepEqual(naoAchei(m, 's4'), [], 'mudou à mão, o aviso some'); assert.deepEqual(naoAchei(m, 's2'), NAO_ACHEI_ISTO);
   m.cs.guardarAntes(id, 'pedido', null); await pedindo(m, 'a foto', { paraArte: [{ slide: 's5', nota: 'a foto', pede: 'nova' }] }); assert.equal(m.marcas().filter(x => x === 'CONFERIR').length, 1, 'sem texto novo, nada a conferir'); assert.deepEqual(naoAchei(m, 's2'), NAO_ACHEI_ISTO); assert.doesNotMatch(m.pedido('OLHAR').prompt, /Não achei isto/);
 });

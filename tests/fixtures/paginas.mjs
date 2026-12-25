@@ -5,10 +5,10 @@ export function paginasFalsas(textos = {}) {
 }
 // The sentences a check was asked about: [[n, frase], …].
 export const frasesDoPedido = prompt => [...prompt.matchAll(/^((?:s|t|l|novo-)\d+\.\d+) (.+)$/gm)].map(m => [m[1], m[2]]);
-// An answer of a check, completed: the sentences it says nothing of are the owner's opinion.
+// An answer of a check, completed: the sentences it says nothing of are the owner's opinion, and a task it says nothing more of has no risk.
 export function comFrases(prompt, r) {
   if (!r || typeof r !== 'object' || r.incompleta) return r; const ditas = new Set((r.frases || []).map(f => f.n));
-  return { tarefa: null, ...r, frases: [...(r.frases || []), ...frasesDoPedido(prompt).filter(([n]) => !ditas.has(n)).map(([n]) => ({ n, fora: 'opinião' }))] };
+  return { ...r, tarefa: r.tarefa ? { risco: null, ...r.tarefa } : null, frases: [...(r.frases || []), ...frasesDoPedido(prompt).filter(([n]) => !ditas.has(n)).map(([n]) => ({ n, fora: 'opinião' }))] };
 }
 // The pages behind the facts that claude-falso.mjs "finds", for who runs the whole Oficina.
 const FIM = 'O movimento da rua caiu, e quem ficou aprendeu a ir atrás do cliente.', DO_JORNAL = {
