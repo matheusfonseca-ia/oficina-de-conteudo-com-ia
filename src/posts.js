@@ -2,13 +2,16 @@
 // approve, change or refuse. What is on screen is the chosen one. Where and when to post comes right below.
 import { api } from './api.js';
 import { avisosDosSlides, cliqueNoCarrossel, doCarrossel, enviarNoCarrossel, guardarDigitado, imagensFalharam, iniciarCarrossel, oQueAnda, pintarCarrossel } from './carrossel.js';
-import { CHAMADAS, esperaNaPostagem, mudandoSlides, naHora, temFalha } from '../lib/esperando.mjs';
+import { passouDoDia } from '../lib/calendario.mjs';
+import { CHAMADAS, esperaNaPostagem, horaDePostar, mudandoSlides, naHora, temFalha } from '../lib/esperando.mjs';
 import { comoEditarDeNovo, ehCarrossel, salaDaEtapa, textoDaEspera } from '../lib/ficha.mjs';
 import { escolhidaDaPostagem, opcoesDaPostagem } from '../lib/postagem.mjs';
 import { agir } from './acoes.js';
+import { cliqueNoCalendario, htmlDoCalendario, iniciarCalendario, mudarModo, noCalendario } from './calendario.js';
 import { blocoDeErro, comBarra, comecarPor, criarSecao, cuidarDosPlayers, duas, enderecoDaImagem, nadaAberto, pastas, voltar, leitor, grupo, decisao, campo, imagem, paragrafos } from './cartoes.js';
 import { agendado, barraPublicar, blocoPublicar, levarAoQueFalta, linksDosPosts, mudouPublicar, pintarPublicar, quandoCarregarContas, quandoSai, redesDaPublicacao } from './publicar.js';
 import { aoAbrirItem } from './janela.js';
+import { abrirMudarData, abrirProgramar, atualizarProgramar, iniciarProgramar } from './programar.js';
 import { esc, avisar, tirarAvisoDe, dois, plural, rascunho, esquecer, horaTexto, diaTexto } from './util.js';
 
 const DA_SALA = ['postagem', 'aprovacao-pacote', 'pronto-pra-postar', 'publicando', 'agendado'];
@@ -21,7 +24,7 @@ function resumoDoPost(v) {
   if (v.etapa === 'aprovacao-pacote' && ehCarrossel(v)) return 'Veja os slides e escolha a legenda';
   if (v.etapa === 'postagem') return v.refazerOpcao === undefined ? 'Escrevendo as legendas…' : 'Refazendo a legenda…';
   if (v.etapa === 'aprovacao-pacote') { const n = opcoesDaPostagem(v.postagem).filter(o => !o.recusada).length; return n ? `${plural(n, 'legenda', 'legendas')} pra escolher` : 'Todas as legendas recusadas'; }
-  if (v.etapa === 'pronto-pra-postar') return naHora(v) ? CHAMADAS['hora-de-postar'] : `Falta postar · sugestão: ${horaTexto(v.postagem.horario)}`;
+  if (v.etapa === 'pronto-pra-postar') return naHora(v) ? CHAMADAS['hora-de-postar'] : `Falta postar · ${v.dataPlanejada ? 'marcado pra' : 'sugestão:'} ${horaTexto(horaDePostar(v))}`;
   if (v.etapa === 'publicando') return 'Enviando pro Post for Me…';
   if (temFalha(v)) return 'Uma rede não deu certo';
   if (v.etapa === 'agendado') return quandoSai(v.publicacao);
@@ -72,6 +75,7 @@ function doPost(s, v, pfm) {
   const recusadas = mexer ? todas.map((o, i) => ({ o, i })).filter(({ o }) => o.recusada) : [], chaveLixo = 'recusadas-' + v.id;
   const lixo = recusadas.length ? `<details data-guardado="${esc(chaveLixo)}"${abertos.has(chaveLixo) ? ' open' : ''}><summary class="grupo">Recusadas (${recusadas.length})</summary>${recusadas.map(({ o, i }) => `<div class="recusada"><span>Legenda ${dois(o.numero)} · ${esc(o.titulo || o.legenda.slice(0, 60))}</span><button data-post="recuperar" data-opcao="${i}">Recuperar</button></div>`).join('')}</details>` : '';
   const sugestao = v.postagem?.horario && ['aprovacao-pacote', 'pronto-pra-postar'].includes(v.etapa) ? `<div class="etapa explica">Melhor horário: <b>${esc(horaTexto(v.postagem.horario))}</b>${v.postagem.motivoHorario ? '. ' + esc(v.postagem.motivoHorario) : ''}</div>` : '';
+  const marcado = v.dataPlanejada && ['aprovacao-pacote', 'pronto-pra-postar'].includes(v.etapa) ? `<div class="etapa explica">${passouDoDia(v, Date.now()) ? 'Estava marcado' : 'Marcado'} pra <b>${esc(horaTexto(v.dataPlanejada))}</b></div>` : ''; // the day chosen wins over the suggestion, while it is still to come
   const { slides, textos, geral = '' } = carrossel ? doCarrossel(s, v, mexer) : { slides: doVideo(v), textos: '' };
   let extra = '';
   if (v.erro) extra = blocoDeErro(v);
@@ -99,7 +103,7 @@ function doPost(s, v, pfm) {
     : daBarra(carrossel ? `Os slides e a ${legenda}` : `Vai com a ${legenda}`, pfm ? barraPublicar(v) : `<button class="forte" data-acao="aprovar"${carrossel ? ' data-trava' : ''}>Aprovar</button>`);
   // Pieces, each redrawn on its own: a new caption does not touch the video. data-opcao: which caption the approval is about.
   return comBarra(v.id, `<div data-parte="topo">${voltar(v.tema || v.id, resumoDoPost(v))}</div><div data-parte="geral">${geral}</div><div class="post-lados${carrossel ? ' de-slides' : ''}"><div class="post-midia" data-parte="midia">${slides}</div>
-    <div data-parte="texto"><div${cartoes.length ? ` data-opcao="${esc(vista)}"` : ''}>${extra}${textos}<div data-parte="velhas">${velhas}</div>${carrossel && cartoes.length ? grupo('Legendas', leitor(cartoes, vista)) : leitor(cartoes, vista)}${sugestao}${aprovar}</div></div></div>`, barra && `<div${cartoes.length ? ` data-opcao="${esc(vista)}"` : ''}>${barra}</div>`);
+    <div data-parte="texto"><div${cartoes.length ? ` data-opcao="${esc(vista)}"` : ''}>${extra}${textos}<div data-parte="velhas">${velhas}</div>${carrossel && cartoes.length ? grupo('Legendas', leitor(cartoes, vista)) : leitor(cartoes, vista)}${marcado}${marcado && !passouDoDia(v, Date.now()) ? '' : sugestao}${aprovar}</div></div></div>`, barra && `<div${cartoes.length ? ` data-opcao="${esc(vista)}"` : ''}>${barra}</div>`);
 }
 
 // The posts that already went out stay here too.
@@ -120,11 +124,12 @@ function html(s, e, foi) {
 export function iniciarPosts() {
   const evento = async (id, ev) => { await guardarDigitado(id); return api.post(`/api/videos/${encodeURIComponent(id)}/evento`, ev); };
   const oPost = () => window.ESC.ultimoEstado?.videos.find(x => x.id === s.aberta);
-  const s = criarSecao('postagem', { html, tem: temPost, colunas: true,
-    depois: el => { const v = oPost(); pintarPublicar(el, v); pintarCarrossel(el, v); descansar(el, v); if (s.vendo(v?.id)) tirarAvisoDe(v.id); },
+  const s = criarSecao('postagem', { html: (s, e, foi) => (noCalendario() ? htmlDoCalendario(e) : html(s, e, foi)), tem: temPost, colunas: true,
+    depois: el => { if (noCalendario()) return atualizarProgramar(); const v = oPost(); pintarPublicar(el, v); pintarCarrossel(el, v); descansar(el, v); if (s.vendo(v?.id)) tirarAvisoDe(v.id); },
     // The caption on screen is the chosen one: the copy button of the other sections and a reload agree with it.
     aoTrocar(_, opcao) { const v = oPost(); if (v?.etapa === 'aprovacao-pacote' && parado(v)) evento(v.id, { tipo: 'escolheu-legenda', opcao: Number(opcao) }).catch(err => console.warn('legenda:', err.message)); },
     clique(d, b) {
+      if (noCalendario()) return d.acao ? void agir(b) : cliqueNoCalendario(d);
       if (cliqueNoCarrossel(d, b)) return;
       const v = oPost(); if (d.acao === 'publicar' && levarAoQueFalta(s.el, v)) return;
       if (d.acao) return void agir(b);
@@ -142,7 +147,8 @@ export function iniciarPosts() {
       const v = oPost(), chave = 'outras-' + v?.id, texto = rascunho(chave).trim(); if (!v || form.dataset.outras === undefined) return;
       s.fazer(async () => { await evento(v.id, { tipo: 'revisar', texto: texto || 'Quero outras opções, diferentes destas.' }); esquecer(chave); s.naTela.delete(v.id); }, form.querySelector('button'));
     } });
-  aoAbrirItem('postagem', ({ item, chave }) => { s.chegar(item, chave); });
+  iniciarCalendario(s, { programar: abrirProgramar, mudarData: abrirMudarData }); iniciarProgramar();
+  aoAbrirItem('postagem', ({ item, chave, sozinho }) => { if (item && !sozinho && noCalendario()) mudarModo('posts'); s.chegar(item, chave); });
   cuidarDosPlayers(s, ' Baixe pra assistir.');
   iniciarCarrossel(s);
   quandoCarregarContas(s.desenhar);

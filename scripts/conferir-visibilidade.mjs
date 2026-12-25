@@ -95,6 +95,12 @@ async function tela(p, nome, ...raizes) {
 }
 const sala = async (p, s, item, nome = `${s}: ${item || 'lista'}`) => { await abrirNaSala(p, s, item); await p.waitForTimeout(80); await tela(p, nome, '#sala', '#aviso'); };
 const clicar = async (p, s, chegou) => { await p.click(s); await p.waitForSelector(chegou, { state: 'visible' }); await p.waitForTimeout(60); };
+// The calendar with a card of each state, more than three on the same day, and what a card can say besides that.
+const CAL = '#sec-postagem .calendario', noDia = (dias, h) => { const x = new Date(); return new Date(x.getFullYear(), x.getMonth(), x.getDate() + dias, h).toISOString(); };
+async function noCalendario(p) {
+  const hoje = [V.escolher, V.roteiro, V.legenda, V.quebrou, V.gravar, slides]; p.mexer = j => { for (const id of hoje) j.videos.find(v => v.id === id).dataPlanejada = noDia(0, 23); const de = id => j.videos.find(v => v.id === id); Object.assign(de(V.agendado).publicacao, { conferirData: 1 }); de(V.agendado).publicacao.pedido.quando = noDia(1, 9); de(V.pronto).publicacao = { ...de(V.rede).publicacao, contas: {} }; };
+  await lerDeNovo(p); await abrirNaSala(p, 'postagem'); await p.click('#sala-modos [data-modo="calendario"]'); await p.waitForSelector(CAL); await p.waitForTimeout(80);
+}
 // The strategy of the month, each of its screens as the server would send it: the clock of this test never invites (DIA_SEM_CONVITE in scripts/comum.mjs).
 const PLANO = { foco: 'Vender pelo WhatsApp, pra quem trabalha sozinho', mais: ['Conversas de venda contadas do começo ao fim'], menos: ['Dicas de ferramenta'], assuntos: ['O cliente que some depois do preço', 'Como responder quando dizem que está caro', 'O áudio longo que ninguém ouve'] };
 const DO_MES = { convite: null, atual: { mes: '2026-12', plano: PLANO, texto: '' }, pedido: null, antigas: ['2026-11', '2026-10'], resumoDoMes: { mes: '2026-12', postados: 9, prontos: 9, medidos: 7, marco: '7d', melhor: { nome: 'Cobrar sem medo', views: 12000, vezes: 3 }, pior: { nome: 'Três aplicativos', views: 900, vezes: null }, temNumeros: true } };
@@ -159,6 +165,12 @@ const LEITURAS = {
     await clicar(p, '#hist-dados [data-acao="salvar-estilo"]', '#guardar-estilo.aberta'); await tela(p, 'guardar estilo', '#guardar-estilo'); await p.keyboard.press('Escape'); await clicar(p, '#hist-dados [data-acao="editar-de-novo"]', '#outra-versao.aberta'); await tela(p, 'editar de novo', '#outra-versao'); await p.keyboard.press('Escape'); await clicar(p, '#hist-dados [data-acao="fazer-carrossel"]', `${NC}.aberta`); await tela(p, 'fazer carrossel de um vídeo', NC); await p.keyboard.press('Escape');
     p.mexer = j => { for (const v of j.videos) v.podeVirarCarrossel = false; }; await lerDeNovo(p); await p.waitForSelector('#hist-sem-carrossel'); await tela(p, 'Prontos: vídeo sem fala', '#historico');
   },
+  async calendario(p) {
+    await noCalendario(p); await tela(p, 'calendário: semana', '#sala'); await p.hover(`${CAL} .dia.hoje .no-vazio`); await tela(p, 'calendário: o vazio de um dia', `${CAL} .rolagem`); await p.selectOption(`${CAL} select`, 'mes'); await p.waitForSelector(`${CAL} [data-mais]`); await p.hover(`${CAL} .mes .cartao-do-dia[data-move]`); await tela(p, 'calendário: mês', '#sala'); await p.selectOption(`${CAL} select`, 'semana');
+    await clicar(p, `${CAL} .cal-barra [data-programar]`, '#programar.aberta'); await p.waitForSelector('#programar [data-da-ideia]'); await tela(p, 'programar conteúdo', '#programar'); await p.click('#programar [data-novo="ideia"]'); await p.click('#programar [data-novo="mandar"]'); await p.waitForSelector('#programar-erro:not(:empty)'); await tela(p, 'programar: escrever uma ideia', '#programar'); await p.keyboard.press('Escape');
+    await clicar(p, `${CAL} [data-mudar-data="${V.legenda}"]`, '#mudar-data.aberta'); await p.fill('#mudar-data-quando', ''); await p.click('#mudar-data .forte'); await tela(p, 'mudar data', '#mudar-data'); await p.keyboard.press('Escape'); await clicar(p, `${CAL} [data-mudar-data="${V.agendado}"]`, '#mudar-data.aberta'); await tela(p, 'mudar data de um agendado', '#mudar-data'); await p.keyboard.press('Escape');
+    const { width, height } = p.viewportSize(); await p.setViewportSize({ width: 800, height: 700 }); await p.waitForTimeout(100); await tela(p, 'calendário: lista dos dias', '#sala'); await p.setViewportSize({ width, height }); p.mexer = j => { j.videos = []; }; await lerDeNovo(p); await p.waitForSelector(`${CAL} .vazio-de-tudo`); await tela(p, 'calendário: vazio', '#sala');
+  },
   async tweet(p) {
     const P = '#sec-postagem', irPro = async n => { await p.click(`${P} .tira [data-slide] >> nth=${n - 1}`); await p.waitForTimeout(80); }; await comTarefa(p); await sala(p, 'postagem', tweet, 'tweet: duas imagens'); await p.click(`${P} .recado-geral summary`); await p.click(`${P} [data-dobra="refazer"] summary`); await p.click(`${P} [data-dobra="veio"] summary`); await p.waitForTimeout(80); await tela(p, 'tweet: tudo aberto', '#sala');
     await irPro(2); await p.waitForSelector(`${P} .foto-sua`); await clicar(p, `${P} [data-ferramenta="link"]`, `${P} [data-no-slide="link"]`); await p.click(`${P} [data-no-slide] .usar`); await p.waitForSelector(`${P} [data-no-slide] .erro`); await tela(p, 'tweet: foto sua, a tarefa, o aviso e um link recusado', '#sala'); await clicar(p, `${P} [data-ferramenta="buscar"]`, `${P} [data-no-slide="buscar"]`); await tela(p, 'tweet: buscar outra', '#sala'); await irPro(3); await tela(p, 'tweet: não coube', '#sala');
@@ -194,7 +206,7 @@ const LEITURAS = {
 // ---- the keyboard ----
 // Opens with Enter, goes around with Tab and closes with Esc. `abre`: the button, which has the focus back in the end. In between everything
 // under the window is drawn again, as a reading of the state does: the button is not the same element any more.
-const redesenhar = p => p.evaluate(() => { for (const el of document.querySelectorAll('.b-corpo, #lista, #sala .duas > *, #sala .busca, #hist-dados, #previa-dados')) if (!el.contains(document.activeElement)) el.innerHTML = el.innerHTML.replace(/(data-(?:acao|ideia)="[^"]*"[^>]*?) disabled=""/g, '$1'); });
+const redesenhar = p => p.evaluate(() => { for (const el of document.querySelectorAll('.b-corpo, #lista, #sala .duas > *, #sala .calendario > *, #sala .busca, #hist-dados, #previa-dados')) if (!el.contains(document.activeElement)) el.innerHTML = el.innerHTML.replace(/(data-(?:acao|ideia)="[^"]*"[^>]*?) disabled=""/g, '$1'); });
 async function volta(p, nome, raiz) {
   await p.waitForFunction(() => [...document.querySelectorAll('video')].every(v => !v.checkVisibility() || v.readyState || v.error)); // until then a player has no size
   const n = await p.evaluate(s => window.__olho.seguir(s), raiz); let toques = 0;
@@ -232,6 +244,11 @@ const TECLADO = {
     // Closed the reading, the card changes by itself: the focus stays on the same button, and it opens again.
     await abrirNaSala(p, 'roteiro', doModo); await porTeclado(p, 'ler um roteiro', '#sec-roteiro [data-acao="ler"]', '#leitura', { gira: false }); store.salvar({ ...store.carregar(doModo), tema: 'Roteiro com outro nome' });
     await p.waitForFunction(() => document.querySelector('#sec-roteiro .nome-pasta').textContent === 'Roteiro com outro nome'); await ate(foco(p, '#sec-roteiro [data-acao="ler"]'), 'o cartão mudou depois de fechar: o foco continua no mesmo botão');
+  },
+  // The month has a button for each day that only the mouse goes to: the one on top asks for the day too.
+  async calendario(p) {
+    await noCalendario(p); await p.focus('#sala-fechar'); await volta(p, 'o calendário da semana', '#sala'); await porTeclado(p, 'programar conteúdo', `${CAL} .cal-barra [data-programar]`, '#programar', { fechar: '#programar [data-fechar]' }); await porTeclado(p, 'programar um dia', `${CAL} .dia.hoje .no-vazio`, '#programar', { gira: false }); await porTeclado(p, 'mudar data', `${CAL} [data-mudar-data="${V.legenda}"]`, '#mudar-data');
+    await p.focus(`${CAL} select`); await p.selectOption(`${CAL} select`, 'mes'); await p.waitForSelector(`${CAL} [data-mais]`); await ate(foco(p, `${CAL} select`), 'trocar pra Mensal deixa o foco no menu'); await p.focus('#sala-fechar'); await volta(p, 'o calendário do mês', '#sala'); await porTeclado(p, 'mudar data, no mês', `${CAL} [data-mudar-data="${V.agendado}"]`, '#mudar-data', { gira: false });
   },
   // Two buttons that say the same and belong to different things: what had the focus goes away, and it must not end on the other one.
   async gemeos(p) {
@@ -364,7 +381,7 @@ await Promise.all([...Object.entries(LEITURAS).filter(([n]) => quer(n)).flatMap(
 console.log(`${medidos} textos medidos (${sobreFoto} direto sobre imagem, só no tamanho; ${cortados} cortados, só com o fundo dos pais) em ${Math.round((Date.now() - t0) / 1000)} s`);
 // Apart from the others: here some videos change of name.
 // How the focus shows depends on the mode, so what goes around with Tab runs in the two, each at one size. The rest is the same in both.
-const { telaCheia, ...juntas } = TECLADO; await Promise.all(Object.entries(juntas).filter(([n]) => quer(n)).flatMap(([n, fn], i) => (['salas', 'porCima', 'tweet'].includes(n) ? MODOS : MODOS.slice(0, 1)).map((modo, j) => parte(`${n}, ${modo}`, async p => { await tema(p, modo); await fn(p, modo); }, TAMANHOS[(i + j) % 2], { calma: true }))));
+const { telaCheia, ...juntas } = TECLADO; await Promise.all(Object.entries(juntas).filter(([n]) => quer(n)).flatMap(([n, fn], i) => (['salas', 'porCima', 'tweet', 'calendario'].includes(n) ? MODOS : MODOS.slice(0, 1)).map((modo, j) => parte(`${n}, ${modo}`, async p => { await tema(p, modo); await fn(p, modo); }, TAMANHOS[(i + j) % 2], { calma: true }))));
 if (quer('telaCheia')) await parte('telaCheia', telaCheia, TAMANHOS[0], { calma: true });
 console.log(`tudo em ${Math.round((Date.now() - t0) / 1000)} s`);
 await terminar();

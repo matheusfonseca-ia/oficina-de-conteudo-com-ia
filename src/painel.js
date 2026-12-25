@@ -3,6 +3,7 @@ import { api } from './api.js';
 import { ehCarrossel, salaDaEtapa, textoDaEspera } from '../lib/ficha.mjs';
 import { contarPorSala, fazendoNaEdicao, horaDePostar, naHora, salaDoVideo, salasComoEstao } from '../lib/esperando.mjs';
 import { campoDeArquivo, quemRecebe } from './arquivo.js';
+import { avisarMarcado, mudarData } from './calendario.js';
 import { camadaDeCima, cuidarDoFoco } from './camadas.js';
 import { criarPacotes } from './pacote.js';
 import { calcularMovimentos } from './movimentos.js';
@@ -14,6 +15,7 @@ import { iniciarRoteiro } from './roteiro.js';
 import { iniciarEdicao, atualizarEdicao, irProEstilo } from './edicao.js';
 import { abrirEstilosDeCarrossel, atualizarEstilosDeCarrossel } from './estilos-de-carrossel.js';
 import { iniciarPosts } from './posts.js';
+import { diaDaGravacao, fecharProgramar } from './programar.js';
 import { iniciarAnalise } from './analise.js';
 import { iniciarHistorico, atualizarHistorico, abrirHistorico, fecharHistorico } from './historico.js';
 import { iniciarDuvidas } from './duvidas.js';
@@ -173,13 +175,17 @@ function placaDoPostForMe(e, sala) {
 }
 
 // Um arquivo e roteiros esperando gravação: pergunta de qual vídeo é. Vários arquivos viram vídeos novos.
-async function enviarArquivos(arquivos) {
+// `em`: the day it was asked for, on the calendar.
+async function enviarArquivos(arquivos, em = null) {
   const lista = [...arquivos];
   const esperando = (window.ESC.ultimoEstado?.videos || []).filter(v => v.etapa === 'aguardando-gravacao' && !v.trabalhando && !v.erro);
   let destino = null;
   if (lista.length === 1 && esperando.length) { destino = await escolherDestino(lista[0], esperando); if (destino === undefined) return; }
   for (const f of lista) {
-    try { await comAviso(f.name, () => destino ? api.uploadBruto(destino, f) : api.upload(f)); } catch (err) { alert(err.message); }
+    try {
+      await comAviso(f.name, () => destino ? api.uploadBruto(destino, f) : api.upload(f, em));
+      if (em && destino) { const erro = await mudarData(destino, em); if (erro) avisar(erro); } else if (em) { await window.ESC.lerEstado(); avisarMarcado('A gravação chegou, marcada pra', em); }
+    } catch (err) { alert(err.message); }
   }
 }
 // The first visit: the talk with the boss and then the guide, both mandatory. What is already done is skipped.
@@ -252,7 +258,8 @@ export function iniciarPainel(ESC) {
     avisar(`${tempoDoCarrossel(pedido)} Eu aviso quando ficar pronto.`);
     await ESC.lerEstado(); // the column shows it
   });
-  campoDeArquivo('video', { aceita: 'video/*', enviar: enviarArquivos }); // "Já gravei" and, in the Edição, "Mandar gravação"
+  campoDeArquivo('video', { aceita: 'video/*', enviar: arquivos => enviarArquivos(arquivos) }); // "Já gravei" and, in the Edição, "Mandar gravação"
+  campoDeArquivo('gravacao-do-dia', { aceita: 'video/*', alvo: diaDaGravacao, enviar(arquivos, em) { fecharProgramar(); return enviarArquivos(arquivos, em); } });
   const arquivos = e => [...(e.dataTransfer?.types || [])].includes('Files');
   const noPalco = () => document.body.classList.contains('palco'); // first visit: a dropped file is ignored (and never opened by the browser)
   addEventListener('dragover', e => { if (!arquivos(e)) return; e.preventDefault(); if (noPalco() || document.body.classList.contains('soltando')) return; $('#soltar').textContent = quemRecebe()?.texto || 'Solte o vídeo bruto aqui'; document.body.classList.add('soltando'); });

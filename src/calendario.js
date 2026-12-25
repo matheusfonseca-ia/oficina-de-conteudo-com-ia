@@ -1,0 +1,161 @@
+// The calendar of the Postagem: the week or the month with everything that is being made, each content on its day. The day is only a plan: what goes out is
+// what was approved. A card is dragged with the mouse, or changes by "Mudar data" (src/programar.js, with the window that fills an empty day). Which date,
+// state and place each one has is of lib/calendario.mjs; here it is only drawn. No import that needs the page (tests/tela-do-calendario.test.mjs).
+import { andar, comHora, dataDe, ESTADOS, estadoDe, mesDe, passouDoDia, podeMudarData, porDia, semanaDe } from '../lib/calendario.mjs';
+import { diaLocal } from '../lib/dia.mjs';
+import { ehCarrossel } from '../lib/ficha.mjs';
+import { api } from './api.js';
+import { registrarCamada } from './camadas.js';
+import { imagem } from './cartoes.js';
+import { abrirSala, aoMudarSala, salaAberta } from './janela.js';
+import { $, avisar, comeco, esc, horaTexto } from './util.js';
+
+// ---- the names of the days ----
+const SEMANA = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'], NO_MES = 3; // how many cards a day shows in the month
+const data = dia => { const [a, m, d] = dia.split('-').map(Number); return new Date(a, m - 1, d); }, numero = dia => Number(dia.slice(8)), escrito = (dia, como) => data(dia).toLocaleDateString('pt-BR', como);
+export const porExtenso = dia => escrito(dia, { weekday: 'long', day: 'numeric', month: 'long' });
+export function nomeDoPeriodo(visao, dia) {
+  const inteiro = d => escrito(d, { month: 'long', year: 'numeric' }), semana = semanaDe(dia), [de, ate] = visao === 'semana' ? [semana[0], semana[6]] : [dia, dia];
+  return de.slice(0, 7) === ate.slice(0, 7) ? inteiro(de) : `${de.slice(0, 4) === ate.slice(0, 4) ? escrito(de, { month: 'long' }) : inteiro(de)} e ${inteiro(ate)}`;
+}
+
+// ---- what is on the screen ---- (as long as the page is open)
+let modo = 'posts', visao = 'semana', onde = null; // `onde`: a day of the period; null follows today, also when midnight passes
+const mudando = new Set(); // videos whose new date was asked for and not confirmed
+let arrasto = null, ultimo = ''; // the card in the air, and what was drawn before it: nothing is drawn again under it
+let s = null; // the section of the Postagem
+export const noCalendario = () => modo === 'calendario';
+const agoraNaTela = () => ({ agora: Date.now(), visao, onde, mudando });
+const semanasDe = ({ agora, visao: v = 'semana', onde: o = null }) => { const dia = o ?? diaLocal(new Date(agora)); return v === 'semana' ? [semanaDe(dia)] : mesDe(dia); };
+
+// ---- the drawing ----
+const DESENHO = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 3.5h11v10h-11zM2.5 6.7h11M5.5 1.8v3M10.5 1.8v3"/></svg>'; // in the month there is no room for the words: a small calendar, on the card under the mouse
+function cartao(v, { agora, visao: vista, mudando: indo = new Set(), aMais = false }) {
+  const quando = dataDe(v), estado = estadoDe(v), vai = indo.has(v.id), muda = !vai && !podeMudarData(v, agora), nome = comeco(v.tema || v.id), img = imagem(v), id = esc(v.id), pede = quando ? 'Mudar data' : 'Marcar data';
+  const recado = vai ? ['', 'Mudando…'] : v.publicacao?.conferirData ? ['', 'Conferindo a data'] : passouDoDia(v, agora) ? [' passou', 'Passou do dia'] : quando?.de === 'sugestao' ? ['', 'Dia sugerido'] : null;
+  return `<article class="cartao-do-dia${aMais ? ' a-mais' : ''}${vai ? ' indo' : ''}" data-id="${id}" data-estado="${estado}"${muda ? ' data-move' : ''}><button class="abre" data-acao="ver-video" data-video="${id}" data-foco="cartao-${id}" title="${esc(nome)}">`
+    + `<span class="de-cima">${img ? `<span class="mini">${img}</span>` : ''}<span class="quando-e-que">${quando ? `<b class="hora">${escritaDaHora(quando.em)}</b>` : ''}<span class="tipo">${ehCarrossel(v) ? 'Carrossel' : 'Vídeo'}</span></span></span>`
+    + `<b class="nome">${esc(nome)}</b><span class="como-esta"><span class="estado">${ESTADOS[estado]}</span>${vista === 'mes' && quando ? `<span class="hora-no-mes" aria-hidden="true">${escritaDaHora(quando.em)}</span>` : ''}</span>${recado ? `<span class="recado-do-dia${recado[0]}">${recado[1]}</span>` : ''}</button>`
+    + `${muda ? `<button class="mudar" data-mudar-data="${id}" data-foco="mudar-${id}" aria-label="${pede}: ${esc(nome)}"${vista === 'mes' && quando ? ` title="${pede}">${DESENHO}<span>${pede}</span>` : `>${pede}`}</button>` : ''}</article>`;
+}
+const escritaDaHora = em => new Date(em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+// The empty part of a day is a button. In the month the keyboard goes by the button on top, which asks for the day too: here it would be up to 35 stops.
+function celula(dia, lista, o) {
+  const hoje = diaLocal(new Date(o.agora)), mes = o.visao === 'mes', passou = dia < hoje, mais = mes ? lista.length - NO_MES : 0;
+  const classes = ['dia', passou && 'passado', dia === hoje && 'hoje', mes && dia.slice(0, 7) !== o.mes && 'fora', lista.length && 'tem'].filter(Boolean).join(' '), nome = porExtenso(dia);
+  return `<div class="${classes}" data-dia="${dia}" role="group" aria-label="${nome}${dia === hoje ? ', hoje' : ''}"><div class="nome-do-dia"><span class="numero">${numero(dia)}</span><span class="por-extenso">${dia === hoje ? 'Hoje, ' : ''}${nome}</span></div>`
+    + lista.map((v, i) => cartao(v, { ...o, aMais: mes && i >= NO_MES })).join('') + (mais > 0 ? `<button class="mais" data-mais="${dia}" data-foco="mais-${dia}" aria-label="Mais ${mais} em ${nome}">mais ${mais}</button>` : '')
+    + (passou ? '' : `<button class="no-vazio" data-programar="${dia}" data-foco="dia-${dia}"${mes ? ' tabindex="-1"' : ''} aria-label="Programar conteúdo: ${nome}"><span>+ Programar</span></button>`) + '</div>';
+}
+const seta = (qual, texto, rotulo) => `<button class="redondo" data-cal="${qual}" data-foco="cal-${qual}" aria-label="${rotulo}" title="${rotulo}">${texto}</button>`;
+// `o`: { agora, visao, onde, mudando }.
+export function telaDoCalendario({ videos }, o) {
+  o = { visao: 'semana', onde: null, ...o }; const { dias, semData } = porDia(videos), semanas = semanasDe(o), hoje = diaLocal(new Date(o.agora)), dia = o.onde ?? hoje, mes = o.visao === 'mes', vazio = !dias.size && !semData.length, da = mes ? 'mês' : 'semana', programar = classe => `<button${classe} data-programar="" data-foco="${classe ? 'cal' : 'cal-de-cima'}-programar">Programar conteúdo</button>`;
+  const barra = `<div class="cal-barra" data-parte="barra"><div class="ir-e-vir">${seta('antes', '‹', mes ? 'Mês anterior' : 'Semana anterior')}<button data-cal="hoje" data-foco="cal-hoje">Hoje</button>${seta('depois', '›', mes ? 'Próximo mês' : 'Próxima semana')}</div><h3 class="periodo" aria-live="polite">${nomeDoPeriodo(o.visao, dia)}</h3>`
+    + `<span class="escolher-visao"><select data-cal-visao data-foco="cal-visao" aria-label="Ver por semana ou por mês">${[['semana', 'Semanal'], ['mes', 'Mensal']].map(([k, nome]) => `<option value="${k}"${k === o.visao ? ' selected' : ''}>${nome}</option>`).join('')}</select></span>${programar(vazio ? '' : ' class="forte"')}</div>`;
+  const nomes = semanas[0].map((d, i) => `<span class="${mes ? '' : d === hoje ? 'hoje' : d < hoje ? 'passado' : ''}">${SEMANA[i]}${mes ? '' : ` ${numero(d)}`}</span>`).join('');
+  const grade = `<div class="rolagem" data-parte="dias"><div class="nomes-dos-dias" aria-hidden="true">${nomes}</div><div class="semanas${mes ? ' mes' : ''}">${semanas.map(l => `<div class="semana">${l.map(d => celula(d, dias.get(d) || [], { ...o, mes: dia.slice(0, 7) })).join('')}</div>`).join('')}</div>`
+    + `${vazio ? `<div class="vazio-de-tudo"><h3>Veja a sua semana inteira aqui</h3><p>Dê um dia pra cada conteúdo e saiba, numa olhada, o que sai, o que falta e que dia está vazio.</p>${programar(' class="forte"')}</div>` : ''}</div>`;
+  const soltos = semData.length ? `<div class="soltos">${semData.map(v => cartao(v, o)).join('')}</div>` : '';
+  return `<div class="calendario">${barra}${grade}<div class="sem-data" data-parte="sem-data" data-sem-data><div class="sobre-sem-data">${semData.length ? `<h3>Sem data (${semData.length})</h3>` : ''}<p>${semData.length ? '<span class="de-arrastar">Arraste pra um dia, ou clique em Marcar data. </span>' : ''}O dia é só um plano: nada sai sem você aprovar.</p></div>${soltos}</div></div>`;
+}
+export const htmlDoCalendario = estado => (arrasto ? ultimo : ultimo = telaDoCalendario(estado, agoraNaTela()));
+
+// ---- going around ----
+// Where "Programar conteúdo" opens: the first empty day in view, from today on.
+export function diaPraProgramar({ videos }, o = agoraNaTela()) {
+  const hoje = diaLocal(new Date(o.agora)), { dias } = porDia(videos), mes = (o.onde ?? hoje).slice(0, 7), vista = semanasDe(o).flat().filter(d => d >= hoje && (o.visao !== 'mes' || d.slice(0, 7) === mes));
+  return vista.find(d => !dias.has(d)) ?? vista[0] ?? hoje;
+}
+export function irParaDia(dia) {
+  onde = dia; s.desenhar(); const rola = s.el.querySelector('.calendario .rolagem'); if (!rola) return;
+  rola.scrollTop = 0; if (visao === 'mes') s.el.querySelector(`[data-dia="${dia ?? diaLocal()}"]`).scrollIntoView({ block: 'nearest' });
+}
+export function mudarModo(novo) {
+  modo = novo; for (const b of $('#sala-modos').children) b.setAttribute('aria-pressed', b.dataset.modo === modo);
+  if (noCalendario()) irParaDia(onde); else s.desenhar();
+}
+
+// ---- changing the day ----
+const oVideo = id => window.ESC.ultimoEstado.videos.find(v => v.id === id);
+// Says when it was put and, with that day out of the view (or in another room by now), takes her there.
+export function avisarMarcado(texto, em) {
+  const dia = diaLocal(new Date(em)), aVista = salaAberta() === 'postagem' && noCalendario() && semanasDe(agoraNaTela()).flat().includes(dia);
+  avisar(`${texto} ${horaTexto(em)}.`, aVista ? null : 'Ver no calendário', () => { if (!noCalendario()) mudarModo('calendario'); abrirSala('postagem', { chave: 'lista' }); irParaDia(dia); });
+}
+// `em`: ISO or null (no date). → what went wrong, or null. Until it is confirmed the card stays where it was.
+export async function mudarData(id, em) {
+  if (mudando.has(id)) return null;
+  const nome = comeco(oVideo(id).tema || id); let erro = null; mudando.add(id); s.desenhar();
+  try { await api.post(`/api/videos/${encodeURIComponent(id)}/data`, { em }); } catch (e) { erro = e; }
+  // Also after an error: the date may have changed and only the answer was lost.
+  await window.ESC.lerEstado(); mudando.delete(id); s.desenhar();
+  const v = oVideo(id), ficou = v && dataDe(v);
+  if (erro && !(em && ficou?.em === em)) return erro.message;
+  if (em) avisarMarcado(`“${nome}” está marcado pra`, em); else avisar(ficou ? `Sem a sua data, vale o dia sugerido: ${horaTexto(ficou.em)}.` : `“${nome}” ficou sem data.`);
+  return null;
+}
+
+// ---- dragging, with the mouse ----
+const COMECA = 6, BORDA = 44; // px: less than the first is a click that trembled; closer than the second to the edge, the month rolls
+function ligarArrasto(el) {
+  let pego = null, largou = false, engolir = false;
+  const tirarMarca = () => el.querySelector('.alvo')?.classList.remove('alvo');
+  function largar() { if (!arrasto) return; const { fantasma, cartao: c, rolar } = arrasto; clearInterval(rolar); fantasma.remove(); c.classList.remove('levado'); el.classList.remove('arrastando'); tirarMarca(); arrasto = null; }
+  // What is under the mouse: a day, the place without a date, or neither. `recusa`: why it does not go there; without one, it is where it already is.
+  function embaixo(x, y) {
+    const sob = document.elementFromPoint(x, y), v = oVideo(arrasto.id), quando = v && dataDe(v), dia = sob?.closest?.('#sec-postagem [data-dia]'), fora = sob?.closest?.('#sec-postagem [data-sem-data]');
+    if (dia) { const d = dia.dataset.dia; return d < diaLocal() ? { recusa: 'Escolha um dia de hoje em diante.' } : quando && d === diaLocal(new Date(quando.em)) ? {} : { onde: dia, em: comHora(d, v, Date.now()) }; }
+    return fora && quando ? (quando.de === 'plano' ? { onde: fora, em: null } : quando.de === 'agendado' ? { recusa: 'Esse post está agendado. Pra tirar a data, abra o post e cancele o agendamento.' } : {}) : {};
+  }
+  function mover(x, y) {
+    Object.assign(arrasto, { x, y }); arrasto.fantasma.style.transform = `translate(${x - arrasto.dx}px, ${y - arrasto.dy}px) rotate(1.5deg)`;
+    const alvo = embaixo(x, y).onde; if (!alvo?.classList.contains('alvo')) { tirarMarca(); alvo?.classList.add('alvo'); }
+  }
+  function comecar(e) {
+    const { cartao: c } = pego, caixa = c.getBoundingClientRect(), fantasma = c.cloneNode(true); fantasma.classList.add('fantasma'); fantasma.inert = true; fantasma.style.width = `${caixa.width}px`; $('#sala').append(fantasma);
+    const rola = el.querySelector('.calendario .rolagem'); c.setPointerCapture(e.pointerId); c.classList.add('levado'); el.classList.add('arrastando');
+    const rolar = setInterval(() => { const r = rola.getBoundingClientRect(), { x, y } = arrasto, passo = x < r.left || x > r.right ? 0 : y > r.top && y < r.top + BORDA ? -9 : y < r.bottom && y > r.bottom - BORDA ? 9 : 0; if (passo) { rola.scrollTop += passo; mover(x, y); } }, 16);
+    arrasto = { ...pego, fantasma, rolar, dx: pego.x - caixa.left, dy: pego.y - caixa.top };
+  }
+  el.addEventListener('pointerdown', e => {
+    const c = e.target.closest('.cartao-do-dia[data-move]'); pego = null; largou = false;
+    if (c && !e.button && e.pointerType !== 'touch' && !e.target.closest('.mudar')) pego = { id: c.dataset.id, cartao: c, x: e.clientX, y: e.clientY };
+  });
+  el.addEventListener('pointermove', e => {
+    if (pego && !e.buttons) pego = null; // it was let go out of here
+    if (pego && !arrasto && !largou && Math.hypot(e.clientX - pego.x, e.clientY - pego.y) >= COMECA) comecar(e);
+    if (arrasto) mover(e.clientX, e.clientY);
+  });
+  el.addEventListener('pointerup', e => {
+    if (arrasto || largou) { engolir = true; setTimeout(() => { engolir = false; }, 50); } // the click that comes with it opens nothing
+    if (arrasto) {
+      const { id } = arrasto, { onde: alvo, em, recusa } = embaixo(e.clientX, e.clientY); largar();
+      if (alvo) mudarData(id, em).then(erro => { if (erro) avisar(erro); }); else { s.desenhar(); if (recusa) avisar(recusa); }
+    }
+    pego = null; largou = false;
+  });
+  const desistir = () => { if (!arrasto) return; largar(); largou = true; s.desenhar(); };
+  el.addEventListener('pointercancel', desistir); aoMudarSala(desistir);
+  addEventListener('click', e => { if (engolir) { e.preventDefault(); e.stopImmediatePropagation(); } }, true); // before src/cliques.js: it is no click at all
+  el.addEventListener('dragstart', e => { if (e.target.closest('.calendario')) e.preventDefault(); }); // the picture, by the browser
+  // Esc gives up the drag, and only that.
+  registrarCamada({ id: 'arrasto', ordem: 31, neutro: '.sala-caixa', el: () => $('#sala'), aberta: () => !!arrasto, fechar: desistir });
+}
+
+// ---- the clicks ----
+let janelas = null; // { programar(dia), mudarData(video) }: src/programar.js
+const IR = { antes: () => irParaDia(andar(onde ?? diaLocal(), visao, -1)), depois: () => irParaDia(andar(onde ?? diaLocal(), visao, 1)), hoje: () => irParaDia(null) };
+export function cliqueNoCalendario(d) {
+  if (d.cal) IR[d.cal]();
+  else if (d.programar !== undefined) janelas.programar(d.programar || diaPraProgramar(window.ESC.ultimoEstado));
+  else if (d.mudarData) janelas.mudarData(oVideo(d.mudarData));
+  else if (d.mais) { visao = 'semana'; irParaDia(d.mais); s.el.querySelector(`[data-dia="${d.mais}"] button`).focus({ preventScroll: true }); }
+}
+export function iniciarCalendario(secao, abrem) {
+  s = secao; janelas = abrem; ligarArrasto(s.el);
+  $('#sala-modos').addEventListener('click', e => { const b = e.target.closest('button'); if (b && b.dataset.modo !== modo) mudarModo(b.dataset.modo); });
+  aoMudarSala(sala => { $('#sala-modos').hidden = sala !== 'postagem'; });
+  s.el.addEventListener('change', e => { if (e.target.dataset.calVisao !== undefined) { visao = e.target.value; irParaDia(onde); } });
+  const vendo = s.vendo; s.vendo = id => !noCalendario() && vendo(id); // on the calendar no post is open
+}

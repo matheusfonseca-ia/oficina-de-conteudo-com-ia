@@ -14,15 +14,16 @@ export const podeAbrirSala = () => donos.every(f => f());
 export const aoMudarSala = f => ouvintes.push(f); // f(room | null), after every opening, change and closing
 // How a room puts something on its screen: f({ item, chave }), before it is drawn. `item`: the id of a video or carousel. `chave`:
 // what waits without being one (the `chave` of lib/esperando.mjs) or a place of the room ("modelos", "cancelados"). Neither, or one
-// it does not know: its list. It may answer with a selector: what to bring into view when that is far down the list.
+// it does not know: its list. `sozinho`: nobody asked for that item, it is only the one that waits there. It may answer with a selector: what to
+// bring into view when that is far down the list.
 export const aoAbrirItem = (sala, f) => { jeitos[sala] = f; };
 
 // Without `item` and without `chave`: the only thing that waits in that room or, with none or several, its list (`chave: 'lista'`
 // asks for the list anyway).
 export function abrirSala(sala, { item = null, chave = null } = {}) {
   if (!ORDEM.includes(sala) || !podeAbrirSala()) return;
-  if (!item && !chave) { const la = queEsperam().filter(i => i.sala === sala); if (la.length === 1) ({ item, chave } = la[0]); }
-  const alvo = jeitos[sala]?.({ item, chave });
+  const sozinho = !item && !chave; if (sozinho) { const la = queEsperam().filter(i => i.sala === sala); if (la.length === 1) ({ item, chave } = la[0]); }
+  const alvo = jeitos[sala]?.({ item, chave, sozinho });
   mostrarSala(sala);
   if (alvo) $(`#sec-${sala}`).querySelector(alvo)?.scrollIntoView({ block: 'center' });
 }
