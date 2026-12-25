@@ -14,6 +14,7 @@
 - Desde a 0.9.0: o EXPORTAR também grava `edit/transcricao.md`, a fala do vídeo final em parágrafos, de onde sai o carrossel de um vídeo pronto. Só em `referencias/modo-escritorio.md`.
 - Desde a 0.9.0: o `referencias/estilo-de-carrossel.md` tem a seção "Com `referencia` preenchida" (estilo a partir de prints). A Oficina confere se o arquivo instalado fala de `referencia` antes de começar um estilo assim.
 - Desde a 0.9.0: o campo **Observações** do painel (`painel/app.js`) não tem limite de letras e cresce até metade da janela (`painel/estilo.css`), como todo campo da Oficina; e o servidor do painel lê inteiro o texto que chega partido no meio de uma letra com acento (`lerCorpo`, em `painel/servidor.mjs`). O campo do modo lote continua com o limite do Básico: na Oficina ele não aparece.
+- Desde a 0.9.0: no modo escritório, o motor encerra só o processo que ele abriu, pelo PID (todo vídeo se chama `bruto.mp4`, e `pkill` pelo nome mataria outra edição), procura arquivo só na pasta do vídeo e na da Máquina, e roda em segundo plano o que pode passar de uns 2 minutos, atualizando a mensagem. Só em `referencias/modo-escritorio.md`.
 - O instalador da Oficina copia esta pasta pra `~/.claude/skills/oficina-de-conteudo-motor/`. Ela fica ao lado das skills de formato do Básico e do Completo, e é assim que o painel acha os formatos instalados.
 - Os formatos, o earshot e o ambiente dos efeitos continuam vindo do Básico (e do Completo) instalados pelo aluno.
 

@@ -107,11 +107,11 @@ function avisarHora(e) {
   }
 }
 
-// A video that just got its MP4: a notice with the way to watch it.
+// A video whose export just ended: a notice with the way to watch it. The file alone does not say so, because the engine still checks it.
 let comMp4 = null, comPrevia = null, comSlides = null;
 let olhandoOPost = () => false; // set below, with the rooms
 function avisarProntos(e) {
-  const agora = new Map(e.videos.filter(v => v.exportadoEm).map(v => [v.exportadoEm + v.tema, v]));
+  const agora = new Map(e.videos.filter(v => v.exportadoEm && v.etapa !== 'exportando').map(v => [v.exportadoEm + v.tema, v]));
   if (comMp4) for (const [chave, v] of agora) if (!comMp4.has(chave)) avisar(`“${comeco(v.tema || 'O vídeo')}” ficou pronto.`, 'Assistir', () => abrirHistorico(v.id));
   comMp4 = new Set(agora.keys());
   // The preview too: this is when the student is needed.

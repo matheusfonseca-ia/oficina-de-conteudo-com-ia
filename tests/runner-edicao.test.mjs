@@ -176,3 +176,8 @@ test('exportar de novo não deixa a fala da versão anterior passar pela nova; s
   await rodar(COMANDOS.exportar); assert.match(fs.readFileSync(arq, 'utf8'), /caderno/);
   process.env.OFC_TEST_MODO = 'sem-transcricao'; assert.equal((await rodar(COMANDOS.exportar)).estado.etapa, 'exportado'); assert.equal(fs.existsSync(arq), false);
 });
+
+test('o motor sabe que só encerra o que abriu, só procura nas pastas dele e não fica preso num comando', () => {
+  const regras = fs.readFileSync(path.join(import.meta.dirname, '..', 'motor', 'oficina-de-conteudo-motor', 'referencias', 'modo-escritorio.md'), 'utf8').split('## Comandos')[0];
+  for (const x of [/pelo número \(PID\)/, /pkill/, /killall/, /taskkill \/IM/, /nunca no computador inteiro/, /2 minutos roda em segundo plano/]) assert.match(regras, x);
+});

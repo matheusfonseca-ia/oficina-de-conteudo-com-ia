@@ -113,6 +113,8 @@ try {
     if (!mais.tipo) fs.copyFileSync(process.env.OFC_TEST_MP4, path.join(edit, 'final.mp4')); if (falas[tema]) fs.writeFileSync(path.join(edit, 'transcricao.md'), falas[tema]);
     store.salvar({ ...(mais.tipo ? criarCarrossel({ id, tema }) : criarFicha({ id, porta: 'bruto', tema, bruto: 'bruto.mp4' })), etapa, ...mais }); return id;
   };
+  // The engine leaves the MP4 there before it checks it: it is only ready when the export ends.
+  { const id = guardar('Vídeo no forno', 'exportando'), S = '#aviso:has-text("“Vídeo no forno” ficou pronto")'; await page.waitForFunction(i => window.ESC.ultimoEstado.videos.find(v => v.id === i)?.exportadoEm, id); await page.waitForTimeout(1700); ok(!(await page.locator(S).count()), 'o MP4 já está lá, mas a exportação não acabou: ainda não avisa'); store.salvar({ ...store.carregar(id), etapa: 'concluido' }); await ate(page.waitForSelector(S, { timeout: 5000 }), 'acabou, e aí sim o aviso aparece'); }
   const falado = guardar('Vídeo falado', 'concluido'), outro = guardar('Outro falado', 'concluido'), mudo = guardar('Vídeo mudo', 'concluido'), saindo = guardar('Vídeo saindo', 'exportando'), slides = guardar('Carrossel pronto', 'concluido', { tipo: 'carrossel' });
   await page.waitForFunction(id => window.ESC.ultimoEstado.videos.some(v => v.id === id), slides); await page.click('[data-acao-lista="historico"]');
   const ver = async id => { await page.click(`#hist-lista [data-ver="${id}"]`); await page.waitForSelector(`${H} [data-id="${id}"]`, { state: 'attached' }); }, botao = `${H} button:text-is("Fazer carrossel")`;

@@ -24,6 +24,10 @@ escritório quando a pasta do vídeo tem `edit/escritorio.json`. Fora disso, nad
   - Os dois são só um aviso pra tela: não mudam a ordem nem o jeito do trabalho.
 
   Nas partes longas (montar as cenas, conferir), atualize `progresso` e `mensagem` a cada cena pronta, e não passe de uns 3 minutos sem atualizar: a pessoa está olhando pra tela, e a mesma mensagem por muito tempo parece que travou.
+- **Encerre só o processo que você abriu, pelo número (PID)**, nunca pelo nome (`pkill`, `killall`, `taskkill /IM`). Todo vídeo do escritório
+  se chama `bruto.mp4`: pelo nome, você mata a edição de outro vídeo ou um programa da pessoa.
+- **Procure arquivo só na pasta do vídeo e na da Máquina** (`~/.maquina-de-edicao/`), nunca no computador inteiro (`find /`, `find ~`).
+- **Comando que pode passar de uns 2 minutos roda em segundo plano.** Guarde o PID e, enquanto espera, atualize a `mensagem` do estado.
 - **Termine a execução** depois de gravar o estado final de cada comando. Não fique esperando resposta.
 - Erro em qualquer comando: grave `{"etapa":"erro","erro":"<o que aconteceu, em linguagem simples>", ...}`
   e termine. Exemplo: "Falta instalar o FFmpeg. No Windows: winget install ffmpeg". Não tente instalar
