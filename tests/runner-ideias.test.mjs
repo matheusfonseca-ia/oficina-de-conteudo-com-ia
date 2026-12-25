@@ -30,6 +30,18 @@ test('o sinal com número medido cai, e o que só descreve fica', () => {
   assert.equal(lerSinal(' “virou\n moda” '), 'virou moda'); assert.equal(lerSinal('muito '.repeat(60) + '80k views'), ''); // the number is looked for before anything is cut
 });
 
+test('sinal: qualquer contagem ou comparação cai, em algarismo ou por extenso', () => {
+  for (const x of ['300 pessoas comentaram', '12500 pessoas salvaram', '500 pessoas pedindo a parte 2', '200 respostas pedindo o link', '500 reposts', 'teve 900 salvos', '3 vezes mais que os outros vídeos do perfil', 'três vezes mais views que o normal', 'muito acima do normal do perfil', 'doze seguidores',
+    'Quinhentas curtidas', 'cinco pessoas pedindo o link', '3 comentários pedindo a parte 2', 'bateu 2000 no primeiro dia', 'em 2000 perfis', '2026 curtidas', 'mais de 1500 compartilhando', 'dobrou os seguidores', 'nove por cento de quem viu', 'mais comentários do que os outros', 'o vídeo mais visto do perfil', 'recorde do canal', 'uma dúzia de reposts', 'viralizou em 24h']) assert.equal(lerSinal(x), '', x);
+  for (const x of ['comentários pedindo a parte 2', 'aparece copiado em outros perfis', 'virou série de 3 vídeos', 'repostado em 3 perfis', 'muito copiado em 2026', 'voltou em 2026 no TikTok', 'virou série em março de 2026', 'voltou a circular em dezembro', 'copiado por dois perfis do nicho', 'muita gente contando a própria história nos comentários', 'pessoas marcando amigos']) assert.equal(lerSinal(x), x, x);
+});
+
+test('sinal: dizer que não viu nenhum é não ter sinal, e o comprido é cortado entre palavras', () => {
+  for (const x of ['nenhum', 'Nenhum.', '"nenhum"', 'null', 'N/A', '-', 'nada', 'Não vi nenhum sinal', 'nenhum sinal encontrado', 'Sem sinal na busca', 'A busca não mostrou nenhum sinal.', 'não encontrei nada']) assert.equal(lerSinal(x), '', x);
+  const longo = 'comentários perguntando onde comprar '.repeat(8).trim(), lido = lerSinal(longo);
+  assert.ok(lido.length <= 161 && lido.endsWith('…')); assert.ok(longo.startsWith(lido.slice(0, -1) + ' '), lido);
+});
+
 test('cada ideia traz o sinal que a busca viu, e o pedido diz como', () => {
   const [a, b] = lerRespostaIdeias(J({ ideias: [X({ sinal: 'comentários pedindo a parte 2' }), X({ sinal: '80k views', referencia: { ...REF, url: 'https://x.com/2' } })] }), { pastas: PASTAS });
   assert.deepEqual([a.sinal, b.sinal], ['comentários pedindo a parte 2', '']);
