@@ -55,7 +55,7 @@ try {
   await irPro(1); antes = await imagem(); await escolherArquivo(page, `${P} [data-arquivo="foto-do-slide"]`, foto); await page.waitForFunction(a => document.querySelector('#sec-postagem .slide-atual img')?.getAttribute('src') !== a, antes); await assentar();
   ok((await doServidor()).slides[0].foto === 'f1' && (await chamar('api/fotos')).length === 1, 'arquivo novo entra nas suas fotos e já é usado');
   await page.click(`${P} [data-slide-acao="sem-imagem"]`); await assentar(); ok((await doServidor()).slides[0].foto === null, 'dá pra deixar sem imagem');
-  await page.click(`${P} [data-slide-acao="ver-fotos"]`); await page.click(`${P} .fotos-pra-escolher [data-usar-foto="f1"]`); await assentar(); ok((await doServidor()).slides[0].foto === 'f1', 'dá pra escolher uma foto da sua coleção');
+  await page.click(`${P} [data-ferramenta="fotos"]`); await page.click(`${P} .fotos-pra-escolher [data-usar-foto="f1"]`); await assentar(); ok((await doServidor()).slides[0].foto === 'f1', 'dá pra escolher uma foto da sua coleção');
   await captar('foto');
 
   passo = 'baixar';

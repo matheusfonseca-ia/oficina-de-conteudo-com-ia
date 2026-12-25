@@ -2,7 +2,7 @@
 // with the engine's panel of choices.
 import { api } from './api.js';
 import { abrirLeitura, nomearEstilo, pedirOutraVersao } from './formularios.js';
-import { desfazerCarrossel, guardarDigitado, travado } from './carrossel.js';
+import { desfazerCarrossel, guardarDigitado, podeAprovar, travado } from './carrossel.js';
 import { abrirSala } from './janela.js';
 import { registrarCamada, aoAbrir, aoFechar, cuidarDoFoco, lembrar } from './camadas.js';
 import { cliqueSemQuerer } from './cliques.js';
@@ -50,6 +50,8 @@ export async function agir(btn) {
   btn.disabled = true;
   try {
     if (acao !== 'desfazer-carrossel') await guardarDigitado(id);
+    const publicar = acao === 'publicar' ? pedidoDePublicacao(el, id) : null; // as it was chosen when he clicked
+    if (['aprovar', 'publicar'].includes(acao) && ehCarrossel(v) && !await podeAprovar(v, btn.textContent, quem)) return;
     if (EVENTOS[acao]) await evento({ tipo: EVENTOS[acao] });
     else if (acao === 'painel') { const { url } = await api.post(base + '/painel'); abrirModal(url, id, quem); }
     else if (acao === 'refazer-imagens') await api.post(`/api/carrosseis/${encodeURIComponent(id)}/imagens`);
@@ -62,7 +64,7 @@ export async function agir(btn) {
     else if (acao === 'revisar') { const texto = el.querySelector('[data-campo="revisao"]').value.trim(); if (!texto) { el.querySelector('[data-campo="revisao"]').focus(); throw new Error('Escreva o que mudar.'); } await evento({ tipo: 'revisar', texto }); }
     else if (acao === 'aprovar') await evento({ tipo: 'aprovou', ...opcao });
     else if (acao === 'aprovar-estilo') { await evento({ tipo: 'aprovou', comoEstilo: true }); avisar('Roteiro aprovado. Ele virou modelo, na sala Roteiro.', 'Ver', () => abrirSala('roteiro', { chave: 'modelos' })); }
-    else if (acao === 'publicar') await evento({ tipo: 'aprovou', ...opcao, publicar: pedidoDePublicacao(el, id) });
+    else if (acao === 'publicar') await evento({ tipo: 'aprovou', ...opcao, publicar });
     else if (acao === 'cancelar-agendamento') { if (confirm('Cancelar este agendamento?')) await api.post(base + '/cancelar'); }
     else if (acao === 'cancelar-edicao') {
       const c = ehCarrossel(v);

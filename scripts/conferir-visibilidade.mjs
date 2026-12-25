@@ -46,8 +46,13 @@ const modelo = banco.guardarModelo({ roteiro });
 { const p = app.estilista.banco.criarPedido({ link: 'https://www.instagram.com/reel/XYZ/', nome: 'Estilo quebrado' }); app.estilista.banco.mudarPedido(p.id, { estado: 'erro', erro: 'Não deu pra baixar.' }); }
 { const pasta = path.join(dados, 'cerebro', 'resumos'); fs.mkdirSync(pasta, { recursive: true }); fs.writeFileSync(path.join(pasta, '2026-12-14.md'), '# Resumo da semana\n\nGanchos com número foram melhor.\n\n- Um\n- Dois'); fs.writeFileSync(path.join(pasta, 'ultimo.json'), '{"semana":"2026-12-14"}'); }
 const estilo = estiloPronto(app, 'Caderno'); estiloPronto(app, 'Noite'); const carrossel = async texto => (await chamar('api/carrosseis', { de: 'tema', texto, objetivo: 'ensinar', chamada: { para: 'seguir' } })).id, slides = await carrossel('Organizar a semana'), slidesB = await carrossel('Perde um slide'); // the second one is changed by a page
-{ const arq = path.join(dados, 'foto.png'); fs.writeFileSync(arq, escreverPNG(400, 500, () => [250, 250, 250])); for (const n of ['foto', 'mesa']) await fetch(`${url}api/fotos`, { method: 'POST', headers: { 'x-oficina': '1', 'content-type': 'application/octet-stream', 'x-nome-arquivo': `${n}.png` }, body: fs.readFileSync(arq) }); }
-for (let i = 0; i < 200 && [slides, slidesB].some(id => store.carregar(id)?.etapa !== 'aprovacao-pacote'); i++) await new Promise(r => setTimeout(r, 100));
+{ const arq = path.join(dados, 'foto.png'); for (const [i, n] of ['foto', 'mesa'].entries()) { fs.writeFileSync(arq, escreverPNG(400, 500, () => [250, 250, 250 - i])); await fetch(`${url}api/fotos`, { method: 'POST', headers: { 'x-oficina': '1', 'content-type': 'application/octet-stream', 'x-nome-arquivo': `${n}.png` }, body: fs.readFileSync(arq) }); } }
+// A Tweet with everything that asks for something: a pair of images, warnings, a photo of the owner, the task, the story and its pages.
+const tweet = (await chamar('api/carrosseis', { de: 'tema', texto: 'Vender bolo por encomenda', objetivo: 'ensinar', chamada: { para: 'comentar', palavra: 'BOLO', entrega: 'a planilha de pedidos' }, visual: 'tweet' })).id;
+for (let i = 0; i < 200 && [slides, slidesB, tweet].some(id => store.carregar(id)?.etapa !== 'aprovacao-pacote'); i++) await new Promise(r => setTimeout(r, 100));
+{ const cs = app.carrosseis, [a, b, c] = cs.ler(tweet).slides.map(s => s.id); await cs.mudar(tweet, { tipo: 'imagem', slide: a, foto: 'f1' }); await cs.mudar(tweet, { tipo: 'imagem', slide: a, lugar: 1, foto: 'f2' }); await cs.mudar(tweet, { tipo: 'texto', slide: c, campos: { texto: 'x '.repeat(260) } });
+  cs.guardar(tweet, x => { x.slides[1].fotoSua = 'o seu caderno'; x.naoAchei = { [b]: { texto: x.slides[1].campos.texto, frases: ['no balcão'] } }; x.recado = 'A história é parecida com o tema, mas não é igual. Se não servir, use Contar outra história.'; }); }
+const comTarefa = p => trocar(p, `**/api/carrosseis/${tweet}`, j => { j.tarefa = { slide: j.slides[1].id, frase: 'Hoje, anote cada pedido num caderno só.' }; });
 // The profile photo of the Tweets, and the same page as if there were none yet: the window that asks for a carousel asks for it.
 const RETRATO = path.join(dados, 'retrato.png'); fs.writeFileSync(RETRATO, escreverPNG(400, 600, (x, y) => [200, y >> 2, 120])); await fetch(`${url}api/marca/foto`, { method: 'POST', headers: { 'x-oficina': '1', 'content-type': 'application/octet-stream', 'x-nome-arquivo': 'retrato.png' }, body: fs.readFileSync(RETRATO) });
 const DA_MARCA = ['**/api/marca', '**/api/estilos-de-carrossel'], NC = '#pedir-carrossel';
@@ -133,6 +138,13 @@ const LEITURAS = {
     await fecharASala(p); await quieta(p); await clicar(p, '[data-acao-lista="historico"]', '#historico.aberta'); await tela(p, 'Prontos', '#historico'); await clicar(p, `#hist-lista [data-ver="${V.numeros}"]`, '#hist-dados .placar'); await tela(p, 'Prontos: com números', '#historico');
     await clicar(p, '#hist-dados [data-acao="salvar-estilo"]', '#guardar-estilo.aberta'); await tela(p, 'guardar estilo', '#guardar-estilo'); await p.keyboard.press('Escape'); await clicar(p, '#hist-dados [data-acao="editar-de-novo"]', '#outra-versao.aberta'); await tela(p, 'editar de novo', '#outra-versao');
   },
+  async tweet(p) {
+    const P = '#sec-postagem', irPro = async n => { await p.click(`${P} .tira [data-slide] >> nth=${n - 1}`); await p.waitForTimeout(80); }; await comTarefa(p); await sala(p, 'postagem', tweet, 'tweet: duas imagens'); await p.click(`${P} [data-dobra="refazer"] summary`); await p.click(`${P} [data-dobra="veio"] summary`); await p.waitForTimeout(80); await tela(p, 'tweet: tudo aberto', '#sala');
+    await irPro(2); await p.waitForSelector(`${P} .foto-sua`); await clicar(p, `${P} [data-ferramenta="link"]`, `${P} [data-no-slide="link"]`); await p.click(`${P} [data-no-slide] .usar`); await p.waitForSelector(`${P} [data-no-slide] .erro`); await tela(p, 'tweet: foto sua, a tarefa, o aviso e um link recusado', '#sala'); await clicar(p, `${P} [data-ferramenta="buscar"]`, `${P} [data-no-slide="buscar"]`); await tela(p, 'tweet: buscar outra', '#sala'); await irPro(3); await tela(p, 'tweet: não coube', '#sala');
+    await clicar(p, `${P} [data-acao="aprovar"]`, '#conferir.aberta'); await tela(p, 'antes de aprovar', '#conferir'); await p.keyboard.press('Escape'); await p.waitForTimeout(650);
+    for (const a of ['outra-historia', 'trocar-visual']) { await clicar(p, `${P} [data-dobra="refazer"] [data-slide-acao="${a}"]`, '#conferir.aberta'); await tela(p, `confirmar: ${a}`, '#conferir'); await p.keyboard.press('Escape'); await p.waitForTimeout(650); }
+    p.mexer = j => { Object.assign(j.videos.find(v => v.id === tweet), { etapa: 'roteiro', trabalhando: true, outraHistoria: { dica: '' }, andamento: { progresso: null, mensagem: 'Apurando a história' } }); }; await lerDeNovo(p); await p.waitForSelector(`${P} .andando`); await tela(p, 'tweet: contando outra história', '#sala'); p.mexer = () => {};
+  },
   async janelas(p) {
     await clicar(p, '.do-chefe', '#cerebro.aberta'); const blocos = await p.locator('#cerebro-blocos button').count(); for (let i = 0; i < blocos; i++) { await p.click(`#cerebro-blocos [data-bloco="${i}"]`); await tela(p, `chefe: perfil ${i + 1}`, '#cerebro'); }
     await clicar(p, '#cerebro [data-aba="pastas"]', '#pastas-form'); await tela(p, 'chefe: pastas', '#cerebro'); await clicar(p, '#cerebro [data-aba="conexoes"]', '#conexoes'); await tela(p, 'chefe: conexões', '#cerebro'); await p.keyboard.press('Escape'); await quieta(p);
@@ -170,6 +182,12 @@ async function porTeclado(p, nome, abre, raiz, { dentro = null, fechar = 'Escape
   await ate(foco(p, abre), `${nome}: fechar devolve o foco pra quem abriu`);
 }
 const TECLADO = {
+  async tweet(p) {
+    const P = '#sec-postagem'; await comTarefa(p); await abrirNaSala(p, 'postagem', tweet); await p.waitForSelector(`${P} .slide-atual img`); await p.click(`${P} [data-dobra="refazer"] summary`); await p.click(`${P} [data-dobra="veio"] summary`); await p.focus('#sala-fechar'); await volta(p, 'a tela final de um Tweet', '#sala');
+    await porTeclado(p, 'antes de aprovar', `${P} [data-acao="aprovar"]`, '#conferir'); await porTeclado(p, 'contar outra história', `${P} [data-dobra="refazer"] [data-slide-acao="outra-historia"]`, '#conferir'); await porTeclado(p, 'trocar o visual', `${P} [data-dobra="refazer"] [data-slide-acao="trocar-visual"]`, '#conferir', { fechar: '#conferir-nao' });
+    // Each tool opens on its field and, closed, gives the focus back.
+    for (const [qual, campo] of [['link', 'input'], ['buscar', 'textarea']]) { await p.focus(`${P} [data-ferramenta="${qual}"]`); await p.keyboard.press('Enter'); await ate(foco(p, `${P} [data-no-slide="${qual}"] ${campo}`), `${qual}: o foco vai pro campo`); await p.focus(`${P} [data-fechar-ferramenta]`); await p.keyboard.press('Enter'); await ate(foco(p, `${P} [data-ferramenta="${qual}"]`), `${qual}: cancelar devolve o foco`); }
+  },
   async salas(p, modo) {
     const doModo = modo === 'claro' ? V.roteiroB : V.roteiro; // each page changes a video of its own
     for (const s of ['pesquisa', 'roteiro', 'edicao', 'postagem', 'analise']) await porTeclado(p, s, `.badge[data-sala="${s}"] .b-abrir`, '#sala');
@@ -316,7 +334,7 @@ await Promise.all([...Object.entries(LEITURAS).filter(([n]) => quer(n)).flatMap(
 console.log(`${medidos} textos medidos (${sobreFoto} direto sobre imagem, só no tamanho; ${cortados} cortados, só com o fundo dos pais) em ${Math.round((Date.now() - t0) / 1000)} s`);
 // Apart from the others: here some videos change of name.
 // How the focus shows depends on the mode, so what goes around with Tab runs in the two, each at one size. The rest is the same in both.
-const { telaCheia, ...juntas } = TECLADO; await Promise.all(Object.entries(juntas).filter(([n]) => quer(n)).flatMap(([n, fn], i) => (['salas', 'porCima'].includes(n) ? MODOS : MODOS.slice(0, 1)).map((modo, j) => parte(`${n}, ${modo}`, async p => { await tema(p, modo); await fn(p, modo); }, TAMANHOS[(i + j) % 2], { calma: true }))));
+const { telaCheia, ...juntas } = TECLADO; await Promise.all(Object.entries(juntas).filter(([n]) => quer(n)).flatMap(([n, fn], i) => (['salas', 'porCima', 'tweet'].includes(n) ? MODOS : MODOS.slice(0, 1)).map((modo, j) => parte(`${n}, ${modo}`, async p => { await tema(p, modo); await fn(p, modo); }, TAMANHOS[(i + j) % 2], { calma: true }))));
 if (quer('telaCheia')) await parte('telaCheia', telaCheia, TAMANHOS[0], { calma: true });
 console.log(`tudo em ${Math.round((Date.now() - t0) / 1000)} s`);
 await terminar();

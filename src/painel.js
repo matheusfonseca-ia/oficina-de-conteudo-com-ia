@@ -23,6 +23,7 @@ import { atualizarEstilo, fecharEstilo } from './ver-estilo.js';
 import { conferirModal, fecharModal, ligarCaminhos } from './acoes.js';
 import { cuidarDasContas } from './publicar.js';
 import { atualizarCarrossel } from './carrossel.js';
+import { iniciarConferir } from './conferir.js';
 import { iniciarNovoCarrossel, perguntarCarrossel } from './novo-carrossel.js';
 import { iniciarPerfilDoTweet } from './perfil-do-tweet.js';
 import { abrirOnboarding } from './onboarding.js';
@@ -219,7 +220,7 @@ export function iniciarPainel(ESC) {
   iniciarJanela(ESC, { esperando: () => (ESC.ultimoEstado ? itensDaColuna(ESC.ultimoEstado) : []), vistas: porDecidir });
   // Going to a room takes Prontos, the preview and a style out of the way.
   aoMudarSala(sala => { if (sala) { fecharHistorico(); fecharPrevia(); fecharEstilo(); } });
-  iniciarPerfilDoTweet(); iniciarNovoCarrossel(); iniciarFormularios(); const pesquisa = iniciarIdeias({ verVideo }), roteiro = iniciarRoteiro(); iniciarDuvidas(); iniciarTema(ESC); iniciarPrevia(); iniciarHistorico();
+  iniciarPerfilDoTweet(); iniciarNovoCarrossel(); iniciarConferir(); iniciarFormularios(); const pesquisa = iniciarIdeias({ verVideo }), roteiro = iniciarRoteiro(); iniciarDuvidas(); iniciarTema(ESC); iniciarPrevia(); iniciarHistorico();
   const posts = iniciarPosts(), dasSalas = [pesquisa, roteiro, iniciarEdicao(), posts, iniciarAnalise()];
   iniciarColuna(); convite = iniciarConvite(ESC);
   olhandoOPost = posts.vendo;

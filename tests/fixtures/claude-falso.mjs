@@ -71,6 +71,8 @@ if (modo === 'lento') { /* sem resposta */ } else if (cmd) {
     MUDAR: { slides: dele.slice(0, 1).map(x => mexer(x, 'Texto mudado')), arte: [], doEstilo: null }, ENCURTAR: { slides: dele.map(x => mexer(x, 'Curto')) }, CORRIGIR: { slides: dele.map(x => mexer(x, 'Corrigido')) },
     ARTE: { slides: [lista[0]?.tipo === 'tweet' ? { id: lista[0].id, imagens: imagens.slice(0, 1), opcoes: imagens.slice(1) } : { id: lista[0]?.id, opcoes: imagens, ajustes: {} }] }, OLHAR: { problemas: [] }, ESCOLHER: { slides: [] }, CONFERIR: { problemas: [], porque: 'certo', tarefa: 'certo', naoAbriu: [] }, LEGENDAS: { legendas: [] } }[marca];
   const resposta = JSON.parse(process.env.OFC_TEST_CARROSSEL || '{}')[marca] ?? r;
+  // OFC_TEST_ESPERAR: { "APURAR": file, … }: while the file is there, the answer does not come.
+  for (const trava = JSON.parse(process.env.OFC_TEST_ESPERAR || '{}')[marca]; trava && fs.existsSync(trava);) await new Promise(ok => setTimeout(ok, 60));
   // A fact only counts when its page was opened, and the check has to open the pages it was given.
   const paginas = marca === 'APURAR' ? [resposta.fatos, resposta.fatosDeApoio, resposta.orientacao].flatMap(l => l || []).map(f => f.link) : marca === 'CONFERIR' ? [...prompt.split('## As páginas')[1].matchAll(/^- (https?:\/\/\S+)$/gm)].map(m => m[1]) : [];
   paginas.forEach((url, i) => { emit({ type: 'assistant', message: { content: [{ type: 'tool_use', id: `t${i}`, name: 'WebFetch', input: { url } }] } }); emit({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: `t${i}`, content: 'ok' }] } }); });
