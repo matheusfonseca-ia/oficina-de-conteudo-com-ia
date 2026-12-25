@@ -6,7 +6,7 @@ import { TIPOS } from '../lib/carrossel.mjs';
 import { segueNoMesmoPonto } from './cliques.js';
 import { campo, comBarra, decisao, grupo, inteiro, leitor, NO_TITULO, pastas, voltar } from './cartoes.js';
 import { ajustarFoto, campoDoNome, pedirFoto, receberMarca, temFoto, tirarFoto, vezDaMarca } from './perfil-do-tweet.js';
-import { esquecerEnvio, htmlDosPrints, iniciarPrints, juntando, NAO_ENXERGA, NOME as DE_UM_CARROSSEL, primeiroPrint, recusas, situacaoDosPrints } from './prints-de-estilo.js';
+import { esquecerEnvio, htmlDosPrints, iniciarPrints, juntando, NAO_ENXERGA, NOME as DE_UM_CARROSSEL, oComecado, primeiroPrint, recusas, situacaoDosPrints } from './prints-de-estilo.js';
 import { avisar, comeco, esc, esquecer, preencherRascunho, rascunho } from './util.js';
 
 export const PASTA = 'carrossel';
@@ -96,18 +96,18 @@ export function htmlDosEstilosDeCarrossel() {
   if (s.aberta === DE_ONDE) return deOndePartir();
   const e = aberto(); if (e) return juntando(e) ? htmlDosPrints(e, { ...dados, dono: doEstilo(e.id), pasta: PASTA }) : htmlDoEstilo(e);
   s.aberta = PASTA; carregarFontes();
-  const { estilos } = dados, comecado = estilos.every(juntando) && estilos[0], lista = estilos.map(x => ({ id: doEstilo(x.id), nome: juntando(x) ? DE_UM_CARROSSEL : x.nome, sobre: x.padrao && x.versao ? 'Padrão' : '', etapa: situacao(x), espera: ['pra-ver', 'erro'].includes(x.rascunho?.estado), img: x.exemplos ? `<img src="${esc(imagemDo(x, 'capa'))}" alt="">` : primeiroPrint(x) }));
+  const { estilos } = dados, feitos = estilos.some(x => !juntando(x)), comecado = !feitos && oComecado(estilos), lista = estilos.map(x => ({ id: doEstilo(x.id), nome: juntando(x) ? DE_UM_CARROSSEL : x.nome, sobre: x.padrao && x.versao ? 'Padrão' : '', etapa: situacao(x), espera: ['pra-ver', 'erro'].includes(x.rascunho?.estado), img: x.exemplos ? `<img src="${esc(imagemDo(x, 'capa'))}" alt="">` : primeiroPrint(x) }));
   // The first style: creating it is what there is to do here, unless a photo is being described.
   const criar = estilos.length ? '' : `<button${fotoAberta ? '' : ' class="forte"'} data-carrossel="criar">Criar meu estilo</button>`;
   const corpo = `<div class="de-carrossel">${voltar('Estilos de carrossel', 'A cara dos seus carrosséis, feita a partir da sua marca ou de um carrossel que você admira.')}${grupo('Seus estilos', pastas(lista))}${daMarca()}${dasFotos()}
-    <div class="ficha"><h3>${estilos.length ? 'Outro estilo' : 'Agora é com a Edição'}</h3><div class="etapa">Ela desenha oito tipos de slide, testa todos e mostra pra você aprovar.${estilos.length ? ' O que você mudou na marca entra no próximo estilo ou na próxima mudança que você pedir.' : ''}</div>${criar ? '' : '<div class="acoes"><button data-carrossel="criar">Criar outro estilo</button></div>'}</div></div>`;
+    <div class="ficha"><h3>${feitos ? 'Outro estilo' : 'Agora é com a Edição'}</h3><div class="etapa">Ela desenha oito tipos de slide, testa todos e mostra pra você aprovar.${feitos ? ' O que você mudou na marca entra no próximo estilo ou na próxima mudança que você pedir.' : ''}</div>${criar ? '' : `<div class="acoes"><button data-carrossel="criar">${feitos ? 'Criar outro estilo' : 'Criar meu estilo'}</button></div>`}</div></div>`;
   // Only one that was left halfway: what there is to do is to go on with it.
   if (comecado) return comBarra(null, corpo, `<div><span>Você começou um estilo: ${esc(situacao(comecado)).toLowerCase()}.</span><button class="forte" data-pasta="${esc(doEstilo(comecado.id))}">Continuar</button></div>`);
   return criar ? comBarra(null, corpo, `<div><span>Preencha o que tiver da sua marca. O resto a Edição propõe.</span>${criar}</div>`) : corpo;
 }
 // The folder on the first screen of the room.
 export function pastaDosEstilosDeCarrossel() {
-  const l = dados?.estilos || [], padrao = l.find(e => e.padrao && e.exemplos), espera = l.find(e => ['pra-ver', 'erro'].includes(e.rascunho?.estado)), andando = l.find(e => e.rascunho?.estado === 'desenhando'), comecado = l.find(juntando);
+  const l = dados?.estilos || [], padrao = l.find(e => e.padrao && e.exemplos), espera = l.find(e => ['pra-ver', 'erro'].includes(e.rascunho?.estado)), andando = l.find(e => e.rascunho?.estado === 'desenhando'), comecado = oComecado(l);
   return pastas([{ id: PASTA, nome: 'Estilos de carrossel', etapa: espera || andando ? situacao(espera || andando) : padrao ? `Padrão: ${comeco(padrao.nome)}` : comecado ? `Você começou um: ${situacao(comecado).toLowerCase()}` : 'Crie o seu', espera: !!espera, aqui: dosEstilosDeCarrossel(s.aberta), img: padrao ? `<img src="${esc(imagemDo(padrao, 'capa'))}" alt="">` : '' }]);
 }
 // What a style looks like in the window that asks for a carousel: the first slides of the one that new carousels use or, without any, a sketch
@@ -120,7 +120,7 @@ export function miniaturasDoEstilo() {
 // Where the style that waits for the student is (`estado`: 'pra-ver' or 'erro').
 export const estiloQuePede = estado => { const e = (dados?.estilos || []).find(x => x.rascunho?.estado === estado); return e ? doEstilo(e.id) : null; }; // null: not read yet
 // From a carousel that waits: straight to the style that needs the student, or to where one is created.
-export function abrirEstilosDeCarrossel(id = null) { const l = dados?.estilos || [], e = l.find(x => x.id === id) || (id ? null : l.find(x => x.rascunho && !juntando(x)) || l.find(juntando)) || null; s.abrir(e ? doEstilo(e.id) : PASTA); }
+export function abrirEstilosDeCarrossel(id = null) { const l = dados?.estilos || [], e = l.find(x => x.id === id) || (id ? null : l.find(x => x.rascunho && !juntando(x)) || oComecado(l)) || null; s.abrir(e ? doEstilo(e.id) : PASTA); }
 
 async function ler() {
   if (lendo) return;
@@ -163,7 +163,7 @@ const CLIQUES = {
   // Asked for again with nothing sent yet: it goes on in the same one, instead of leaving empty ones behind.
   'de-referencia': b => { let e = dados.estilos.find(x => juntando(x) && !x.prints.length); if (e) return s.abrir(doEstilo(e.id)); fazer(async () => { e = await api.post('/api/estilos-de-carrossel', { de: 'referencia' }); }, b).then(ok => { if (ok) s.abrir(doEstilo(e.id)); }); },
   desenhar: (b, e) => fazer(async () => { await api.post(`${cada(e.id)}/desenhar`); esquecerEnvio(e.id); }, b),
-  'cancelar-prints': (b, e) => { if (confirm(`Jogar fora este estilo que você começou?\n\n${e.prints.length ? 'Os prints que você mandou são apagados daqui. ' : 'Nenhum print foi mandado ainda. '}A sua marca e as suas fotos continuam.`)) fazer(async () => { esquecerEnvio(e.id); await api.post(`${cada(e.id)}/recusar`); }, b); },
+  'cancelar-prints': (b, e) => { if (confirm(`Jogar fora este estilo que você começou?\n\n${e.prints.length ? 'Os prints que você mandou são apagados daqui. ' : 'Nenhum print foi mandado ainda. '}A sua marca e as suas fotos continuam.`)) fazer(async () => { await api.post(`${cada(e.id)}/recusar`); esquecerEnvio(e.id); }, b); },
   aprovar: (b, e) => fazer(async () => { await api.post(`${cada(e.id)}/aprovar`); avisar('Estilo aprovado. Os carrosséis que esperavam por ele já estão andando.'); }, b),
   recusar: (b, e) => { if (confirm(e.versao ? 'Desistir desta mudança?\n\nO estilo aprovado continua como está.' : `Desistir deste estilo?\n\nEle é apagado${e.prints ? ', com os prints que você mandou' : ''}. A sua marca e as suas fotos continuam aqui.`)) fazer(() => api.post(`${cada(e.id)}/recusar`), b); },
   tentar: (b, e) => fazer(() => api.post(`${cada(e.id)}/tentar`), b),
@@ -194,7 +194,7 @@ export function iniciarEstilosDeCarrossel(secao) {
     else if (d.corTexto !== undefined) { if (c.value.trim()) mudarCor(Number(d.corTexto), c.value.trim()); }
     else if (d.fonte !== undefined) salvarMarca({ fonte: d.fonte || null });
   });
-  iniciarPrints({ s, estilo: id => dados?.estilos.find(e => e.id === id), aberto });
+  iniciarPrints({ s, estilo: id => dados?.estilos.find(e => e.id === id), aberto, enxerga: () => dados?.enxerga });
   campoDeArquivo('fonte', { aceita: '.ttf,.otf,.woff2', enviar: ([f]) => fazer(() => api.uploadFonte(f)) });
   campoDeArquivo('logo', { aceita: 'image/*', enviar: ([f]) => fazer(() => api.uploadLogo(f)) });
   campoDeArquivo('fotos', { aceita: 'image/*', varios: true, enviar: mandarFotos });

@@ -241,7 +241,7 @@ export function iniciarPainel(ESC) {
   const noPalco = () => document.body.classList.contains('palco'); // first visit: a dropped file is ignored (and never opened by the browser)
   addEventListener('dragover', e => { if (!arquivos(e)) return; e.preventDefault(); if (noPalco() || document.body.classList.contains('soltando')) return; $('#soltar').textContent = quemRecebe()?.texto || 'Solte o vídeo bruto aqui'; document.body.classList.add('soltando'); });
   addEventListener('dragleave', e => { if (!e.relatedTarget) document.body.classList.remove('soltando'); });
-  addEventListener('drop', async e => { if (!arquivos(e)) return; e.preventDefault(); document.body.classList.remove('soltando'); if (noPalco()) return; const outro = quemRecebe(); if (outro) outro.enviar([...e.dataTransfer.files]); else await enviarArquivos(e.dataTransfer.files); });
+  addEventListener('drop', async e => { if (!arquivos(e)) return; e.preventDefault(); document.body.classList.remove('soltando'); if (noPalco()) return; const soltos = [...e.dataTransfer.files], outro = quemRecebe(), gravacoes = outro ? outro.enviar(soltos) : soltos; if (gravacoes?.length) await enviarArquivos(gravacoes); });
   $('#modal-fechar').addEventListener('click', fecharModal);
   addEventListener('keydown', e => { if (e.key.toLowerCase() === 'l' && !noPalco() && !camadaDeCima() && !e.ctrlKey && !e.metaKey && !e.altKey && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) && !document.activeElement?.isContentEditable) { document.body.classList.toggle('limpo'); ESC.enquadrar(); } });
   // A room on the scene opens its window (the centre is the boss's: src/main.js opens it).

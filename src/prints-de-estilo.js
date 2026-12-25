@@ -6,11 +6,14 @@ import { api } from './api.js';
 import { botaoDeArquivo, campoDeArquivo, receberSoltos } from './arquivo.js';
 import { camadaDeCima } from './camadas.js';
 import { comBarra, leitura, voltar } from './cartoes.js';
-import { comeco, esc, plural, tambemGuarda, urlSegura } from './util.js';
+import { avisar, comeco, esc, plural, tambemGuarda, urlSegura } from './util.js';
 
 export const NAO_ENXERGA = 'O agente que você usa não enxerga imagens.', NOME = 'De um carrossel que admiro';
-const CHEIO = `sem lugar, porque o máximo são ${MAX_PRINTS} prints.`, CAIU = 'Não consegui enviar. Mande de novo.';
+const CHEIO = `sem lugar, porque o máximo são ${MAX_PRINTS} prints.`, CAIU = 'Não consegui enviar. Mande de novo.', E_VIDEO = 'Isso é um vídeo. Aqui entram só os prints; a gravação vai em Mandar gravação.';
+const ehVideo = f => /^video\//.test(f.type) || /\.(mp4|mov|mkv|webm|m4v)$/i.test(f.name);
 export const juntando = e => e?.rascunho?.estado === 'juntando';
+// The one to go on with: of several left halfway, the one with more prints.
+export const oComecado = l => l.filter(juntando).sort((a, b) => b.prints.length - a.prints.length)[0] || null;
 const quantosFaltam = e => Math.max(0, MIN_PRINTS - e.prints.length), falta = n => (n === 1 ? 'falta 1' : `faltam ${n}`);
 export const situacaoDosPrints = e => (!e.prints.length ? 'Faltam os prints' : `${plural(e.prints.length, 'print', 'prints')}${quantosFaltam(e) ? `, ${falta(quantosFaltam(e))}` : ''}`);
 const endereco = (e, p) => `/api/estilos-de-carrossel/${encodeURIComponent(e.id)}/prints/${p.n}?v=${p.em}`;
@@ -26,7 +29,7 @@ export function recusas(lista) {
 // ---- sending ----
 const envios = new Map(); // style → { fila, feitos, total, andando, recusados }: the last sending of each one
 export const esquecerEnvio = id => envios.delete(id); // thrown away, or gone to the Edição: what was still going up stops there
-let meu = null; // { s, estilo(id), aberto() }, from src/estilos-de-carrossel.js
+let meu = null; // { s, estilo(id), aberto(), enxerga() }, from src/estilos-de-carrossel.js
 // One at a time, in the order they were chosen. More of them in the middle go to the end of the line.
 async function mandarPrints(arquivos, id) {
   let envio = envios.get(id); if (!arquivos.length || !juntando(meu.estilo(id))) return;
@@ -34,8 +37,10 @@ async function mandarPrints(arquivos, id) {
   envios.set(id, envio = { fila: [...arquivos], feitos: 0, total: arquivos.length, andando: true, recusados: [] });
   while (envio.fila.length) {
     const arquivo = envio.fila.shift(), recusar = motivo => envio.recusados.push({ nome: arquivo.name, motivo }); meu.s.desenhar();
-    if (meu.estilo(id)?.prints.length >= MAX_PRINTS) recusar(CHEIO);
-    else try { const { prints } = await api.uploadPrint(id, arquivo), e = meu.estilo(id); if (e) e.prints = prints; } catch (e) { recusar(e instanceof TypeError ? CAIU : e.message); } // TypeError: the sending itself fell, in the browser's English
+    if (ehVideo(arquivo)) recusar(E_VIDEO);
+    else if (meu.estilo(id)?.prints.length >= MAX_PRINTS) recusar(CHEIO);
+    else try { const { prints } = await api.uploadPrint(id, arquivo), e = meu.estilo(id); if (!prints) throw new TypeError('no answer'); if (e) e.prints = prints; }
+    catch (e) { recusar(e instanceof TypeError || e.name === 'TimeoutError' ? CAIU : e.message); } // TypeError: the sending itself fell, in the browser's English (or the answer was cut)
     if (envios.get(id) !== envio) return;
     envio.feitos++;
   }
@@ -82,7 +87,12 @@ export function iniciarPrints(ligacao) {
   meu = ligacao;
   campoDeArquivo('prints', { aceita: 'image/*', varios: true, alvo: () => meu.aberto()?.id, sumiu: id => (juntando(meu.estilo(id)) ? null : 'Esse estilo não está mais esperando prints.'), enviar: mandarPrints });
   // Dropped anywhere while this screen is the one in front.
-  receberSoltos(() => { const e = meu.aberto(); return juntando(e) && camadaDeCima()?.id === 'sala' && meu.s.vendo(meu.s.aberta) ? { texto: 'Solte os prints aqui', enviar: l => mandarPrints(l, e.id) } : null; });
+  // On the question of where to start from, and on a style already drawn, prints have nowhere to go yet: one notice says where.
+  receberSoltos(() => {
+    const { s } = meu, e = meu.aberto(); if (!s.aberta?.startsWith('carrossel:') || camadaDeCima()?.id !== 'sala' || !s.vendo(s.aberta)) return null;
+    if (juntando(e)) return { texto: 'Solte os prints aqui', enviar: l => { mandarPrints(l, e.id); } };
+    return { enviar: l => { if (l.some(f => !ehVideo(f))) avisar(meu.enxerga() ? `Escolha “${NOME}” e solte os prints lá.` : NAO_ENXERGA); return l.filter(ehVideo); } };
+  });
   tambemGuarda(() => [...envios.values()].some(x => x.andando)); // a reload would leave behind what is still going up
   lerReferencias(); addEventListener('perfil-salvo', () => lerReferencias().then(meu.s.desenhar));
 }

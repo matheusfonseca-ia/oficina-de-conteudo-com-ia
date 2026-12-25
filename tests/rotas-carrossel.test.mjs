@@ -472,7 +472,7 @@ test('estilo por referência: juntar os prints, ver, tirar um e mandar desenhar 
   const dele = async () => (await ler('/api/estilos-de-carrossel')).estilos.find(e => e.id === novo.corpo.id); assert.deepEqual((await dele()).prints, []);
   const antes = (await estado()).estilosDeCarrossel.rev, um = await post(`${u}/prints`, PRINT(1)); assert.equal(um.status, 200); assert.deepEqual(um.corpo.prints.map(p => p.n), [1]); await post(`${u}/prints`, PRINT(2)); assert.notEqual((await estado()).estilosDeCarrossel.rev, antes);
   const cedo = await post(`${u}/desenhar`); assert.equal(cedo.status, 400); assert.equal(cedo.corpo.erro, QUANTOS);
-  for (const [nome, corpo, frase] of [['HEIC', Buffer.concat([Buffer.alloc(4), Buffer.from('ftypheic'), Buffer.alloc(30)]), /iPhone \(HEIC\)/], ['PDF', Buffer.from('%PDF-1.7 ....................................'), /^Mande a foto em JPG, PNG ou WEBP\.$/], ['16 MB', Buffer.concat([PRINT(9), Buffer.alloc(16 * 1024 * 1024)]), /passa de 15 MB/]]) {
+  for (const [nome, corpo, frase] of [['HEIC', Buffer.concat([Buffer.alloc(4), Buffer.from('ftypheic'), Buffer.alloc(30)]), /^Esse print está no formato do iPhone \(HEIC\)/], ['PDF', Buffer.from('%PDF-1.7 ....................................'), /^Mande o print em JPG, PNG ou WEBP\.$/], ['16 MB', Buffer.concat([PRINT(9), Buffer.alloc(16 * 1024 * 1024)]), /^Esse print passa de 15 MB/]]) {
     const r = await post(`${u}/prints`, new Uint8Array(corpo)); assert.equal(r.status, 400, nome); assert.match(r.corpo.erro, frase, nome);
   }
   assert.equal((await dele()).prints.length, 2); assert.deepEqual(sobras(dados), []);

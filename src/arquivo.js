@@ -26,6 +26,7 @@ addEventListener('click', e => {
 
 // ---- dropping ----
 // A file dropped on the page is a recording, unless the screen in front takes something else: each `fn` answers { texto, enviar(files) }, or null.
+// `enviar` gives back the ones that are still recordings; without `texto`, the page says the usual.
 const recebem = [];
 export const receberSoltos = fn => recebem.push(fn);
 export const quemRecebe = () => { for (const fn of recebem) { const r = fn(); if (r) return r; } return null; };
