@@ -28,7 +28,7 @@ test('a lista é fechada, com o nome e o pra quê que a tela mostra', () => {
     ['pergunta', 'Pergunta do público', 'Pra tirar uma dúvida']]);
   for (const a of Object.values(ANGULOS)) assert.ok(a.como && !/—/.test(a.como));
   assert.equal(nomeDoAngulo('erro'), 'Erro comum');
-  for (const k of [null, undefined, 'outro', 'toString']) assert.equal(nomeDoAngulo(k), 'Roteiro de antes');
+  for (const k of [null, undefined, 'outro', 'toString', ['erro']]) assert.equal(nomeDoAngulo(k), 'Roteiro de antes');
 });
 
 test('a página abre sem node:*', () => {
@@ -42,8 +42,8 @@ test('roteirosDe entende a ficha da 0.9.0', () => {
 });
 
 test('roteirosDe lê a lista nova: chave desconhecida vira null e item sem roteiro sai', () => {
-  assert.deepEqual(roteirosDe({ roteiros: [{ angulo: 'passos', roteiro: R }, { angulo: 'constructor', roteiro: R }, { angulo: 'erro' }, null], roteiro: R }),
-    [{ angulo: 'passos', roteiro: R }, { angulo: null, roteiro: R }]);
+  assert.deepEqual(roteirosDe({ roteiros: [{ angulo: 'passos', roteiro: R }, { angulo: 'constructor', roteiro: R }, { angulo: ['erro'], roteiro: R }, { angulo: 'erro' }, null], roteiro: R }),
+    [{ angulo: 'passos', roteiro: R }, { angulo: null, roteiro: R }, { angulo: null, roteiro: R }]);
 });
 
 test('três ângulos diferentes numa chamada só', async () => {
@@ -58,7 +58,10 @@ test('o pedido leva a ideia, a referência, o perfil e o que cada ângulo faz; a
   const [p] = c.pedidos;
   for (const s of ['sala de ROTEIRO', 'Cobrar sem medo', 'Tom: direto', 'Ref X', 'Bastidor funciona', 'Gancho velho', 'Abre assim', 'gancho de um roteiro só', 'Roteiros pra escrever: 3']) assert.ok(p.includes(s), s);
   for (const [k, a] of Object.entries(ANGULOS)) assert.ok(p.includes(`- ${k}: `) && p.includes(a.como), k);
-  assert.match(p, /"historia" e "bastidor" só entram/); assert.ok(!p.includes('anguloDoAtual')); assert.ok(!p.includes('já tem desta ideia'));
+  
+  // What the owner does for a living is in every profile, so it cannot be what lets a story in.
+  assert.match(p, /^- "historia" só entra quando .*um acontecimento que o dono viveu/m); assert.match(p, /^- "bastidor" .*a rotina de trabalho que o dono descreve/m); assert.doesNotMatch(p, /"historia" e "bastidor"|viveu ou faz/);
+  assert.ok(!p.includes('anguloDoAtual')); assert.ok(!p.includes('já tem desta ideia'));
 });
 
 test('sem abertura nem referência, o pedido não fala delas', async () => {
@@ -104,12 +107,35 @@ test('com ângulos já escolhidos, eles saem da lista e não voltam', async () =
 });
 
 test('anguloDoAtual inválido ou igual a um novo deixa null', async () => {
-  for (const anguloDoAtual of ['historia', 'nada', 'toString', '', null, undefined]) {
+  for (const anguloDoAtual of ['historia', 'nada', 'toString', ['erro'], '', null, undefined]) {
     const r = await claude({ anguloDoAtual, roteiros: [novo('historia'), novo('passos')] }).chamar({ ja: [{ angulo: null, roteiro: R }] });
     assert.deepEqual(chaves(r), [null, 'historia', 'passos'], String(anguloDoAtual));
   }
   const r = await claude({ anguloDoAtual: 'erro', roteiros: [novo('historia')] }).chamar({ ja: [{ angulo: null, roteiro: R }, { angulo: 'erro', roteiro: { ...R, gancho: 'Outro' } }] });
   assert.deepEqual(chaves(r), [null, 'erro', 'historia']);
+});
+
+test('um ângulo que não é texto não entra', async () => {
+  assert.deepEqual(chaves(await claude({ roteiros: [novo(['historia'], 'A'), novo('erro')] }).chamar()), ['erro']);
+});
+
+test('dois sem ângulo: não dá pra saber de qual a resposta fala, e nenhum ganha a chave', async () => {
+  const c = claude({ anguloDoAtual: 'erro', roteiros: [novo('historia')] });
+  assert.deepEqual(chaves(await c.chamar({ ja: [{ angulo: null, roteiro: R }, { angulo: null, roteiro: { ...R, gancho: 'Outro' } }] })), [null, null, 'historia']); assert.ok(!c.pedidos[0].includes('anguloDoAtual'));
+});
+
+test('com três já escritos, não chama ninguém', async () => {
+  const ja = ['historia', 'passos', null].map(angulo => ({ angulo, roteiro: R })), c = claude(TRES); assert.deepEqual(await c.chamar({ ja }), ja); assert.equal(c.pedidos.length, 0);
+});
+
+test('o ajuste que abre como outro roteiro é pedido mais uma vez, e aí fica', async () => {
+  const outros = [{ angulo: 'passos', roteiro: { ...R, gancho: 'Você não cobra?' } }], igual = { ...R, gancho: 'voce NAO cobra' }, bom = { ...R, gancho: 'Outra coisa' };
+  const ajustar = (c, extra) => c.chamar({ outros, ...extra });
+  const montar = (...respostas) => { const pedidos = []; return { pedidos, chamar: extra => escreverRoteiro({ tema: 'x', angulo: 'erro', anterior: R, revisao: 'y', cerebroDir: tmp(), pastaTrabalho: tmp(), config, run: async o => { pedidos.push(o.entrada); return { text: JSON.stringify(respostas[pedidos.length - 1]) }; }, ...extra }) }; };
+  const a = montar(igual, bom); assert.deepEqual(await ajustar(a), bom); assert.match(a.pedidos[1], /não pôde ser usada:.*mesma/);
+  for (const respostas of [[igual, igual], [{}, igual], [igual, {}]]) { const c = montar(...respostas); assert.deepEqual(await ajustar(c), igual); assert.equal(c.pedidos.length, 2); }
+  await assert.rejects(ajustar(montar({}, {})), { message: 'A sala de Roteiro não devolveu o roteiro. Tente de novo.' });
+  const so = montar(igual); assert.deepEqual(await ajustar(so, { outros: [] }), igual); assert.equal(so.pedidos.length, 1);
 });
 
 test('o ajuste de um leva o ângulo, a versão de agora e os outros', async () => {
@@ -136,6 +162,11 @@ test('rodarRoteiro: o ajuste muda só o que foi pedido, na mesma posição', asy
   // The one from before the angles has no key, alone or among others.
   const b = sala(R), so = await b.rodar({ roteiro: { ...R, gancho: 'de antes' }, revisao: 'mais curto' }); assert.deepEqual(so, { roteiros: [{ angulo: null, roteiro: R }], roteiro: R }); assert.equal(b.md(), roteiroEmTexto(R));
   const c = await sala(R).rodar({ roteiros: [roteiros[0], { angulo: null, roteiro: { ...R, gancho: 'x' } }], refazerAngulo: null, revisao: 'y' }); assert.deepEqual(c.roteiros, [roteiros[0], { angulo: null, roteiro: R }]);
+});
+
+test('rodarRoteiro: ajuste num ângulo que não está na ficha é erro, e nenhum outro é reescrito', async () => {
+  const roteiros = ['historia', 'passos'].map(angulo => ({ angulo, roteiro: R }));
+  for (const refazerAngulo of ['erro', null, undefined]) { const a = sala(R); await assert.rejects(a.rodar({ roteiros, refazerAngulo, revisao: 'y' }), /Esse roteiro não existe mais/); assert.equal(a.pedidos.length, 0); }
 });
 
 test('rodarRoteiro: "Ver outros ângulos" completa o que a ficha tem', async () => {

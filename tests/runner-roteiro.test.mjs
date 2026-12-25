@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import { montarPromptRoteiro, lerRespostaRoteiro, rodarRoteiro, roteiroEmTexto, montarPromptEstilo, lerRespostaEstilo } from '../lib/runner-roteiro.mjs';
 
 const FAKE = path.resolve('tests/fixtures/claude-falso.mjs');
@@ -21,6 +22,13 @@ test('prompt without reference or revision has no empty sections', () => {
   assert.doesNotMatch(montarPromptRoteiro({ tema: 't', referencia: { titulo: 'r', url: 'https://x.com/1', porQueFuncionou: '' } }), /Por que funcionou/);
   const p = montarPromptRoteiro({ tema: 'IA', perfil: null, referencia: null, aprendizados: '', revisao: null, anterior: null });
   assert.ok(!p.includes('Referência escolhida')); assert.ok(!p.includes('Versão anterior')); assert.ok(p.includes('tom direto e casual'));
+});
+
+// Hashes taken before the angles existed (a51525a). Changed the request on purpose? Put the new ones here.
+test('without an angle nor other scripts, the request is the one from before the angles, letter by letter', () => {
+  const R = { titulo: 'T', gancho: 'G', desenvolvimento: ['a', 'b'], cta: 'c', duracaoSegundos: 30 }, referencia = { titulo: 'r', url: 'https://x', porQueFuncionou: 'p', gancho: 'g' }, modelos = [{ roteiro: R }];
+  const casos = [{ tema: 'x' }, { tema: 'x', abertura: 'A', perfil: 'P', referencia, oQueFuncionou: 'O', aprendizados: '- z', modelos }, { tema: 'x', revisao: 'curto', anterior: R, perfil: 'P', referencia, modelos }];
+  assert.deepEqual(casos.map(c => createHash('sha1').update(montarPromptRoteiro(c)).digest('hex')), ['fbb1eba0dc687cf7b25582e24cabfda84e0f2091', 'd876e1d23d46cf2669aec64a926ee7077c3aea77', '5909992c82a3d80d5c1ae2c7ed7abaa0f399dddb']);
 });
 
 test('lerRespostaRoteiro cleans the answer; missing hook or body is a pt-BR error', () => {
