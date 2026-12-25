@@ -6,7 +6,7 @@ import { comoEditarDeNovo } from '../lib/ficha.mjs';
 import { ETAPAS, TELAS, preencher, lerRespostas, mostrarProdutos, editorDePastas, lerPastas } from './perfil-form.js';
 import { abrirSala } from './janela.js';
 import { registrarCamada, aoAbrir, aoFechar } from './camadas.js';
-import { cliqueNoFundo } from './cliques.js';
+import { cliqueNoFundo, cliqueSemQuerer } from './cliques.js';
 import { $, comeco, esc, avisar, guardarRascunhos, rascunho } from './util.js';
 
 const abrir = (id, quem) => { $(id).classList.add('aberta'); aoAbrir(id.slice(1), quem); };
@@ -65,6 +65,14 @@ export function iniciarFormularios() {
   });
 
   $('#leitura-fechar').addEventListener('click', () => fechar('#leitura'));
+  $('#leitura-abas').addEventListener('click', e => { const b = e.target.closest('button'); if (b) mostrarLeitura(Number(b.dataset.leitura)); });
+  $('#leitura-acao').addEventListener('click', fazerDaLeitura);
+  // The arrows change the script from anywhere in the window; the focus follows when it is on the names.
+  $('#leitura').addEventListener('keydown', e => {
+    const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (!d || leituras.length < 2 || e.ctrlKey || e.metaKey || e.altKey) return;
+    e.preventDefault(); const nasAbas = $('#leitura-abas').contains(e.target); mostrarLeitura((naTela + d + leituras.length) % leituras.length);
+    if (nasAbas) $('#leitura-abas .ativa').focus();
+  });
   // In the order of the page. The question of the destination waits for an answer: only its buttons close it.
   camada('ideia', 60, () => fechar('#ideia'));
   camada('cerebro', 60, sairDoChefe, '[data-painel]:not([hidden])'); // not on a tab, nor on Cancelar
@@ -163,10 +171,31 @@ export function abrirLeitura(roteiro) { abrirTexto(roteiro?.titulo || 'Roteiro',
 
 // The same reading screen for any text (the weekly summary is smaller, so a long text fits).
 export function abrirTexto(titulo, texto, { compacto = false } = {}) {
+  leituras = []; $('#leitura-abas').hidden = $('#leitura-acao').hidden = true; for (const a of ['role', 'aria-labelledby']) $('#leitura-texto').removeAttribute(a);
   $('#leitura-titulo').textContent = titulo;
   $('#leitura-texto').textContent = texto;
   $('#leitura-texto').classList.toggle('compacto', compacto);
   abrir('#leitura');
+}
+
+// The same screen with several scripts, a tab for each: [{ nome, roteiro, acao }]. `aberta`: the place of the one to begin with. `acao`: { texto, fazer }, a
+// button about that script, which closes the window when it is done.
+let leituras = [], naTela = 0;
+export function abrirLeituras(titulo, lista, aberta = 0) {
+  abrirTexto(comeco(titulo), ''); leituras = lista;
+  $('#leitura-abas').hidden = false; $('#leitura-abas').innerHTML = lista.map((l, i) => `<button type="button" class="aba" role="tab" id="leitura-aba-${i}" data-leitura="${i}" aria-controls="leitura-texto">${esc(l.nome)}</button>`).join('');
+  $('#leitura-texto').setAttribute('role', 'tabpanel'); mostrarLeitura(aberta);
+}
+function mostrarLeitura(n) {
+  naTela = n; const { roteiro, acao } = leituras[n], texto = $('#leitura-texto');
+  for (const [i, b] of [...$('#leitura-abas').children].entries()) { b.classList.toggle('ativa', i === n); b.setAttribute('aria-selected', i === n); b.tabIndex = i === n ? 0 : -1; }
+  texto.setAttribute('aria-labelledby', `leitura-aba-${n}`); texto.textContent = textoDoRoteiro(roteiro); texto.scrollTop = 0;
+  $('#leitura-acao').hidden = !acao; $('#leitura-acao').textContent = acao?.texto ?? '';
+}
+async function fazerDaLeitura(e) {
+  const b = e.currentTarget; if (cliqueSemQuerer(b)) return; // the second click of who opened the window
+  b.disabled = true;
+  try { await leituras[naTela].acao.fazer(); fechar('#leitura'); } catch (err) { avisar(err.message); } finally { b.disabled = false; }
 }
 
 // Resolve com o id do vídeo escolhido, null (vídeo novo) ou undefined (cancelou).

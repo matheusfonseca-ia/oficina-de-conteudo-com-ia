@@ -1,13 +1,14 @@
 // What the buttons of a video do (data-acao, inside something with data-id), in any room and in Prontos, and the window
 // with the engine's panel of choices.
 import { api } from './api.js';
-import { abrirLeitura, nomearEstilo, pedirOutraVersao, rascunhoDaVersao } from './formularios.js';
+import { abrirLeitura, abrirLeituras, nomearEstilo, pedirOutraVersao, rascunhoDaVersao } from './formularios.js';
 import { desfazerCarrossel, guardarDigitado, podeAprovar, porQueTravado, travado } from './carrossel.js';
 import { abrirSala } from './janela.js';
 import { registrarCamada, aoAbrir, aoFechar, cuidarDoFoco, lembrar } from './camadas.js';
 import { cliqueSemQuerer } from './cliques.js';
-import { ehCarrossel } from '../lib/ficha.mjs';
-import { roteirosDe } from '../lib/angulos.mjs';
+import { ehCarrossel, outrosAngulos } from '../lib/ficha.mjs';
+import { nomeDoAngulo, roteiroNaFrase, roteirosDe } from '../lib/angulos.mjs';
+import { irmaoDe, rascunhoDoAngulo } from './angulos.js';
 import { perguntarCarrossel, tempoDoCarrossel } from './novo-carrossel.js';
 import { perfilGuardado } from './perfil-do-tweet.js';
 import { pedidoDePublicacao } from './publicar.js';
@@ -22,19 +23,27 @@ export async function copiarLegenda(btn, opcao) {
   const texto = btn.textContent; btn.textContent = 'Copiada!'; setTimeout(() => { if (btn.isConnected) btn.textContent = texto; }, 1600);
 }
 
-// A bridge, until the room shows the three side by side: it shows the first script, and every button is about that one.
-export const roteiroNaTela = v => (v.etapa === 'aprovacao-roteiro' && roteirosDe(v)[0]) || { angulo: v.angulo ?? null, roteiro: v.roteiro };
-
-const EVENTOS = { postado: 'postado', tentar: 'tentar-de-novo', 'voltar-pra-aprovacao': 'voltar-pra-aprovacao', 'voltar-pra-edicao': 'voltar-pra-edicao' };
+const EVENTOS = { postado: 'postado', tentar: 'tentar-de-novo', 'voltar-pra-aprovacao': 'voltar-pra-aprovacao', 'voltar-pra-edicao': 'voltar-pra-edicao', 'mais-angulos': 'mais-angulos', 'desistir-dos-angulos': 'desistiu-dos-angulos' };
 // Outside the rooms, which hold every second click (criarSecao), only what goes on without asking and has no way back is held (src/cliques.js),
 // and the panel, which stands where a style was used a moment ago.
-const SEM_VOLTA = ['painel', 'aprovar', 'aprovar-estilo', 'publicar', 'postado', 'postar-na-mao', 'tentar-rede', 'pular-postagem', 'pular-pesquisa'];
+const SEM_VOLTA = ['painel', 'aprovar', 'aprovar-estilo', 'publicar', 'postado', 'postar-na-mao', 'tentar-rede', 'pular-postagem', 'pular-pesquisa',
+  'gravar-tambem', 'trocar-angulo', 'mais-angulos', 'desistir-dos-angulos'];
 const semQuerer = b => SEM_VOLTA.includes(b.dataset.acao) && cliqueSemQuerer(b);
 // A finished video, in the same window of a new carousel. What was written for it stays there while the video exists.
 async function carrosselDoVideo(v) {
   let novo; const pedido = await perguntarCarrossel({ chave: `video:${v.id}`, titulo: 'Fazer carrossel', sobre: 'O Roteiro escreve a partir do que você fala no vídeo, a Edição monta e você aprova tudo no fim.', doVideo: v,
     vale: () => window.ESC.ultimoEstado.videos.some(x => x.id === v.id), enviar: async pedido => { novo = await api.post('/api/carrosseis', pedido); } }); if (!pedido) return;
   avisar(`O carrossel do vídeo já está com o Roteiro. ${tempoDoCarrossel(pedido)}`, 'Ver o carrossel', () => ir.video(novo.id)); await window.ESC.lerEstado();
+}
+// "Gravar também": another video with that script, or the one that was already made with it.
+async function gravarTambem(v, angulo) {
+  const antes = window.ESC.ultimoEstado.videos, novo = await api.post(`/api/videos/${encodeURIComponent(v.id)}/gravar-tambem`, { angulo }), jaEra = antes.some(x => x.id === novo.id);
+  avisar(jaEra ? 'Esse roteiro já é outro vídeo.' : `${roteiroNaFrase(angulo).replace('o', 'O')} virou outro vídeo.`, 'Ver o vídeo', () => ir.video(novo.id));
+}
+// The reading window with several scripts of a video, on the one that was asked for. `gravar`: from Prontos, where there is no other place to record one.
+function lerVarios(v, lista, angulo, gravar = false) {
+  const acao = a => { const irmao = gravar && irmaoDe(v, a); return !gravar ? null : irmao ? { texto: 'Ver o vídeo', fazer: () => ir.video(irmao.id) } : { texto: 'Gravar também', fazer: async () => { await gravarTambem(v, a); await window.ESC.lerEstado(); } }; };
+  abrirLeituras(v.tema || 'Roteiros', lista.map(r => ({ nome: nomeDoAngulo(r.angulo), roteiro: r.roteiro, acao: acao(r.angulo) })), Math.max(0, lista.findIndex(r => r.angulo === angulo)));
 }
 const LIMPAM = ['revisar', 'aprovar', 'aprovar-estilo', 'publicar', 'referencia', 'sem-referencia']; // what was being typed there is done
 export async function agir(btn) {
@@ -48,8 +57,11 @@ export async function agir(btn) {
   if (acao === 'estilo-de-carrossel') return ir.estiloDeCarrossel(btn.dataset.estilo || null);
   if (acao === 'fazer-carrossel') return carrosselDoVideo(v);
   if (acao === 'relatorio') return abrirSala('analise', { item: id });
-  const doRoteiro = v?.etapa === 'aprovacao-roteiro' ? { angulo: roteiroNaTela(v).angulo } : {};
-  if (acao === 'ler') return abrirLeitura(roteiroNaTela(v).roteiro);
+  if (acao === 'ver-video') return ir.video(btn.dataset.video);
+  // Which script the button is about: null is the one from before the angles, and the server wants to hear that too.
+  const lista = roteirosDe(v), varios = v?.etapa === 'aprovacao-roteiro' && lista.length > 1, angulo = btn.dataset.angulo === undefined ? lista[0]?.angulo ?? null : btn.dataset.angulo || null, doRoteiro = v?.etapa === 'aprovacao-roteiro' ? { angulo } : {};
+  if (acao === 'ler') return varios ? lerVarios(v, lista, angulo) : btn.dataset.angulo !== undefined ? lerVarios(v, outrosAngulos(v), angulo) : abrirLeitura(v.roteiro || lista[0]?.roteiro);
+  if (acao === 'outros-angulos') return lerVarios(v, outrosAngulos(v), null, true);
   if (btn.dataset.trava !== undefined && travado(v)) return avisar(`${porQueTravado(v)}.`);
   // On the final screen there may be changes made by hand after that; anywhere else (an error halfway) there is nothing more to lose.
   if (acao === 'desfazer-carrossel' && v.etapa === 'aprovacao-pacote' && !confirm('Voltar os slides e as legendas pra como estavam antes da última mudança pedida?\n\nO que você mudou à mão depois dela também se perde.')) return;
@@ -71,9 +83,15 @@ export async function agir(btn) {
       await evento({ tipo: 'recusou-carrossel' }); avisar('Carrossel descartado. Ele está em Cancelados.', 'Desfazer', () => evento({ tipo: 'voltar-pra-edicao' }).then(() => window.ESC.lerEstado()).then(() => ir.video(id)).catch(e => avisar(e.message)));
     }
     else if (acao === 'montar-previa') await api.post(base + '/previa');
-    else if (acao === 'revisar') { const texto = el.querySelector('[data-campo="revisao"]').value.trim(); if (!texto) { el.querySelector('[data-campo="revisao"]').focus(); throw new Error('Escreva o que mudar.'); } await evento({ tipo: 'revisar', texto, ...doRoteiro }); }
+    else if (acao === 'revisar') {
+      const campo = (btn.closest('.mudanca') || el).querySelector('[data-campo="revisao"]'), texto = campo.value.trim(); if (!texto) { campo.focus(); throw new Error('Escreva o que mudar.'); }
+      await evento({ tipo: 'revisar', texto, ...doRoteiro });
+      if (varios) esquecer(rascunhoDoAngulo(id, angulo));
+    }
     else if (acao === 'aprovar') await evento({ tipo: 'aprovou', ...opcao, ...doRoteiro });
     else if (acao === 'aprovar-estilo') { await evento({ tipo: 'aprovou', comoEstilo: true, ...doRoteiro }); avisar('Roteiro aprovado. Ele virou modelo, na sala Roteiro.', 'Ver', () => abrirSala('roteiro', { chave: 'modelos' })); }
+    else if (acao === 'trocar-angulo') { await evento({ tipo: 'trocou-angulo', angulo }); avisar(`Agora este vídeo usa ${roteiroNaFrase(angulo)}.`); }
+    else if (acao === 'gravar-tambem') await gravarTambem(v, angulo);
     else if (acao === 'publicar') await evento({ tipo: 'aprovou', ...opcao, publicar });
     else if (acao === 'cancelar-agendamento') { if (confirm('Cancelar este agendamento?')) await api.post(base + '/cancelar'); }
     else if (acao === 'cancelar-edicao') {
@@ -102,6 +120,7 @@ export async function agir(btn) {
       avisar(pedido.modo === 'ajuste' ? 'A Edição já está mudando. A versão atual continua em Prontos.' : 'Preparando a gravação de novo. Já já dá pra escolher outro formato e estilo.');
     }
     if (LIMPAM.includes(acao)) esquecer('revisao-' + id);
+    if (varios && ['aprovar', 'aprovar-estilo'].includes(acao)) for (const r of lista) esquecer(rascunhoDoAngulo(id, r.angulo)); // one was chosen
     if (acao === 'aprovar' && window.Notification?.permission === 'default') Notification.requestPermission();
     if (acao !== 'copiar') await window.ESC.lerEstado();
   } catch (e) { avisar(e.message); }
