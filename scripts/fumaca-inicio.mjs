@@ -98,7 +98,7 @@ try {
   passo = 'aprovar uma ideia';
   await page.waitForSelector('.ideia [data-ideia="aprovar"]');
   await page.click('[data-ideia="aprovar"]');
-  await ate(page.waitForSelector('#aviso:not([hidden]):has-text("Escolha qual roteiro gravar.") button:text-is("Ver")'), 'Fazer vídeo com o roteiro já escrito: diz o próximo passo, com Ver');
+  await ate(page.waitForSelector('#aviso:not([hidden]):has-text("Veja o roteiro e aprove.") button:text-is("Ver")'), 'Fazer vídeo com um roteiro só já escrito: diz o próximo passo, com Ver');
   await ate(page.waitForSelector('.selo-ideia.ok:text-is("Em produção")'), 'e a ideia fica Em produção, porque ainda não existe vídeo');
   { const b = await ideias(); ok(b.ideias.length === 3 && b.ideias.filter(i => i.status === 'aprovada').length === 1 && await page.locator('#sec-pesquisa .ideia').count() === 3, 'aprovar uma ideia não some com as outras'); }
   passo = 'recusar e recuperar';

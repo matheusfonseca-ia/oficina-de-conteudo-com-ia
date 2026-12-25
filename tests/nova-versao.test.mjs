@@ -100,6 +100,11 @@ test('gravar também numa versão do vídeo acha o que qualquer outra versão j�
   assert.equal(pedir(v2, 'passos'), s); assert.equal(pedir(v3, 'passos'), s, 'a versão da versão também'); const e = pedir(v3, 'erro'); assert.notEqual(e, s); assert.equal(pedir(m.store.carregar(m.id), 'erro'), e, 'e o caminho de volta');
   assert.equal(acharIrmao(m.store.listar(), { ...m.ficha, id: 'outro' }, 'passos'), null, 'outro vídeo, com os mesmos roteiros, não é da família'); assert.equal(acharIrmao(m.store.listar(), m.ficha, 'bastidor'), null);
 });
+test('gravar também com o outro vídeo em Cancelados faz um novo', () => {
+  const m = comAngulos(), pedir = () => gravarTambem({ store: m.store, ficha: m.ficha, angulo: 'passos' }), acha = () => acharIrmao(m.store.listar(), m.ficha, 'passos')?.id ?? null, s = pedir(); assert.equal(acha(), s.id);
+  m.store.salvar(aplicar(s, { tipo: 'cancelou-edicao' })); assert.equal(acha(), null, 'quem está em Cancelados não conta'); const novo = pedir(); assert.notEqual(novo.id, s.id); assert.equal(m.store.listar().length, 3);
+  assert.equal(pedir().id, novo.id, 'e o segundo clique devolve o novo'); m.store.salvar(aplicar(m.store.carregar(s.id), { tipo: 'voltar-pra-edicao' })); assert.ok([s.id, novo.id].includes(pedir().id), 'o de antes voltou: nada novo é feito'); assert.equal(m.store.listar().length, 3);
+});
 test('gravar também: o que é recusado, ou que o disco não aceita, não deixa pasta pra trás', t => {
   const m = comAngulos(), pedir = (angulo, ficha = m.ficha) => gravarTambem({ store: m.store, ficha, angulo }), so = () => assert.equal(fs.readdirSync(m.store.videosDir).length, 1);
   assert.throws(() => pedir(null), /já é o roteiro/); assert.throws(() => pedir('erro'), /não existe mais/); assert.throws(() => pedir(undefined), /não existe mais/); assert.throws(() => pedir('passos', { ...m.ficha, etapa: 'aprovacao-roteiro' }), /Escolha primeiro/); assert.throws(() => pedir('passos', { ...m.ficha, tipo: 'carrossel' }), /só existe num vídeo/); so();

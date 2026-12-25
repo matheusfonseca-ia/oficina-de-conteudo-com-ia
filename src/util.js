@@ -1,7 +1,7 @@
 // Small helpers shared by the page's parts.
 import { algumRascunho, preencherRascunho, rascunho, temRascunho } from './rascunhos.js';
 export { comeco } from '../lib/comeco.mjs';
-export { esquecer, preencherRascunho, rascunho, temRascunho } from './rascunhos.js';
+export { esquecer, foiEscrito, preencherRascunho, rascunho, temRascunho } from './rascunhos.js';
 export const $ = s => document.querySelector(s);
 export const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 // Only http(s) links go into an href (already escaped for the double-quoted attribute).

@@ -7,7 +7,7 @@ import { agir } from './acoes.js';
 import { blocoDeErro, comecarPor, criarSecao, duas, nadaAberto, pastas, voltar, leitor, grupo, leitura, selo, decisao, campo, imagem } from './cartoes.js';
 import { aoAbrirItem } from './janela.js';
 import { linksDosPosts } from './publicar.js';
-import { esc, avisar, plural, rascunho, preencherRascunho, diaTexto } from './util.js';
+import { esc, avisar, esquecer, plural, rascunho, preencherRascunho, diaTexto } from './util.js';
 
 const NUMEROS = [['visualizacoes', 'visualizações'], ['curtidas', 'curtidas'], ['comentarios', 'comentários'], ['compartilhamentos', 'compartilhamentos'], ['salvamentos', 'salvamentos']];
 const MARCOS = { '48h': '48 horas', '7d': '7 dias' };
@@ -103,7 +103,8 @@ export function iniciarAnalise() {
     depois(_, e) { if (!s.vendo(RESUMOS)) return; const w = semanaNaTela(s, e.semanas); lerResumo(s, w); marcarLido(w); },
     clique(d, b) {
     const e = window.ESC.ultimoEstado, v = e.videos.find(x => x.id === s.aberta), doMarco = m => leiturasDe(v).find(l => l.marco === m);
-    if (d.abrirMudanca) { const m = d.abrirMudanca.split('/').at(-1); if (!rascunho('aprendizado-' + d.abrirMudanca)) preencherRascunho('aprendizado-' + d.abrirMudanca, doMarco(m)?.aprendizado || ''); }
+    if (d.abrirMudanca) { const m = d.abrirMudanca.split('/').at(-1); if (!rascunho('aprendizado-' + d.abrirMudanca)) preencherRascunho('aprendizado-' + d.abrirMudanca, doMarco(m)?.aprendizado || '', { daPagina: true }); }
+    else if (d.fecharMudanca) esquecer('aprendizado-' + d.fecharMudanca);
     else if (d.resumo) abrirTexto('Resumo da semana', semMarcacao(lidos.get(d.resumo)), { compacto: true });
     else if (d.conectar) dispatchEvent(new CustomEvent('abrir-chefe', { detail: { aba: 'conexoes', servico: d.conectar } }));
     else if (d.acao) agir(b);
@@ -111,7 +112,7 @@ export function iniciarAnalise() {
       const chave = `${v.id}/${d.marco}`, texto = s.modificando.has(chave) ? rascunho('aprendizado-' + chave) : undefined;
       s.fazer(async () => {
         await api.post(`/api/videos/${encodeURIComponent(v.id)}/evento`, { tipo: 'decidiu-aprendizado', marco: d.marco, decisao: d.aprendizado, ...(texto === undefined ? {} : { texto }) });
-        s.modificando.delete(chave); if (d.aprendizado === 'aprovar') avisar('Anotado. As outras salas já usam no próximo vídeo.');
+        s.modificando.delete(chave); esquecer('aprendizado-' + chave); if (d.aprendizado === 'aprovar') avisar('Anotado. As outras salas já usam no próximo vídeo.');
       }, b);
     }
   } });

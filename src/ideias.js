@@ -222,7 +222,7 @@ export async function atualizarIdeias(estado) {
 }
 
 // What the person does next with an idea that already had its script.
-const PROXIMO_PASSO = { 'aprovacao-roteiro': 'Escolha qual roteiro gravar.', 'aguardando-gravacao': 'Agora é só gravar e mandar o arquivo.' };
+const PROXIMO_PASSO = { 'aprovacao-roteiro': v => (roteirosDe(v).length > 1 ? 'Escolha qual roteiro gravar.' : 'Veja o roteiro e aprove.'), 'aguardando-gravacao': () => 'Agora é só gravar e mandar o arquivo.' };
 const cada = id => `/api/ideias/${encodeURIComponent(id)}`;
 const ACOES = {
   ler: i => lerDaIdeia(i),
@@ -230,7 +230,7 @@ const ACOES = {
   'ver-carrossel': i => irPraVideo(i.destinos.carrossel),
   roteiro: async i => { await api.post(cada(i.id) + '/roteiro'); esperandoRoteiro.set(i.id, 'roteiro'); },
   angulos: async i => { await api.post(cada(i.id) + '/angulos'); esperandoRoteiro.set(i.id, 'angulos'); },
-  aprovar: async i => { const v = await api.post(cada(i.id) + '/aprovar'); avisar(PROXIMO_PASSO[v.etapa] ?? COMECOU_A_ESCREVER, 'Ver', () => irPraVideo(v.id)); },
+  aprovar: async i => { const v = await api.post(cada(i.id) + '/aprovar'); avisar(PROXIMO_PASSO[v.etapa]?.(v) ?? COMECOU_A_ESCREVER, 'Ver', () => irPraVideo(v.id)); },
   carrossel: async i => {
     let v; const pedido = await perguntarCarrossel({ chave: i.id, titulo: 'Fazer carrossel', sobre: i.titulo, objetivo: i.objetivo || 'ensinar', vale: () => { const x = banco?.ideias.find(y => y.id === i.id); return !!x && x.status !== 'recusada' && !x.destinos.carrossel; }, enviar: async pedido => { v = await api.post(cada(i.id) + '/aprovar', { tipo: 'carrossel', ...pedido }); } }); if (!pedido) return;
     avisar(`A ${nomeDa(i)} virou carrossel. ${tempoDoCarrossel(pedido)} As outras continuam aqui.`, 'Ver o carrossel', () => irPraVideo(v.id));
@@ -263,6 +263,7 @@ async function pesquisar(form) {
 // The clicks of the bank, in the two rooms. What is not from here (data-acao) belongs to a video.
 function cliqueNasIdeias(d, b) {
   if (d.acao) return void agir(b);
+  if (d.fecharMudanca) return void esquecer(d.fecharMudanca); // the change of a script (src/angulos.js), whose field is called by its draft: given up, Gravar este does not ask about it
   if (d.editarPastas !== undefined) abrirChefe('pastas').catch(err => avisar(err.message));
   else if (d.pedido) fazer(() => api.post(`/api/pesquisas/${encodeURIComponent(d.id)}/${d.pedido}`), b);
   else if (d.modelo === 'ler') abrirLeitura(banco.modelos.find(m => m.id === d.id)?.roteiro);

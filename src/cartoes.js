@@ -161,7 +161,7 @@ export function criarSecao(secao, { html, clique, tem, colunas = false, depois =
     else if (d.cartao !== undefined) { s.naTela.set(s.aberta, d.cartao); aoTrocar?.(s, d.cartao); s.desenhar(); }
     // Several fields may be open: `data-de` says which one is this button's.
     else if (d.modificar !== undefined) { clique({ abrirMudanca: d.modificar }, b); s.modificando.add(d.modificar); s.desenhar(); (el.querySelector(`.mudanca[data-de="${CSS.escape(d.modificar)}"] [data-rascunho]`) || el.querySelector('.mudanca [data-rascunho]'))?.focus(); }
-    else if (d.desistir !== undefined) { s.modificando.delete(d.desistir); s.desenhar(); if (!b.isConnected) el.querySelector(`[data-modificar="${CSS.escape(d.desistir)}"]`)?.focus({ preventScroll: true }); }
+    else if (d.desistir !== undefined) { clique({ fecharMudanca: d.desistir }, b); s.modificando.delete(d.desistir); s.desenhar(); if (!b.isConnected) el.querySelector(`[data-modificar="${CSS.escape(d.desistir)}"]`)?.focus({ preventScroll: true }); }
     else clique(d, b);
   });
   if (enviar) el.addEventListener('submit', e => { e.preventDefault(); enviar(e.target); });

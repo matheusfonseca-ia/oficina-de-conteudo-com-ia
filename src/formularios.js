@@ -227,7 +227,7 @@ export function escolherDestino(arquivo, esperando) {
       const b = document.createElement('button'); b.type = 'button'; b.innerHTML = sobre ? `<b>${esc(texto)}</b><small>${esc(sobre)}</small>` : esc(texto); b.disabled = espera; if (forte) b.className = 'forte';
       b.addEventListener('click', () => { fechar('#destino'); resolve(valor); }); lista.append(b);
     };
-    for (const v of esperando) opcao(comeco(v.tema || v.id), v.id, v.escrevendo ? { sobre: 'Espere os outros roteiros ficarem prontos', espera: true } : { sobre: v.roteiro ? `Roteiro: ${comeco(v.roteiro.titulo)}` : '', forte: true });
+    for (const v of esperando) opcao(comeco(v.tema || v.id), v.id, v.escrevendo ? { sobre: v.erro ? 'Abra ele na sala Roteiro pra resolver.' : 'Espere os outros roteiros ficarem prontos', espera: true } : { sobre: v.roteiro ? `Roteiro: ${comeco(v.roteiro.titulo)}` : '', forte: true });
     opcao('É um vídeo novo', null);
     opcao('Cancelar', undefined);
     abrir('#destino');

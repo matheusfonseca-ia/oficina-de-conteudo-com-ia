@@ -6,7 +6,7 @@ import { agir } from './acoes.js';
 import { registrarCamada, aoAbrir, aoFechar, cuidarDoFoco } from './camadas.js';
 import { campo, selo } from './cartoes.js';
 import { cliqueSemQuerer, telaQueMuda } from './cliques.js';
-import { $, avisar, comeco, esc, guardarRascunhos, pintar, plural, preencherRascunho, rascunho, regraNaTela, urlSegura } from './util.js';
+import { $, avisar, comeco, esc, esquecer, foiEscrito, guardarRascunhos, pintar, plural, preencherRascunho, rascunho, regraNaTela, temRascunho, urlSegura } from './util.js';
 
 // ---- what a card says, in the gallery and here ----
 export const comoFica = c => [c.formato?.nome || 'Do zero', comeco(c.visual?.nome)].filter(Boolean).join(' + ');
@@ -101,8 +101,12 @@ export function abrirEstilo(cartao, { video = null, deitado = false, quem } = {}
   aberto = { cartao, video, deitado, alvo: null, fila: null, livres: [] }; erro = ''; resultado = null; tocando = null;
   $('#ver-estilo').classList.add('aberta'); desenhar(); $('#ver-estilo-dados').scrollTop = 0; aoAbrir('ver-estilo', quem);
 }
+// The fields of a style, by their drafts. Saved, given up or closed as they were, they are filled again from what is saved.
+const camposDe = c => ['nome-', 'regras-'].map(k => k + c.id.slice(9));
+function largarMudanca(c) { mudando.delete(c.id); camposDe(c).forEach(esquecer); }
 export function fecharEstilo() {
   if (!aberto) return false;
+  if (mudando.has(aberto.cartao.id) && !camposDe(aberto.cartao).some(foiEscrito)) largarMudanca(aberto.cartao);
   aberto = null; tocando = null; resultado = null; $('#ver-estilo').classList.remove('aberta'); $('#ver-estilo-video').querySelector('video')?.pause(); $('#ver-estilo-video').innerHTML = '';
   for (const p of ['#ver-estilo-dados', '#ver-estilo-pe']) pintar($(p), '');
   aoFechar('ver-estilo');
@@ -133,9 +137,9 @@ function clicar(b) {
   else if (faz === 'entendi') fecharEstilo();
   else if (faz === 'esconder') fazer(async () => { await api.post('/api/galeria/esconder', { cartao: c.id }); avisar('Esse estilo não aparece mais aqui. O vídeo continua em Prontos.'); });
   else if (faz === 'guardar') agir(b).then(sala.reler);
-  else if (faz === 'mudar') { const g = sala.guardado(id); preencherRascunho('nome-' + id, g.nome); preencherRascunho('regras-' + id, g.regras || ''); mudando.add(c.id); desenhar(); $('#ver-estilo-dados input').focus(); }
-  else if (faz === 'desistir') { mudando.delete(c.id); desenhar(); $('#ver-estilo-dados [data-ve="mudar"]')?.focus(); }
-  else if (faz === 'salvar') fazer(async () => { await api.post(`${cada}/modificar`, { nome: rascunho('nome-' + id), regras: rascunho('regras-' + id) }); mudando.delete(c.id); return 'fica'; });
+  else if (faz === 'mudar') { const g = sala.guardado(id); for (const [chave, valor] of [['nome-' + id, g.nome], ['regras-' + id, g.regras || '']]) if (!temRascunho(chave)) preencherRascunho(chave, valor, { daPagina: true }); mudando.add(c.id); desenhar(); $('#ver-estilo-dados input').focus(); }
+  else if (faz === 'desistir') { largarMudanca(c); desenhar(); $('#ver-estilo-dados [data-ve="mudar"]')?.focus(); }
+  else if (faz === 'salvar') fazer(async () => { await api.post(`${cada}/modificar`, { nome: rascunho('nome-' + id), regras: rascunho('regras-' + id) }); largarMudanca(c); return 'fica'; });
   else if (faz === 'excluir' && confirm(`Excluir o estilo “${comeco(c.nome)}”?\n\nOs vídeos feitos com ele continuam aqui. O estilo não volta.`)) fazer(() => api.del(cada));
 }
 export function iniciarVerEstilo(daSala) {
