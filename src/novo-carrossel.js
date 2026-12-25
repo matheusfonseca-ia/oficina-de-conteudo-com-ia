@@ -1,12 +1,13 @@
 // The window that asks for a carousel: the look, the theme (or a pasted text), the goal and where the call to action leads. An idea that
-// becomes a carousel opens it without the theme, and the final screen (another goal) without the theme and without the look.
+// becomes a carousel opens it without the theme, a finished video with its name in place of the theme and a field for the part of it, and the final screen (another goal) without the theme and without the look.
 import { CHAMADAS, OBJETIVOS, chamadaPadrao, lerObjetivoEChamada, lerPedidoDeCarrossel, lerVisual } from '../lib/carrossel.mjs';
 import { mudandoSlides } from '../lib/esperando.mjs';
 import { api } from './api.js';
 import { registrarCamada, aoAbrir, aoFechar } from './camadas.js';
+import { imagem, NO_TITULO } from './cartoes.js';
 import { miniaturasDoEstilo } from './estilos-de-carrossel.js';
 import { aMarca, aoMudarPerfil, arrobaNoTweet, enviandoFoto, lerPerfil, nomeNoTweet, pedirFoto, perfilGuardado, pintarRetratos, receberMarca, recomecarFoto, retrato, temFoto, vezDaMarca } from './perfil-do-tweet.js';
-import { $, esc, pintar, tambemGuarda } from './util.js';
+import { $, comeco, esc, pintar, tambemGuarda } from './util.js';
 
 const EXPLICA = { ensinar: 'Uma ideia por slide, do começo ao fim.', vender: 'Mostra o problema e leva pra sua oferta.', contato: 'Faz a pessoa te procurar.' };
 // Who answers these calls receives something, so the window asks what it is. The others only show the field when there is already a text in it.
@@ -31,30 +32,31 @@ export function iniciarNovoCarrossel() {
   $('#nc-objetivos').innerHTML = Object.entries(OBJETIVOS).map(([k, nome]) => `<label class="opcao"><input type="radio" name="nc-objetivo" value="${k}" data-objetivo="${k}"><span><b>${esc(nome)}</b><small>${esc(EXPLICA[k])}</small></span></label>`).join('');
   $('#nc-chamadas').innerHTML = Object.entries(CHAMADAS).map(([k, nome]) => `<label><input type="radio" name="nc-chamada" value="${k}" data-chamada="${k}">${esc(nome)}</label>`).join('');
   registrarCamada({ id: 'pedir-carrossel', ordem: 65, el: () => $('#pedir-carrossel'), aberta: () => $('#pedir-carrossel').classList.contains('aberta'), fechar: () => desistir?.() });
-  aoMudarPerfil(() => atualizar?.()); tambemGuarda(() => [...guardados.values()].some(g => (g.palavra || g.entrega?.trim()) && g.vale()));
+  aoMudarPerfil(() => atualizar?.()); tambemGuarda(() => [...guardados.values()].some(g => (g.palavra || g.entrega?.trim() || g.assunto?.trim()) && g.vale()));
 }
 const doTema = () => $(marcado('nc-de') === 'texto' ? '#nc-texto' : '#nc-tema');
 // Where the message sends the eyes: the first field that the message is about.
 const focar = comTexto => (comTexto && !doTema().value.trim() ? doTema() : $('#nc-da-palavra').hidden ? $('#nc-criar') : $('#nc-palavra')).focus();
 
-// → { de, texto, objetivo, chamada, visual } (without `comTexto`, not the first two; without `comVisual`, not the last), or null when the student gives up.
+// → { de, texto, objetivo, chamada, visual } (with `doVideo`, a finished video: { de, videoId, assunto, ... }; without the two, only the rest; without `comVisual`, not the last), or null when the student gives up.
 // `chave`: which window this is, so that what was written in it is there when it opens again.
 // `vale()`: whose window this is still can become a carousel, or change.
 // `enviar(pedido)`: the window only closes after it works, so nothing that was typed is lost when the sending fails.
-export function perguntarCarrossel({ chave = 'novo', titulo = 'Novo carrossel', sobre = '', objetivo = 'ensinar', chamada = null, comTexto = false, comVisual = true, botao = 'Criar carrossel', vale = () => comVisual || naAprovacao(chave), enviar = null } = {}) {
+export function perguntarCarrossel({ chave = 'novo', titulo = 'Novo carrossel', sobre = '', objetivo = 'ensinar', chamada = null, comTexto = false, doVideo = null, comVisual = true, botao = 'Criar carrossel', vale = () => comVisual || naAprovacao(chave), enviar = null } = {}) {
   return new Promise(resolve => {
-    const el = $('#pedir-carrossel'), criar = $('#nc-criar'), daPalavra = $('#nc-palavra'), daEntrega = $('#nc-entrega'), antes = guardados.get(chave), doObjetivo = OBJETIVOS[objetivo] ? objetivo : 'ensinar', daChamada = chamada?.para || chamadaPadrao(doObjetivo); // the last two: what it opens with
+    const el = $('#pedir-carrossel'), criar = $('#nc-criar'), daPalavra = $('#nc-palavra'), daEntrega = $('#nc-entrega'), daParte = $('#nc-assunto'), antes = guardados.get(chave), doObjetivo = OBJETIVOS[objetivo] ? objetivo : 'ensinar', daChamada = chamada?.para || chamadaPadrao(doObjetivo); // the last two: what it opens with
     let escolheu = antes?.escolheu ?? !!chamada, visual = antes?.visual || null, enviando = false, quisCriar = false;
     $('#nc-titulo').textContent = titulo; $('#nc-sobre').textContent = sobre; $('#nc-sobre').hidden = !sobre; criar.textContent = botao; erro(''); recomecarFoto();
     if (!marcado('nc-de')) marcar('nc-de', 'tema');
     marcar('nc-objetivo', antes?.objetivo || doObjetivo); marcar('nc-chamada', antes?.para || daChamada);
     // `defaultValue`: what was not typed now does not hold a reload of the page (temTextoDigitado).
-    daPalavra.defaultValue = chamada?.palavra || palavra; daPalavra.value = antes?.palavra || daPalavra.defaultValue; daEntrega.defaultValue = chamada?.entrega || ''; daEntrega.value = antes?.entrega ?? daEntrega.defaultValue;
+    daPalavra.defaultValue = chamada?.palavra || palavra; daPalavra.value = antes?.palavra || daPalavra.defaultValue; daEntrega.defaultValue = chamada?.entrega || ''; daEntrega.value = antes?.entrega ?? daEntrega.defaultValue; daParte.value = antes?.assunto || '';
+    $('#nc-do-video').hidden = !doVideo; if (doVideo) $('#nc-video').innerHTML = `<span class="mini">${imagem(doVideo)}</span><b>${esc(comeco(doVideo.tema || doVideo.id, NO_TITULO))}</b>`;
     // Written down at every change: whatever closes the window, it is all there. Only what differs from what it opened with: who just looked
     // keeps nothing, and sees what is true when it opens again. What was typed also holds a reload.
     const lembrar = () => {
       const [para, qual, palavraDela, entrega] = [marcado('nc-chamada'), marcado('nc-objetivo'), daPalavra.value, daEntrega.value];
-      const difere = { ...(qual !== doObjetivo && { objetivo: qual }), ...(para !== daChamada && { para }), ...(palavraDela.trim() && palavraDela !== daPalavra.defaultValue && { palavra: palavraDela }), ...(entrega !== daEntrega.defaultValue && { entrega }), ...(visual && { visual }), ...(escolheu !== !!chamada && { escolheu }) };
+      const difere = { ...(qual !== doObjetivo && { objetivo: qual }), ...(para !== daChamada && { para }), ...(palavraDela.trim() && palavraDela !== daPalavra.defaultValue && { palavra: palavraDela }), ...(entrega !== daEntrega.defaultValue && { entrega }), ...(doVideo && daParte.value && { assunto: daParte.value }), ...(visual && { visual }), ...(escolheu !== !!chamada && { escolheu }) };
       if (Object.keys(difere).length) guardados.set(chave, { ...difere, vale }); else guardados.delete(chave);
     };
     // Which fields the call asks for. Only when the call changes: a field does not go away while it is being used.
@@ -74,7 +76,7 @@ export function perguntarCarrossel({ chave = 'novo', titulo = 'Novo carrossel', 
     async function mandar() {
       if (enviando) return;
       const corpo = { objetivo: marcado('nc-objetivo'), chamada: { para: marcado('nc-chamada'), palavra: daPalavra.value, entrega: $('#nc-da-entrega').hidden ? '' : daEntrega.value } }, comO = comVisual ? { visual: lerVisual(marcado('nc-visual')) } : {};
-      let pedido; try { pedido = comTexto ? lerPedidoDeCarrossel({ ...corpo, ...comO, de: marcado('nc-de'), texto: doTema().value }) : { ...lerObjetivoEChamada(corpo), ...comO }; } catch (err) { erro(err.message); return focar(comTexto); }
+      let pedido; try { pedido = comTexto ? lerPedidoDeCarrossel({ ...corpo, ...comO, de: marcado('nc-de'), texto: doTema().value }) : doVideo ? lerPedidoDeCarrossel({ ...corpo, ...comO, de: 'video', videoId: doVideo.id, assunto: daParte.value }) : { ...lerObjetivoEChamada(corpo), ...comO }; } catch (err) { erro(err.message); return focar(comTexto); }
       if (faltaAFoto()) { quisCriar = true; erro('Mande a sua foto de perfil ou clique em Seguir sem foto.'); return $('#nc-foto [data-arquivo]').focus(); }
       enviando = criar.disabled = true; erro('');
       // The carousel keeps a copy of the photo: the one on the screen, with this crop, has to be there before it.
@@ -99,7 +101,7 @@ export function perguntarCarrossel({ chave = 'novo', titulo = 'Novo carrossel', 
       mostrar(); if (['nc-chamada', 'nc-objetivo'].includes(e.target.name)) { mostrarChamada(); if (e.target.name === 'nc-chamada') $('#nc-convite').scrollIntoView({ block: 'nearest' }); } lembrar(); // the fields that a call asks for may show up under the buttons
     };
     el.onsubmit = e => { e.preventDefault(); mandar(); };
-    mostrarChamada(); mostrar(); el.classList.add('aberta'); aoAbrir('pedir-carrossel'); (comTexto ? doTema() : criar).focus(); pintarRetratos(el);
+    mostrarChamada(); mostrar(); el.classList.add('aberta'); aoAbrir('pedir-carrossel'); (comTexto ? doTema() : doVideo ? daParte : criar).focus(); pintarRetratos(el);
     const vez = vezDaMarca(); api.get('/api/marca').then(m => { if (m.palavra && !daPalavra.value) daPalavra.value = daPalavra.defaultValue = palavra = m.palavra; /* `defaultValue` alone does not show in a field that was already written by the page */ receberMarca(m, vez); }).catch(() => {}); if (comVisual) lerPerfil(); // both are read already: only what changed since
   });
 }

@@ -223,7 +223,7 @@ export function iniciarPainel(ESC) {
   const posts = iniciarPosts(), dasSalas = [pesquisa, roteiro, iniciarEdicao(), posts, iniciarAnalise()];
   iniciarColuna(); convite = iniciarConvite(ESC);
   olhandoOPost = posts.vendo;
-  ligarCaminhos({ estiloDeCarrossel: abrirEstilosDeCarrossel, historico: abrirHistorico, previa: abrirPrevia, estilo: irProEstilo });
+  ligarCaminhos({ estiloDeCarrossel: abrirEstilosDeCarrossel, historico: abrirHistorico, video: verVideo, previa: abrirPrevia, estilo: irProEstilo });
   $('#novidade').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
     // The keyboard goes on from what stays there. After "Entendi", from the column itself: no key acts on it, so the same one again opens nothing.

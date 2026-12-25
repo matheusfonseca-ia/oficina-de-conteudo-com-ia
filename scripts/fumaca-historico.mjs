@@ -1,9 +1,11 @@
 // Smoke test of what comes after a video is ready: the history (preview, caption), the saved editing styles (from a video of
-// the student and from a link) and "Editar de novo". Fake Claude and fake yt-dlp, temp data folder, real Chrome/Edge.
+// the student and from a link), "Editar de novo" and the video that becomes a carousel. `--capturas=pasta` leaves the pictures of this last one
+// there, in the two modes. Fake Claude, renderer and yt-dlp, temp data folder, real Chrome/Edge.
 import fs from 'node:fs';
 import path from 'node:path';
-import { abrir, captura, clicarNoEstilo, fecharASala, pastaTemporaria, videoDeTeste } from './comum.mjs';
-import { criarFicha } from '../lib/ficha.mjs';
+import { abrir, captura, capturas, clicarNoEstilo, fecharASala, pastaTemporaria, videoDeTeste } from './comum.mjs';
+import { criarCarrossel, criarFicha } from '../lib/ficha.mjs';
+import { renderFalso } from '../tests/fixtures/carrossel.mjs';
 
 const dados = pastaTemporaria('historico');
 process.env.OFC_TEST_MP4 = videoDeTeste(path.join(dados, 'teste.mp4'), 'testsrc2');
@@ -102,5 +104,42 @@ try {
   await page.click('#sec-edicao [data-pasta="estilos"]'); await clicarNoEstilo(page, '#sec-edicao .estilo:has-text("Cortes secos")');
   page.once('dialog', d => d.accept()); await page.click('#ver-estilo [data-ve="excluir"]');
   await ate(page.waitForSelector('#ver-estilo-pe .erro:has-text("está sendo editado com esse estilo")'), 'não deixa excluir um estilo que está em uso');
+  // ---- a video that becomes a carousel ----
+  passo = 'fazer carrossel de um vídeo';
+  app.carrosseis.renderizar = renderFalso(); await page.keyboard.press('Escape'); await fecharASala(page);
+  const J = '#pedir-carrossel', H = '#hist-dados', fotografar = capturas(page, 'fumaca-historico'), captar = async nome => { await page.evaluate(() => { document.querySelector('#aviso').hidden = true; }); await fotografar(nome); }, fechada = () => page.waitForSelector(J, { state: 'hidden' }), falas = { 'Vídeo falado': 'Eu perdia a segunda inteira arrumando a agenda. Aí comecei a separar vinte minutos no domingo.', 'Outro falado': 'Cobrar bem começa por dizer o preço primeiro.' };
+  const guardar = (tema, etapa, mais = {}) => { // one more in Prontos, `dias` after the others
+    const id = tema.normalize('NFD').replace(/[^a-zA-Z0-9]+/g, '-').toLowerCase(), edit = path.join(store.pasta(id), 'edit'); fs.mkdirSync(edit, { recursive: true });
+    if (!mais.tipo) fs.copyFileSync(process.env.OFC_TEST_MP4, path.join(edit, 'final.mp4')); if (falas[tema]) fs.writeFileSync(path.join(edit, 'transcricao.md'), falas[tema]);
+    store.salvar({ ...(mais.tipo ? criarCarrossel({ id, tema }) : criarFicha({ id, porta: 'bruto', tema, bruto: 'bruto.mp4' })), etapa, ...mais }); return id;
+  };
+  const falado = guardar('Vídeo falado', 'concluido'), outro = guardar('Outro falado', 'concluido'), mudo = guardar('Vídeo mudo', 'concluido'), saindo = guardar('Vídeo saindo', 'exportando'), slides = guardar('Carrossel pronto', 'concluido', { tipo: 'carrossel' });
+  await page.waitForFunction(id => window.ESC.ultimoEstado.videos.some(v => v.id === id), slides); await page.click('[data-acao-lista="historico"]');
+  const ver = async id => { await page.click(`#hist-lista [data-ver="${id}"]`); await page.waitForSelector(`${H} [data-id="${id}"]`, { state: 'attached' }); }, botao = `${H} button:text-is("Fazer carrossel")`;
+  const abrirDo = async id => { await ver(id); await page.click(botao); await page.waitForSelector(`${J}.aberta`); };
+  await ver(mudo); ok(await page.isDisabled(botao) && (await page.innerText(H)).includes('Não achei a fala deste vídeo.'), 'vídeo sem fala guardada: "Fazer carrossel" fica desligado, com o motivo'); await captar('prontos-botao-desligado');
+  await ver(saindo); ok(await page.isDisabled(botao) && (await page.innerText(H)).includes('Espere a exportação deste vídeo terminar.'), 'exportando: desligado, e diz pra esperar'); store.salvar({ ...store.carregar(saindo), etapa: 'concluido' }); // before anything wakes the room up
+  await ver(slides); ok(!(await page.locator(botao).count()), 'um carrossel em Prontos não tem o botão');
+  await ver(falado); ok(await page.isEnabled(botao) && !/Não achei a fala|Espere a exportação/.test(await page.innerText(H)), 'vídeo com fala: ligado, sem recado'); await captar('prontos-botao-ligado');
+  await page.focus(botao); await page.keyboard.press('Enter'); await page.waitForSelector(`${J}.aberta`);
+  ok((await page.innerText(`${J} #nc-do-video`)).includes('Vídeo falado') && !(await visivel('#nc-tema')) && !(await visivel('#nc-texto')), 'a janela mostra o nome do vídeo no lugar do tema, e ele não é um campo');
+  ok(/Qual parte ou assunto do vídeo\?/.test(await page.innerText(`${J} #nc-do-video`)) && /Opcional/.test(await page.innerText(`${J} #nc-do-video`)) && /vazio.*o Roteiro escolhe a ideia mais forte/i.test(await page.innerText('#nc-sem-assunto')), 'pergunta a parte do vídeo, diz que é opcional e o que acontece sem ela');
+  ok(await visivel('#nc-visuais') && await visivel('#nc-objetivos') && await visivel('#nc-chamadas'), 'e tem o visual, o objetivo e a chamada'); await captar('janela-do-video');
+  // What was written for one video stays with it.
+  await page.fill('#nc-assunto', 'só a parte do domingo'); await page.click('[data-chamada="direct"]'); await page.fill('#nc-entrega', 'a agenda pronta'); await page.keyboard.press('Escape'); await fechada(); ok(await visivel('#historico'), 'Esc fecha só a janela: Prontos continua'); await ate(page.waitForFunction(() => document.activeElement?.textContent === 'Fazer carrossel', null, { timeout: 4000 }), 'e o foco volta pro botão');
+  await abrirDo(outro); ok(await page.inputValue('#nc-assunto') === '' && await page.inputValue('#nc-entrega') === '' && !(await page.isChecked('[data-chamada="direct"]')) && (await page.innerText('#nc-do-video')).includes('Outro falado'), 'o que foi digitado pra um vídeo não aparece em outro'); await page.keyboard.press('Escape'); await fechada();
+  await page.keyboard.press('Escape'); await page.click('#novo-carrossel'); await page.waitForSelector(`${J}.aberta`); ok(await visivel('#nc-tema') && !(await visivel('#nc-do-video')) && await page.inputValue('#nc-tema') === '', 'nem no carrossel novo, que continua com o tema'); await page.keyboard.press('Escape'); await fechada();
+  { let versao = null; const rota = async x => { try { const j = await (await x.fetch()).json(); await x.fulfill({ json: { ...j, versao: versao || j.versao } }); } catch { await x.abort().catch(() => {}); } }; await page.route('**/api/estado', rota); await page.waitForTimeout(1700); await page.evaluate(() => { window.__minha = true; }); versao = 'outra';
+    await ate(page.waitForSelector('#aviso:has-text("A Oficina foi atualizada")', { timeout: 6000 }), 'a Oficina atualizada com a página aberta: a parte do vídeo escrita numa janela fechada segura a recarga'); ok(await page.evaluate(() => window.__minha === true), 'e a página continua'); versao = null; await page.unroute('**/api/estado', rota); }
+  await page.click('[data-acao-lista="historico"]'); await abrirDo(falado); ok(await page.inputValue('#nc-assunto') === 'só a parte do domingo' && await page.inputValue('#nc-entrega') === 'a agenda pronta' && await page.isChecked('[data-chamada="direct"]'), 'de volta ao primeiro, está tudo lá');
+  await page.click(`${J} label:has([data-visual="tweet"])`); await page.click(`${J} [data-sem-foto]`);
+  await page.route('**/api/carrosseis', x => x.fulfill({ status: 409, json: { erro: 'Espere a exportação deste vídeo terminar.' } })); await page.click('#nc-criar'); await ate(page.waitForSelector('#nc-erro:has-text("Espere a exportação")'), 'recusou: o motivo aparece na janela'); ok(await page.inputValue('#nc-assunto') === 'só a parte do domingo', 'e o que foi escrito fica'); await page.unroute('**/api/carrosseis');
+  await page.click('#nc-criar'); await fechada(); await page.click('#aviso button:text-is("Ver o carrossel")'); await ate(page.waitForSelector('#sala.aberta', { state: 'visible' }), 'criado, o aviso leva até o carrossel'); ok(!(await visivel('#historico')), 'e Prontos sai da frente'); await fecharASala(page); await page.click('[data-acao-lista="historico"]');
+  const feitos = () => page.evaluate(id => window.ESC.ultimoEstado.videos.filter(v => v.videoId === id).map(v => v.id), falado); await page.waitForFunction(id => window.ESC.ultimoEstado.videos.some(v => v.videoId === id), falado); const [um] = await feitos(), c = app.carrosseis.ler(um);
+  ok(c.assunto === 'só a parte do domingo' && c.visual === 'tweet' && c.chamada.para === 'direct' && c.chamada.entrega === 'a agenda pronta', 'o carrossel nasce com a parte do vídeo, o visual e a chamada'); ok(/arrumando a agenda/.test(fs.readFileSync(path.join(store.pasta(um), 'carrossel', 'origem.txt'), 'utf8')), 'e com a fala dele');
+  await abrirDo(falado); ok(await page.inputValue('#nc-assunto') === '', 'criado, a janela do vídeo volta vazia'); await page.click('#nc-criar'); await fechada(); await page.waitForFunction(id => window.ESC.ultimoEstado.videos.filter(v => v.videoId === id).length === 2, falado); ok(true, 'o mesmo vídeo vira dois carrosséis, o segundo sem dizer a parte');
+  await page.waitForFunction(id => { const l = window.ESC.ultimoEstado.videos.filter(v => v.videoId === id); return l.length === 2 && l.every(v => v.etapa === 'aprovacao-pacote'); }, falado, { timeout: 60_000 }); ok(true, 'e os dois chegam na aprovação');
+  // ---- a low window and a narrow one ----
+  for (const [w, h, nome] of [[1440, 900, ''], [1366, 650, 'baixa'], [390, 780, 'estreita']]) { await page.setViewportSize({ width: w, height: h }); await abrirDo(falado); const r = await page.evaluate(() => { const c = document.querySelector('#pedir-carrossel .caixa'), pe = c.querySelector(':scope > .acoes').getBoundingClientRect(), a = document.querySelector('#nc-assunto').getBoundingClientRect(); return { cabe: c.scrollWidth <= c.clientWidth, campo: a.bottom <= pe.top + 1, botao: pe.bottom <= innerHeight }; }); ok(r.cabe && r.botao && (w < 500 || r.campo), `${w}x${h}: nada passa da largura, e o campo do vídeo e o botão estão à vista (${JSON.stringify(r)})`); if (nome) await captar(`janela-do-video-${nome}`); else { await page.click('[data-chamada="comentar"]'); await page.locator(`${J} .caixa`).evaluate(c => { c.scrollTop = 0; }); const s = await page.evaluate(() => Math.round(document.querySelector('#pedir-carrossel .caixa > .acoes').getBoundingClientRect().top - document.querySelector('#nc-entrega').getBoundingClientRect().bottom)); ok(s >= 0, `${w}x${h}: “O que a pessoa recebe?” aparece inteiro, sem rolar (${s})`); } await page.keyboard.press('Escape'); await fechada(); }
 } catch (e) { ok(false, `parou em "${passo}": ${String(e.message).split(/\r?\n/)[0]}`); await page.screenshot({ path: captura('fumaca-historico-erro') }).catch(() => {}); }
 await terminar();

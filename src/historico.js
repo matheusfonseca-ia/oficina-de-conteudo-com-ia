@@ -1,7 +1,7 @@
 // The history: every video that was exported and every approved carousel, with a player (or the slides), the caption to copy, the links and the numbers. The player
 // lives apart from the rest, so a new reading of the state never stops what is playing.
 import { escolhidaDaPostagem, legendaInteira, opcoesDaPostagem } from '../lib/postagem.mjs';
-import { SEQUENCIA, SEQUENCIA_CARROSSEL, ehCarrossel } from '../lib/ficha.mjs';
+import { SEQUENCIA_CARROSSEL, ehCarrossel, porQueNaoVira, videoPronto } from '../lib/ficha.mjs';
 import { api } from './api.js';
 import { agir } from './acoes.js';
 import { registrarCamada, aoAbrir, aoFechar, cuidarDoFoco } from './camadas.js';
@@ -10,9 +10,9 @@ import { linksDosPosts, quandoSai } from './publicar.js';
 import { numerosHtml } from './analise.js';
 import { $, comeco, esc, pintar, diaTexto, plural } from './util.js';
 
-const EXPORTADO = SEQUENCIA.indexOf('exportando'), APROVADO = SEQUENCIA_CARROSSEL.indexOf('aprovacao-pacote');
+const APROVADO = SEQUENCIA_CARROSSEL.indexOf('aprovacao-pacote');
 // A carousel is only ready after its single approval: until then the slides can still change.
-const jaExportado = v => (ehCarrossel(v) ? SEQUENCIA_CARROSSEL.indexOf(v.etapa) > APROVADO : !!v.exportadoEm || SEQUENCIA.indexOf(v.etapa) > EXPORTADO);
+const jaExportado = v => (ehCarrossel(v) ? SEQUENCIA_CARROSSEL.indexOf(v.etapa) > APROVADO : videoPronto(v, v.exportadoEm));
 const quando = v => v.exportadoEm || v.atualizadaEm;
 export const prontos = estado => estado.videos.filter(v => jaExportado(v)).sort((a, b) => quando(b) - quando(a));
 
@@ -28,13 +28,18 @@ let aberto = null, tocando = null; // the video on screen; "<id>-<when it was ex
 function lista(videos) {
   return videos.map(v => `<button class="item${v.id === aberto ? ' aqui' : ''}" data-ver="${esc(v.id)}" data-foco="ver-${esc(v.id)}"${v.id === aberto ? ' aria-current="true"' : ''}><span class="mini">${imagem(v)}</span><span><b>${esc(comeco(v.tema || v.id))}</b><small>${ehCarrossel(v) ? 'Carrossel' : 'Vídeo'} · ${esc(diaTexto(quando(v)))}</small><small>${esc(situacao(v))}</small></span></button>`).join('');
 }
+// The same video can become more than one. When it cannot, the button says why, right next to it.
+function fazerCarrossel(v) {
+  const motivo = v.podeVirarCarrossel ? '' : porQueNaoVira(v, v.exportadoEm) || 'Não achei a fala deste vídeo.';
+  return `<div class="acoes sem-carrossel"><button data-acao="fazer-carrossel"${motivo ? ' disabled aria-describedby="hist-sem-carrossel"' : ''}>Fazer carrossel</button>${motivo ? `<span class="etapa" id="hist-sem-carrossel">${motivo}</span>` : ''}</div>`;
+}
 function dados(v) {
   const o = opcoesDaPostagem(v.postagem)[escolhidaDaPostagem(v.postagem)], leituras = v.analise?.leituras?.length;
   const legenda = o ? `<div class="grupo">Legenda<button class="forte" data-acao="copiar">Copiar legenda</button></div><div class="legenda inteira">${esc(legendaInteira(o))}</div>`
     : `<div class="grupo">Legenda</div><div class="etapa">${v.etapa === 'postagem' ? 'A Postagem está escrevendo. Ela aparece aqui.' : `Este ${ehCarrossel(v) ? 'carrossel' : 'vídeo'} não tem legenda guardada.`}</div>`;
   const topo = ehCarrossel(v) ? `<div class="etapa">${plural(v.carrossel?.slides || 0, 'slide', 'slides')} · ${esc(diaTexto(quando(v)))} · ${esc(situacao(v))}</div>
     <div class="acoes"><a class="botao" download href="/api/carrosseis/${encodeURIComponent(v.id)}/baixar.zip">Baixar os slides</a></div>` : `<div class="etapa">Exportado em ${esc(diaTexto(quando(v)))} · ${esc(situacao(v))}</div>
-    <div class="acoes">${v.exportadoEm ? `<a class="botao" download href="/api/videos/${encodeURIComponent(v.id)}/final.mp4">Baixar vídeo</a>` : ''}<button data-acao="salvar-estilo">${v.estiloSalvo ? 'Atualizar o estilo guardado' : 'Guardar este estilo de edição'}</button><button data-acao="editar-de-novo">Editar de novo</button></div>`;
+    <div class="acoes">${v.exportadoEm ? `<a class="botao" download href="/api/videos/${encodeURIComponent(v.id)}/final.mp4">Baixar vídeo</a>` : ''}<button data-acao="salvar-estilo">${v.estiloSalvo ? 'Atualizar o estilo guardado' : 'Guardar este estilo de edição'}</button><button data-acao="editar-de-novo">Editar de novo</button></div>${fazerCarrossel(v)}`;
   return `<div class="topo-cartao"><h2>${esc(comeco(v.tema || v.id, NO_TITULO))}</h2>${seloDoTipo(v)}</div>${inteiro(v.tema || v.id)}${topo}${legenda}${linksDosPosts(v)}${leituras ? `<div class="grupo">Resultado</div>${numerosHtml(v.analise.leituras.at(-1))}<div class="acoes"><button data-acao="relatorio">Ver o relatório</button></div>` : ''}`;
 }
 // The slides, one at a time. `naTela` stays where the student left it while nothing changes.

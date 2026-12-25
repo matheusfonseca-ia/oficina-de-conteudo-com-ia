@@ -31,6 +31,16 @@ export function estiloPronto(app, nome, cores = {}) {
   fs.mkdirSync(path.join(pasta, 'exemplos')); for (const tipo of Object.keys(TIPOS)) fs.writeFileSync(path.join(pasta, 'exemplos', `${tipo}.png`), escreverPNG(4, 5, () => [200, 190, 170]));
   banco.mudar(b => { b.padrao ||= id; }); app.desenhista.giro++; return id;
 }
+// The pictures of a smoke test: in the temporary folder or, with `--capturas=pasta`, there and in the two modes. → captar(nome)
+export function capturas(p, prefixo) {
+  const pasta = process.argv.find(a => a.startsWith('--capturas='))?.slice(11); if (pasta) fs.mkdirSync(pasta, { recursive: true });
+  const tema = claro => p.evaluate(c => window.ESC.tema(c), claro);
+  return async nome => {
+    if (!pasta) return void await p.screenshot({ path: captura(`${prefixo}-${nome}`) });
+    await p.mouse.move(2, 2);
+    for (const modo of ['escuro', 'claro']) { await tema(modo === 'claro'); await p.waitForTimeout(250); await p.screenshot({ path: path.join(pasta, `${nome}-${modo}.png`) }); } await tema(false);
+  };
+}
 // Goes to a room the way a person does: its badge on the scene or, with the window already open, the shortcut on top of it.
 // `item` (the id of a video or carousel): on to it, from wherever the room opened.
 export async function abrirNaSala(page, sala, item = null) {

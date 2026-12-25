@@ -363,6 +363,7 @@
   #hist-video { flex: 0 1 auto; max-width: 100%; } #hist-video video { display: block; max-width: 100%; max-height: min(640px, calc(90vh - 110px)); border-radius: 12px; background: var(--preto); }
   .sem-video { width: 240px; min-height: 180px; display: grid; place-items: center; text-align: center; padding: 18px; font-size: 13px; line-height: 1.5; color: var(--grey); background: var(--poco); border-radius: 12px; }
   #hist-dados .grupo { display: flex; align-items: center; justify-content: space-between; } #hist-dados .grupo button { font-size: 13px; }
+  .sem-carrossel { align-items: center; gap: 6px 10px; }
   #hist-dados { flex: 1 1 290px; min-width: 0; } #hist-dados h2 { font-size: 20px; letter-spacing: -.01em; overflow-wrap: anywhere; }
   /* the frequent questions */
   #duvidas .caixa { padding: 0; display: flex; flex-direction: column; overflow: hidden; } #duvidas-topo { display: flex; align-items: center; padding: 14px 18px; border-bottom: 1px solid var(--hairline); } #duvidas-topo h2 { margin: 0; } #duvidas-fechar { margin-left: auto; }
@@ -427,6 +428,7 @@
   .ajustar-foto .aproximar { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 13px; font-weight: 600; color: var(--ink); } .ajustar-foto input[type=range] { flex: 1; min-width: 0; max-width: 220px; margin: 0; padding: 0; border: 0; background: none; accent-color: var(--realce); box-shadow: none; } .ajustar-foto input[type=range]:focus-visible { outline: 2px solid var(--realce); outline-offset: 3px; border-radius: 4px; }
   #nc-foto .ajustar-foto .retrato { width: 84px; height: 84px; } @media (min-width: 620px) { #nc-foto .ajustar-foto > div:last-child { grid-template-columns: minmax(0, 1fr) auto; align-items: center; } } #nc-foto .ajustar-foto small { grid-column: 1 / -1; }
   #nc-foto { margin-top: 8px; padding: 10px 12px; border: 1px solid var(--hairline); border-radius: 11px; background: var(--surface-soft); } #nc-foto .erro { margin: 8px 0 0; }
+  #nc-do-video { margin-top: 12px; } #nc-video { display: flex; align-items: center; gap: 11px; min-width: 0; } #nc-video .mini { width: 34px; height: 46px; border-radius: 6px; } #nc-video b { min-width: 0; font-size: 15px; line-height: 1.35; overflow-wrap: anywhere; } #nc-do-video label { margin-top: 9px; } #nc-sem-assunto { display: block; margin-top: 5px; }
   #nc-convite { display: flex; flex-wrap: wrap; gap: 0 12px; } #nc-convite label { flex: 3 1 260px; min-width: 0; margin-top: 10px; } #nc-convite #nc-da-palavra { flex: 1 1 170px; } #nc-sem-entrega { display: block; margin-top: 5px; }
   .ficha [data-nome-no-tweet][data-nome-no-tweet] { margin: 0 0 6px; }
   .logo-e-foto { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: 0 22px; } @media (max-width: 620px) { .logo-e-foto { grid-template-columns: minmax(0, 1fr); } }
@@ -627,6 +629,8 @@
     <textarea id="nc-tema" rows="2" placeholder="Ex.: como organizar a semana em 20 minutos" aria-label="Tema do carrossel"></textarea>
     <textarea id="nc-texto" rows="2" placeholder="Cole aqui o texto que vai virar carrossel: um artigo, uma legenda, anotações" aria-label="Texto que vai virar carrossel" hidden></textarea>
   </div>
+  <div id="nc-do-video" hidden><div id="nc-video"></div>
+    <label><span>Qual parte ou assunto do vídeo? <small>Opcional</small></span><textarea id="nc-assunto" rows="1" placeholder="Ex.: só a parte em que eu falo de preço" aria-describedby="nc-sem-assunto"></textarea><small id="nc-sem-assunto">Se ficar vazio, o Roteiro escolhe a ideia mais forte do vídeo.</small></label></div>
   <div class="titulo-campo">O que você quer com ele?</div><div class="opcoes tres-lado" id="nc-objetivos"></div>
   <div class="titulo-campo">No fim, a pessoa faz o quê?</div><div class="pilulas" id="nc-chamadas"></div>
   <div id="nc-convite"><label id="nc-da-palavra" hidden>Qual palavra ela comenta?<input type="text" id="nc-palavra" placeholder="Ex.: GUIA" autocomplete="off"></label>

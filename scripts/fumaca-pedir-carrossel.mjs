@@ -6,19 +6,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { escreverPNG } from '../lib/png.mjs';
 import { renderFalso } from '../tests/fixtures/carrossel.mjs';
-import { abrir, abrirNaSala, captura, escolherArquivo, estiloPronto, fecharASala, ferramentas, pastaTemporaria } from './comum.mjs';
+import { abrir, abrirNaSala, captura, capturas, escolherArquivo, estiloPronto, fecharASala, ferramentas, pastaTemporaria } from './comum.mjs';
 
-const pastaDasCapturas = process.argv.find(a => a.startsWith('--capturas='))?.slice(11); if (pastaDasCapturas) fs.mkdirSync(pastaDasCapturas, { recursive: true });
 const dados = pastaTemporaria('pedir'), { app, page: p, ok, esperar, ate, url, terminar } = await abrir({ dados });
 app.desenhista.runners.renderizar = renderFalso(); app.carrosseis.renderizar = renderFalso();
 const store = app.caixa.store, { chamar, foco, visivel } = ferramentas({ nome: 'pedir', store, ok, ate, url });
 const J = '#pedir-carrossel', E = '#sec-edicao', RECADO_DO_ESTILO = 'Você cria o seu na sala de Edição, e o carrossel espera por ele.';
-const tema = claro => p.evaluate(c => window.ESC.tema(c), claro);
-async function captar(nome) {
-  if (!pastaDasCapturas) return void await p.screenshot({ path: captura(`fumaca-pedir-${nome}`) });
-  await p.mouse.move(2, 2);
-  for (const modo of ['escuro', 'claro']) { await tema(modo === 'claro'); await p.waitForTimeout(250); await p.screenshot({ path: path.join(pastaDasCapturas, `${nome}-${modo}.png`) }); } await tema(false);
-}
+const captar = capturas(p, 'fumaca-pedir');
 // Somebody at the top of a tall photo: the centre crop cuts the face.
 const pele = [236, 196, 160], camisa = [46, 110, 100], parede = [214, 206, 190], cabelo = [70, 48, 36];
 const retrato = path.join(dados, 'eu.png'), quadrada = path.join(dados, 'quadrada.png'), heic = path.join(dados, 'praia.jpg');
