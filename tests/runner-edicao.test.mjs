@@ -116,6 +116,13 @@ test('argsEdicao: --tools carries the same list as --allowedTools, PowerShell on
   assert.ok(!mac[mac.indexOf('--tools') + 1].split(',').includes('PowerShell'));
 });
 
+test('desenhar ou corrigir um estilo de carrossel não tem internet; o resto da Edição continua como era', async () => {
+  const pedir = async comando => { let visto; const p = pasta(), run = async o => { visto = o.args; fs.writeFileSync(path.join(o.cwd, 'edit', 'estado.json'), JSON.stringify({ etapa: { PREPARAR: 'aguardando-escolhas', CRIAR_ESTILO: 'estilo-pronto' }[comando] || (/CARROSSEL/.test(comando) ? 'estilo-pronto' : 'revisao') })); return { text: 'ok' }; };
+    await rodarEdicao({ pastaVideo: p, ficha: { id: 'v1', edicao: { sessao: 's' } }, comando, config, run }); return ['--tools', '--allowedTools'].map(f => visto[visto.indexOf(f) + 1].split(',')); };
+  for (const c of [COMANDOS.estiloDeCarrossel, COMANDOS.corrigirEstilo]) for (const l of await pedir(c)) { assert.ok(!l.some(x => x.startsWith('Web')), c); for (const f of ['Bash', 'Read', 'Write', 'Edit', 'Skill']) assert.ok(l.includes(f), `${c} ${f}`); }
+  for (const c of [COMANDOS.preparar, COMANDOS.montar, COMANDOS.estilo, 'REVISAR: procura na web']) for (const l of await pedir(c)) assert.ok(l.includes('WebSearch') && l.includes('WebFetch'), c);
+});
+
 test('rodarEdicao runs the child without CLAUDECODE in its env', async () => {
   const p = pasta(); let env = null; const antes = process.env.CLAUDECODE; process.env.CLAUDECODE = '1';
   const run = async (o) => { env = o.env; fs.writeFileSync(path.join(o.cwd, 'edit', 'estado.json'), JSON.stringify({ etapa: 'revisao' })); return { text: 'ok' }; };

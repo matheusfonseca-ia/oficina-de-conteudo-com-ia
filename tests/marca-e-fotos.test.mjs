@@ -84,7 +84,7 @@ test('cada foto é descrita uma vez, seis por chamada', async t => {
   const c = claude(), { fotos, dir } = montar(t, { run: c.run });
   for (let i = 0; i < 7; i++) fotos.guardar(arquivo(dir, `f${i}`, jpeg(100 + i, 100, i ? null : 6)), `IMG_${i}.jpg`);
   await fotos.esperarDescricoes(); assert.equal(c.pedidos.length, 2); assert.equal(fotos.lista().filter(f => f.descricao === `foto ${f.id}`).length, 7);
-  assert.equal(c.pedidos[0][c.pedidos[0].indexOf('--tools') + 1], 'Read'); assert.deepEqual([fotos.lista()[0].largura, fotos.lista()[0].altura], [100, 100]);
+  assert.equal(c.pedidos[0][c.pedidos[0].indexOf('--tools') + 1], 'Read'); assert.equal(c.pedidos[0][c.pedidos[0].indexOf('--allowedTools') + 1], 'Read(./**)', 'só a pasta das fotos'); assert.deepEqual([fotos.lista()[0].largura, fotos.lista()[0].altura], [100, 100]);
   const reaberta = montar(t, { run: c.run, dir }).fotos; reaberta.acordar(); await reaberta.esperarDescricoes(); assert.equal(c.pedidos.length, 2);
   assert.equal(reaberta.guardar(arquivo(dir, 'nova', jpeg(9, 9)), 'z').id, 'f8');
 });

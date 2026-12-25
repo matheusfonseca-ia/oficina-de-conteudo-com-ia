@@ -28,7 +28,10 @@ function montar(t, { por = {}, slides = SLIDES, defeitos = () => [], motor = 'cl
   const estilo = path.join(dir, 'estilo'); fs.cpSync(PRONTO, estilo, { recursive: true }); if (limites) { const a = path.join(estilo, 'estilo.json'); fs.writeFileSync(a, JSON.stringify({ ...JSON.parse(fs.readFileSync(a, 'utf8')), limites })); }
   const config = { motor, claude: { command: 'x', prefixArgs: [] } }, fotos = new Fotos({ dados: dir, config: { ...config, motor: 'codex' } });
   for (let i = 1; comFotos && i <= 3; i++) { const p = path.join(dir, 'x.png'); fs.writeFileSync(p, fazerPNG(20, 20, () => [i, 9, 9])); fotos.guardar(p, `${i}.png`); fotos.descrever(`f${i}`, `Foto número ${i}`); }
-  const pedidos = [], run = async ({ args, entrada: prompt }) => {
+  // Whoever opens images only reads the folder of the carousel, and everything the request names is there.
+  const soDaqui = ({ args, entrada, cwd }) => { if (args[args.indexOf('--tools') + 1] !== 'Read') return; assert.equal(args[args.indexOf('--allowedTools') + 1], 'Read(./**)'); assert.equal(cwd, cs.pasta(id)); for (const [arq] of entrada.matchAll(/\.\/(?:imagens|slides)\/[\w.-]+\.(?:png|jpg|webp)/g)) assert.ok(fs.existsSync(path.join(cwd, arq)), arq); };
+  const pedidos = [], run = async o => {
+    soDaqui(o); const { args, entrada: prompt } = o;
     const marca = /^CARROSSEL: (\w+)/.exec(prompt)[1], n = pedidos.filter(p => p.marca === marca).length; pedidos.push({ marca, prompt, args });
     const l = por[marca] || [{ slides: [], problemas: [] }], r = l[Math.min(n, l.length - 1)]; if (r instanceof Error) throw r;
     const paginas = marca === 'CONFERIR' ? [...prompt.matchAll(/^- (https:\/\/jornal\S+)$/gm)].map(x => x[1]) : []; return { text: typeof r === 'string' ? r : JSON.stringify(marca === 'CONFERIR' ? comFrases(prompt, r) : r), toolResults: paginas.map(url => ({ tool: 'WebFetch', input: { url }, completed: true, isError: false })) };
