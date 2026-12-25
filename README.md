@@ -44,7 +44,7 @@ O instalador confere tudo, prepara a Oficina e instala no seu Claude Code o coma
 3. Logo em seguida começa o **guia**, que mostra cada sala de perto e o que ela faz. Pra ver de novo, clique em **Ver o guia**, no canto de baixo da tela. Ao lado dele, **Dúvidas** abre as perguntas mais comuns e **Modo claro** troca as cores.
 4. Escolha como começar: **Tenho uma ideia** (a Pesquisa traz ideias e o Roteiro escreve três jeitos de gravar a que você escolher), **Novo carrossel** (veja "Carrosséis", mais abaixo) ou **Já gravei** / solte o vídeo bruto na tela (ele vai direto pra Edição).
 5. Quando a Oficina pedir, abra o vídeo na sala **Edição** e escolha o estilo: o de um vídeo que você já fez, ou **Escolher do zero**, pra decidir o formato, o visual, a música e os efeitos.
-6. Quando a edição terminar, assista ali mesmo, na sala **Edição** (**Ver maior** abre em tamanho grande). Se gostou, clique em **Aprovar e exportar**, e a Oficina gera o vídeo final na qualidade que você escolheu. Se não, clique em **Modificar** e escreva o que mudar. Desistiu no meio? Clique em **Cancelar a edição**: a sala para na hora e o vídeo fica em **Cancelados**, no fim da coluna da direita. Pra continuar, clique em **Voltar pra edição**.
+6. Quando a edição terminar, assista ali mesmo, na sala **Edição** (**Ver maior** abre em tamanho grande). Se gostou, clique em **Aprovar e exportar**, e a Oficina gera o vídeo final na qualidade que você escolheu. Se não, clique em **Modificar** e escreva o que mudar. Desistiu no meio? Clique em **Cancelar a edição**: a sala para na hora e o vídeo fica em **Cancelados**, no fim da coluna da direita. Pra continuar, clique em **Voltar pra edição**. Se ele ainda está na sala **Roteiro**, o botão é **Não quero mais este vídeo**: ele também vai pra **Cancelados** e volta com **Voltar pro roteiro**.
 7. Escolha uma das três legendas e aprove. Com o Post for Me conectado, marque as redes e clique em **Publicar** (agora) ou em **Agendar**. Sem ele, copie o texto, baixe o vídeo e poste na mão.
 8. O vídeo fica guardado em **Prontos**, na coluna da direita, com a legenda, pra você assistir, copiar ou editar de novo quando quiser.
 
@@ -149,6 +149,8 @@ Pra comparar antes de escolher, clique em **Ver roteiro** na ideia, ou em **Escr
 
 Se a ideia já tinha um roteiro escrito, aparece só ele, com o botão **Ver outros ângulos**.
 
+A ideia fica **Em produção** até o vídeo ser exportado. Se você escreveu um ajuste e clicou em **Gravar este** sem pedir, a Oficina pergunta antes. E o que você estava escrevendo continua lá se a página recarregar.
+
 **Confira antes de gravar.** O roteiro é um rascunho no seu tom, e a IA pode errar, principalmente em imposto, lei, saúde e dinheiro. A Oficina não confere os fatos dele na internet. Leia em voz alta, corrija o que estiver errado e troque o que você não diria.
 
 **Quanto demora.** Nos nossos testes, uma busca de ideias levou cerca de um minuto, e os três roteiros, cerca de meio minuto. Os três saem de um pedido só pra IA, que gasta mais que escrever um.
@@ -194,13 +196,13 @@ Cada vez que você pede um ajuste na Pesquisa, no Roteiro ou na legenda, a Ofici
 O perfil diz quem você é. A estratégia diz do que você quer falar mais agora. Depois das primeiras semanas de uso, o chefe pergunta uma vez por mês, em **Esperando você**, se você quer:
 
 - **manter:** tudo continua como está, sem gastar nada
-- **mudar:** você escreve o que quer (“dar mais ênfase em vendas pelo WhatsApp”) e o chefe monta um plano curto, com o foco, o que fazer mais, o que fazer menos e três assuntos pra começar. Nos nossos testes, levou menos de 10 segundos
+- **mudar:** você escreve o que quer (“dar mais ênfase em vendas pelo WhatsApp”) e o chefe monta um plano curto, com o foco, três assuntos pra começar, o que fazer mais e o que fazer menos. Nos nossos testes, levou menos de 10 segundos
 
 Leia o plano e clique em **Aprovar o plano**, **Pedir ajuste** ou **Desistir**. Depois de aprovado, a Pesquisa, o Roteiro e a Postagem seguem ele em cada trabalho novo, e ele vale mais que o perfil quando os dois discordam. O que já estava em andamento não muda. Em cada assunto, **Pesquisar isto** manda a Pesquisa procurar ideias.
 
 Junto da pergunta, o chefe conta como foi o mês que passou: quantas vezes você postou e, se a Análise leu os números, qual post foi melhor. Sem números lidos, ele não compara nada.
 
-Pra mudar em qualquer dia, clique no chefe e abra a aba **Estratégia**. As dos meses anteriores ficam lá também.
+Pra mudar em qualquer dia, clique no chefe e abra a aba **Estratégia**. As dos meses anteriores ficam lá também. Não quer mais nenhuma? Clique em **Voltar a seguir só o meu perfil**: a de agora vai pros meses anteriores e as salas voltam a usar só o perfil.
 
 ## Conexões
 
