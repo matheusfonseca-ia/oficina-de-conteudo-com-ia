@@ -489,6 +489,7 @@
   /* above the bar with the main button: of the post, of the Edição and of a style */
   body:has(#sala.aberta :is(#sec-postagem, #sec-edicao):not([hidden]) .barra-do-post:not(:empty)) #aviso { bottom: calc(6vh + 84px); } @media (max-width: 899px) { body:has(#sala.aberta :is(#sec-postagem, #sec-edicao):not([hidden]) .barra-do-post:not(:empty)) #aviso { bottom: 84px; } }
   body:has(#ver-estilo.aberta) #aviso#aviso#aviso { bottom: calc(max(5vh, 50vh - 360px) + 84px); } body:has(#ver-estilo.aberta.deitado) #aviso#aviso#aviso { bottom: calc(max(5vh, 50vh - 290px) + 84px); }
+  body:has(:is(#pedir-carrossel, #conferir).aberta) #aviso#aviso#aviso { top: 10px; bottom: auto; } /* these two may be as tall as the screen, with their buttons at the bottom */
   #aviso button { background: var(--cream); color: var(--ink); border: 0; flex-shrink: 0; }
   :focus-visible { outline: 2px solid var(--realce); outline-offset: 2px; } #leitura-texto:focus-visible { outline-offset: -2px; border-radius: 8px; } #cerebro [data-painel]:focus-visible { outline-offset: 6px; border-radius: 4px; } :is(.tira, .grade-de-fotos) button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; } /* the one on the screen already has a line around it */
   @media (max-height: 760px) { #onb-telas { padding-top: 20px; } #guia-corpo { min-height: 240px; padding-top: 20px; } }
