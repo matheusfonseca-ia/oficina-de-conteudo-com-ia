@@ -108,6 +108,11 @@ test('aprovar ou desistir com o id de outro plano não mexe no que ela não leu'
   recusa(() => e.aprovar(id), 409, /mudou/); e.desistir(id); assert.equal(e.estado().pedido.estado, 'pronto'); e.aprovar(e.estado().pedido.id); assert.match(e.estado().atual.texto, /leve/);
 });
 
+test('voltar a seguir só o perfil, pela rota: para o que o chefe pensava e não convida de novo no mês', async t => {
+  let preso = false; const { e, cerebro } = montar(t, ({ signal }) => (preso ? pendente(signal) : PLANO)), rota = criarRotasEstrategia({ estrategista: e, cerebroDir: cerebro }), post = (a, d = {}) => rota('POST', `/api/estrategia/${a}`, async () => d);
+  assert.equal((await post('adiar')).corpo.perguntaDeNovo, 'em 3 dias'); e.pedir('vendas'); await e.esperarOcioso(); e.aprovar(); preso = true; e.pedir('outra'); const { status, corpo } = await post('so-perfil'); await e.esperarOcioso();
+  assert.deepEqual([status, corpo.atual, corpo.pedido, corpo.antigas, corpo.convite], [200, null, null, ['2027-01'], null]); assert.equal(textoDaEstrategia(cerebro), ''); assert.equal(e.resumo().erro, false);
+});
 test('sem o guia visto não há convite, e a aba funciona igual', t => { const { e } = montar(t, undefined, { guia: null }); assert.equal(e.resumo().convite, null); assert.equal(e.estado().resumoDoMes.postados, 0); });
 
 test('arquivo que não abre agora não derruba a página', t => {

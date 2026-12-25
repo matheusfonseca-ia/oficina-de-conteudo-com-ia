@@ -6,8 +6,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { mesAnterior, mesDe, mesParaAlinhar, nomeDoMes, resumoDoMes } from '../lib/mes-da-estrategia.mjs';
-import { adiar, aprovar, ditaPeloDono, estrategiaDoMes, guardarPedido, lerEstrategia, manter, secaoEstrategia, textoDaEstrategia } from '../lib/estrategia.mjs';
+import { mesAnterior, mesDe, mesParaAlinhar, nomeDoMes, perguntaDeNovo, resumoDoMes } from '../lib/mes-da-estrategia.mjs';
+import { adiar, aprovar, ditaPeloDono, estrategiaDoMes, guardarPedido, lerEstrategia, manter, secaoEstrategia, seguirSoOPerfil, textoDaEstrategia } from '../lib/estrategia.mjs';
 import { planoEmTexto } from '../lib/plano-do-mes.mjs';
 import { aplicar, criarCarrossel, criarFicha, fichaRefeita, separarVersao } from '../lib/ficha.mjs';
 import { quandoViuOGuia } from '../lib/inicio.mjs';
@@ -55,6 +55,16 @@ test('nos últimos 7 dias do mês é tarde demais, também em fevereiro', () => 
   assert.equal(em('2027-02-21T12:00:00-03:00'), '2027-02'); assert.equal(em('2027-02-22T12:00:00-03:00'), null);
 });
 
+test('Agora não: o aviso diz quando o chefe pergunta de novo, e é quando ele pergunta mesmo', () => {
+  const adiou = (iso, vezes) => perguntaDeNovo({ agora: new Date(iso), comecouEm: Date.parse('2026-10-01T12:00:00-03:00'), alinhados: [], adiou: { mes: iso.slice(0, 7), vezes, em: Date.parse(iso) } });
+  assert.equal(adiou('2027-01-04T10:00:00-03:00', 1), 'em 3 dias'); assert.equal(adiou('2027-01-07T10:00:00-03:00', 2), 'no mês que vem'); assert.equal(adiou('2027-01-21T10:00:00-03:00', 1), 'em 3 dias'); assert.equal(adiou('2027-01-22T10:00:00-03:00', 1), 'no mês que vem', 'em 3 dias já é tarde demais pra janeiro');
+});
+test('voltar a seguir só o perfil: a de agora vai pros meses anteriores, inteira e uma vez só, e as salas param de ler', t => {
+  const d = tmp(t), agora = new Date('2027-01-10T12:00:00-03:00'); aprovar(d, { mes: '2027-01', plano: PLANO, agora }); guardarPedido(d, { id: 'x', texto: 'y', ajuste: null, estado: 'fila', plano: null, erro: null });
+  for (const vez of ['uma', 'dois cliques']) { seguirSoOPerfil(d, '2027-01'); const e = lerEstrategia(d); assert.deepEqual([e.atual, e.pedido, e.antigas, e.alinhados], [null, null, ['2027-01'], ['2027-01']], vez); }
+  assert.equal(textoDaEstrategia(d), ''); assert.equal(fs.existsSync(path.join(d, 'estrategia.md')), false); assert.equal(estrategiaDoMes(d, '2027-01'), planoEmTexto(PLANO).trim()); assert.equal(secaoEstrategia(textoDaEstrategia(d)), '');
+  aprovar(d, { mes: '2027-01', plano: planoCom('Outra'), agora }); seguirSoOPerfil(d, '2027-01'); assert.match(estrategiaDoMes(d, '2027-01'), /WhatsApp[\s\S]*Depois, no mesmo mês[\s\S]*Outra/); fs.writeFileSync(path.join(d, 'estrategia.md'), 'Escrita à mão'); fs.utimesSync(path.join(d, 'estrategia.md'), agora, agora); seguirSoOPerfil(d, '2027-01'); assert.match(estrategiaDoMes(d, '2027-01'), /Escrita à mão$/, 'a que ela mudou à mão também');
+});
 test('Agora não: volta em 3 dias, no máximo duas vezes no mês', () => {
   const quando = Date.parse('2027-01-04T10:00:00-03:00'), depois = dias => new Date(quando + dias * DIA).toISOString(), uma = { adiou: { mes: '2027-01', vezes: 1, em: quando } };
   assert.equal(em(depois(2.9), uma), null); assert.equal(em(depois(3), uma), '2027-01');

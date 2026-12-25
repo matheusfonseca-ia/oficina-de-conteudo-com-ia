@@ -4,14 +4,14 @@
 // there, in the two modes, and `--partes=a,b` runs only those. No Claude at all, temp data folder, real Chrome/Edge.
 import fs from 'node:fs';
 import path from 'node:path';
-import { aprovar } from '../lib/estrategia.mjs';
-import { abrir, capturas, ferramentas, fichasDeTeste, pastaTemporaria, videoDeTeste } from './comum.mjs';
+import { aprovar, guardarPedido } from '../lib/estrategia.mjs';
+import { abrir, capturas, ferramentas, fichasDeTeste, pastaTemporaria, semRascunhos, videoDeTeste } from './comum.mjs';
 
 const dados = pastaTemporaria('estrategia'), MP4 = videoDeTeste(path.join(dados, 'teste.mp4')), cerebro = path.join(dados, 'cerebro'); process.env.OFC_TEST_MP4 = MP4;
 fs.writeFileSync(path.join(dados, 'inicio.json'), JSON.stringify({ guiaVistoEm: '2026-10-01T12:00:00.000Z', salaAbertaEm: '2026-10-01T12:00:00.000Z' }));
 let hoje = new Date(2027, 0, 5, 10);
 const { app, page: p, novaPagina, ok, ate, url, terminar } = await abrir({ dados, agora: () => hoje });
-const { por, leitura, publicacao, postagem, store } = fichasDeTeste(app, dados, MP4, '{}'), { foco, aberta, caixa, clicarDuasVezes, doisCliques } = ferramentas({ nome: 'estrategia', store, ok, ate, url }), captar = capturas(p, 'fumaca-estrategia');
+const { por, leitura, publicacao, postagem, store } = fichasDeTeste(app, dados, MP4, '{}'), { foco, aberta, caixa, PRESSAS, clicarDuasVezes, doisCliques } = ferramentas({ nome: 'estrategia', store, ok, ate, url }), captar = capturas(p, 'fumaca-estrategia');
 const E = '#estrategia', LINHA = '#lista [data-abrir="chefe"]', bot = a => `${E} [data-chefe="${a}"]`, CAMPO = `${E} textarea`, L = '#leitura';
 const texto = s => p.innerText(s), quantos = s => p.locator(s).count(), dizem = (t, msg) => ate(p.waitForSelector(`#aviso:not([hidden]):has-text("${t}")`), msg), arquivo = nome => { try { return fs.readFileSync(path.join(cerebro, nome), 'utf8'); } catch { return null; } };
 
@@ -31,7 +31,7 @@ const antes = arquivo('estrategia.md'), memoria = arquivo('estrategia.json');
 // Back to 5 January with the invitation, as if nothing had been answered.
 async function deNovo(mudar = () => {}) { hoje = new Date(2027, 0, 5, 10); app.estrategista.parar(); await app.estrategista.esperarOcioso(); soltar = null; app.estrategista.mudar(() => { fs.writeFileSync(path.join(cerebro, 'estrategia.md'), antes); for (const f of fs.readdirSync(path.join(cerebro, 'estrategias'))) if (f !== '2026-11.md') fs.rmSync(path.join(cerebro, 'estrategias', f)); const d = JSON.parse(memoria); mudar(d); fs.writeFileSync(path.join(cerebro, 'estrategia.json'), JSON.stringify(d)); }); chamadas = 0; }
 const partes = process.argv.find(a => a.startsWith('--partes='))?.slice(9).split(',');
-const passo = async (nome, fn) => { if (partes && !partes.includes(nome)) return; try { await p.setViewportSize({ width: 1440, height: 900 }); await deNovo(); await p.goto(url); await p.evaluate(() => localStorage.removeItem('ofc-assuntos-pedidos')); await p.waitForSelector('#lista .linha'); await fn(); } catch (e) { ok(false, `parou em "${nome}": ${String(e.message || e).split(/\r?\n/)[0]}`); await p.screenshot({ path: path.join(process.env.TMPDIR || '/tmp', `oficina-fumaca-estrategia-erro-${nome.replace(/\W+/g, '-')}.png`) }).catch(() => {}); } };
+const passo = async (nome, fn) => { if (partes && !partes.includes(nome)) return; try { await p.setViewportSize({ width: 1440, height: 900 }); await deNovo(); await semRascunhos(p); await p.goto(url); await p.evaluate(() => localStorage.removeItem('ofc-assuntos-pedidos')); await p.waitForSelector('#lista .linha'); await fn(); } catch (e) { ok(false, `parou em "${nome}": ${String(e.message || e).split(/\r?\n/)[0]}`); await p.screenshot({ path: path.join(process.env.TMPDIR || '/tmp', `oficina-fumaca-estrategia-erro-${nome.replace(/\W+/g, '-')}.png`) }).catch(() => {}); } };
 const entrar = async () => { await p.click(LINHA); await p.waitForSelector(`#cerebro.aberta ${E}`); };
 const pedir = async t => { await p.click(bot('mudar')); await p.fill(CAMPO, t); await p.click(bot('pedir')); await p.waitForSelector(`${E} .chefe-pensando`); };
 // All of it in the window, nothing cut at the sides, and the buttons really there to be clicked.
@@ -40,7 +40,7 @@ const aVista = s => p.evaluate(x => { const j = document.querySelector('#cerebro
 const TAMANHOS = [[1440, 900], [1024, 700], [800, 700]], emCada = async (nome, fn) => { for (const [w, h] of TAMANHOS) { await p.setViewportSize({ width: w, height: h }); await p.waitForTimeout(150); const onde = `${nome}, ${w}x${h}`; await cabe(onde); await fn(onde); await p.evaluate(() => { if (document.activeElement.tagName !== 'TEXTAREA') getSelection().removeAllRanges(); }); await captar(`${nome}-${w}x${h}`); } await p.setViewportSize({ width: 1440, height: 900 }); await p.waitForTimeout(100); };
 
 await passo('convite', async () => {
-  ok((await texto(LINHA)).includes('Vamos alinhar janeiro?') && (await texto(LINHA)).includes('Manter ou mudar') && !(await p.isVisible('#cerebro')), 'a coluna convida, e nada abre sozinho'); ok(await quantos('.do-chefe.espera') === 1 && (await p.getAttribute('.do-chefe', 'aria-label')) === 'Falar com o chefe: Vamos alinhar janeiro?', 'o botão do chefe na cena diz que ele espera'); await captar('01-coluna-1440x900');
+  ok((await texto(LINHA)).includes('Vamos alinhar janeiro?') && (await texto(LINHA)).includes('Escolher do que falar') && !(await p.isVisible('#cerebro')), 'a coluna convida, e nada abre sozinho'); ok(await quantos('.do-chefe.espera') === 1 && (await p.getAttribute('.do-chefe', 'aria-label')) === 'Falar com o chefe: Vamos alinhar janeiro?', 'o botão do chefe na cena diz que ele espera'); await captar('01-coluna-1440x900');
   await entrar(); ok(await p.locator('#cerebro .aba').allInnerTexts().then(l => l.join()) === 'Perfil,Estratégia,Pastas,Conexões', 'a aba fica entre Perfil e Pastas'); await ate(foco(p, '#cerebro .aba.ativa[data-aba="estrategia"]'), 'abre nela, com o teclado no nome da aba');
   const t = await texto(E); ok(['Vamos alinhar janeiro?', 'Em dezembro você postou 9 vezes.', 'Foi melhor: “Cobrar sem medo”, 12 mil views em 7 dias, 3x o que você costuma ter.', 'Foi pior: “Três aplicativos que eu uso”.', 'Hoje o foco é: Vendas pra quem é autônomo.'].every(x => t.includes(x)), `o resumo do mês em quatro linhas (${t.replace(/\n+/g, ' | ')})`);
   await emCada('02-convite', async onde => ok(await aVista(`${bot('manter')}, ${bot('mudar')}, ${bot('adiar')}`) && await p.evaluate(() => { const [a, b] = [...document.querySelectorAll('#estrategia .escolhas-do-mes button')].map(x => x.getBoundingClientRect()), outros = [...document.querySelectorAll('#cerebro button')].filter(x => x.checkVisibility() && !x.closest('.escolhas-do-mes')).map(x => x.getBoundingClientRect()); return a.top === b.top && a.height === b.height && Math.abs(a.width - b.width) < 1 && outros.every(o => o.width * o.height < a.width * a.height / 2); }), `${onde}: as duas escolhas à vista, iguais e maiores que tudo`));
@@ -56,8 +56,8 @@ await passo('manter', async () => {
 });
 
 await passo('agora não', async () => {
-  await entrar(); await p.click(bot('adiar')); await ate(p.waitForSelector('#cerebro', { state: 'hidden' }), 'Agora não fecha'); await ate(p.waitForSelector(LINHA, { state: 'detached' }), 'e some da coluna'); ok(chamadas === 0, 'sem gastar nada'); await ate(foco(p, '#painel'), 'o teclado segue na coluna');
-  hoje = new Date(2027, 0, 8, 11); await ate(p.waitForSelector(LINHA), 'três dias depois, volta');
+  await entrar(); await p.click(bot('adiar')); await dizem('Combinado. Eu pergunto de novo em 3 dias.', 'Agora não diz quando pergunta de novo'); await ate(p.waitForSelector('#cerebro', { state: 'hidden' }), 'e fecha'); await ate(p.waitForSelector(LINHA, { state: 'detached' }), 'e some da coluna'); ok(chamadas === 0, 'sem gastar nada'); await ate(foco(p, '#painel'), 'o teclado segue na coluna');
+  hoje = new Date(2027, 0, 8, 11); await ate(p.waitForSelector(LINHA), 'três dias depois, volta'); await entrar(); await p.click(bot('adiar')); await dizem('Combinado. Eu pergunto de novo no mês que vem.', 'na segunda vez, só no mês que vem');
 });
 
 await passo('mudar', async () => {
@@ -74,7 +74,8 @@ await passo('mudar', async () => {
   await p.click(bot('abrir-ajuste')); await ate(foco(p, CAMPO), 'Pedir ajuste abre o campo'); await p.keyboard.type('fala de mensagens curtas'); await p.waitForTimeout(1700); ok(await p.inputValue(CAMPO) === 'fala de mensagens curtas', 'que sobrevive à leitura'); await emCada('07-ajuste', async onde => { await p.click(bot('cancelar')); await p.waitForTimeout(650); await p.click(bot('abrir-ajuste')); ok(await aVista(`${CAMPO}, ${bot('ajustar')}`), `${onde}: campo e botão à vista, com o texto guardado`); ok(await p.inputValue(CAMPO) === 'fala de mensagens curtas', `${onde}: inteiro`); });
   await p.click(bot('ajustar')); await ate(p.waitForSelector(`${E} .chefe-pensando`), 'e o chefe refaz'); (await escrevendo()).certo(); await ate(p.waitForSelector(`${E} :text("${AJUSTADO.foco}")`), 'com a janela aberta, o plano novo aparece'); ok(!(await quantos(CAMPO)), 'e o campo fechou');
   await p.click(bot('aprovar')); ok(await quantos('#cerebro.aberta') === 1 && !!JSON.parse(arquivo('estrategia.json')).pedido, 'um clique logo depois de o plano chegar sozinho não aprova'); await p.waitForTimeout(700);
-  await clicarDuasVezes(p, bot('aprovar'), 150); await dizem('Plano aprovado', 'Aprovar avisa'); ok(arquivo('estrategia.md').includes(AJUSTADO.foco) && !(await quantos(LINHA)), 'aprovado: vale o plano que ela leu, e nada mais espera'); ok(await quantos(bot('pesquisar')) === 3, 'fica na tela, com Pesquisar isto em cada assunto');
+  await clicarDuasVezes(p, bot('aprovar'), 150); await dizem('Plano aprovado', 'Aprovar avisa'); ok(arquivo('estrategia.md').includes(AJUSTADO.foco) && !(await quantos(LINHA)), 'aprovado: vale o plano que ela leu, e nada mais espera'); ok(await quantos(bot('pesquisar')) === 3, 'fica na tela, com Pesquisar isto em cada assunto'); ok(await p.evaluate(() => document.querySelector('#cerebro .caixa').scrollTop) === 0, 'do começo');
+  await p.setViewportSize({ width: 1280, height: 720 }); await deNovo(); app.estrategista.mudar(dir => guardarPedido(dir, { id: 'p1', texto: 'x', ajuste: null, estado: 'pronto', plano: PLANO, erro: null })); await p.keyboard.press('Escape'); await p.reload(); await p.waitForSelector(LINHA); await entrar(); await p.evaluate(() => { document.querySelector('#cerebro .caixa').scrollTop = 1e6; }); await p.waitForTimeout(700); await p.click(bot('aprovar')); await p.waitForSelector(bot('pesquisar')); await p.waitForTimeout(200); ok(await p.evaluate(() => document.querySelector('#cerebro .caixa').scrollTop) === 0, '1280x720: aprovado do fim do plano, a janela volta ao topo'); for (const [w, h] of [[1280, 720], [800, 700]]) { await p.setViewportSize({ width: w, height: h }); await p.waitForTimeout(150); await captar(`14-aprovado-${w}x${h}`); }
 });
 
 await passo('assuntos e meses', async () => {
@@ -85,6 +86,25 @@ await passo('assuntos e meses', async () => {
   ok((await texto(`${E} .meses`)).trim() === 'Novembro de 2026', 'os meses anteriores'); await p.click(`${E} .meses button`); await ate(p.waitForSelector(`${L}.aberta #leitura-texto .plano-do-mes h3:text("Falar da minha rotina")`), 'abrem no leitor, no mesmo cartão'); ok((await texto('#leitura-titulo')) === 'Estratégia de novembro de 2026', 'com o mês no título'); await captar('10-mes-anterior-1440x900'); await p.keyboard.press('Escape'); await ate(foco(p, `${E} .meses button`), 'e o Esc volta pro mesmo botão');
   // Changed by hand, the file is what counts.
   fs.writeFileSync(path.join(cerebro, 'estrategia.md'), 'Foco: Falar só de <b>preço</b>\nE mais nada.'); await p.click('#cerebro [data-aba="conexoes"]'); await p.waitForTimeout(100); await p.click('#cerebro [data-aba="estrategia"]'); await ate(p.waitForSelector(`${E} :text("E mais nada.")`), 'mudada à mão no arquivo, a aba mostra o texto'); ok((await texto(E)).includes('<b>preço</b>') && !(await quantos(bot('pesquisar'))), 'como texto');
+});
+
+await passo('dois cliques que abrem o campo', async () => {
+  const FRASE = 'não quero falar disso', ruins = []; const provar = async (qual, onde) => { for (const ms of PRESSAS) { await p.waitForTimeout(650); await clicarDuasVezes(p, bot(qual), ms); await p.keyboard.type(FRASE); const v = await quantos(CAMPO) ? await p.inputValue(CAMPO) : null, azul = await p.evaluate(() => getSelection().toString()); if (v !== FRASE || azul) ruins.push(`${onde}, ${ms} ms: ${v} ${azul}`); if (v !== null) { await p.fill(CAMPO, ''); await p.click(bot('cancelar')); } } };
+  for (const [w, h] of [[1280, 720], [800, 700]]) {
+    await p.setViewportSize({ width: w, height: h }); await deNovo(); await semRascunhos(p); await p.reload(); await p.waitForSelector(LINHA); await entrar(); await provar('mudar', `Mudar no convite, ${w}x${h}`); await p.keyboard.press('Escape');
+    await deNovo(d => { d.alinhados.push('2027-01'); }); await p.reload(); await p.waitForSelector('#lista .linha'); await p.click('.do-chefe'); await p.waitForSelector('#cerebro.aberta'); await p.click('#cerebro [data-aba="estrategia"]'); await p.waitForSelector(bot('mudar')); await provar('mudar', `Mudar a de agora, ${w}x${h}`);
+    await p.waitForTimeout(650); await p.click(bot('mudar')); ok(await aVista(`${CAMPO}, ${bot('pedir')}`), `${w}x${h}: embaixo do plano, o campo e o botão ficam inteiros à vista`); await captar(`15-mudar-a-de-agora-${w}x${h}`); await p.keyboard.type('mais vendas'); await p.reload(); await p.waitForSelector('#lista .linha'); await p.click('.do-chefe'); await p.waitForSelector('#cerebro.aberta'); await p.click('#cerebro [data-aba="estrategia"]'); await p.click(bot('mudar')); ok(await p.inputValue(CAMPO) === 'mais vendas', `${w}x${h}: recarregada a página, o texto está no campo`); await p.keyboard.press('Escape');
+    app.estrategista.mudar(dir => guardarPedido(dir, { id: 'p1', texto: 'x', ajuste: null, estado: 'pronto', plano: PLANO, erro: null })); await p.waitForSelector(LINHA); await entrar(); await p.waitForSelector(bot('abrir-ajuste')); await provar('abrir-ajuste', `Pedir ajuste, ${w}x${h}`); await p.keyboard.press('Escape');
+  }
+  ok(!ruins.length, `tudo que ela digita fica no campo (${ruins})`);
+});
+
+await passo('só o meu perfil', async () => {
+  const B = bot('so-perfil'), naAba = async () => { await p.click('.do-chefe'); await p.waitForSelector('#cerebro.aberta'); await p.click('#cerebro [data-aba="estrategia"]'); await p.waitForSelector(bot('mudar')); }, salvarPerfil = async () => { await p.click('.do-chefe'); await p.waitForSelector('#cerebro-form:not([hidden])'); await p.click('#cerebro-salvar'); };
+  await deNovo(d => { d.alinhados.push('2027-01'); }); await p.reload(); await p.waitForSelector('#lista .linha'); await salvarPerfil(); await dizem('A estratégia do mês continua valendo mais que ele.', 'com estratégia, salvar o perfil diz que ela vale mais'); await naAba(); const t = await texto(E); ok(t.indexOf('Três assuntos') < t.indexOf('Mais disto') && t.indexOf('Foco') < t.indexOf('Três assuntos'), 'os três assuntos vêm logo depois do foco');
+  p.once('dialog', d => d.dismiss()); await p.click(B); await p.waitForTimeout(200); ok(arquivo('estrategia.md') === antes, 'Voltar a seguir só o meu perfil pergunta antes'); let pergunta = ''; p.once('dialog', d => { pergunta = d.message(); d.accept(); }); await p.waitForTimeout(650); await p.click(B); await dizem('As salas voltam a seguir só o seu perfil', `e avisa (${pergunta.replace(/\n+/g, ' ')})`);
+  ok(arquivo('estrategia.md') === null && arquivo('estrategias/2026-12.md') === antes, 'a de agora vai pros meses anteriores, e as salas não leem mais nenhuma'); await ate(p.waitForSelector(`${E} .meses button:text-is("Dezembro de 2026")`), 'e está lá pra ser lida'); ok(!(await quantos(B)) && (await texto(E)).includes('As salas seguem o seu perfil'), 'a aba diz o que vale agora'); for (const [w, h] of [[1280, 720], [800, 700]]) { await p.setViewportSize({ width: w, height: h }); await p.waitForTimeout(150); await captar(`16-so-o-perfil-${w}x${h}`); } await p.setViewportSize({ width: 1440, height: 900 }); await p.keyboard.press('Escape'); ok(!(await quantos(LINHA)), 'e ninguém convida de novo neste mês');
+  await salvarPerfil(); await dizem('Perfil salvo. As salas já usam no próximo trabalho.', 'sem estratégia, o perfil salvo'); ok(!/estratégia/.test(await texto('#aviso')), 'não fala nela');
 });
 
 await passo('desistir e erro', async () => {
