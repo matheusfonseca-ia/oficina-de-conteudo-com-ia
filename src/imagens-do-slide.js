@@ -3,6 +3,7 @@
 // change it without the Claude; "Buscar outra" asks the Edição. What was typed and what was refused stay with the slide until it works.
 import { api } from './api.js';
 import { botaoDeArquivo, campoDeArquivo } from './arquivo.js';
+import { segueNoMesmoPonto } from './cliques.js';
 import { avisar, comeco, esc, esquecer, preencherRascunho, rascunho } from './util.js';
 
 const ESPERA_DO_PONTO = 400, PASSO = 4; // ms; % of the picture for each arrow key
@@ -114,7 +115,8 @@ export function enviarNasImagens(form) {
   const x = casa.slide(), lugar = Number(form.dataset.lugar); if (!form.dataset.noSlide || !x) return false;
   if (form.dataset.noSlide === 'link') usarLink(x, lugar); else buscar(x, lugar, form.querySelector('textarea')); return true;
 }
-export function tirarImagem(x, b) { const lugar = lugarDe(x); marcada = { slide: null, lugar: 0 }; casa.mudar({ tipo: 'imagem', slide: x.id, lugar, foto: null }, b); }
+// Of a pair, the other one takes the place of the one that left, under the same button: a double click takes only one.
+export function tirarImagem(x, b) { if (segueNoMesmoPonto()) return; const lugar = lugarDe(x); marcada = { slide: null, lugar: 0 }; casa.mudar({ tipo: 'imagem', slide: x.id, lugar, foto: null }, b); }
 
 export function iniciarImagens(daTela) {
   casa = daTela; const el = casa.el();

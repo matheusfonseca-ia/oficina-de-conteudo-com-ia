@@ -25,6 +25,7 @@ let s = null, dados = null, lidoEm = null, lendo = false, falhou = null; // `dad
 let alcance = 'slide';
 const dobras = new Set(), lidos = new Map(); // the folded parts that are open; carousel → the message of the Oficina he said he has read
 const naTela = new Map(), ultimas = new Map(), digitados = new Map(); // carousel → slide · slide → last picture seen · field → text not saved yet
+const naoFoi = new Set(); // the fields whose text the server refused and that nobody is sending any more: only this page has it
 let relogio = null, salvando = null;
 
 export const travado = v => ehCarrossel(v) && (dados?.id !== v.id || dados.pendente || !!dados.erro || digitados.size > 0 || !!salvando || imagemOcupada());
@@ -57,12 +58,13 @@ const NO_MAC = /Mac|iPhone|iPad/.test(navigator.platform), ATALHO = NO_MAC ? '�
 const noCampo = new Map(); // field → the text it was drawn with
 function textoNoCampo(x) { const k = chaveDo(x.id, 'texto'); if (!noCampo.has(k) || document.activeElement?.dataset?.rascunho !== k) noCampo.set(k, x.campos.texto); return noCampo.get(k); }
 // What she typed is kept, or is not worth any more: from here on the field shows what the server has.
-const soltarCampo = k => { esquecer(k); noCampo.delete(k); };
+const soltarCampo = k => { esquecer(k); noCampo.delete(k); naoFoi.delete(k); };
 // The HTML of the field may be the same as before with another text in it (typed, saved and then undone), so its text is looked at after every drawing:
-// what is on the screen is what is kept or, if it is hers and the server does not have it, it goes there before anything can be approved.
+// what is on the screen is what is kept. A text that could not be kept goes to the server again before anything can be approved; one that already
+// was, and is another there now, was changed somewhere else (a second tab, the phone): sending it back would never end between the two pages.
 function conferirCampo(c) {
   const x = dados.slides.find(y => y.id === c.dataset.doSlide), k = c.dataset.rascunho; if (!x || k !== chaveDo(x.id, 'texto') || digitados.has(k) || salvando) return;
-  if (temRascunho(k)) { if (limparTweet(c.value) !== x.campos.texto) digitou(c); return; }
+  if (temRascunho(k)) { if (limparTweet(c.value) === x.campos.texto) return void naoFoi.delete(k); if (naoFoi.has(k)) return digitou(c); soltarCampo(k); }
   if (c.value === x.campos.texto) return;
   const { selectionStart: a, selectionEnd: b } = c, comFoco = document.activeElement === c; c.value = x.campos.texto; if (comFoco) c.setSelectionRange(a, b);
 }
@@ -164,7 +166,7 @@ export async function atualizarCarrossel(estado, id) {
 // ---- texts ----
 const travar = () => { for (const b of s.el.querySelectorAll('[data-trava]')) b.disabled = true; };
 function digitou(c) {
-  digitados.set(c.dataset.rascunho, { id: dados.id, slide: c.dataset.doSlide, campo: c.dataset.campoSlide, valor: c.value }); contar(c); travar();
+  naoFoi.delete(c.dataset.rascunho); digitados.set(c.dataset.rascunho, { id: dados.id, slide: c.dataset.doSlide, campo: c.dataset.campoSlide, valor: c.value }); contar(c); travar();
   clearTimeout(relogio); relogio = setTimeout(salvarTextos, ESPERA_DA_DIGITACAO);
 }
 // Saves what was typed. One sending at a time; what is typed meanwhile goes in the next one.
@@ -179,7 +181,7 @@ export function salvarTextos() {
     }
   })().catch(e => {
     avisar(e.message); const v = window.ESC.ultimoEstado?.videos.find(x => x.id === dados?.id);
-    if (v?.etapa === 'aprovacao-pacote') relogio = setTimeout(salvarTextos, NOVA_TENTATIVA); else digitados.clear();
+    if (v?.etapa === 'aprovacao-pacote') relogio = setTimeout(salvarTextos, NOVA_TENTATIVA); else { for (const k of digitados.keys()) naoFoi.add(k); digitados.clear(); }
   }).finally(() => { salvando = null; s?.desenhar(); }));
 }
 // ---- bold ----
@@ -244,7 +246,7 @@ export function iniciarCarrossel(secao) {
   s = secao;
   s.el.addEventListener('input', e => { if (e.target.dataset?.campoSlide) digitou(e.target); });
   // Out of the field, what the server kept is what appears. A repaint also takes the focus out for an instant: only after it is known who has it.
-  s.el.addEventListener('focusout', e => { const k = e.target.dataset?.campoSlide && e.target.dataset.rascunho; if (k) setTimeout(() => { if (!digitados.has(k) && document.activeElement?.dataset?.rascunho !== k) soltarCampo(k); }); });
+  s.el.addEventListener('focusout', e => { const k = e.target.dataset?.campoSlide && e.target.dataset.rascunho; if (k) setTimeout(() => { if (!digitados.has(k) && !naoFoi.has(k) && document.activeElement?.dataset?.rascunho !== k) soltarCampo(k); }); });
   s.el.addEventListener('change', async e => {
     const c = e.target, d = c.dataset;
     if (d.alcance) alcance = d.alcance;
