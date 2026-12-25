@@ -567,6 +567,24 @@ test('a imagem que só não combina com um slide continua valendo pros outros; a
   const fora = comTweet(t, { ...semFotos, por: { BUSCAR: GARRAFA, ARTE: [entra(['s1', [WA]])], OLHAR: [{ problemas: [], naoServe: [WD] }, limpo], ESCOLHER: [entra(['s4', [WD]], ['s5', [WB]])] } }); await fora.rodar(); assert.doesNotMatch(fora.pedido('ESCOLHER').prompt, new RegExp(WD), 'ruim sem estar em slide nenhum, e sem outro problema'); assert.deepEqual(imagens(fora), { s1: 'a', s5: 'b' });
   for (const k of ['banidas', 'naoCombina', 'suspeitas']) assert.equal(k in sobrou.cs.ler(id), false, k);
 });
+test('Tweet: a imagem que a escolha pôs em "naoServe" não entra em slide nenhum, nem nas opções, nem é oferecida depois; a foto do aluno não sai por isso', async t => {
+  const comRosto = l => ({ ...entra(...l), naoServe: [WA, 'f1', 7] }), m = comTweet(t, { por: { BUSCAR: GARRAFA, ARTE: [comRosto([['s1', [WA], [WB]], ['s2', ['f1'], [WA, WD]], ['s6', [WC], [WA]]])], ESCOLHER: [{ slides: [] }] } }); await m.rodar();
+  assert.equal(m.slide('s1').imagem.fotoId, WB, 'fica com a próxima opção'); assert.equal(m.slide('s2').imagem.fotoId, 'f1'); assert.ok(!todasAsOpcoes(m).includes(WA)); assert.ok(m.slide('s2').opcoes.includes(WD)); assert.ok(!naPasta(m).includes('a')); assert.equal('banidas' in m.cs.ler(id), false);
+  assert.match(m.pedido('ARTE').prompt, /"naoServe"/); assert.doesNotMatch(m.pedido('OLHAR').prompt, new RegExp(WA), 'nem o olhar pode trazer de volta');
+});
+test('Meu estilo: o que a escolha, ou o olhar, põe em "naoServe" sai do slide e das opções, e entra a próxima', async t => {
+  const por = { BUSCAR: [busca(['s1', de('a'), de('b')], ['s2', de('a'), de('c')])] }, dela = m => [m.slide('s1').imagem?.fotoId, m.slide('s1').opcoes, m.slide('s2').opcoes];
+  const a = montar(t, { por: { ...por, ARTE: [{ ...arte(['s1', WA, WB, 'f1'], ['s2', 'f2', WA, WC]), naoServe: [WA] }] } }); await a.rodar(); assert.deepEqual(dela(a), [WB, [WB, 'f1'], ['f2', WC]]); assert.equal(naPasta(a), 'bc'); assert.equal('banidas' in a.cs.ler(id), false);
+  const o = montar(t, { por: { ...por, ARTE: [arte(['s1', WA, WB, 'f1'], ['s2', 'f2', WA, WC])], OLHAR: [{ problemas: [], naoServe: [WA] }, { problemas: [] }] } }); await o.rodar(); assert.deepEqual(dela(o), [WB, [WB, 'f1'], ['f2', WC]]); assert.equal(naPasta(o), 'bc'); assert.equal(o.cs.avisos(id).s1, undefined, 'trocada, não sobra aviso'); assert.equal(o.marcas().filter(x => x === 'OLHAR').length, 2, 'e o slide novo é olhado');
+  // On a written request, what the slides already had is not taken from him.
+  const p = montar(t, { por: { ...por, BUSCAR: [por.BUSCAR[0], { slides: [] }], ARTE: [arte(['s1', WA, WB]), { slides: [], naoServe: [WA] }], OLHAR: [{ problemas: [] }, { problemas: [], naoServe: [WA] }] } }); await p.rodar(); p.cs.guardar(id, c => Object.assign(c, { feito: [], mudados: [], paraArte: [{ slide: 's1', nota: 'letra maior' }] })); await p.rodar({ ficha: { ...p.args.ficha, pedidoNosSlides: { texto: 'letra maior', slides: ['s1'] } } }); assert.deepEqual(dela(p).slice(0, 2), [WA, [WA, WB]]);
+});
+test('rosto de criança e imagem que desmente o texto: a regra está na busca, na escolha e no olhar, nos dois visuais', async t => {
+  for (const m of [comTweet(t, { por: { BUSCAR: GARRAFA, ARTE: [entra(['s1', [WA]])], ESCOLHER: [{ slides: [] }] } }), montar(t, { por: { BUSCAR: [busca(['s1', de('a')])], ARTE: [arte(['s1', WA])] } })]) {
+    await m.rodar(); for (const marca of m.marcas()) { const { prompt } = m.pedido(marca); assert.match(prompt, /[Cc]riança/, marca); assert.match(prompt, /hora do dia/, marca); assert.match(prompt, /vazi[ao]/, marca); assert.doesNotMatch(prompt, /aeroporto|shopping|garrafão|careta|dez da noite/i, 'exemplo vira molde'); }
+    for (const marca of ['ARTE', 'OLHAR']) assert.match(m.pedido(marca).prompt, /"naoServe"[^\n]*criança/, marca);
+  }
+});
 test('a foto do aluno que o olhar tirou de um slide ainda pode ir pra outro', async t => {
   const m = comTweet(t, { por: { ARTE: [entra(['s1', ['f1']], ['s2', ['f2']], ['s3', ['f3']])], OLHAR: [{ problemas: [tirou('s1'), tirou('s2')] }, limpo], ESCOLHER: [entra(['s1', ['f2']])] } }); await m.rodar(); assert.deepEqual(imagens(m), { s1: 'f2', s3: 'f3' });
 });
