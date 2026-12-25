@@ -124,12 +124,12 @@ export function criarSecao(secao, { html, clique, tem, colunas = false, depois =
     pintar(el, html(s, estado, v && !tem(v) ? foiPraOutraSala(v) : null), () => { calar(); depois?.(el, estado); }); acolherFoco(era, quem);
   };
   // The keyboard goes on from somewhere: a repaint takes away the button that was clicked, or the field of a video that left.
-  // `era`: who had the focus. The same button drawn again, or Voltar, or the folder the student came from.
+  // `era`: who had the focus. The same button drawn again, or what it says comes after it (`data-depois`), or Voltar, or the folder the student came from.
   let clicado = null, daPasta = null; // the last button clicked and which one it is, until the focus goes elsewhere; the selector of the folder that was opened
   function acolherFoco(era, quem) {
     if (document.activeElement !== document.body || !era || camadaDeCima()?.id !== 'sala') return;
     if (era.isConnected && era.disabled) return; // whoever disabled it is still working: at the next drawing
-    const alvo = [era.isConnected ? era : [oMesmo(el, quem)].find(c => c && !c.disabled), el.querySelector('.voltar'), el.querySelector('.foi button.forte'), el.querySelector('.pasta.aqui'), daPasta && el.querySelector(daPasta), el.querySelector('.pasta'), ...el.querySelectorAll('button:not(:disabled)')].find(visivel);
+    const alvo = [era.isConnected ? era : [oMesmo(el, quem)].find(c => c && !c.disabled), era.dataset?.depois && el.querySelector(era.dataset.depois), el.querySelector('.voltar'), el.querySelector('.foi button.forte'), el.querySelector('.pasta.aqui'), daPasta && el.querySelector(daPasta), el.querySelector('.pasta'), ...el.querySelectorAll('button:not(:disabled)')].find(visivel);
     clicado = null; alvo?.focus({ preventScroll: true });
   }
   for (const ev of ['focusin', 'pointerdown']) document.addEventListener(ev, () => { clicado = null; }, true);

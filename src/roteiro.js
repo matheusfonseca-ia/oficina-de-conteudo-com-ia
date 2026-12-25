@@ -3,7 +3,7 @@
 import { api } from './api.js';
 import { esperandoVoce, salaDoVideo } from '../lib/esperando.mjs';
 import { roteirosDe } from '../lib/angulos.mjs';
-import { cabecaDoAngulo, inspirado, outrosAngulosHtml, rascunhoDoAngulo, tresColunas, verOutros } from './angulos.js';
+import { cabecaDoAngulo, comTextoEscrito, inspirado, linkDosOutros, outrosAngulosHtml, rascunhosDe, tresColunas, verOutros } from './angulos.js';
 import { aoAbrirItem } from './janela.js';
 import { ajuste, blocoDeErro, comecarPor, duas, folha, grupo, leitura, nadaAberto, pastaDoVideo, pastas, pularPostagem, situacaoDe, trabalho, trilha, voltar } from './cartoes.js';
 import { criarSalaComIdeias, detalheDosRoteiros, idsDosRoteiros, ligarRoteiro, listaDosRoteiros, estaAberto, mostrarNosRoteiros, soNaLista } from './ideias.js';
@@ -16,7 +16,7 @@ const escolhendo = v => v.etapa === 'aprovacao-roteiro' && !v.erro && !v.trabalh
 const paraAprovar = v => leitura(oRoteiro(v, roteirosDe(v)[0]), `<button class="forte largo" data-acao="aprovar">Aprovar roteiro</button><button class="largo" data-acao="aprovar-estilo">Aprovar e usar como estilo</button><div class="etapa">Como estilo, os próximos roteiros saem parecidos com este.</div>
   <hr><div class="titulo-bloco">Quer mudar algo?</div>${ajuste(v, 'Ex.: gancho mais forte, mais curto')}<button class="largo" data-acao="revisar">Pedir ajuste</button><hr>${verOutros(v)}<hr><button class="largo" data-acao="ler">Ler em tela cheia</button>${pularPostagem(v)}`);
 const enviar = botaoDeArquivo('gravacao', 'Enviar gravação', { classe: 'forte largo' });
-const paraGravar = v => (v.roteiro ? leitura(oRoteiro(v, v) + outrosAngulosHtml(v, estaAberto(`angulos-${v.id}`)), `<div class="titulo-bloco">Agora é com você</div><div class="etapa">Grave o vídeo lendo o roteiro e mande o arquivo aqui.</div>${enviar}<hr><button class="largo" data-acao="ler">Ler pra gravar</button>${pularPostagem(v)}`)
+const paraGravar = v => (v.roteiro ? leitura(oRoteiro(v, v) + outrosAngulosHtml(v, estaAberto(`angulos-${v.id}`)), `<div class="titulo-bloco">Agora é com você</div><div class="etapa">Grave o vídeo lendo o roteiro e mande o arquivo aqui.</div>${enviar}<hr><button class="largo" data-acao="ler">Ler pra gravar</button>${linkDosOutros(v)}${pularPostagem(v)}`)
   : `<div class="ficha"><div class="etapa">Grave o vídeo e mande o arquivo aqui.</div><div class="acoes">${enviar}</div></div>${pularPostagem(v)}`);
 // While one is written again, or others are, nothing of what there is gets lost: said right there.
 function oQueFica(v) {
@@ -24,11 +24,17 @@ function oQueFica(v) {
   if (v.maisAngulos || v.erro) return varios ? 'Os roteiros que você já tinha continuam guardados.' : 'O roteiro que você já tinha continua guardado.';
   return varios ? 'Os outros continuam como estão.' : '';
 }
+const lerOsQueTem = v => { const { length } = roteirosDe(v); return v.etapa === 'roteiro' && length ? `<div class="acoes"><button data-acao="ler">${length > 1 ? `Ler os ${length} roteiros` : 'Ler o roteiro'}</button></div>` : ''; };
+const arrumados = new Map(); // video → how far its story was when the fields of its scripts were last set
 function doVideo(v, s) {
+  // They have just arrived: a change that was being written, here or on the screen of a single script, is in the field of its script, open.
+  if (escolhendo(v) && arrumados.get(v.id) !== v.historico.length) {
+    arrumados.set(v.id, v.historico.length); for (const chave of rascunhosDe(v)) s.modificando.delete(chave);
+    for (const chave of comTextoEscrito(v)) s.modificando.add(chave);
+  }
   if (escolhendo(v)) return `<div data-id="${esc(v.id)}">${tresColunas(v, { naTela: s.naTela.get(v.id), mudando: s.modificando })}</div>`;
-  for (const { angulo } of roteirosDe(v)) s.modificando.delete(rascunhoDoAngulo(v.id, angulo)); // asked, or one was chosen: those fields are done
   const corpo = v.erro || v.trabalhando ? null : v.etapa === 'aprovacao-roteiro' && roteirosDe(v).length ? paraAprovar(v) : v.etapa === 'aguardando-gravacao' ? paraGravar(v) : null, fica = v.etapa === 'roteiro' ? oQueFica(v) : '';
-  return `<div data-id="${esc(v.id)}">${voltar(v.tema || v.id, situacaoDe(v))}${trilha(v)}${corpo ?? `<div class="ficha">${v.erro ? blocoDeErro(v) : trabalho(v)}${fica && `<div class="etapa o-que-fica">${fica}</div>`}</div>${pularPostagem(v)}`}</div>`;
+  return `<div data-id="${esc(v.id)}">${voltar(v.tema || v.id, v.erro ? 'Precisa de você' : situacaoDe(v))}${trilha(v)}${corpo ?? `<div class="ficha">${v.erro ? blocoDeErro(v) : trabalho(v)}${fica && `<div class="etapa o-que-fica">${fica}</div>`}${lerOsQueTem(v)}</div>${pularPostagem(v)}`}</div>`;
 }
 
 // The three arrive while the video is open: they take the place of the list, and a click that was on its way to it is not a choice.
@@ -52,6 +58,10 @@ function html(s, e, foi) {
 export function iniciarRoteiro() {
   const s = criarSalaComIdeias('roteiro', { html, colunas: true });
   s.el.addEventListener('click', e => { if (e.target.closest('.angulo button') && chegaram.cedo()) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+  s.el.addEventListener('click', e => { // "Outros ângulos (2)", on the side of the script
+    if (!e.target.closest('[data-ver-outros]')) return;
+    const outros = s.el.querySelector('.outros-angulos'); outros.open = true; outros.scrollIntoView({ block: 'nearest' }); outros.querySelector('summary').focus({ preventScroll: true });
+  });
   ligarRoteiro(s);
   aoAbrirItem('roteiro', mostrarNosRoteiros);
   const achar = id => window.ESC.ultimoEstado.videos.find(x => x.id === id);
