@@ -248,6 +248,11 @@ test('as histórias já contadas só crescem: o Desfazer devolve os fatos e não
   cs.guardarFatos(T, f('A')); cs.guardarAntes(T, 'historia', postagem); cs.guardarFatos(T, f('B')); assert.deepEqual(cs.historiasContadas(T), ['A', 'B']); cs.desfazer(T); assert.equal(cs.fatos(T).historia, 'A'); assert.deepEqual(cs.fatos(T).anteriores, ['B']); cs.guardarFatos(T, f('C')); assert.deepEqual(cs.fatos(T).anteriores, ['B', 'A']);
   cs.gravarFatos(T, null); cs.guardarAntes(T, 'historia', postagem); cs.guardarFatos(T, f('D')); cs.desfazer(T); assert.equal(cs.fatos(T), null, 'nunca apurado'); assert.deepEqual(cs.historiasContadas(T), ['D']);
 });
+test('as histórias que este carrossel já teve levam o nome de quem é, também depois de trocar e de desfazer', async t => {
+  const { cs } = await comTweet(t), f = (quem, historia) => ({ achou: true, quem, historia, fatos: [], motivo: null }), A = 'Adrielle Oliveira: A begônia morreu.', B = 'Terry Richardson: A orquídea floriu.';
+  cs.guardarFatos(T, f('Adrielle Oliveira, de Campo Grande', 'A begônia morreu.')); assert.deepEqual(cs.historiasContadas(T), [A]); assert.deepEqual(cs.guardarFatos(T, f('Adrielle Oliveira, de Campo Grande', 'A begônia morreu.')).anteriores, []); cs.guardarAntes(T, 'historia', postagem); cs.guardarFatos(T, f('Terry Richardson', 'A orquídea floriu.')); assert.deepEqual(cs.fatos(T).anteriores, [A]); cs.desfazer(T); assert.deepEqual(cs.historiasContadas(T), [B, A]);
+  cs.gravarFatos(T, { ...cs.fatos(T), anteriores: ['A begônia morreu.'] }); assert.deepEqual(cs.historiasContadas(T), [A], 'a lista de antes não tinha o nome');
+});
 test('as histórias dos outros carrosséis: quem e uma linha, a mais nova primeiro, no máximo 30; recusado, sem história ou quebrado não entra', async t => {
   const { cs } = await comTweet(t), { store } = cs, outro = (nome, criadaEm, f, etapa) => { store.salvar({ ...criarCarrossel({ id: nome, tema: 'x' }), criadaEm, ...(etapa && { etapa }) }); cs.criar(nome, { de: 'tema', texto: 'x', objetivo: 'ensinar', chamada: { para: 'seguir' }, visual: 'tweet' }); if (f) cs.gravarFatos(nome, { achou: true, fatos: [], ...f }); };
   const nova = (nome, ...r) => { fs.mkdirSync(store.pasta(nome), { recursive: true }); outro(nome, ...r); }; assert.deepEqual(cs.historiasDosOutros(T), []);

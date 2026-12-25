@@ -184,18 +184,43 @@ test('o tema que pergunta tem resposta quando um fato sustenta; sem ela, fica di
 test('história que não cobre todas as palavras do tema não é a deste tema: segue sem ela, com os fatos que respondem', async () => {
   const PALAVRAS = ['quintal', 'sem tempo'], apoio = [fato(20)], caso = async resto => { const { r, pedidos } = await depois([usou(achada(fatos(4), { fatosDeApoio: apoio, palavrasDoTema: PALAVRAS, ...resto }), ...[...fatos(4), ...apoio].map(f => abriu(f.link)))])(); assert.equal(pedidos.length, 1); return r; };
   const r = await caso({ ondeNoTema: { quintal: [1], 'sem tempo': [2, 3] } }); assert.equal(r.achou, true); assert.deepEqual(r.palavrasDoTema, PALAVRAS); assert.ok(!('ondeNoTema' in r)); assert.equal((await caso({ ondeNoTema: { ' Quintal': 1, 'SEM  TEMPO': ['2'] } })).achou, true, 'a mesma palavra, escrita de outro jeito');
-  for (const ondeNoTema of [{ quintal: [1] }, { quintal: [1], 'sem tempo': [] }, { quintal: [1], 'sem tempo': null }, { quintal: [1], 'sem tempo': [9] }, {}]) { const x = await caso({ ondeNoTema }); assert.deepEqual([x.achou, x.motivo, x.fatos, x.palavrasDoTema], [false, 'nao-achou', apoio, PALAVRAS], JSON.stringify(ondeNoTema)); }
+  for (const ondeNoTema of [{ quintal: [1] }, { quintal: [1], 'sem tempo': [] }, { quintal: [1], 'sem tempo': null }, { quintal: [1], 'sem tempo': [9] }, { quintal: [1], 'sem tempo': [0] }, {}]) { const x = await caso({ ondeNoTema }); assert.deepEqual([x.achou, x.motivo, x.fatos, x.palavrasDoTema], [false, 'nao-achou', apoio, PALAVRAS], JSON.stringify(ondeNoTema)); }
   assert.equal((await caso({ palavrasDoTema: undefined })).achou, true, 'sem as palavras não há o que conferir');
 });
 test('esqueceu "ondeNoTema" inteiro: o fato que mostra cada palavra é achado por ela', async () => {
   const caso = async palavrasDoTema => (await depois([achada(CENAS, { ...PECAS, provas: PROVAS, palavrasDoTema })])()).r.achou; assert.equal(await caso(['caderno', 'por quê']), true); assert.equal(await caso(['caderno', 'quintal']), false);
+});
+// How the same answer may come written: none of these is a reason to lose the story, and nobody searches again for it.
+test('deslize de formato em "ondeNoTema" não perde a história: a palavra escrita de outro jeito, o número noutra forma, ou o fato que tem a palavra', async () => {
+  const caso = async (palavrasDoTema, ondeNoTema) => (await depois([achada(CENAS, { ...PECAS, provas: PROVAS, palavrasDoTema, ondeNoTema })])()).r.achou;
+  for (const [p, onde] of [['por quê', { 'por que': [2] }], ['por que', { 'Por quê?': [2] }], ['no quintal', { quintal: [2] }], ['quintal', { 'no quintal': [2] }], ['quintal', { quintal: { fatos: [2] } }], ['quintal', { quintal: '2, 3' }], ['quintal', { quintal: 'fato 2' }], ['quintal', [{ palavra: 'quintal', fatos: [2] }]], ['caderno', {}], ['caderno', { caderno: {} }], ['caderno', { caderno: 'sim' }], ['caderno', { outra: [1] }], ['caderno', [2]]]) assert.equal(await caso([p], onde), true, JSON.stringify([p, onde]));
+  for (const onde of [{ caderno: [] }, { caderno: null }, { caderno: [null] }, { caderno: [9] }]) assert.equal(await caso(['caderno'], onde), false, `disse que não cobre: ${JSON.stringify(onde)}`); for (const onde of [{}, { quintal: {} }, { quin: [1] }]) assert.equal(await caso(['quintal'], onde), false, 'e nenhum fato tem a palavra');
+});
+test('o zero de "ondeNoTema" é "nenhum": não muda a conta das outras peças; quem conta do zero em "provas" conta do zero nas duas', async () => {
+  const l = [...fatos(2), fato(3, { fato: 'Misturar as contas custou R$ 14 mil a ela.' }), fato(4)], base = { pergunta: true, resposta: 'Custa R$ 14 mil.', palavrasDoTema: ['sozinho', 'por quê'] };
+  const a = (await depois([achada(l, { ...base, provas: { ...PROVAS, resposta: [3] }, palavrasDoTema: ['por quê'], ondeNoTema: { 'por quê': [3, 0] } })])()).r; assert.deepEqual([a.achou, a.resposta], [true, 'Custa R$ 14 mil.']);
+  const b = await caso0(l, { ...base, provas: { queria: [0], obstaculo: [1], fez: [2], fim: [3], resposta: [2] }, ondeNoTema: { sozinho: [0], 'por quê': [3] } }); assert.deepEqual([b.achou, b.resposta], [true, 'Custa R$ 14 mil.']);
+});
+const caso0 = async (l, resto) => (await depois([achada(l, resto)])()).r;
+test('a história que o dono pediu pelo nome não cai por causa do tema: fica, como parecida, também se a Oficina fechou no meio', async () => {
+  const resposta = achada(fatos(4), { palavrasDoTema: ['quintal'], ondeNoTema: { quintal: [] }, fatosDeApoio: [fato(20)] }), r = await pedir(falso(resposta).run, { dica: 'a da Neide' }); assert.deepEqual([r.achou, r.parecida, 'daDica' in r], [true, true, false]); assert.equal((await pedir(falso(resposta).run)).achou, false);
+  const paga = JSON.parse(JSON.stringify(await apurar({ tema: 'x', objetivo: 'ensinar', perfil: '', dica: 'a da Neide', pasta: os.tmpdir(), config: { claude: { command: 'x', prefixArgs: [] } }, run: falso(resposta).run }))), v = await provarNasPaginas(paga, { baixarPagina: paginasFalsas() }); assert.deepEqual([v.achou, v.parecida], [true, true]);
+  const cobre = await pedir(falso({ ...resposta, ondeNoTema: { quintal: [1] } }).run, { dica: 'a da Neide' }); assert.ok(!('parecida' in cobre)); assert.equal((await pedir(falso({ ...resposta, obstaculo: '' }).run, { dica: 'a da Neide' })).achou, false, 'incompleta continua não sendo história');
+  const { run, pedidos } = falso(resposta); await pedir(run, { dica: 'a da Neide' }); assert.match(pedidos[0].entrada, /a da Neide[^#]*mesmo que não cubra o tema/);
+});
+test('história que caiu pelo tema não deixa a resposta dela, nem os fatos: o texto recebia duas ordens', async () => {
+  const caso = async resto => { const x = achada(fatos(4), { pergunta: true, resposta: 'Custa caro.', provas: { ...PROVAS, resposta: [2] }, palavrasDoTema: ['quintal'], ondeNoTema: { quintal: [] }, ...resto }); return (await depois([usou(x, ...[...fatos(4), fato(20)].map(f => abriu(f.link)))])()).r; };
+  const r = await caso({ fatosDeApoio: [fato(20)] }); assert.deepEqual([r.achou, r.resposta, r.pergunta, r.fatos], [false, undefined, true, [fato(20)]]); assert.deepEqual((await caso({})).fatos, []);
+});
+test('o pedido reparte o tema em assunto e caso, e o assunto não é obrigatório; segurança é o que pode machucar', async () => {
+  const { run, pedidos } = falso(achada(fatos(4), { palavrasDoTema: ['a', 'b', 'c'], ondeNoTema: { a: [1], b: [2], c: [] } })), r = await pedir(run), { entrada } = pedidos[0]; assert.deepEqual(r.palavrasDoTema, ['a', 'b']); assert.equal(r.achou, true); assert.match(entrada, /assunto e CASO/); assert.match(entrada, /OUTRO ramo/); assert.match(entrada, /pode machucar/);
 });
 test('palavra do tema cujo fato a página não tem também derruba a história', async () => {
   const falsa = daqui('Ela fazia tudo sozinha no quintal.', 'Ela fazia tudo sozinha no quintal da casa'), pecas = { provas: { queria: [1], obstaculo: [2], fez: [3], fim: [4] }, palavrasDoTema: ['quintal'] }; assert.equal((await lendo(achada([...VERDADES, falsa], { ...pecas, ondeNoTema: { quintal: [5] } }))).achou, false); assert.equal((await lendo(achada([...VERDADES, falsa], { ...pecas, ondeNoTema: { quintal: [5, 1] } }))).achou, true);
 });
 test('o tema vem antes da graça: as palavras dele são ditas antes das candidatas, e a história parecida se declara', async () => {
   const { run, pedidos } = falso(achada(fatos(4), { parecida: true })), r = await pedir(run), { entrada } = pedidos[0]; assert.equal(r.parecida, true); for (const parecida of [false, undefined, 'sim']) assert.ok(!('parecida' in (await depois([achada(fatos(4), { parecida })])()).r));
-  for (const l of entrada.split('\n').filter(x => x.startsWith('{'))) assert.ok(l.startsWith('{"palavrasDoTema"'), l.slice(0, 40)); for (const x of [/"ondeNoTema"/, /"parecida"/, /cobr\p{L}+ TODAS/u, /às vezes/]) assert.match(entrada, x); assert.ok(entrada.indexOf('## Primeiro, o tema') < entrada.indexOf('## Que história procurar'));
+  for (const l of entrada.split('\n').filter(x => x.startsWith('{'))) assert.ok(l.startsWith('{"palavrasDoTema"'), l.slice(0, 40)); for (const x of [/"ondeNoTema"/, /"parecida"/, /cobr\p{L}+ o caso/u, /às vezes/]) assert.match(entrada, x); assert.ok(entrada.indexOf('## Primeiro, o tema') < entrada.indexOf('## Que história procurar'));
 });
 test('peça que perdeu o fato na página também cai', async () => {
   const falsa = daqui('Ela pegou um empréstimo no banco.', 'Ela pegou um empréstimo no banco da cidade'), r = await lendo(achada([falsa, ...VERDADES], { provas: { queria: [1], obstaculo: [2], fez: [4], fim: [5] } })); assert.equal(r.achou, false); assert.equal((await lendo(achada([falsa, ...VERDADES], { provas: { queria: [1, 3], obstaculo: [2], fez: [4], fim: [5] } }))).achou, true); assert.ok(!('n' in r) && !('provas' in r));
