@@ -269,3 +269,10 @@ test('Fazer vídeo enquanto os ângulos são escritos leva o roteiro que a ideia
   const { p, ideias, id } = await comRoteiro(t, { angulos: ({ signal }) => pendente(signal) }); p.pedirAngulos(id); await ate(() => p.estado().trabalhando.length === 1);
   const f = p.aprovar(id); await p.esperarOcioso(); assert.deepEqual([f.etapa, f.roteiro.titulo, ideias()[0].trabalho], ['aprovacao-roteiro', 'A', null]);
 });
+
+test('ideia aprovada pra um dia: a data vai pro vídeo ou pro carrossel; inválida não cria nada', async t => {
+  const { p, ideias, store } = await comIdeias(t), [a, b, c] = ideias(), em = new Date(Date.now() + 3 * 86_400_000).toISOString(), pedidos = [];
+  assert.throws(() => p.aprovar(a.id, { dataPlanejada: 'amanhã' }), e => e.status === 400 && /dia e a hora/.test(e.message)); assert.equal(store.listar().length, 0); assert.equal(ideias()[0].status, 'nova');
+  assert.equal(p.aprovar(a.id, { dataPlanejada: em }).dataPlanejada, em); assert.equal(p.aprovar(b.id).dataPlanejada, null);
+  p.fazerCarrossel = pedido => { pedidos.push(pedido); return { id: 'c' }; }; p.aprovar(c.id, { tipo: 'carrossel', objetivo: 'ensinar', chamada: { para: 'comentar', palavra: 'X' }, dataPlanejada: em }); assert.equal(pedidos[0].dataPlanejada, em);
+});

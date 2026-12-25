@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { CHAMADAS, contarPorSala, esperandoVoce, fazendoNaEdicao, itensEsperando, salaDoVideo, salasComoEstao, salasSemVideo } from '../lib/esperando.mjs';
+import { CHAMADAS, contarPorSala, esperandoVoce, fazendoNaEdicao, itensEsperando, naHora, salaDoVideo, salasComoEstao, salasSemVideo } from '../lib/esperando.mjs';
 import { ETAPAS, criarCarrossel, criarFicha } from '../lib/ficha.mjs';
 
 const video = (etapa, extra = {}) => ({ ...criarFicha({ id: etapa, porta: 'ideia', tema: `Tema ${etapa}`, agora: 1 }), etapa, ...extra });
@@ -140,4 +140,11 @@ test('uma sala trabalhando sem nenhum vídeo dela na lista tem a própria linha'
   assert.equal(quais([sala('pesquisa'), sala('edicao')], video('editando')), 'pesquisa');
   // A carousel whose slides are being changed opens in the Postagem, and it is still what the other room is doing.
   assert.equal(quais([sala('roteiro'), sala('edicao')], carrossel('montando-carrossel', { postagem: { legenda: 'x' } })), 'roteiro');
+});
+
+test('Hora de postar: vale o dia que a pessoa marcou e, sem ele, o da sugestão', () => {
+  const daqui = h => new Date(Date.now() + h * 3600e3).toISOString(), v = (dataPlanejada, horario, etapa = 'pronto-pra-postar') => naHora(video(etapa, { dataPlanejada, postagem: horario && { horario } }));
+  assert.equal(v(daqui(-1), daqui(5)), true); assert.equal(v(daqui(5), daqui(-1)), false, 'remarcado pra depois, não chama antes'); assert.equal(v(null, daqui(-1)), true); assert.equal(v(undefined, daqui(-1)), true, 'ficha de antes');
+  assert.equal(v(daqui(-1), null), true); assert.equal(v(null, null), false); assert.equal(v(daqui(-1), daqui(-1), 'aprovacao-pacote'), false);
+  assert.equal(itensEsperando(estado([video('pronto-pra-postar', { dataPlanejada: daqui(-1), postagem: { horario: daqui(5) } })]))[0].falta, 'Hora de postar');
 });

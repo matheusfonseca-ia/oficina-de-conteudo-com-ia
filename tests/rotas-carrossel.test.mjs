@@ -559,3 +559,10 @@ test('buscar outra e pedido por escrito não apagam recado que ainda vale; capa 
   por(); await m.post(`${u}/mudar`, { tipo: 'texto', slide: 's4', campos: { texto: 'Leva doze dias, contados no relógio.' } }); await parado(m, id); l = linhas(await m.ler(u)); assert.equal(l.includes(SEM_RESPOSTA(4)), false, 'escrita à mão, a resposta entrou');
   por(); await m.post(`${u}/link`, { slide: 's1', lugar: 0, endereco: de('a') }); await parado(m, id); l = linhas(await m.ler(u)); assert.equal(l.includes(CAPA_SEM_IMAGEM), false); assert.ok(l.includes(PARECIDA) && l.includes(VENDE));
 });
+
+test('carrossel criado pra um dia: a data vai na ficha e fica até o fim; inválida é recusada antes de criar', async t => {
+  const { post, ate, estado } = await subir(t), x = new Date(), em = new Date(x.getFullYear(), x.getMonth(), x.getDate() + 3, 18).toISOString();
+  const ruim = await post('/api/carrosseis', { ...TEMA, dataPlanejada: '2030-01-01' }); assert.equal(ruim.status, 400); assert.match(ruim.corpo.erro, /dia e a hora/); assert.equal((await estado()).videos.length, 0);
+  const r = await post('/api/carrosseis', { ...TEMA, dataPlanejada: em }); assert.equal(r.corpo.dataPlanejada, em); assert.equal((await ate(e => e.videos[0]?.etapa === 'aprovacao-pacote')).videos[0].dataPlanejada, em);
+  assert.equal((await post('/api/carrosseis', TEMA)).corpo.dataPlanejada, null);
+});

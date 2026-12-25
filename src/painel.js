@@ -100,9 +100,9 @@ function imprimir(papel) {
 }
 
 const notificados = new Set();
-// "Hora de postar": the notice of the system, once for each post.
+// "Hora de postar": the notice of the system, once for each time that comes (moved to another day, it is told again).
 function avisarHora(e) {
-  for (const v of e.videos) if (naHora(v) && !notificados.has(v.id)) {
+  for (const v of e.videos) if (!naHora(v)) notificados.delete(v.id); else if (!notificados.has(v.id)) {
     notificados.add(v.id); if (window.Notification?.permission === 'granted') new Notification('Hora de postar', { body: comeco(v.tema || v.id) });
   }
 }

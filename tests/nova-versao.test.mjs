@@ -101,3 +101,8 @@ test('gravar também: o que é recusado, ou que o disco não aceita, não deixa 
   const s = pedir('passos'); assert.throws(() => pedir('passos', { ...m.ficha, angulo: 'passos', roteiro: rot('dois') }), /já é o roteiro/); fs.rmSync(m.store.pasta(s.id), { recursive: true });
   t.mock.method(m.store, 'salvar', () => { throw new Error('disco cheio'); }); assert.throws(() => pedir('passos'), /disco cheio/); so();
 });
+
+test('refazer: o dia mudado enquanto a gravação era copiada é o que vale', async () => {
+  const m = montar({ etapa: 'aprovacao-video', dataPlanejada: '2026-01-10T21:00:00.000Z' }), copiando = refazerVideo({ store: m.store, ficha: m.ficha });
+  m.store.salvar({ ...m.store.carregar(m.id), dataPlanejada: '2026-01-12T21:00:00.000Z' }); assert.equal((await copiando).dataPlanejada, '2026-01-12T21:00:00.000Z');
+});

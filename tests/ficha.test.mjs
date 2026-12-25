@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { criarFicha, aplicar, ETAPAS, SEQUENCIA, ETAPAS_POR_EVENTO, textoDaEspera, salaDaEtapa, emTrabalho, atualizarFicha, MARGEM_CANCELAR_MS, podeCancelar, podeVoltarPraAprovacao, fichaDaIdeia, fichaIrma, fichaRefeita, outrosAngulos, separarVersao } from '../lib/ficha.mjs';
+import { criarFicha, aplicar, ETAPAS, SEQUENCIA, ETAPAS_POR_EVENTO, textoDaEspera, salaDaEtapa, emTrabalho, atualizarFicha, MARGEM_CANCELAR_MS, podeCancelar, podeVoltarPraAprovacao, fichaDaIdeia, fichaIrma, fichaRefeita, outrosAngulos, separarVersao, criarCarrossel, lerData } from '../lib/ficha.mjs';
 
 const ETAPA1 = ['pesquisa', 'roteiro', 'analise'];
 const novo = (extra = {}) => criarFicha({ id: 'v1', porta: 'bruto', bruto: 'bruto.mp4', pular: ETAPA1, agora: 1, ...extra });
@@ -601,4 +601,76 @@ test('pular o Roteiro com vários pra escolher é recusado; com um só, segue co
   for (const g of [f, ajuste]) assert.throws(() => aplicar(g, pular), /Escolha qual roteiro você vai gravar\./);
   const u = aplicar(daAntiga('aprovacao-roteiro'), pular); assert.deepEqual([u.etapa, u.roteiro.gancho], ['aguardando-gravacao', 'de antes']);
   assert.equal(aplicar(aplicar(escrevendo(), { tipo: 'falhou', mensagem: 'x' }), pular).etapa, 'aguardando-gravacao'); assert.equal(aplicar(gravando(), { tipo: 'pular', sala: 'postagem' }).etapa, 'aguardando-gravacao');
+});
+
+// ---------- A data de cada conteúdo (dataPlanejada) ----------
+const PLANO = '2026-11-25T21:00:00.000Z', agendadoPra = quando => { const f = emAgendado({ spc_tt: 'esperando', spc_yt: 'esperando' }); f.publicacao.pedido.quando = quando; return f; };
+const mudar = (f, em) => aplicar(f, { tipo: 'mudou-data', em }, AGORA);
+
+test('lerData: um momento com fuso, de hoje em diante; dia solto e data que já passou são recusados', () => {
+  assert.equal(lerData(null, AGORA), null); assert.equal(lerData('2026-11-25T18:00:00-03:00', AGORA), PLANO); assert.equal(lerData(PLANO, AGORA), PLANO);
+  for (const ruim of ['2026-11-25', '2026-11-25T18:00', 'amanhã', '', 7, {}, undefined, '2026-13-45T18:00:00Z']) assert.throws(() => lerData(ruim, AGORA), /Escolha o dia e a hora/, String(ruim));
+  assert.throws(() => lerData('2026-11-18T12:00:00Z', AGORA), /de hoje em diante/);
+  const cedo = new Date(new Date(AGORA).setHours(0, 5, 0, 0)).toISOString(); assert.equal(lerData(cedo, AGORA), cedo, 'hoje mais cedo ainda é hoje');
+});
+
+test('mudou-data: marca, muda e tira o dia em qualquer etapa antes de sair, sem mudar etapa, histórico nem erro', () => {
+  for (const etapa of ['pesquisa', 'roteiro', 'aguardando-gravacao', 'editando', 'exportando', 'aprovacao-pacote', 'pronto-pra-postar']) {
+    const f = { ...noPacote(), etapa, erro: { sala: 'x', mensagem: 'y', em: 1 } }, g = mudar(f, PLANO);
+    assert.deepEqual([g.etapa, g.dataPlanejada, g.historico.length, g.erro], [etapa, PLANO, f.historico.length, f.erro], etapa); assert.equal(mudar(g, null).dataPlanejada, null);
+  }
+  assert.throws(() => mudar(noPacote(), 'amanhã'), /Escolha o dia e a hora/);
+  const velha = noPacote(); delete velha.dataPlanejada; assert.equal(mudar(velha, PLANO).dataPlanejada, PLANO);
+});
+
+test('mudou-data: agendado, publicando e o que já saiu', () => {
+  assert.throws(() => mudar(agendadoPra(FUTURO), null), { message: 'Cancele o agendamento primeiro.' }); assert.throws(() => mudar(agendadoPra(FUTURO), PLANO), /agendamento/, 'sem passar pelo serviço, a data dele seria outra');
+  assert.throws(() => mudar(agendadoPra(null), null), /já está sendo publicado/);
+  const pub = aplicar(noPacote(), { tipo: 'aprovou', publicar: { contas: CONTAS, quando: FUTURO } }, AGORA); assert.throws(() => mudar(pub, PLANO), /já está sendo publicado/);
+  assert.throws(() => mudar({ ...noPacote(), etapa: 'concluido' }, PLANO), /já saiu/);
+});
+
+test('remarcou: a data que o serviço confirmou, só no agendado', () => {
+  const f = aplicar(agendadoPra(FUTURO), { tipo: 'remarcou', em: PLANO, conferir: true }, AGORA); assert.equal(f.etapa, 'agendado'); assert.equal(f.publicacao.pedido.quando, PLANO); assert.equal(f.publicacao.conferirData, true);
+  const g = aplicar(f, { tipo: 'remarcou', em: PLANO, conferir: false }, AGORA); assert.equal('conferirData' in g.publicacao, false); assert.equal(g.historico.length, f.historico.length);
+  assert.throws(() => aplicar(noPacote(), { tipo: 'remarcou', em: PLANO }, AGORA), /não está agendado/);
+});
+
+test('cancelar o agendamento deixa a data dele como plano; o "Publicar agora" cancelado fica com o plano que tinha', () => {
+  const f = aplicar({ ...agendadoPra(PLANO), dataPlanejada: FUTURO }, { tipo: 'cancelou-agendamento' }, AGORA); assert.equal(f.publicacao, null); assert.equal(f.dataPlanejada, PLANO);
+  assert.equal(aplicar({ ...agendadoPra(null), dataPlanejada: FUTURO }, { tipo: 'cancelou-agendamento' }, AGORA).dataPlanejada, FUTURO);
+});
+
+test('publicação que falhou deixa a data como plano, nas duas portas de volta pra aprovação', () => {
+  const f = aplicar(agendadoPra(PLANO), { tipo: 'publicou', resultados: [TT_ERRO, YT_ERRO] }, AGORA); assert.equal(f.etapa, 'aprovacao-pacote'); assert.equal(f.dataPlanejada, PLANO);
+  let g = aplicar(noPacote(), { tipo: 'aprovou', publicar: { contas: CONTAS, quando: PLANO } }, AGORA); g = aplicar(aplicar(g, { tipo: 'falhou', mensagem: 'x' }, AGORA), { tipo: 'voltar-pra-aprovacao' }, AGORA); assert.equal(g.dataPlanejada, PLANO);
+  assert.equal(aplicar(agendadoPra(null), { tipo: 'publicou', resultados: [TT_ERRO, YT_ERRO] }, AGORA).dataPlanejada, null, 'sem agendamento nem plano, não se inventa data');
+});
+
+test('o plano se cumpre quando sai: a próxima versão não nasce atrasada', () => {
+  const comPlano = { ...agendadoPra(PLANO), dataPlanejada: PLANO }, f = aplicar(comPlano, { tipo: 'publicou', resultados: [TT_OK, YT_ERRO] }, AGORA); assert.equal(f.etapa, 'aguardando-numeros'); assert.equal(f.dataPlanejada, null);
+  const mao = aplicar({ ...aplicar(noPacote(), { tipo: 'aprovou' }, AGORA), dataPlanejada: PLANO }, { tipo: 'postado' }, AGORA); assert.equal(mao.dataPlanejada, null);
+});
+
+test('o trabalho que termina, a etapa que anda e a legenda refeita não mexem na data', () => {
+  let f = { ...criarFicha({ id: 'p1', porta: 'bruto', bruto: 'b.mp4', agora: AGORA, dataPlanejada: PLANO }) };
+  for (const ev of [{ tipo: 'concluiu' }, { tipo: 'escolhas-prontas' }, { tipo: 'concluiu' }, { tipo: 'aprovou' }, { tipo: 'concluiu' }, { tipo: 'concluiu', dados: { postagem: POST } }, { tipo: 'revisar', texto: 'x' }, { tipo: 'falhou', mensagem: 'x' }, { tipo: 'tentar-de-novo' }, { tipo: 'concluiu', dados: { postagem: POST } }, { tipo: 'aprovou' }]) {
+    f = aplicar(f, ev, AGORA); assert.equal(f.dataPlanejada, PLANO, ev.tipo);
+  }
+  assert.equal(f.etapa, 'pronto-pra-postar');
+});
+
+test('criar já com data: vídeo, carrossel e ideia; sem ela, null', () => {
+  assert.equal(novo().dataPlanejada, null); assert.equal(novo({ dataPlanejada: PLANO }).dataPlanejada, PLANO);
+  assert.equal(criarCarrossel({ id: 'c', tema: 'T' }).dataPlanejada, null); assert.equal(criarCarrossel({ id: 'c', tema: 'T', dataPlanejada: PLANO }).dataPlanejada, PLANO);
+  assert.equal(fichaDaIdeia({ id: 'i', ideia: { id: 'x', titulo: 'T' }, dataPlanejada: PLANO }).dataPlanejada, PLANO);
+});
+
+test('Editar de novo e Gravar também: a data fica com quem ainda vai sair', () => {
+  const pronto = { ...aplicar(noPacote(), { tipo: 'aprovou' }, AGORA), dataPlanejada: PLANO }, { guardada, nova } = separarVersao(pronto, { idDaGuardada: 'g', tema: 'T', texto: 'x', agora: AGORA });
+  assert.equal(nova.dataPlanejada, PLANO); assert.equal(guardada.dataPlanejada, null);
+  assert.equal(fichaRefeita({ ...pronto, etapa: 'aprovacao-video' }, { id: 'n', tema: 'T' }).dataPlanejada, PLANO, 'a de antes vai pra Cancelados');
+  assert.equal(fichaRefeita(pronto, { id: 'n', tema: 'T' }).dataPlanejada, null, 'a de antes ainda vai sair, no dia dela');
+  const dois = { ...criarFicha({ id: 'v', porta: 'ideia', tema: 'T', pular: ['pesquisa'], agora: 1, dataPlanejada: PLANO }), etapa: 'aguardando-gravacao', angulo: 'historia', roteiro: { gancho: 'a' }, roteiros: [{ angulo: 'historia', roteiro: { gancho: 'a' } }, { angulo: 'erro', roteiro: { gancho: 'b' } }] };
+  assert.equal(fichaIrma(dois, { id: 'i', angulo: 'erro' }).dataPlanejada, null);
 });

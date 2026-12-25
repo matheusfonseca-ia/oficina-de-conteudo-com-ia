@@ -243,6 +243,9 @@ async function programaFaltando(p) {
 }
 // The scene and the cards follow the list of what waits, not the step.
 async function deAcordo(p) {
+  { const id = por('Marcado pra um dia', 'pronto-pra-postar', { postagem }), avisos = async dataPlanejada => { store.salvar({ ...store.carregar(id), dataPlanejada }); await p.evaluate(() => window.ESC.lerEstado()); return p.evaluate(() => window.avisosDaHora.length); }, dia = n => new Date(Date.now() + n * 86_400_000).toISOString();
+    await p.evaluate(() => { window.avisosDaHora = []; window.Notification = class { static permission = 'granted'; constructor(titulo, { body }) { if (body === 'Marcado pra um dia') window.avisosDaHora.push(titulo); } }; });
+    const r = [await avisos(dia(1)), await avisos(dia(-1)), await avisos(dia(-1)), await avisos(dia(1)), await avisos(dia(-2))]; ok(r.join() === '0,1,1,1,2', `na mão, o lembrete vem no dia marcado, uma vez, e de novo se o dia mudar (${r})`); store.salvar({ ...store.carregar(id), etapa: 'concluido' }); await p.evaluate(() => window.ESC.lerEstado()); }
   store.salvar({ ...store.carregar('post-pra-escolher'), etapa: 'pronto-pra-postar', postagem: { ...postagem, horario: '2020-01-01T18:00:00-03:00' } }); await p.waitForFunction(() => /Hora de postar/.test(document.querySelector('#lista').innerText));
   { const c = (await p.innerText('#lista [data-item="post-pra-escolher"] .falta')).trim(), b = await p.innerText('.badge[data-sala="postagem"] .b-abrir'); ok(b === `${c} ›`, `na hora de postar, a coluna e a placa dizem o mesmo ("${c}", "${b}")`);
     await p.keyboard.press('4'); const naSala = (await p.innerText('#sec-postagem')).match(/Hora de postar.?/g) || []; ok(naSala.length > 0 && naSala.every(t => t.trim() === c), `e a janela também (${JSON.stringify(naSala)})`); await fecharASala(p); await quieta(p); }

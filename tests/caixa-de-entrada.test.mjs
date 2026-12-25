@@ -121,3 +121,10 @@ test('varrer({ confiar }) skips the first sighting only for the trusted file', (
   assert.equal(criadas[0].tema, 'pronto');
   assert.equal(fs.existsSync(em('crescendo.mp4')), true);
 });
+
+test('a data mandada com a gravação é só dela, e espera junto se o arquivo estiver travado', () => {
+  const { store, caixa, em } = montar(), data = '2026-11-10T21:00:00.000Z', renomear = fs.renameSync; fs.writeFileSync(em('a.mp4'), '1'); fs.writeFileSync(em('b.mp4'), '2');
+  fs.renameSync = () => { throw Object.assign(new Error('em uso'), { code: 'EBUSY' }); }; try { assert.equal(caixa.varrer({ confiar: 'a.mp4', dataPlanejada: data }).length, 0); } finally { fs.renameSync = renomear; }
+  const criadas = caixa.varrer(); assert.deepEqual(criadas.map(f => [f.tema, f.dataPlanejada]).sort(), [['a', data], ['b', null]]);
+  fs.writeFileSync(em('a.mp4'), '3'); caixa.varrer(); assert.equal(caixa.varrer()[0].dataPlanejada, null, 'o mesmo nome, outra gravação'); assert.equal(store.listar().length, 3);
+});

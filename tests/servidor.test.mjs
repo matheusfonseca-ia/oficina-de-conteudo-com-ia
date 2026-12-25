@@ -890,3 +890,115 @@ test('fechar() com o chefe pensando não marca erro, e ele continua na próxima 
   const outra = criarServidor({ config: loadConfig({ OFC_DATA: dados }), checagem: () => ({ ok: true, mensagem: null, itens: [] }), intervaloCaixa: 0, relogio: false, runners: { estrategia: async () => ({ foco: 'F', mais: [], menos: [], assuntos: ['a', 'b', 'c'] }) } }); t.after(() => outra.estrategista.pararTudo());
   assert.equal(outra.estrategista.resumo().pensando, true); outra.iniciar(); await outra.estrategista.esperarOcioso(); assert.equal(outra.estrategista.resumo().pronta, true);
 });
+
+// ---------- A data de cada conteúdo ----------
+const emDias = (d, h = 18) => { const x = new Date(); return new Date(x.getFullYear(), x.getMonth(), x.getDate() + d, h).toISOString(); };
+const lerCorpo = async r => ({ status: r.status, ...(await r.json()) });
+// Um post já agendado no falso; `redes`: um post por item, cada um com as suas contas.
+async function agendadoNoFalso(t, { redes = [[TT]], quando = emDias(2), opcoes } = {}) {
+  const pfm = await comPostForMe(t), s = await subir(t, opcoes), store = s.app.orquestrador.store, id = 'agendado', contas = {}; await conectarPostForMe(s.post);
+  for (const [i, lista] of redes.entries()) {
+    await fetch(`${pfm.base}/v1/social-posts`, { method: 'POST', headers: { authorization: `Bearer ${CHAVE_PFM}` }, body: JSON.stringify({ caption: 'Oi', social_accounts: lista.map(c => c.id), media: [{ url: 'http://x/1' }], scheduled_at: quando, external_id: `${id}:${i + 1}`, platform_configurations: { tiktok: { is_draft: true } } }) });
+    for (const c of lista) contas[c.id] = { plataforma: c.plataforma, usuario: c.usuario, status: 'esperando', postId: `sp_${i + 1}`, idNaRede: null, link: null, erro: null };
+  }
+  fs.mkdirSync(store.pasta(id)); store.salvar({ ...criarFicha({ id, porta: 'bruto', bruto: 'b.mp4', tema: 'T' }), etapa: 'agendado', postagem: { legenda: 'Oi', hashtags: [], horario: quando }, publicacao: { pedido: { contas: redes.flat(), quando }, tentativas: redes.length, postIds: redes.map((_, i) => `sp_${i + 1}`), contas, pendentes: [], publicadoEm: null, erro: null } });
+  const mudar = async em => lerCorpo(await s.post(`/api/videos/${id}/data`, { em })), ficha = () => store.carregar(id), datas = () => pfm.posts.map(p => p.scheduled_at);
+  return { ...s, pfm, store, id, quando, mudar, ficha, datas, puts: () => pfm.chamadas.filter(c => c.metodo === 'PUT').length };
+}
+
+test('POST data: marca, muda e tira o dia de quem não está agendado; data inválida é 400', async t => {
+  const { post, app } = await subir(t), store = app.orquestrador.store, u = '/api/videos/v/data', em = emDias(3); fs.mkdirSync(store.pasta('v')); store.salvar({ ...criarFicha({ id: 'v', porta: 'ideia', tema: 'T' }), etapa: 'aguardando-gravacao' });
+  const r = await lerCorpo(await post(u, { em })); assert.deepEqual([r.status, r.dataPlanejada, r.etapa], [200, em, 'aguardando-gravacao']);
+  for (const ruim of ['amanhã', '2030-01-01', 5, undefined]) { const x = await lerCorpo(await post(u, { em: ruim })); assert.equal(x.status, 400, String(ruim)); assert.equal(x.erro, 'Escolha o dia e a hora.'); }
+  const ontem = await lerCorpo(await post(u, { em: emDias(-1) })); assert.equal(ontem.status, 400); assert.match(ontem.erro, /de hoje em diante/); assert.equal(store.carregar('v').dataPlanejada, em);
+  assert.equal((await lerCorpo(await post(u, { em: null }))).dataPlanejada, null); assert.equal((await post('/api/videos/nada/data', { em })).status, 404);
+  store.salvar({ ...store.carregar('v'), etapa: 'concluido' }); const saiu = await lerCorpo(await post(u, { em })); assert.deepEqual([saiu.status, saiu.erro], [409, 'Esse post já saiu.']);
+  assert.equal((await post('/api/videos/v/evento', { tipo: 'mudou-data', em })).status, 400, 'só por esta rota'); assert.equal((await post('/api/videos/v/evento', { tipo: 'remarcou', em })).status, 400);
+});
+
+test('mudar o dia com a sala trabalhando: vale na hora, e o trabalho que termina não apaga', { timeout: 20000 }, async t => {
+  let soltar; const espera = new Promise(r => { soltar = r; }), roteiro = async () => { await espera; return { roteiros: [{ angulo: null, roteiro: { gancho: 'g', desenvolvimento: ['a'], cta: 'c' } }] }; };
+  const { post, app, estado } = await subir(t, { runners: { roteiro } }), r = await lerCorpo(await post('/api/ideia', { tema: 'Cobrar', pularPesquisa: true, dataPlanejada: emDias(1) })); assert.equal(r.dataPlanejada, emDias(1));
+  assert.equal((await estado()).videos[0].trabalhando, true); assert.equal((await lerCorpo(await post(`/api/videos/${r.id}/data`, { em: emDias(4) }))).dataPlanejada, emDias(4)); assert.equal((await estado()).videos[0].trabalhando, true);
+  soltar(); await app.orquestrador.esperarOcioso(); const v = (await estado()).videos[0]; assert.deepEqual([v.etapa, v.dataPlanejada], ['aprovacao-roteiro', emDias(4)]);
+});
+
+test('criar já com data: ideia e gravação; inválida é 400 na ideia e não perde a gravação', { timeout: 20000 }, async t => {
+  const { post, estado } = await subir(t); assert.equal((await post('/api/ideia', { tema: 'X', dataPlanejada: 'ontem' })).status, 400); assert.equal((await estado()).videos.length, 0);
+  const mandar = (nome, data) => post('/api/upload', new Uint8Array([1]), { 'x-nome-arquivo': nome, 'content-type': 'application/octet-stream', ...(data && { 'x-data-planejada': data }) }); for (const [n, d] of [['a.mp4', emDias(2)], ['b.mp4', 'xx'], ['c.mp4', emDias(-3)], ['d.mp4', null]]) assert.equal((await mandar(n, d)).status, 200);
+  const por = Object.fromEntries((await estado()).videos.map(v => [v.tema, v.dataPlanejada])); assert.deepEqual(por, { a: emDias(2), b: null, c: null, d: null });
+});
+
+test('agendado: a data muda no serviço primeiro, com tudo que o post tinha, e só depois na ficha', async t => {
+  const s = await agendadoNoFalso(t), novo = emDias(6, 9), r = await s.mudar(novo); assert.equal(r.status, 200); assert.equal(r.publicacao.pedido.quando, novo); assert.equal(r.etapa, 'agendado');
+  assert.deepEqual(s.datas(), [novo]); assert.deepEqual(s.pfm.posts[0].platform_configurations, { tiktok: { is_draft: true } }); assert.equal(s.pfm.posts[0].external_id, 'agendado:1'); assert.deepEqual(s.pfm.publicadosNaHora, []); assert.equal('conferirData' in s.ficha().publicacao, false);
+  const tirar = await s.mudar(null); assert.deepEqual([tirar.status, tirar.erro], [409, 'Cancele o agendamento primeiro.']); assert.equal(s.puts(), 1);
+  const c = await lerCorpo(await s.post(`/api/videos/${s.id}/cancelar`)); assert.deepEqual([c.etapa, c.dataPlanejada], ['aprovacao-pacote', novo]);
+});
+
+test('agendado: a menos de 2 minutos, numa ponta ou na outra, nada é mandado', async t => {
+  const s = await agendadoNoFalso(t), perto = new Date(Date.now() + 90_000).toISOString(), r = await s.mudar(perto); assert.equal(r.status, 409); assert.match(r.erro, /daqui pra frente/);
+  const f = s.ficha(); f.publicacao.pedido.quando = perto; s.store.salvar(f); const x = await s.mudar(emDias(5)); assert.deepEqual([x.status, x.erro], [409, 'Esse post já está sendo publicado.']);
+  assert.equal(s.puts(), 0); assert.deepEqual(s.datas(), [s.quando]); assert.equal('conferirData' in s.ficha().publicacao, false);
+});
+
+test('agendado: o serviço recusa, ou está sem internet: a data continua a mesma nos dois', async t => {
+  const s = await agendadoNoFalso(t); s.pfm.defeito = ({ metodo }) => (metodo === 'PUT' ? { status: 400, corpo: { error: ['nada feito'] } } : undefined);
+  const r = await s.mudar(emDias(5)); assert.deepEqual([r.status, r.erro], [409, 'nada feito']); assert.equal(s.ficha().publicacao.pedido.quando, s.quando); assert.deepEqual(s.datas(), [s.quando]);
+  s.pfm.defeito = () => 'cai'; const semRede = await s.mudar(emDias(5)); assert.deepEqual([semRede.status, semRede.erro], [502, 'Não consegui falar com o Post for Me.']); assert.equal(s.ficha().publicacao.pedido.quando, s.quando);
+  s.pfm.defeito = null; assert.equal((await s.mudar(emDias(5))).status, 200); assert.deepEqual([s.ficha().publicacao.pedido.quando, s.datas()[0]], [emDias(5), emDias(5)]);
+});
+
+test('agendado: a internet caiu no meio e ninguém sabe: a volta seguinte do relógio acerta a ficha', async t => {
+  const s = await agendadoNoFalso(t), novo = emDias(5), so = s.app.orquestrador; let caiu = false; s.pfm.defeito = ({ metodo }) => { if (metodo === 'PUT') { caiu = true; return 'faz-e-cai'; } return caiu ? 'cai' : undefined; };
+  const r = await s.mudar(novo); assert.equal(r.status, 502); assert.match(r.erro, /Não consegui confirmar/); assert.deepEqual([s.ficha().publicacao.pedido.quando, s.ficha().publicacao.conferirData], [s.quando, true]); assert.deepEqual(s.datas(), [novo]);
+  await s.app.relogio.volta(); assert.equal(s.ficha().publicacao.conferirData, true, 'ainda sem internet'); s.pfm.defeito = ({ caminho }) => (caminho.includes('results') ? { status: 200, corpo: { data: [] } } : undefined);
+  await s.app.relogio.volta(); assert.equal(s.ficha().publicacao.pedido.quando, novo); assert.equal('conferirData' in s.ficha().publicacao, false); assert.equal(so.ocupado(s.id), false); assert.equal(s.ficha().etapa, 'agendado');
+});
+
+test('agendado: a Oficina fechou no meio da troca: a próxima abertura acerta', async t => {
+  const s = await agendadoNoFalso(t), novo = emDias(5); s.app.orquestrador.evento(s.id, { tipo: 'remarcou', em: s.quando, conferir: true }); s.pfm.mudarPost('sp_1', { scheduled_at: novo }); // sent, and never written down
+  s.pfm.defeito = ({ caminho }) => (caminho.includes('results') ? { status: 200, corpo: { data: [] } } : undefined); await s.app.relogio.volta(); assert.equal(s.ficha().publicacao.pedido.quando, novo);
+});
+
+test('cancelar com a data por conferir pergunta ao serviço antes: o que está saindo agora não é cancelado', async t => {
+  const s = await agendadoNoFalso(t); s.app.orquestrador.evento(s.id, { tipo: 'remarcou', em: s.quando, conferir: true }); s.pfm.mudarPost('sp_1', { scheduled_at: new Date(Date.now() + 60_000).toISOString() });
+  const r = await lerCorpo(await s.post(`/api/videos/${s.id}/cancelar`)); assert.deepEqual([r.status, r.erro], [409, NAO_CANCELA]); assert.equal(s.pfm.chamadas.some(c => c.metodo === 'DELETE'), false);
+});
+
+test('vários posts: um falha, e os que mudaram voltam pra data antiga', async t => {
+  const s = await agendadoNoFalso(t, { redes: [[TT], [YT]] }); s.pfm.defeito = ({ metodo, caminho }) => (metodo === 'PUT' && caminho.endsWith('sp_2') ? { status: 400, corpo: { error: ['YouTube não deixa'] } } : undefined);
+  const r = await s.mudar(emDias(5)); assert.deepEqual([r.status, r.erro], [409, 'YouTube não deixa']); assert.deepEqual(s.datas(), [s.quando, s.quando]); assert.equal(s.puts(), 3); assert.equal(s.ficha().publicacao.pedido.quando, s.quando); assert.deepEqual(s.pfm.publicadosNaHora, []);
+  s.pfm.defeito = null; assert.equal((await s.mudar(emDias(5))).status, 200); assert.deepEqual(s.datas(), [emDias(5), emDias(5)]);
+});
+
+test('vários posts: um falha e o outro não volta: a mensagem diz cada rede com a sua data, e a ficha fica com a mais cedo', async t => {
+  const s = await agendadoNoFalso(t, { redes: [[TT], [YT]] }), novo = emDias(1); let n = 0; s.pfm.defeito = ({ metodo, caminho }) => (metodo === 'PUT' && (caminho.endsWith('sp_2') || ++n > 1) ? { status: 400, corpo: { error: ['não'] } } : undefined);
+  const r = await s.mudar(novo), dia = iso => new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }); assert.equal(r.status, 409);
+  assert.match(r.erro, new RegExp(`TikTok · @teste: [^;]*${dia(novo)}.*YouTube · Teste: [^;]*${dia(s.quando)}`)); assert.deepEqual(s.datas(), [novo, s.quando]); assert.deepEqual([s.ficha().publicacao.pedido.quando, s.ficha().publicacao.conferirData], [novo, true]);
+  s.pfm.defeito = null; assert.equal((await s.mudar(emDias(4))).status, 200); assert.deepEqual(s.datas(), [emDias(4), emDias(4)]); assert.equal('conferirData' in s.ficha().publicacao, false);
+});
+
+test('enquanto a data muda no serviço, nem outro arrastar, nem cancelar, nem o relógio mexem na ficha', { timeout: 20000 }, async t => {
+  const s = await agendadoNoFalso(t); let soltar; const antes = globalThis.fetch, espera = new Promise(r => { soltar = r; }); let chegou; const noMeio = new Promise(r => { chegou = r; });
+  globalThis.fetch = async (u, o) => { if (o?.method === 'PUT') { chegou(); await espera; } return antes(u, o); }; t.after(() => { globalThis.fetch = antes; });
+  const primeira = s.mudar(emDias(5)); await noMeio; const outra = await s.mudar(emDias(6)); assert.equal(outra.status, 409); assert.match(outra.erro, /Espere terminar/);
+  assert.equal((await s.post(`/api/videos/${s.id}/cancelar`)).status, 409); const lidas = s.pfm.chamadas.length; await s.app.relogio.volta(); assert.equal(s.pfm.chamadas.length, lidas); assert.equal(s.ficha().publicacao.pedido.quando, s.quando, 'só depois de o serviço confirmar');
+  soltar(); assert.equal((await primeira).status, 200); assert.equal(s.ficha().publicacao.pedido.quando, emDias(5)); assert.deepEqual(s.datas(), [emDias(5)]);
+});
+
+test('fechar a Oficina com a troca no ar: ela espera, e a ficha guarda que a data precisa ser conferida', { timeout: 20000 }, async t => {
+  const s = await agendadoNoFalso(t), antes = globalThis.fetch; let chegou; const noMeio = new Promise(r => { chegou = r; });
+  globalThis.fetch = async (u, o) => { if (o?.method !== 'PUT') return antes(u, o); await antes(u, o); chegou(); return new Promise((_, no) => o.signal.addEventListener('abort', () => no(o.signal.reason))); }; t.after(() => { globalThis.fetch = antes; }); // it changed over there, and the answer never came
+  const troca = s.mudar(emDias(5)).catch(() => {}); await noMeio; await s.app.fechar(); await troca; const f = s.ficha(); assert.deepEqual([f.etapa, f.erro, f.publicacao.pedido.quando, f.publicacao.conferirData], ['agendado', null, s.quando, true]); assert.deepEqual(s.datas(), [emDias(5)]);
+});
+
+test('agendado sem o Post for Me conectado: pede pra conectar e nada muda', async t => {
+  const s = await agendadoNoFalso(t); await fetch(`${s.base}/api/conexoes/postForMe`, { method: 'DELETE', headers: { 'x-oficina': '1' } }); const r = await s.mudar(emDias(5)); assert.deepEqual([r.status, r.erro], [400, 'Conecte o Post for Me primeiro.']); assert.equal(s.ficha().publicacao.pedido.quando, s.quando);
+});
+
+test('Editar de novo, da gravação: quem ainda não foi aprovado passa a data pra versão nova e perde a dele', { timeout: 20000 }, async t => {
+  const { post, app } = await subir(t), store = app.orquestrador.store, novo = async (id, etapa) => { fs.mkdirSync(store.pasta(id)); fs.writeFileSync(path.join(store.pasta(id), 'bruto.mp4'), 'x'); store.salvar({ ...criarFicha({ id, porta: 'bruto', bruto: 'bruto.mp4', tema: id, dataPlanejada: emDias(2) }), etapa }); return lerCorpo(await post(`/api/videos/${id}/editar-de-novo`, { modo: 'refazer' })); };
+  assert.equal((await novo('a', 'aprovacao-video')).dataPlanejada, emDias(2)); assert.deepEqual([store.carregar('a').etapa, store.carregar('a').dataPlanejada], ['cancelado', null]);
+  assert.equal((await novo('b', 'pronto-pra-postar')).dataPlanejada, null); assert.equal(store.carregar('b').dataPlanejada, emDias(2));
+});

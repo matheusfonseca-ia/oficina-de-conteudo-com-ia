@@ -82,7 +82,7 @@ export function pintarPublicar(el, v) {
   const campo = bloco.querySelector('input[data-campo="quando"]');
   if (campo) {
     campo.hidden = e.quando !== 'agendar';
-    if (document.activeElement !== campo) campo.value = e.editado ? e.horario : paraCampo(v.postagem?.horario);
+    if (document.activeElement !== campo) campo.value = e.editado ? e.horario : paraCampo(noFuturo(v.dataPlanejada) ? v.dataPlanejada : v.postagem?.horario); // the day chosen on the calendar, while it is still to come
   }
   const btn = el.querySelector('button[data-acao="publicar"]'), falta = btn && oQueFalta(el, v);
   if (btn) btn.textContent = falta?.dataset.conta ? 'Escolher onde postar' : falta ? 'Escolher dia e hora' : e.quando === 'agendar' ? 'Agendar' : 'Publicar';

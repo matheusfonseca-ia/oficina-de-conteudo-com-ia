@@ -1,0 +1,143 @@
+// The calendar without the page: which date and which state each content has, the weeks and the hour it falls on. The clock is always given and
+// is the one of Brazil in this whole file (node --test gives each file its own process).
+process.env.TZ = 'America/Sao_Paulo';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { andar, comHora, dataDe, ESTADOS, estadoDe, mesDe, passouDoDia, podeMudarData, porDia, semanaDe } from '../lib/calendario.mjs';
+import { criarCarrossel, criarFicha, ETAPAS } from '../lib/ficha.mjs';
+
+const em = (a, m, d, h = 12, min = 0) => new Date(a, m - 1, d, h, min).toISOString(), ms = (...a) => Date.parse(em(...a));
+const AGORA = ms(2026, 12, 23, 10); // a Wednesday
+const video = (etapa, extra = {}) => ({ ...criarFicha({ id: etapa, porta: 'ideia', tema: 'T', agora: 1 }), etapa, ...extra });
+const conta = (status, extra = {}) => ({ plataforma: 'tiktok', usuario: '@a', status, postId: 'p1', ...extra });
+const publicacao = (quando, contas = { a: conta('esperando') }, extra = {}) => ({ pedido: { contas: [], quando }, contas, postIds: ['p1'], publicadoEm: null, erro: null, ...extra });
+const passo = (nota, quando, etapa = 'x') => ({ em: quando, etapa, nota });
+
+// ---- the date ----
+test('dataDe: o plano vale em qualquer etapa antes de agendar, e sem plano só o pronto pra postar tem a sugestão', () => {
+  const plano = em(2026, 12, 28, 19), horario = em(2026, 12, 26, 18);
+  for (const etapa of ['pesquisa', 'roteiro', 'aguardando-gravacao', 'editando', 'aprovacao-video', 'postagem', 'aprovacao-pacote', 'pronto-pra-postar'])
+    assert.deepEqual(dataDe(video(etapa, { dataPlanejada: plano, postagem: { horario } })), { em: plano, de: 'plano' }, etapa);
+  assert.deepEqual(dataDe(video('pronto-pra-postar', { postagem: { horario } })), { em: horario, de: 'sugestao' });
+  assert.equal(dataDe(video('aprovacao-pacote', { postagem: { horario } })), null, 'antes de aprovar, a sugestão ainda não é uma data');
+  assert.equal(dataDe(video('pronto-pra-postar', { postagem: { horario: null } })), null); assert.equal(dataDe(video('pronto-pra-postar', { postagem: null })), null);
+  assert.equal(dataDe(video('cancelado', { dataPlanejada: plano })), null);
+});
+test('dataDe: agendado e publicando têm a data do pedido; sem agendamento, a hora em que foi mandado', () => {
+  const quando = em(2026, 12, 30, 9);
+  for (const etapa of ['agendado', 'publicando']) {
+    assert.deepEqual(dataDe(video(etapa, { dataPlanejada: em(2026, 12, 1), publicacao: publicacao(quando) })), { em: quando, de: 'agendado' });
+    const historico = [passo('aprovado pra publicar', ms(2026, 12, 1)), passo('cancelado', ms(2026, 12, 2)), passo('aprovado pra publicar', ms(2026, 12, 23, 9)), passo('enviado', ms(2026, 12, 23, 9, 5))];
+    assert.deepEqual(dataDe(video(etapa, { publicacao: publicacao(null), historico })), { em: em(2026, 12, 23, 9), de: 'agendado' });
+  }
+});
+test('dataDe: no ar é o dia em que saiu, também quando a Oficina só viu dias depois ou o post foi na mão', () => {
+  for (const etapa of ['aguardando-numeros', 'analise', 'concluido']) {
+    assert.deepEqual(dataDe(video(etapa, { dataPlanejada: em(2027, 1, 5), publicacao: publicacao(null, {}, { publicadoEm: em(2026, 12, 20) }) })), { em: em(2026, 12, 20), de: 'publicado' });
+    assert.equal(dataDe(video(etapa, { publicacao: publicacao(em(2026, 12, 18, 19), {}, { publicadoEm: em(2026, 12, 20) }) })).em, em(2026, 12, 18, 19), 'saiu na hora agendada');
+  }
+  assert.deepEqual(dataDe(video('concluido', { historico: [passo('postado', ms(2026, 12, 21, 20))] })), { em: em(2026, 12, 21, 20), de: 'publicado' });
+  assert.equal(dataDe(video('concluido', { dataPlanejada: em(2027, 1, 5) })), null, 'terminou sem sair por aqui: não se inventa um dia');
+});
+test('ficha da 0.10.0, sem o campo novo, abre igual', () => {
+  const velha = video('editando'); delete velha.dataPlanejada; assert.equal(dataDe(velha), null); assert.equal(passouDoDia(velha, AGORA), false); assert.deepEqual(porDia([velha]).semData, [velha]);
+  const pronta = video('pronto-pra-postar', { postagem: { horario: em(2026, 12, 26, 18) } }); delete pronta.dataPlanejada; assert.equal(dataDe(pronta).de, 'sugestao');
+});
+
+// ---- the state ----
+test('estadoDe: toda etapa tem um dos seis nomes da tela', () => {
+  const DE = { 'aprovacao-pacote': 'aprovar', 'pronto-pra-postar': 'pronto', 'publicando': 'agendado', 'agendado': 'agendado', 'aguardando-numeros': 'no-ar', 'analise': 'no-ar', 'concluido': 'no-ar' };
+  for (const etapa of Object.keys(ETAPAS)) if (etapa !== 'cancelado') { assert.equal(estadoDe(video(etapa)), DE[etapa] || 'producao', etapa); assert.equal(estadoDe(video(etapa, { erro: { mensagem: 'x' } })), 'erro', etapa); }
+  assert.equal(estadoDe({ ...criarCarrossel({ id: 'c', tema: 'S', agora: 1 }), etapa: 'montando-carrossel' }), 'producao');
+  assert.deepEqual(ESTADOS, { producao: 'Em produção', aprovar: 'Falta aprovar', pronto: 'Pronto pra postar', agendado: 'Agendado', 'no-ar': 'No ar', erro: 'Deu erro' });
+});
+test('estadoDe: rede que falhou é "Deu erro", esperando, no ar ou de volta na aprovação', () => {
+  const umaFalhou = publicacao(em(2026, 12, 20), { a: conta('publicado'), b: conta('falhou') });
+  for (const etapa of ['agendado', 'aguardando-numeros', 'aprovacao-pacote']) assert.equal(estadoDe(video(etapa, { publicacao: umaFalhou })), 'erro', etapa);
+  assert.equal(estadoDe(video('concluido', { publicacao: umaFalhou })), 'no-ar', 'terminado, não há mais o que resolver');
+});
+
+// ---- the day that passed and what may change ----
+test('passouDoDia: só plano ou sugestão, de um dia antes de hoje, e que não saiu', () => {
+  const p = (quando, etapa = 'editando') => passouDoDia(video(etapa, { dataPlanejada: quando }), AGORA);
+  assert.equal(p(em(2026, 12, 22, 23, 59)), true); assert.equal(p(em(2026, 12, 23, 0, 0)), false, 'hoje mais cedo ainda é hoje'); assert.equal(p(em(2026, 12, 24)), false); assert.equal(p(null), false);
+  assert.equal(passouDoDia(video('pronto-pra-postar', { postagem: { horario: em(2026, 12, 20) } }), AGORA), true);
+  assert.equal(passouDoDia(video('agendado', { publicacao: publicacao(em(2026, 12, 20)) }), AGORA), false);
+  assert.equal(passouDoDia(video('concluido', { publicacao: publicacao(null, {}, { publicadoEm: em(2026, 12, 20) }) }), AGORA), false); assert.equal(p(em(2026, 12, 20), 'cancelado'), false);
+});
+test('passouDoDia na virada: às 23:30 ainda não passou, à meia-noite sim, também em 31/12', () => {
+  const v = video('editando', { dataPlanejada: em(2026, 12, 31, 18) });
+  assert.equal(passouDoDia(v, ms(2026, 12, 31, 23, 30)), false, '23:30 no Brasil já é amanhã em Londres'); assert.equal(passouDoDia(v, ms(2027, 1, 1, 0, 0)), true);
+  assert.equal(passouDoDia(video('editando', { dataPlanejada: em(2026, 12, 31, 23, 30) }), ms(2026, 12, 31, 23, 45)), false);
+});
+test('podeMudarData: o que saiu ou está saindo não muda; o resto sim', () => {
+  const daqui = min => video('agendado', { publicacao: publicacao(new Date(AGORA + min * 60_000).toISOString()) });
+  for (const etapa of ['aguardando-numeros', 'analise', 'concluido']) assert.equal(podeMudarData(video(etapa), AGORA), 'Esse post já saiu.', etapa);
+  assert.equal(podeMudarData(video('publicando', { publicacao: publicacao(em(2027, 1, 5)) }), AGORA), 'Esse post já está sendo publicado.');
+  assert.equal(podeMudarData(daqui(2), AGORA), 'Esse post já está sendo publicado.'); assert.equal(podeMudarData(daqui(-5), AGORA), 'Esse post já está sendo publicado.'); assert.equal(podeMudarData(daqui(3), AGORA), null);
+  assert.equal(podeMudarData(video('agendado', { publicacao: publicacao(null) }), AGORA), 'Esse post já está sendo publicado.');
+  assert.equal(podeMudarData(video('agendado', { publicacao: publicacao(em(2027, 1, 5), { a: conta('publicado'), b: conta('esperando') }) }), AGORA), 'Esse post já saiu.');
+  for (const etapa of ['pesquisa', 'editando', 'exportando', 'aprovacao-pacote', 'pronto-pra-postar']) assert.equal(podeMudarData(video(etapa), AGORA), null, etapa);
+});
+
+// ---- weeks and months ----
+test('semanaDe: de domingo a sábado, na virada do mês, do ano e em fevereiro', () => {
+  assert.deepEqual(semanaDe('2026-12-23'), ['2026-12-20', '2026-12-21', '2026-12-22', '2026-12-23', '2026-12-24', '2026-12-25', '2026-12-26']);
+  for (const d of ['2026-12-27', '2026-12-31', '2027-01-01', '2027-01-02']) assert.deepEqual(semanaDe(d), ['2026-12-27', '2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02'], d);
+  assert.deepEqual(semanaDe('2028-02-29').slice(0, 5), ['2028-02-27', '2028-02-28', '2028-02-29', '2028-03-01', '2028-03-02']);
+});
+test('semanaDe no horário de verão: o dia que começa à 1h não some nem se repete', () => {
+  assert.deepEqual(semanaDe('2018-11-04'), ['2018-11-04', '2018-11-05', '2018-11-06', '2018-11-07', '2018-11-08', '2018-11-09', '2018-11-10']);
+  assert.deepEqual(semanaDe('2018-02-17').slice(5), ['2018-02-16', '2018-02-17']); assert.equal(andar('2018-02-17', 'semana', 1), '2018-02-24'); assert.equal(andar('2018-11-03', 'semana', 1), '2018-11-10');
+});
+test('mesDe: semanas inteiras, do domingo antes do dia 1 ao sábado depois do último', () => {
+  const jan = mesDe('2027-01-15'); assert.equal(jan.length, 6); assert.equal(jan[0][0], '2026-12-27'); assert.equal(jan[0][5], '2027-01-01'); assert.equal(jan[5][6], '2027-02-06');
+  const fev = mesDe('2026-02-28'); assert.equal(fev.length, 4, 'fevereiro de 2026 cabe em quatro semanas'); assert.equal(fev[0][0], '2026-02-01'); assert.equal(fev[3][6], '2026-02-28');
+  const dez = mesDe('2026-12-31'); assert.equal(dez.at(-1)[6], '2027-01-02'); assert.ok(dez.every(s => s.length === 7)); assert.equal(new Set(dez.flat()).size, dez.length * 7);
+});
+test('andar: semana e mês, sem pular fevereiro', () => {
+  assert.equal(andar('2026-12-30', 'semana', 1), '2027-01-06'); assert.equal(andar('2027-01-03', 'semana', -1), '2026-12-27');
+  assert.equal(andar('2027-01-31', 'mes', 1), '2027-02-28'); assert.equal(andar('2028-01-31', 'mes', 1), '2028-02-29'); assert.equal(andar('2026-12-31', 'mes', 1), '2027-01-31'); assert.equal(andar('2027-01-15', 'mes', -1), '2026-12-15');
+  assert.equal(andar('2027-03-31', 'mes', -1), '2027-02-28'); assert.equal(andar('2026-12-23', 'mes', 0), '2026-12-23');
+});
+
+// ---- each content on its day ----
+test('porDia: no dia do computador, na ordem da hora, e sem data só o que ainda pode sair', () => {
+  const v = (id, etapa, extra) => ({ ...video(etapa, extra), id });
+  const tarde = v('tarde', 'editando', { dataPlanejada: em(2026, 12, 31, 23, 30) }), cedo = v('cedo', 'agendado', { publicacao: publicacao(em(2026, 12, 31, 9)) }), ano = v('ano', 'roteiro', { dataPlanejada: em(2027, 1, 1, 0, 0) }), saiu = v('saiu', 'concluido', { historico: [passo('postado', ms(2026, 12, 30))] });
+  const sem = v('sem', 'editando'), aprovar = v('aprovar', 'aprovacao-pacote', { postagem: { horario: em(2026, 12, 30) } });
+  const r = porDia([tarde, sem, ano, cedo, v('cancelado', 'cancelado', { dataPlanejada: em(2026, 12, 31) }), saiu, aprovar, v('guardada', 'concluido')]);
+  assert.deepEqual([...r.dias].map(([d, l]) => [d, l.map(x => x.id)]), [['2026-12-30', ['saiu']], ['2026-12-31', ['cedo', 'tarde']], ['2027-01-01', ['ano']]]);
+  assert.deepEqual(r.semData.map(x => x.id), ['sem', 'aprovar']); assert.equal(r.dias.get('2026-12-31')[1], tarde);
+});
+
+// ---- the hour ----
+test('comHora: mantém a hora que tinha, depois a da sugestão, depois 18:00', () => {
+  assert.equal(comHora('2027-01-01', video('editando', { dataPlanejada: em(2026, 12, 24, 23, 30), postagem: { horario: em(2026, 12, 24, 12) } }), AGORA), em(2027, 1, 1, 23, 30));
+  assert.equal(comHora('2026-12-28', video('agendado', { publicacao: publicacao(em(2026, 12, 24, 9, 15)) }), AGORA), em(2026, 12, 28, 9, 15));
+  assert.equal(comHora('2026-12-28', video('aprovacao-pacote', { postagem: { horario: em(2026, 12, 24, 12, 30) } }), AGORA), em(2026, 12, 28, 12, 30));
+  assert.equal(comHora('2028-02-29', video('editando'), AGORA), em(2028, 2, 29, 18)); assert.equal(comHora('2026-12-28', null, AGORA), em(2026, 12, 28, 18), 'o que ainda vai ser criado');
+});
+test('comHora hoje: a hora que ainda vem fica; a que passou vira a próxima cheia, com folga pra agendar e sem sair do dia', () => {
+  const as = (h, min, hora = 9) => comHora('2026-12-23', video('editando', { dataPlanejada: em(2026, 12, 20, hora) }), ms(2026, 12, 23, h, min));
+  assert.equal(as(10, 0, 19), em(2026, 12, 23, 19)); assert.equal(as(10, 20), em(2026, 12, 23, 11)); assert.equal(as(10, 0), em(2026, 12, 23, 11)); assert.equal(as(10, 59), em(2026, 12, 23, 12), '11:00 está a um minuto: não dá pra agendar');
+  assert.equal(as(23, 30), em(2026, 12, 23, 23, 59), 'a próxima hora cheia já seria amanhã');
+  const virada = comHora('2026-12-31', video('editando'), ms(2026, 12, 31, 23, 30)); assert.equal(virada, em(2026, 12, 31, 23, 59));
+});
+
+// ---- the field of "Agendar" ----
+test('Agendar começa no dia marcado, se ele ainda vier; senão, na sugestão', async () => {
+  const { pintarPublicar } = await import('../src/publicar.js'), campo = { value: '' }, bloco = { querySelectorAll: () => [], querySelector: s => (s.includes('data-campo="quando"') ? campo : null) };
+  globalThis.document = { activeElement: null }; const daqui = d => { const x = new Date(); return new Date(x.getFullYear(), x.getMonth(), x.getDate() + d, 23, 30); }, local = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}T23:30`;
+  const mostra = (id, dataPlanejada, horario) => { pintarPublicar({ querySelector: s => (s === '.publicar' ? bloco : null) }, { id, dataPlanejada, postagem: { horario } }); return campo.value; };
+  try {
+    assert.equal(mostra('a', daqui(3).toISOString(), daqui(1).toISOString()), local(daqui(3))); assert.equal(mostra('b', daqui(-3).toISOString(), daqui(1).toISOString()), local(daqui(1)));
+    assert.equal(mostra('c', null, daqui(1).toISOString()), local(daqui(1))); assert.equal(mostra('d', undefined, daqui(1).toISOString()), local(daqui(1)));
+  } finally { delete globalThis.document; }
+});
+
+test('o calendário não importa nada do node: a página usa o mesmo arquivo', () => {
+  assert.doesNotMatch(fs.readFileSync(path.join(import.meta.dirname, '..', 'lib', 'calendario.mjs'), 'utf8'), /['"]node:|toISOString\(\)\.slice/);
+});

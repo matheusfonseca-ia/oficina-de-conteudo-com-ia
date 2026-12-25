@@ -268,3 +268,86 @@ test('cancelar aceita um signal: tempo esgotado vira SEM_CONEXAO e parada própr
   ac.abort(new Error('fechou'));
   await assert.rejects(p, e => { assert.ok(!(e instanceof ErroPostForMe)); assert.equal(e.message, 'fechou'); return true; });
 });
+
+// ---------- remarcar: PUT sem scheduled_at publica na hora ----------
+const daqui = min => new Date(Date.now() + min * 60_000).toISOString(), DIA = 24 * 60, putsDe = pfm => pfm.chamadas.filter(c => c.metodo === 'PUT');
+const CORPO = quando => ({ caption: 'Legenda\n\n#ia', social_accounts: ['spc_tt', 'spc_yt'], media: [{ url: 'http://x/media/1' }], scheduled_at: quando, external_id: 'f1:1', platform_configurations: { tiktok: { is_draft: true, auto_add_music: true, title: 'T' }, youtube: { title: 'T', localizations: {}, privacy_status: 'public' } } });
+async function agendado(t, quando = daqui(DIA)) { const s = await cenario(t), c = s.cliente(); await c.criarPost(CORPO(quando)); return { ...s, c, quando }; }
+
+test('o falso publica na hora o PUT sem scheduled_at, como o de verdade', async t => {
+  const { pfm } = await agendado(t); const mandar = corpo => fetch(`${pfm.base}/v1/social-posts/sp_1`, { method: 'PUT', headers: { authorization: `Bearer ${CHAVE_PFM}` }, body: JSON.stringify(corpo) });
+  assert.equal((await mandar({ caption: 'x' })).status, 400); assert.deepEqual(pfm.publicadosNaHora, []);
+  await mandar({ caption: 'x', social_accounts: ['spc_tt'], scheduled_at: null }); assert.deepEqual(pfm.publicadosNaHora, ['sp_1']);
+});
+
+test('remarcar manda tudo que o post tinha, só com a data nova, e confere', async t => {
+  const { pfm, c, quando } = await agendado(t), novo = daqui(5 * DIA);
+  assert.deepEqual(await c.remarcar('sp_1', novo), { de: quando });
+  assert.deepEqual(pfm.chamadas.slice(-3).map(x => x.metodo), ['GET', 'PUT', 'GET']); const { account_configurations, ...mandado } = JSON.parse(putsDe(pfm)[0].corpo);
+  assert.deepEqual(mandado, CORPO(novo)); assert.deepEqual(account_configurations, []); assert.deepEqual(pfm.publicadosNaHora, []); assert.equal(putsDe(pfm).length, 1);
+  await c.remarcar('sp_1', novo); assert.equal(putsDe(pfm).length, 1, 'já está nessa data: nada a mandar');
+});
+
+test('remarcar aceita as contas como texto ou como objeto e leva o resto como veio', async () => {
+  for (const contas of [['spc_tt', 'spc_yt'], [{ id: 'spc_tt' }, 'spc_yt']]) {
+    let post = { ...CORPO(daqui(DIA)), id: 'sp_1', status: 'scheduled', social_accounts: contas, isDraft: false, account_configurations: [{ social_account_id: 'spc_tt', configuration: { title: 'x' } }] }; const mandados = [];
+    const c = criarPostForMe({ chave: 'k', base: 'http://x', fetch: async (url, { method, body }) => { if (method === 'PUT') { mandados.push(JSON.parse(body)); post = { ...post, scheduled_at: mandados[0].scheduled_at.replace('.000Z', '+00:00') }; } return respostaJson(200, post); } });
+    const novo = new Date(Math.floor(Date.now() / 1000) * 1000 + 9e8).toISOString(); await c.remarcar('sp_1', novo);
+    assert.deepEqual([mandados[0].social_accounts, mandados[0].isDraft, mandados[0].account_configurations[0].configuration.title, mandados[0].scheduled_at], [['spc_tt', 'spc_yt'], false, 'x', novo]);
+  }
+});
+
+test('remarcar não manda nada quando não dá pra montar o post inteiro', async () => {
+  const bom = { ...CORPO(daqui(DIA)), id: 'sp_1', status: 'scheduled' }, sem = campo => { const p = { ...bom }; delete p[campo]; return p; };
+  for (const post of [sem('caption'), sem('social_accounts'), { ...bom, social_accounts: [] }, { ...bom, social_accounts: [{ platform: 'x' }] }, sem('media'), { ...bom, media: [] }, sem('platform_configurations'), sem('external_id'), null]) {
+    const metodos = [], c = criarPostForMe({ chave: 'k', base: 'http://x', fetch: async (url, { method }) => { metodos.push(method); return respostaJson(200, post); } });
+    await assert.rejects(c.remarcar('sp_1', daqui(5 * DIA)), { code: 'RECUSADO' }, JSON.stringify(post)); assert.deepEqual(metodos, ['GET']);
+  }
+});
+
+test('remarcar recusa o que já saiu, o que está saindo e a menos de 2 minutos, nas duas pontas', async t => {
+  const { pfm, c } = await agendado(t), novo = daqui(5 * DIA);
+  await assert.rejects(c.remarcar('sp_1', daqui(1.9)), /daqui pra frente/); await assert.rejects(c.remarcar('sp_1', 'amanhã'), /daqui pra frente/); await assert.rejects(c.remarcar('sp_1', null), /daqui pra frente/);
+  pfm.mudarPost('sp_1', { status: 'processed' }); await assert.rejects(c.remarcar('sp_1', novo), { message: 'Esse post já saiu.' });
+  pfm.mudarPost('sp_1', { status: 'processing' }); await assert.rejects(c.remarcar('sp_1', novo), /já está sendo publicado/);
+  pfm.mudarPost('sp_1', { status: 'scheduled', scheduled_at: daqui(1.5) }); await assert.rejects(c.remarcar('sp_1', novo), /já está sendo publicado/);
+  await assert.rejects(c.remarcar('sp_9', novo), e => e.status === 404 && /não existe mais/.test(e.message)); assert.equal(putsDe(pfm).length, 0);
+});
+
+test('a folga é conferida de novo depois de ler o post, que pode demorar', async () => {
+  let agora = Date.parse('2027-01-01T12:00:00Z'); const metodos = [], novo = '2027-01-01T12:03:00.000Z';
+  const c = criarPostForMe({ chave: 'k', base: 'http://x', agora: () => agora, fetch: async (url, { method }) => { metodos.push(method); agora += 90_000; return respostaJson(200, { ...CORPO('2027-01-05T12:00:00Z'), status: 'scheduled' }); } });
+  await assert.rejects(c.remarcar('sp_1', novo), /daqui pra frente/); assert.deepEqual(metodos, ['GET']);
+});
+
+test('remarcar com a resposta perdida: o serviço mudou, e a releitura diz que deu certo', async t => {
+  const { pfm, c } = await agendado(t), novo = daqui(5 * DIA); pfm.defeito = ({ metodo }) => (metodo === 'PUT' ? 'faz-e-cai' : undefined);
+  await c.remarcar('sp_1', novo); assert.equal(pfm.posts[0].scheduled_at, novo);
+  const outra = await agendado(t); outra.pfm.defeito = ({ metodo }) => (metodo === 'PUT' ? { status: 504 } : undefined);
+  await assert.rejects(outra.c.remarcar('sp_1', novo), /não respondeu e a data ainda é a de antes/); assert.equal(outra.pfm.posts[0].scheduled_at, outra.quando);
+});
+
+test('remarcar sem resposta e sem conseguir reler diz que não sabe; recusa clara não relê', async t => {
+  const { pfm, c, quando } = await agendado(t), novo = daqui(5 * DIA); let caiu = false; pfm.defeito = ({ metodo }) => { if (metodo === 'PUT') { caiu = true; return 'faz-e-cai'; } return caiu ? 'cai' : undefined; };
+  await assert.rejects(c.remarcar('sp_1', novo), e => e.incerto === true && /Não consegui confirmar/.test(e.message)); assert.equal(pfm.posts[0].scheduled_at, novo);
+  pfm.defeito = null; pfm.mudarPost('sp_1', { scheduled_at: quando }); const antes = pfm.chamadas.length; pfm.defeito = ({ metodo }) => (metodo === 'PUT' ? { status: 400, corpo: { error: ['não pode'] } } : undefined);
+  await assert.rejects(c.remarcar('sp_1', novo), { message: 'não pode' }); assert.equal(pfm.chamadas.length - antes, 2);
+  pfm.defeito = () => ({ status: 401 }); await assert.rejects(c.remarcar('sp_1', novo), { code: 'CHAVE' });
+});
+
+test('remarcar: o serviço disse que sim e a releitura caiu, vale o que ele disse; disse que sim e não mudou, não vale', async t => {
+  const { pfm, c } = await agendado(t), novo = daqui(5 * DIA); let mudou = false; pfm.defeito = ({ metodo }) => { if (metodo === 'PUT') { mudou = true; return undefined; } return mudou ? 'cai' : undefined; };
+  await c.remarcar('sp_1', novo); assert.equal(pfm.posts[0].scheduled_at, novo);
+  const surdo = criarPostForMe({ chave: 'k', base: 'http://x', fetch: async () => respostaJson(200, { ...CORPO(daqui(DIA)), status: 'scheduled' }) }); await assert.rejects(surdo.remarcar('sp_1', novo), e => e.incerto === true);
+});
+
+test('remarcar com o serviço mudo: cada chamada tem o seu tempo, e a releitura não nasce vencida', async () => {
+  let post = { ...CORPO(daqui(DIA)), status: 'scheduled' }; const novo = daqui(5 * DIA);
+  const c = criarPostForMe({ chave: 'k', base: 'http://x', tempoChamadaMs: 30, fetch: async (url, { method, body, signal }) => { signal.throwIfAborted(); if (method !== 'PUT') return respostaJson(200, post); post = { ...post, scheduled_at: JSON.parse(body).scheduled_at }; return new Promise((_, no) => signal.addEventListener('abort', () => no(signal.reason))); } });
+  await c.remarcar('sp_1', novo); assert.equal(post.scheduled_at, novo);
+});
+
+test('dataDoPost: a data que o serviço tem; null pra post apagado ou sem data', async t => {
+  const { pfm, c, quando } = await agendado(t); assert.equal(await c.dataDoPost('sp_1'), quando); assert.equal(await c.dataDoPost('sp_9'), null);
+  pfm.mudarPost('sp_1', { scheduled_at: null }); assert.equal(await c.dataDoPost('sp_1'), null); pfm.defeito = () => 'cai'; await assert.rejects(c.dataDoPost('sp_1'), { code: 'SEM_CONEXAO' });
+});
