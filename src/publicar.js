@@ -1,8 +1,9 @@
 // Publishing through Post for Me, on the page: where to post, when, what is scheduled and the links of what is live.
 import { api } from './api.js';
 import { motivoDaRede } from '../lib/carrossel.mjs';
-import { soRascunho } from '../lib/calendario.mjs';
+import { ehTikTok, soRascunho } from '../lib/calendario.mjs';
 import { ehCarrossel, jaSaiu, podeCancelar, semConfirmacao } from '../lib/ficha.mjs';
+import { comQuemRecusou } from '../lib/mensagens-erro.mjs';
 import { esc, urlSegura, horaTexto } from './util.js';
 
 // Same names as lib/publicar.mjs (that file imports node:fs, so the page cannot bundle it).
@@ -23,7 +24,7 @@ export function paraCampo(iso) {
 }
 
 // Per ficha, in the page only: the student accounts (loaded once per post waiting for approval) and what is ticked / picked.
-const contasPFM = new Map(); // id → { carregando } | { contas, redes } | { erro }
+const contasPFM = new Map(); // id → { carregando } | { contas, redes } | { erro, vezes, volta, pedindo }: how many times it failed, when (ms) it asks again and if it is asking now
 const escolhas = new Map(); // id → { marcadas: Set|null (null = the networks ticked last time), quando: 'agora'|'agendar'|null (null = not chosen: quandoDe), plano, horario, editado, contra }: `plano` and `contra` are the day planned when it was chosen and when the time was typed
 let aoCarregar = () => {};
 export const quandoCarregarContas = f => { aoCarregar = f; };
@@ -35,6 +36,13 @@ const marcadasDe = (v, info) => escolhaDe(v.id).marcadas || new Set((info?.redes
 // who clicks on it, never what the button becomes while the page is open.
 const quandoDe = v => escolhaDe(v.id).quando ?? (v.dataPlanejada ? 'agendar' : 'agora');
 const esquecerHora = e => Object.assign(e, { horario: '', editado: false });
+// The networks of one post. A reading that failed asks again by itself, further and further apart, and what is on the screen only changes with an answer.
+const ESPERAS = [5_000, 15_000, 30_000, 60_000]; let pedido = null; // several posts waiting for the approval ask once
+function pedirContas(id) {
+  const { vezes = 0 } = contasPFM.get(id) || {}; pedido ??= api.get('/api/postforme/contas').finally(() => { pedido = null; });
+  pedido.then(r => contasPFM.set(id, { contas: r.contas || [], redes: r.redes || [] })).catch(err => contasPFM.set(id, { erro: err.message, vezes: vezes + 1, volta: Date.now() + ESPERAS[Math.min(vezes, ESPERAS.length - 1)] })).finally(() => aoCarregar());
+}
+export function tentarContas(id) { const { vezes } = contasPFM.get(id) || {}; contasPFM.set(id, { carregando: true, vezes }); pedirContas(id); aoCarregar(); }
 const APROVADO = ['pronto-pra-postar', 'publicando', 'agendado'];
 // Every reading of the state: loads the accounts of who got to the approval and forgets the ones of who left it. The time typed for a post, "agora" and the ticks
 // served for that approval: back here, it starts again from the day planned and the networks of last time.
@@ -44,9 +52,9 @@ export function cuidarDasContas(estado) {
   for (const v of estado.videos) { const e = escolhas.get(v.id); if (e?.quando === 'agora' && e.plano !== (v.dataPlanejada ?? null)) e.quando = null; }
   const pfm = !!estado.conexoes?.postForMe;
   for (const id of [...contasPFM.keys()]) if (!pfm || estado.videos.find(x => x.id === id)?.etapa !== 'aprovacao-pacote') contasPFM.delete(id);
-  if (pfm) for (const v of estado.videos) if (v.etapa === 'aprovacao-pacote' && !v.erro && !v.trabalhando && !contasPFM.has(v.id)) {
-    contasPFM.set(v.id, { carregando: true });
-    api.get('/api/postforme/contas').then(r => contasPFM.set(v.id, { contas: r.contas || [], redes: r.redes || [] })).catch(err => contasPFM.set(v.id, { erro: err.message })).finally(() => aoCarregar());
+  if (pfm) for (const v of estado.videos) if (v.etapa === 'aprovacao-pacote' && !v.erro && !v.trabalhando) {
+    const info = contasPFM.get(v.id); if (info && !(info.erro && !info.pedindo && Date.now() >= info.volta)) continue;
+    contasPFM.set(v.id, info ? { ...info, pedindo: true } : { carregando: true }); pedirContas(v.id);
   }
 }
 
@@ -55,7 +63,7 @@ export function cuidarDasContas(estado) {
 export function blocoPublicar(v) {
   const info = contasPFM.get(v.id), titulo = '<div class="titulo-bloco">Onde postar</div>', carrossel = ehCarrossel(v), trava = carrossel ? ' data-trava' : '', cancelar = `<button data-acao="aprovar"${trava}>Postar na mão</button>`; // the main button is in the bar (barraPublicar)
   if (!info || info.carregando) return `<div class="publicar">${titulo}<div class="etapa">Carregando suas redes…</div><div class="acoes">${cancelar}</div></div>`;
-  if (info.erro) return `<div class="publicar">${titulo}<div class="erro">${esc(info.erro)}</div></div>`;
+  if (info.erro) return `<div class="publicar">${titulo}<div class="erro">${esc(info.erro)}</div><div class="acoes">${cancelar}</div></div>`;
   if (!info.contas.length) return `<div class="publicar">${titulo}<div class="etapa">O Post for Me ainda não tem nenhuma rede conectada. Conecte as suas em <a href="https://app.postforme.dev" target="_blank" rel="noopener">app.postforme.dev</a> ou poste na mão.</div></div>`;
   // A network that does not take this carousel is off, with the reason.
   const redes = info.contas.map(c => { const nao = recusaDe(v, c), aviso = nao || (naMao(v, c.id) ? 'Você já postou essa na mão.' : (carrossel ? AVISOS_CARROSSEL : AVISOS_REDE)[c.plataforma]); return `<label class="rede${nao ? ' desligada' : ''}"><input type="checkbox" data-conta="${esc(c.id)}" data-foco="conta-${esc(c.id)}"${nao ? ' disabled' : ''}><span>${esc(rotuloConta(c))}</span></label>`
@@ -69,11 +77,13 @@ export function blocoPublicar(v) {
 // The networks that take this post; the others are off in the list, with the reason.
 const recusaDe = (v, c) => (ehCarrossel(v) ? motivoDaRede(c.plataforma, v.carrossel?.slides || 0) : null);
 const temRede = (v, info) => info.contas.some(c => !recusaDe(v, c));
+export const semAsRedes = v => !!contasPFM.get(v.id)?.erro;
 // The main button of a post that can be published: it publishes or, while a choice is missing, goes to it (levarAoQueFalta).
 export function barraPublicar(v) {
   const info = contasPFM.get(v.id), trava = ehCarrossel(v) ? ' data-trava' : '';
   if (!info || info.carregando) return '<button class="forte" disabled>Carregando suas redes…</button>';
-  return info.erro || !temRede(v, info) ? `<button class="forte" data-acao="aprovar"${trava}>Postar na mão</button>` : `<button class="forte" data-acao="publicar"${trava}>Publicar</button>`;
+  if (info.erro) return '<button class="forte" data-acao="tentar-contas">Tentar de novo</button>'; // the network failed: that is no reason to post by hand
+  return !temRede(v, info) ? `<button class="forte" data-acao="aprovar"${trava}>Postar na mão</button>` : `<button class="forte" data-acao="publicar"${trava}>Publicar</button>`;
 }
 const noFuturo = hora => new Date(hora).getTime() > Date.now() + 60_000;
 // The field with the choice that is missing (a time that has passed is one), or null.
@@ -102,10 +112,15 @@ export function pintarPublicar(el, v) {
   if (btn) btn.textContent = falta?.dataset.conta ? 'Escolher onde postar' : falta ? 'Escolher dia e hora' : quando === 'agendar' ? 'Agendar' : 'Publicar';
   const onde = el.querySelector('[data-pra-onde]'); if (onde) onde.textContent = btn && !falta ? `${quando === 'agendar' ? horaTexto(new Date(campo.value)) : 'agora'} · ${nomesDasRedes([...bloco.querySelectorAll('input[data-conta]:checked')].map(i => contasPFM.get(v.id).contas.find(c => c.id === i.dataset.conta)))}` : '';
 }
-// "YouTube e Instagram". Two accounts of the same network are told apart by whose they are.
-export function nomesDasRedes(contas) {
+// "YouTube e Instagram". Two accounts of the same network are told apart by whose they are. `antes`: what goes before each name ("no Instagram e no YouTube").
+export function nomesDasRedes(contas, antes = '') {
   const nomes = contas.map(c => NOMES_REDE[c.plataforma] || String(c.plataforma ?? ''));
-  return new Intl.ListFormat('pt-BR').format(nomes.map((n, i) => (nomes.indexOf(n) !== nomes.lastIndexOf(n) && contas[i].usuario ? `${n} (${contas[i].usuario})` : n)));
+  return new Intl.ListFormat('pt-BR').format(nomes.map((n, i) => antes + (nomes.indexOf(n) !== nomes.lastIndexOf(n) && contas[i].usuario ? `${n} (${contas[i].usuario})` : n)));
+}
+// "saiu no Instagram", "chegou como rascunho no TikTok": what became of the send that was lost (`envioAnterior.saiu`). The service may not say the networks.
+export function comoSaiu({ redes }) {
+  const ditas = redes.filter(r => r.plataforma), noAr = ditas.filter(r => !ehTikTok(r));
+  return [noAr.length && `saiu ${nomesDasRedes(noAr, 'no ')}`, noAr.length < ditas.length && 'chegou como rascunho no TikTok'].filter(Boolean).join(' e ') || 'saiu mesmo assim';
 }
 // A tick, "agora"/"agendar" or the time changed.
 export function mudouPublicar(campo, el, v) {
@@ -128,9 +143,7 @@ export function pedidoDePublicacao(el, id) {
 }
 
 // TikTok goes as a draft (lib/publicar.mjs): "publicado" there means it is in the app's drafts, not live yet.
-// What a network answers may come in English, as it was written there: then it says who is talking.
-const INGLES = /\b(the|is|are|was|were|not|your|you|to|of|with|failed|failure|invalid|error|must|please|cannot|unable|exceeded|expired|required|permission|unauthorized|denied|media|too)\b/i;
-export const motivoDaFalha = erro => { const t = String(erro || 'O Post for Me não conseguiu postar.'); return INGLES.test(t) && !/[áâãàéêíóôõúç]/i.test(t) ? `A rede recusou: ${t}` : t; };
+export const motivoDaFalha = erro => comQuemRecusou(String(erro || 'O Post for Me não conseguiu postar.'));
 // Why a post is back at the approval: what each network said or, when it did not get to them, what went wrong with the sending.
 export function porQueNaoSaiu(v) {
   const { contas = {}, erro } = v.publicacao || {}, falhas = Object.values(contas).filter(c => c.status === 'falhou');
@@ -151,9 +164,11 @@ export function redesDaPublicacao(v) {
   });
   return itens.length ? `<ul class="redes-agendadas">${itens.join('')}</ul>` : '';
 }
+// She gave up on cancelling, and nobody knows yet if the post is still there.
+export const conferindoODeixado = v => !!v.publicacao?.desistiu && !v.publicacao.desistiu.visto;
 export function quandoSai(v) {
   const { pedido, cancelando, conferirData } = v.publicacao || {}, quando = pedido?.quando;
-  if (semConfirmacao(v)) return `Sem confirmação${quando ? ` · era pra ${horaTexto(quando)}` : ''}`; if (cancelando) return 'Cancelando no Post for Me…';
+  if (semConfirmacao(v)) return `Sem confirmação${quando ? ` · era pra ${horaTexto(quando)}` : ''}`; if (cancelando) return 'Cancelando no Post for Me…'; if (conferindoODeixado(v)) return 'Conferindo o agendamento';
   return quando && new Date(quando) > new Date() ? `Agendado pra ${horaTexto(quando)}${conferirData ? ' · conferindo a data' : ''}` : 'Publicando agora…';
 }
 export function agendado(v) {
@@ -161,9 +176,13 @@ export function agendado(v) {
   const saiu = Object.values(p.contas || {}).some(c => c.status === 'publicado');
   // Same rule as the cancel route: only a schedule still more than 2 minutes away (never a "Publicar agora").
   // Nobody said if it went out, and only she can look: the two ways out, each with what it is for.
-  if (semConfirmacao(v)) return `<div class="etapa"><b>${esc(quandoSai(v))}</b></div>${redesDaPublicacao(v)}<p class="etapa explica">O Post for Me não disse se este post saiu. Veja nas suas redes: se ele está lá, clique em <b>Já saiu</b>. Se não está, volte pra aprovação e escolha outra data.</p>
-    <div class="acoes"><button data-acao="ja-saiu">Já saiu</button><button data-acao="nao-saiu">Voltar pra aprovação</button></div>`;
-  return `<div class="etapa"><b>${esc(quandoSai({ publicacao: { ...p, conferirData: null }, etapa: v.etapa }))}</b></div>${p.conferirData && !p.cancelando ? '<div class="etapa conferindo">Conferindo a data</div>' : ''}${redesDaPublicacao(v)}`
+  // With some network settled, only the others are in question; with one on the air there is no approval to go back to (lib/ficha.mjs, resolverAgendado).
+  if (semConfirmacao(v)) {
+    const todas = Object.values(p.contas), faltam = todas.filter(c => c.status === 'esperando'), umas = faltam.length < todas.length;
+    return `<div class="etapa"><b>${esc(quandoSai(v))}</b></div>${redesDaPublicacao(v)}<p class="etapa explica">${umas ? `${esc(nomesDasRedes(faltam, 'o ').replace(/^o/, 'O'))} ainda não ${faltam.length > 1 ? 'confirmaram' : 'confirmou'}. Veja lá: se o post está lá,` : 'O Post for Me não disse se este post saiu. Veja nas suas redes: se ele está lá,'} clique em <b>Já saiu</b>. Se não está, ${saiu ? 'clique em <b>Não saiu</b>: o que já saiu continua no ar, e dá pra tentar de novo só no que falta.' : 'volte pra aprovação e escolha outra data.'}</p>
+      <div class="acoes"><button data-acao="ja-saiu">Já saiu</button><button data-acao="nao-saiu">${saiu ? 'Não saiu' : 'Voltar pra aprovação'}</button></div>`;
+  }
+  return `<div class="etapa"><b>${esc(quandoSai({ publicacao: { ...p, conferirData: null, desistiu: null }, etapa: v.etapa }))}</b></div>${conferindoODeixado(v) ? '<div class="etapa conferindo">Conferindo o agendamento</div>' : ''}${p.conferirData && !p.cancelando ? '<div class="etapa conferindo">Conferindo a data</div>' : ''}${redesDaPublicacao(v)}`
     + (saiu || !podeCancelar(p) ? '' : '<div class="acoes"><button data-acao="cancelar-agendamento">Cancelar agendamento</button></div>');
 }
 // Links of the posts that are live (a post made by hand has none); a TikTok draft says where it is instead.

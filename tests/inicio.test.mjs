@@ -106,7 +106,8 @@ test('Dúvidas: o calendário, o que publica de verdade e o que passou do dia', 
   assert.match(comHora('2026-12-30', null, new Date(2026, 11, 25, 12).getTime()), new RegExp(`^${new Date(2026, 11, 30, 18).toISOString()}$`), 'as 18h da resposta');
   diz('Marcar um dia publica sozinho?', /^Não\. O dia é só um plano/, /aprovação já abre em <b>Agendar<\/b>/, /<b>Agendado pra<\/b>.*com a Oficina fechada/, /<b>Hora de postar<\/b>, se ela estiver aberta/);
   assert.equal(ATRASO_MAXIMO_MS, 10 * 60_000); diz('Passou do dia e o post não saiu. O que eu faço?', /^Nada é remarcado nem publicado sozinho/, /<b>Passou do dia<\/b>/, /<b>Mudar data<\/b>/, /<b>Remarcar<\/b>/, /mais de 10 minutos.*<b>Voltar pra aprovação<\/b>/);
-  diz('O que é Sem confirmação?', /mais de uma hora/, /<b>Já saiu<\/b>/, /<b>Voltar pra aprovação<\/b>/); assert.ok(naTela('Sem confirmação'));
+  diz('O que é Sem confirmação?', /mais de uma hora/, /<b>Já saiu<\/b>/, /<b>Voltar pra aprovação<\/b>/, /<b>Não saiu<\/b>.*continua lá/, /um dia depois.*pergunta antes de voltar/); assert.ok(naTela('Sem confirmação'));
+  diz('O que é No ar (envio anterior)?', /<b>Já saiu<\/b>.*números/, /<b>Publicar mesmo assim<\/b>.*duas vezes/); diz('Marcar um dia publica sozinho?', /<b>Deixar como está<\/b>: ela não cancela mais/); diz('As minhas redes não carregaram. O que eu faço?', /de novo sozinha/, /<b>Voltar e mudar<\/b>/); diz('Posso mudar o carrossel depois de aprovar?', /Num vídeo também/);
   diz('Posso fechar a Oficina no meio do trabalho?', /mais de 10 minutos/); assert.match(PASSOS.find(p => p.sala === 'postagem').voce, /calendário/);
 });
 test('o aviso, o guia e as Dúvidas: sem travessão e sem promessa', () => {

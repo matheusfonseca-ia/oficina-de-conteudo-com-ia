@@ -111,11 +111,13 @@ Na sala **Postagem**, clique em **Calendário**, no topo da janela. Ele mostra a
 - **Dar um dia:** arraste o cartão com o mouse, ou clique em **Marcar data** (**Mudar data**, se ele já tem um)
 - **Encher um dia vazio:** clique nele ou em **Programar conteúdo**, e escolha algo sem data, uma ideia da Pesquisa ou comece um novo. Uma ideia escolhida ali já vai pro Roteiro
 - **Errou o dia?** Clique em **Desfazer**, no aviso que aparece
-- **Desistir de um agendamento:** abra o post e clique em **Cancelar agendamento**. O dia continua marcado, e você pode tirar
+- **Desistir de um agendamento:** abra o post e clique em **Cancelar agendamento**. O dia continua marcado, e você pode tirar. Se a Oficina não conseguir confirmar e você mudar de ideia, **Deixar como está** esquece o cancelamento
 
 **O dia é só um plano: nada sai sem você aprovar.** Com o Post for Me, a aprovação já abre em **Agendar**, no dia marcado, e depois de agendado o post sai mesmo com a Oficina fechada. Na mão, a Oficina avisa quando chega a hora, se estiver aberta.
 
-O que passou do dia fica marcado com **Passou do dia**, e você escolhe outro: nada é remarcado sozinho. Um post agendado que passou da hora sem o Post for Me dizer se saiu fica **Sem confirmação**: veja nas suas redes e clique em **Já saiu** ou em **Voltar pra aprovação**. Se o envio de um post parou no meio (a Oficina fechou, por exemplo) e já faz mais de 10 minutos, ou a hora marcada passou, ele não sai atrasado: a Oficina pede pra você aprovar de novo ou escolher outra hora.
+O que passou do dia fica marcado com **Passou do dia**, e você escolhe outro: nada é remarcado sozinho. Um post agendado que passou da hora sem o Post for Me dizer se saiu fica **Sem confirmação**: veja nas suas redes e clique em **Já saiu** ou em **Voltar pra aprovação** (**Não saiu**, quando só uma rede não confirmou). Se o envio de um post parou no meio (a Oficina fechou, por exemplo) e já faz mais de 10 minutos, ou a hora marcada passou, ele não sai atrasado: a Oficina pede pra você aprovar de novo ou escolher outra hora.
+
+Quando a internet cai no meio de um envio, a Oficina procura sozinha no Post for Me o que aconteceu com ele. Se ele saiu, o post mostra **No ar (envio anterior)**: clique em **Já saiu**. **Publicar mesmo assim** faz outro, e pergunta antes, porque o post pode aparecer duas vezes. Se as suas redes não carregarem na aprovação, a Oficina tenta de novo sozinha, ou na hora em **Tentar de novo**.
 
 ## Prontos
 

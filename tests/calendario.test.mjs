@@ -51,7 +51,7 @@ const diz = (v, extra = {}, agora = AGORA) => { const { cor, texto, nota } = com
 const roteiro = gancho => ({ gancho, desenvolvimento: ['b'] }), slides = (etapa, extra = {}) => ({ ...criarCarrossel({ id: 'c', tema: 'S', agora: 1 }), etapa, ...extra });
 test('comoEsta: o que espera a pessoa diz a chamada da tela inicial, e "Em produção" é só quando a sala trabalha', () => {
   const DIZ = { 'escolha-referencia': 'Escolher referência', 'aprovacao-roteiro': 'Aprovar roteiro', 'aguardando-gravacao': 'Mandar gravação', 'escolhas-edicao': 'Escolher estilo', 'aprovacao-video': 'Aprovar vídeo', 'esperando-estilo': 'Criar estilo', 'aprovacao-pacote': 'Escolher legenda' };
-  const FORA = { 'pronto-pra-postar': 'pronto | Pronto pra postar', 'publicando': 'agendado | Enviando…', 'agendado': 'agendado | Agendado', 'aguardando-numeros': 'no-ar | No ar', 'analise': 'no-ar | No ar', 'concluido': 'no-ar | No ar' };
+  const FORA = { 'pronto-pra-postar': 'pronto | Pronto pra postar', 'publicando': 'agendado | Enviando…', 'agendado': 'agendado | Publicando…', 'aguardando-numeros': 'no-ar | No ar', 'analise': 'no-ar | No ar', 'concluido': 'no-ar | No ar' };
   for (const etapa of Object.keys(ETAPAS)) if (etapa !== 'cancelado') assert.equal(diz(video(etapa)), FORA[etapa] ?? (DIZ[etapa] ? `espera | ${DIZ[etapa]}` : 'producao | Em produção'), etapa);
   for (const etapa of Object.keys(DIZ)) assert.equal(diz(video(etapa, { trabalhando: true })), 'producao | Em produção', `${etapa}, com a sala trabalhando`);
   assert.equal(diz(video('aprovacao-roteiro', { roteiros: [{ angulo: 'historia', roteiro: roteiro('a') }, { angulo: 'erro', roteiro: roteiro('b') }] })), 'espera | Escolher roteiro');
@@ -62,6 +62,15 @@ test('comoEsta: pronto pra postar com dia é "Você posta" e, na hora, "Hora de 
   const pronto = extra => diz(video('pronto-pra-postar', extra));
   assert.equal(pronto({ dataPlanejada: em(2026, 12, 23, 11) }), 'pronto | Você posta'); assert.equal(pronto({ postagem: { horario: em(2026, 12, 24) } }), 'pronto | Você posta', 'o dia sugerido também é um dia');
   assert.equal(pronto({ dataPlanejada: em(2026, 12, 23, 9) }), 'espera | Hora de postar'); assert.equal(pronto({ dataPlanejada: em(2026, 12, 20) }), 'espera | Hora de postar'); assert.equal(pronto({}), 'pronto | Pronto pra postar');
+});
+test('comoEsta: mandado pra sair agora, ou com a hora já chegada, é "Publicando…" até o resultado', () => {
+  const em_ = quando => diz(video('agendado', { publicacao: publicacao(quando), historico: [passo('enviado', AGORA - 60_000)] }));
+  assert.equal(em_(null), 'agendado | Publicando…'); assert.equal(em_(em(2026, 12, 23, 9, 50)), 'agendado | Publicando…'); assert.equal(em_(em(2026, 12, 23, 11)), 'agendado | Agendado'); assert.equal(em_(em(2026, 12, 23, 8)), 'agendado | Publicando…', 'mandado depois da hora'); 
+});
+test('comoEsta: o envio anterior que saiu ganha de "Não saiu"; no TikTok, é rascunho', () => {
+  const v = (redes, extra = {}) => video('aprovacao-pacote', { publicacao: publicacao(null, { a: conta('enviando') }, { erro: 'x' }), envioAnterior: { semResposta: false, saiu: { em: em(2026, 12, 22, 18), redes }, registro: { nome: 'x:1' }, ...extra } }), IG = { plataforma: 'instagram', usuario: '@a' }, TK = { plataforma: 'tiktok', usuario: '@a' };
+  assert.equal(diz(v([IG])), 'no-ar | No ar (envio anterior)'); assert.equal(diz(v([IG, TK])), 'no-ar | No ar (envio anterior) | Rascunho no TikTok'); assert.equal(diz(v([TK])), 'pronto | Rascunho no TikTok (envio anterior)');
+  assert.equal(diz(v([IG], { mesmoAssim: 'x:1' })), 'espera | Escolher legenda', 'ela já sabe, e vai publicar outro'); assert.equal(diz(v([IG], { nome: 'x:1' })), 'erro | Não saiu', 'era da versão de antes: esta ainda não saiu');
 });
 test('comoEsta: o que deu errado; e o post que nenhuma rede aceitou "Não saiu"', () => {
   const umaFalhou = publicacao(em(2026, 12, 20), { a: conta('publicado', { plataforma: 'youtube' }), b: conta('falhou') }), nenhuma = publicacao(em(2026, 12, 20), { a: conta('falhou') }, { erro: 'O Post for Me não conseguiu postar: x' });
@@ -74,6 +83,12 @@ test('comoEsta: TikTok que só chegou como rascunho não está no ar', () => {
   assert.equal(saiu({ a: conta('publicado') }), 'pronto | Rascunho no TikTok'); assert.equal(saiu({ a: conta('publicado', { plataforma: 'tiktok_business' }) }), 'pronto | Rascunho no TikTok');
   assert.equal(saiu({ a: conta('publicado'), b: yt('publicado') }), 'no-ar | No ar | Rascunho no TikTok'); assert.equal(saiu({ a: conta('publicado'), b: yt('manual') }), 'no-ar | No ar | Rascunho no TikTok', 'na mão também está no ar');
   assert.equal(saiu({ a: conta('manual') }), 'no-ar | No ar', 'postado na mão, o TikTok está no ar'); assert.equal(saiu({ b: yt('publicado') }), 'no-ar | No ar');
+});
+test('marcadosNaSemana: só o que ainda vem, e sem erro', () => {
+  const n = v => marcadosNaSemana([v], AGORA), agendado = (quando, contas) => video('agendado', { publicacao: publicacao(quando, contas) }), plano = em(2026, 12, 25);
+  assert.equal(n(agendado(em(2026, 12, 23, 9))), 0, 'a hora já veio'); assert.equal(n(video('agendado', { publicacao: publicacao(null), historico: [passo('aprovado pra publicar', AGORA - 1000)] })), 0, 'publicar agora'); assert.equal(n(agendado(em(2026, 12, 23, 11))), 1); assert.equal(n(agendado(em(2026, 12, 24), { a: conta('falhou'), b: conta('esperando') })), 0);
+  assert.equal(n(video('editando', { dataPlanejada: em(2026, 12, 23, 9) })), 1, 'marcado pra hoje ainda é hoje'); assert.equal(n(video('editando', { dataPlanejada: plano, erro: { mensagem: 'x' } })), 0); assert.equal(n(video('aprovacao-pacote', { dataPlanejada: plano, publicacao: publicacao(null, { a: conta('falhou') }, { erro: 'x' }) })), 0, 'não saiu');
+  assert.equal(n(video('aprovacao-pacote', { dataPlanejada: plano, envioAnterior: { semResposta: false, saiu: { em: em(2026, 12, 24), redes: [] } } })), 0, 'o envio anterior já saiu');
 });
 test('marcadosNaSemana: com dia escolhido ou agendado, de hoje até sábado', () => {
   const plano = (dia, etapa = 'editando') => video(etapa, { dataPlanejada: em(2026, 12, dia) }), n = videos => marcadosNaSemana(videos, AGORA);

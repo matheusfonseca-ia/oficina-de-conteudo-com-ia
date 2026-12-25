@@ -28,7 +28,7 @@ import { iniciarTema } from './tema.js';
 import { iniciarPrevia, atualizarPrevia, abrirPrevia, fecharPrevia } from './previa.js';
 import { atualizarEstilo, fecharEstilo } from './ver-estilo.js';
 import { conferirModal, fecharModal, ligarCaminhos } from './acoes.js';
-import { cuidarDasContas } from './publicar.js';
+import { comoSaiu, cuidarDasContas } from './publicar.js';
 import { atualizarCarrossel } from './carrossel.js';
 import { iniciarConferir } from './conferir.js';
 import { iniciarNovoCarrossel, perguntarCarrossel, tempoDoCarrossel } from './novo-carrossel.js';
@@ -136,7 +136,7 @@ function avisarProntos(e) {
   comProblema = new Set(parados.keys());
   // The send that got no answer went out after all.
   const velhos = new Map(e.videos.filter(v => v.envioAnterior?.saiu).map(v => [v.id, v]));
-  if (comEnvioVelho) for (const [id, v] of velhos) if (!comEnvioVelho.has(id) && !olhandoOPost(id)) avisar(`“${comeco(v.tema || id)}”: o envio anterior saiu mesmo assim em ${horaTexto(v.envioAnterior.saiu.em)}. Veja no Post for Me.`, 'Ver', () => verVideo(id), id);
+  if (comEnvioVelho) for (const [id, v] of velhos) if (!comEnvioVelho.has(id) && !olhandoOPost(id)) avisar(`“${comeco(v.tema || id)}”: o envio anterior ${comoSaiu(v.envioAnterior.saiu)} em ${horaTexto(v.envioAnterior.saiu.em)}. Veja no Post for Me.`, 'Ver', () => verVideo(id), id);
   comEnvioVelho = new Set(velhos.keys());
   // The scripts to choose from.
   for (const v of e.videos) if (escrevendo.has(v.id) && v.etapa === 'aprovacao-roteiro' && v.historico.at(-1).nota === 'concluiu' && !olhandoORoteiro(v.id)) {

@@ -1,7 +1,8 @@
 // The history: every video that was exported and every approved carousel, with a player (or the slides), the caption to copy, the links and the numbers. The player
 // lives apart from the rest, so a new reading of the state never stops what is playing.
 import { escolhidaDaPostagem, legendaInteira, opcoesDaPostagem } from '../lib/postagem.mjs';
-import { SEQUENCIA_CARROSSEL, ehCarrossel, outrosAngulos, porQueNaoVira, videoPronto } from '../lib/ficha.mjs';
+import { CHAMADAS } from '../lib/esperando.mjs';
+import { SEQUENCIA_CARROSSEL, ehCarrossel, envioQueSaiu, outrosAngulos, porQueNaoVira, videoPronto } from '../lib/ficha.mjs';
 import { api } from './api.js';
 import { agir } from './acoes.js';
 import { registrarCamada, aoAbrir, aoFechar, cuidarDoFoco } from './camadas.js';
@@ -21,7 +22,7 @@ const publicado = v => v.publicacao?.publicadoEm;
 export function situacao(v) {
   if (publicado(v)) return `Publicado em ${diaTexto(publicado(v))}`;
   if (v.etapa === 'agendado') return quandoSai(v);
-  return SITUACAO[v.etapa] || 'Pronto';
+  return envioQueSaiu(v) ? CHAMADAS['envio-anterior'] : SITUACAO[v.etapa] || 'Pronto';
 }
 
 let aberto = null, tocando = null; // the video on screen; "<id>-<when it was exported>" of the one in the player

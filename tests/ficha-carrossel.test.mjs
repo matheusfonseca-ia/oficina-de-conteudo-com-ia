@@ -85,7 +85,7 @@ test('aprovado pra postar na mão ainda volta, até marcar "Já postei"', () => 
 test('vídeo não ganha os eventos do carrossel, carrossel não ganha os do vídeo', () => {
   assert.throws(() => aplicar(video('aprovacao-pacote'), { tipo: 'recusou-carrossel' }));
   for (const tipo of ['pedir-nos-slides', 'buscar-imagem', 'trocou-objetivo', 'refazer-legendas', 'mudou-slides', 'desfez', 'estilo-aprovado', 'virou-tweet', 'trocou-visual', 'outra-historia']) assert.throws(() => aplicar(video('aprovacao-pacote'), { tipo, texto: 'x', carrossel: r }), /carrossel/);
-  assert.throws(() => aplicar(video('pronto-pra-postar'), { tipo: 'voltar-pra-aprovacao' }));
+  assert.throws(() => aplicar({ ...video('pronto-pra-postar'), postagem: null }, { tipo: 'voltar-pra-aprovacao' }), /Você pulou a legenda/);
   assert.throws(() => aplicar(emRoteiro, { tipo: 'pular', sala: 'postagem' }), /única aprovação/);
   assert.throws(() => aplicar(emRoteiro, { tipo: 'pular', sala: 'roteiro' }));
   assert.equal(aplicar(aprovando, { tipo: 'pular', sala: 'analise' }).pular.includes('analise'), true);

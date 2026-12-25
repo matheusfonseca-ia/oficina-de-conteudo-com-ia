@@ -104,6 +104,11 @@ try {
   await page.click(`${P} button:text-is("Aprovar")`); await etapaDe(id, 'pronto-pra-postar'); await page.waitForSelector(`${P} button:text-is("Já postei")`); ok(/Baixe os slides, copie a legenda e poste\. Depois, avise aqui\./.test(await page.innerText(`${P} .barra-do-post`)), 'aprovado pra postar na mão, a barra diz o que fazer'); ok(!(await page.locator(`${P} [data-campo-slide]`).count()) && await visivel(`${P} .slide-atual img`), 'aprovado, os slides ficam só pra ver');
   await page.click(`${P} button:text-is("Voltar e mudar")`); await etapaDe(id, 'aprovacao-pacote'); await page.waitForSelector(campo('titulo')); ok(true, '"Voltar e mudar" reabre a aprovação'); await assentar();
 
+  passo = 'o envio anterior no ar';
+  { const loja = app.orquestrador.store, por_ = envioAnterior => loja.salvar({ ...loja.carregar(id), envioAnterior }); por_({ semResposta: false, em: 1, saiu: { em: new Date(Date.now() - 3600e3).toISOString(), redes: [{ plataforma: 'instagram', usuario: '@teste' }] }, registro: { nome: `${id}:1`, contas: {} } });
+    await page.waitForSelector(`${P} .barra-do-post [data-acao="ja-saiu"]`); ok(!(await page.locator(`${P} [data-campo-slide]`).count()) && await visivel(`${P} .slide-atual img`) && !(await page.locator(`${P} .publicar, ${P} [data-acao="recusar-carrossel"]`).count()), 'o envio anterior saiu: os slides ficam só pra ver, com Já saiu');
+    await page.waitForTimeout(700); await page.click(`${P} [data-acao="publicar-mesmo-assim"]`); await page.click('#conferir-sim'); await page.waitForSelector(campo('titulo')); ok(true, 'e Publicar mesmo assim reabre a aprovação'); por_(undefined); await page.evaluate(() => window.ESC.lerEstado()); await assentar(); }
+
   passo = 'duas páginas';
   { // The same carousel approved in another page before the title of this one was kept: back there, it is not the old title that goes out.
     const titulo = async () => (await doServidor()).slides[0].campos.titulo, era = await titulo(), sai = async () => { await chamar(`api/videos/${id}/evento`, { tipo: 'aprovou' }); await page.evaluate(() => window.ESC.lerEstado()); await page.waitForTimeout(1500); };

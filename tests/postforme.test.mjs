@@ -236,7 +236,8 @@ test('400 com { error: [...] } vira RECUSADO com os itens juntos', async () => {
 test('RECUSADO usa message ou o texto padrão; 401 e 403 viram CHAVE', async () => {
   const com = (status, corpo) => criarPostForMe({ chave: CHAVE_PFM, base: 'http://x', fetch: async () => (corpo === null ? new Response('pane', { status }) : respostaJson(status, corpo)) });
   await assert.rejects(com(422, { message: 'Legenda inválida' }).contas(), { code: 'RECUSADO', message: 'Legenda inválida' });
-  await assert.rejects(com(500, null).contas(), { code: 'RECUSADO', message: 'O Post for Me recusou o pedido.' });
+  await assert.rejects(com(500, null).contas(), { code: 'RECUSADO', message: 'O Post for Me está instável agora. Tente de novo daqui a pouco.' }); await assert.rejects(com(422, null).contas(), { code: 'RECUSADO', message: 'O Post for Me recusou o pedido.' });
+  await assert.rejects(com(422, { message: 'Invalid media' }).contas(), { message: 'A rede recusou: Invalid media' });
   await assert.rejects(com(401, { message: 'x' }).contas(), { code: 'CHAVE' });
   await assert.rejects(com(403, null).contas(), { code: 'CHAVE', message: 'A chave do Post for Me não funcionou.' });
 });

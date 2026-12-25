@@ -8,12 +8,12 @@ import { registrarCamada, aoAbrir, aoFechar, cuidarDoFoco, lembrar } from './cam
 import { mudarData } from './calendario.js';
 import { cliqueSemQuerer } from './cliques.js';
 import { conferir } from './conferir.js';
-import { ehCarrossel, outrosAngulos, podeVoltarPraAprovacao, saiNaHora } from '../lib/ficha.mjs';
+import { ehCarrossel, envioQueSaiu, jaSaiu, outrosAngulos, podeVoltarPraAprovacao, saiNaHora } from '../lib/ficha.mjs';
 import { nomeDoAngulo, roteiroNaFrase, roteirosDe } from '../lib/angulos.mjs';
 import { irmaoDe, rascunhoDoAngulo, rascunhosDe } from './angulos.js';
 import { perguntarCarrossel, tempoDoCarrossel } from './novo-carrossel.js';
 import { perfilGuardado } from './perfil-do-tweet.js';
-import { pedidoDePublicacao } from './publicar.js';
+import { comoSaiu, nomesDasRedes, pedidoDePublicacao, tentarContas } from './publicar.js';
 import { escolhidaDaPostagem, legendaInteira, opcoesDaPostagem } from '../lib/postagem.mjs';
 import { $, avisar, comeco, copiar, esc, esquecer, horaTexto, preencherRascunho, rascunho, tirarAvisoDe } from './util.js';
 
@@ -52,16 +52,34 @@ async function jaPostei(v, evento) {
   await evento({ tipo: 'postado' }); await window.ESC.lerEstado();
   avisar(`Anotado: você postou “${comeco(v.tema || v.id)}”.`, 'Desfazer', () => evento({ tipo: 'desfazer-postado' }).then(() => window.ESC.lerEstado()).then(() => abrirSala('postagem', { item: v.id })).catch(e => avisar(e.message)));
 }
-// Nobody knows if it went out, and she says it did not: Post for Me has the last word, and it may take a while.
-async function naoSaiu(v, base, btn) {
-  const era = btn.textContent; btn.textContent = 'Conferindo…';
-  try { const f = await api.post(base + '/nao-saiu'); if (f.etapa !== 'aprovacao-pacote') avisar('Esse post saiu.'); } finally { if (btn.isConnected) btn.textContent = era; }
+// Nobody knows if it went out, and she says it did not: Post for Me has the last word, and it may take a while. Held there for more than a day, it is up to her.
+async function naoSaiu(v, base, btn, quem) {
+  const era = btn.textContent, contas = Object.entries(v.publicacao.contas), faltavam = contas.filter(([, c]) => c.status === 'esperando').map(([id]) => id), noAr = contas.some(([, c]) => c.status === 'publicado'); btn.textContent = 'Conferindo…'; let f = null;
+  try { f = await api.post(base + '/nao-saiu'); } catch (e) {
+    if (e.codigo !== 'ainda-guarda') throw e;
+    await conferir({ titulo: noAr ? 'Dizer que não saiu?' : 'Voltar pra aprovação?', quem, corpo: `<p>O Post for Me ainda guarda esse post. Se ele sair depois, pode sair duas vezes.</p><p>${noAr ? 'Tentar de novo' : 'Voltar'} mesmo assim?</p>`, botao: noAr ? 'Não saiu' : 'Voltar mesmo assim', indo: 'Conferindo…', desiste: 'Deixar como está', async enviar() { f = await api.post(base + '/nao-saiu', { mesmoAssim: true }); } });
+  } finally { if (btn.isConnected) btn.textContent = era; }
+  if (!f || f.etapa === 'aprovacao-pacote') return; // back there, the post says why
+  const agora = faltavam.map(id => f.publicacao.contas[id]).filter(Boolean), nao = agora.filter(c => c.status === 'falhou'), sim = agora.filter(c => c.status !== 'falhou'), dizer = l => nomesDasRedes(l, 'no ');
+  avisar(!nao.length && faltavam.length === contas.length ? 'Esse post saiu.' : [sim.length && `Saiu ${dizer(sim)}.`, nao.length && `Não saiu ${dizer(nao)}. Dá pra tentar de novo só ${nao.length > 1 ? 'nessas redes' : 'nessa rede'}.`].filter(Boolean).join(' '));
 }
-const cancelarAgendamento = (v, base, quem) => conferir({ titulo: 'Cancelar este agendamento?', quem, botao: 'Cancelar agendamento', indo: 'Cancelando…', desiste: 'Deixar como está',
+// Another one, knowing that the first is out. Nothing is published here: it opens the choice of where and when.
+const publicarMesmoAssim = (v, evento, quem) => { const saiu = envioQueSaiu(v); if (!saiu) return evento({ tipo: 'publicar-mesmo-assim' }); /* the clock heard meanwhile that it was refused */ return conferir({ titulo: 'Publicar mesmo assim?', quem, botao: 'Publicar mesmo assim', desiste: 'Voltar', enviar: () => evento({ tipo: 'publicar-mesmo-assim' }),
+  corpo: `<p>O envio anterior já ${esc(comoSaiu(saiu))} em ${esc(horaTexto(saiu.em))}. Se você publicar de novo, o post pode aparecer duas vezes.</p><p>Continuando, você escolhe onde e quando.</p>` }); };
+// `tentou`: a cancelling was asked for, and nobody may have confirmed it. Then "Deixar como está" is a request too: it forgets the cancelling and asks if the
+// post is still there. The clock may finish it with this window open, so what is said is what the ficha has.
+const CANCELADO = 'O dia continua marcado.';
+const cancelarAgendamento = (v, base, quem, tentou = !!v.publicacao.cancelando) => conferir({ titulo: 'Cancelar este agendamento?', quem, botao: 'Cancelar agendamento', indo: 'Cancelando…', desiste: 'Deixar como está',
   corpo: `<p><b>${esc(comeco(v.tema || v.id))}</b> está agendado pra ${esc(horaTexto(v.publicacao.pedido.quando))}.</p><p>Cancelado, ele não sai mais nesse dia e volta pra aprovação.</p>`,
+  async aoDesistir() {
+    if (!tentou) return null; const f = await api.post(base + '/deixar-agendado'); await window.ESC.lerEstado();
+    if (f.etapa !== 'agendado') return void avisar(jaSaiu(f) ? 'Esse post saiu.' : `O agendamento já tinha sido cancelado. ${CANCELADO}`);
+    if (f.publicacao.desistiu && !f.publicacao.desistiu.visto) return { titulo: 'Não deu pra confirmar agora', texto: 'A Oficina vai conferir de novo sozinha.' }; avisar('O agendamento continua.'); return null;
+  },
   async enviar() {
-    try { await api.post(base + '/cancelar'); } finally { await window.ESC.lerEstado(); } // it may be waiting for the answer of the service, and the post says so
-    avisar('Agendamento cancelado. O dia continua marcado.', 'Tirar a data', () => mudarData(v.id, null).then(e => { if (e) avisar(e); }));
+    const jaFoi = tentou && window.ESC.ultimoEstado.videos.find(x => x.id === v.id)?.etapa === 'aprovacao-pacote'; tentou = true;
+    try { if (!jaFoi && (await api.post(base + '/cancelar')).etapa === 'agendado') throw new Error('O agendamento continua.'); } finally { await window.ESC.lerEstado(); } // it may be waiting for the answer of the service, and the post says so
+    avisar(`Agendamento cancelado. ${CANCELADO}`, 'Tirar a data', () => mudarData(v.id, null).then(e => { if (e) avisar(e); }));
   } });
 const LIMPAM = ['revisar', 'aprovar', 'aprovar-estilo', 'publicar', 'referencia', 'sem-referencia']; // what was being typed there is done
 export async function agir(btn) {
@@ -74,6 +92,7 @@ export async function agir(btn) {
   if (acao === 'previa') return ir.previa(id);
   if (acao === 'estilo-de-carrossel') return ir.estiloDeCarrossel(btn.dataset.estilo || null);
   if (acao === 'fazer-carrossel') return carrosselDoVideo(v);
+  if (acao === 'tentar-contas') return tentarContas(id);
   if (acao === 'relatorio') return abrirSala('analise', { item: id });
   if (acao === 'ver-video') return ir.video(btn.dataset.video);
   // Which script the button is about: null is the one from before the angles, and the server wants to hear that too.
@@ -120,7 +139,8 @@ export async function agir(btn) {
     else if (acao === 'gravar-tambem') await gravarTambem(v, angulo);
     else if (acao === 'publicar') await evento({ tipo: 'aprovou', ...opcao, publicar });
     else if (acao === 'postado') await jaPostei(v, evento);
-    else if (acao === 'nao-saiu') await naoSaiu(v, base, btn);
+    else if (acao === 'nao-saiu') await naoSaiu(v, base, btn, quem);
+    else if (acao === 'publicar-mesmo-assim') { if (!await publicarMesmoAssim(v, evento, quem)) return; }
     else if (acao === 'cancelar-agendamento') { if (!await cancelarAgendamento(v, base, quem)) return; }
     else if (acao === 'cancelar-edicao') {
       const c = ehCarrossel(v);

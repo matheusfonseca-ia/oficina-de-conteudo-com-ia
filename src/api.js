@@ -1,7 +1,7 @@
 // A TypeError, as the browser says it, but in Portuguese: the connection itself fell. Giving up (AbortError, TimeoutError) goes as it is.
 const pedir = (...a) => fetch(...a).catch(e => { throw e instanceof TypeError ? new TypeError('Não consegui falar com a Oficina. Tente de novo.') : e; });
 const H = { 'x-oficina': '1', 'content-type': 'application/json' };
-async function ler(r) { const b = await r.json().catch(() => ({})); if (!r.ok) throw Object.assign(new Error(b.erro || `Erro ${r.status}`), { status: r.status }); return b; }
+async function ler(r) { const b = await r.json().catch(() => ({})); if (!r.ok) throw Object.assign(new Error(b.erro || `Erro ${r.status}`), { status: r.status, codigo: b.codigo }); return b; }
 const arquivo = (caminho, file, signal, mais = {}) => pedir(caminho, { method: 'POST', signal, headers: { 'x-oficina': '1', 'content-type': 'application/octet-stream', 'x-nome-arquivo': encodeURIComponent(file.name), ...mais }, body: file }).then(ler);
 export const api = {
   estado: () => pedir('/api/estado', { cache: 'no-store' }).then(ler),
