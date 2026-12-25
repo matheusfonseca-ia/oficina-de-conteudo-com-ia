@@ -15,6 +15,7 @@ import { fazerPNG } from './fixtures/png.mjs';
 import { baixarImagem as baixarDeVerdade } from '../lib/baixar-imagem.mjs';
 import { renderFalso } from './fixtures/carrossel.mjs';
 import { FALTOU_PAGINA } from '../lib/conferir-nas-paginas.mjs';
+import { CAPA_SEM_IMAGEM } from '../lib/arte-do-tweet.mjs';
 import { criarFicha } from '../lib/ficha.mjs';
 import { itensEsperando, salasComoEstao } from '../lib/esperando.mjs';
 
@@ -369,11 +370,11 @@ test('contar outra história: não repete a de antes nem a que foi desfeita, e a
   responde(t, semImagem); const pedidos = pedidosEm(t, 'APURAR'), m = await subir(t), id = await tweetPronto(m), u = `/api/carrosseis/${id}`, dica = `a do sapateiro ${'x'.repeat(5000)} fim`; assert.equal((await m.ler(u)).podeContarOutra, true); assert.deepEqual((await m.ler(u)).fatos[0], { fato: 'Uma confeiteira vendia bolo no balcão em 2019.', link: 'https://jornal.example.com/confeiteira-1', pagina: 'Jornal de teste' });
   const r = await m.post(`${u}/historia`, { dica }); assert.equal(r.status, 200); assert.equal(fichaDe(m, id).outraHistoria.dica, dica); assert.equal((await m.post(`${u}/historia`, {})).status, 409, 'dois cliques'); await parado(m, id); assert.ok(pedidos()[1].includes(dica)); assert.match(pedidos()[1], /já contou[^#]*- Uma confeiteira trocou o balcão/); assert.equal(fichaDe(m, id).outraHistoria, null);
   await m.post(`${u}/desfazer`); await parado(m, id); const antes = await retrato(m, id); await m.post(`${u}/historia`, {}); await parado(m, id); assert.match(pedidos()[2], /já contou[^#]*confeiteira[^#]*sapateiro|já contou[^#]*sapateiro[^#]*confeiteira/);
-  const c = await retrato(m, id), { recado } = c; assert.match(recado, /Não achei outra história/); assert.deepEqual({ ...c, recado: antes.recado }, antes, 'o carrossel, os fatos e as legendas ficam'); assert.equal((await m.ler(u)).desfazer, false, 'não há o que desfazer');
+  const c = await retrato(m, id), { recado } = c; assert.match(recado, /Não achei outra história/); assert.deepEqual({ ...c, recado: antes.recado, ditos: antes.ditos }, antes, 'o carrossel, os fatos e as legendas ficam'); assert.equal((await m.ler(u)).desfazer, false, 'não há o que desfazer');
 });
 test('contar outra história sem busca, ou com a mesma de antes, deixa o carrossel como estava; sem login é erro, com Desfazer', async t => {
   t.mock.method(console, 'error', () => {}); responde(t, semImagem); const m = await subir(t), id = await tweetPronto(m), u = `/api/carrosseis/${id}`, antes = await retrato(m, id), mesma = { achou: true, historia: antes.historia.toUpperCase(), quem: 'x', queria: 'x', obstaculo: 'x', fez: 'x', porque: 'x', fim: 'deu certo', provas: { queria: [1], obstaculo: [2], fez: [3], fim: [4] }, fatos: antes.fatos };
-  for (const [APURAR, frase] of [[{ achou: false, semBusca: true }, /não deu certo/], [{ nada: 1 }, /não deu certo/], [mesma, /Não achei outra história/]]) { responde(t, { ...semImagem, APURAR }); await m.post(`${u}/historia`, {}); await parado(m, id); const c = await retrato(m, id); assert.match(c.recado, frase); assert.deepEqual({ ...c, recado: antes.recado }, antes); }
+  for (const [APURAR, frase] of [[{ achou: false, semBusca: true }, /não deu certo/], [{ nada: 1 }, /não deu certo/], [mesma, /Não achei outra história/]]) { responde(t, { ...semImagem, APURAR }); await m.post(`${u}/historia`, {}); await parado(m, id); const c = await retrato(m, id); assert.match(c.recado, frase); assert.deepEqual({ ...c, recado: antes.recado, ditos: antes.ditos }, antes); }
   process.env.OFC_TEST_MODO = 'limite'; t.after(() => { delete process.env.OFC_TEST_MODO; }); await m.post(`${u}/historia`, {}); const e = await m.ate(x => x.videos[0].erro && !x.videos[0].trabalhando); assert.match(e.videos[0].erro.mensagem, /limite de uso/); delete process.env.OFC_TEST_MODO; assert.equal((await m.post(`${u}/desfazer`)).status, 200); await parado(m, id); assert.deepEqual((await retrato(m, id)).slides, antes.slides); assert.equal(fichaDe(m, id).outraHistoria, null);
 });
 test('contar outra história: o texto falhou depois da apuração, e tentar de novo não apura outra vez', async t => {
@@ -406,7 +407,7 @@ test('em "Meu estilo" o segundo lugar não existe, e enquadrar vale pra imagem d
   assert.equal((await mudar({ tipo: 'imagem', lugar: 1, foto: 'f1' })).status, 409); assert.deepEqual((await mudar({ tipo: 'enquadrar', x: 10, y: 90 })).corpo.slides[1].enquadramento, { x: 10, y: 90, zoom: 1 }); await parado(m, id);
 });
 test('pedido por escrito que fala de cor, ou de outra história, volta com a frase que aponta o botão', async t => {
-  responde(t, semImagem); const m = await subir(t), id = await tweetPronto(m), u = `/api/carrosseis/${id}`; for (const [resposta, frase] of [[{ visualFixo: true }, 'O Tweet tem visual fixo. Pra mudar cor ou fonte, use Trocar o visual.'], [{ outraHistoria: true }, 'Pra isso, use Contar outra história.']]) { responde(t, { ...semImagem, MUDAR: { slides: [], ...resposta } }); await m.post(`${u}/pedir`, { texto: 'fundo preto' }); await parado(m, id); assert.equal((await m.ler(u)).recado, `${frase}\n${FALTOU_PAGINA}`); }
+  responde(t, semImagem); const m = await subir(t), id = await tweetPronto(m), u = `/api/carrosseis/${id}`; for (const [resposta, frase] of [[{ visualFixo: true }, 'O Tweet tem visual fixo. Pra mudar cor ou fonte, use Trocar o visual.'], [{ outraHistoria: true }, 'Pra trocar a história, use Contar outra história.']]) { responde(t, { ...semImagem, MUDAR: { slides: [], ...resposta } }); await m.post(`${u}/pedir`, { texto: 'fundo preto' }); await parado(m, id); assert.equal((await m.ler(u)).recado, `${frase}\n${FALTOU_PAGINA}\n${CAPA_SEM_IMAGEM}`); }
 });
 test('número sem fonte continua sem fonte depois de ir e voltar de visual; o que o aluno digitou é dele', async t => {
   const de6 = i => ({ campos: { texto: `Trecho ${'abcdef'[i]}` } }), slides = [de6(0), { campos: { texto: 'Foram 480 bolos' } }, de6(2), de6(3), de6(4), { campos: { texto: 'Comenta GUIA' } }]; responde(t, { ...semImagem, ESCREVER: { slides } });
@@ -541,4 +542,19 @@ test('print ainda chegando quando o estilo vai pra Edição ou é excluído: é 
 test('a tela recebe a gente da história, com o ano, e null quando não há história', async t => {
   responde(t, semImagem); const m = await subir(t, { runners: { baixarImagem: baixarFalso(), baixarPagina: paginaDoJornal } }), id = await tweetPronto(m), u = `/api/carrosseis/${id}`, { gente } = await m.ler(u); assert.deepEqual(Object.keys(gente), ['nome', 'ano']); assert.equal(typeof gente.nome, 'string'); assert.equal(gente.ano, null);
   const f = m.app.carrosseis.fatos(id); m.app.carrosseis.gravarFatos(id, { ...f, quem: 'Fernanda Souza, atriz', ano: 2015 }); assert.deepEqual((await m.ler(u)).gente, { nome: null, ano: 2015 }, 'nenhuma página aberta traz o nome'); m.app.carrosseis.gravarFatos(id, { ...f, achou: false }); assert.equal((await m.ler(u)).gente, null);
+});
+// ---- what the Oficina says stays while it holds ----
+const VENDE = 'Uma das páginas em De onde veio vende um programa ou produto (Método do Caderno). Antes de aprovar, veja se você recomendaria isso a um cliente.', PARECIDA = 'A história é parecida com o tema, mas não é igual. Se não servir, use Contar outra história.', SEM_RESPOSTA = n => `O texto não responde direto à pergunta do tema. Se você tem essa resposta, ponha no slide ${n}.`;
+const linhas = c => (c.recado || '').split('\n');
+test('contar outra história que não acha nada: os avisos da história que ficou continuam, e o novo vem primeiro', async t => {
+  t.mock.method(console, 'error', () => {}); responde(t, semImagem); const m = await subir(t), id = await tweetPronto(m), u = `/api/carrosseis/${id}`, SEM = 'Desta vez não consegui conferir a história nas páginas. Abra os links em De onde veio antes de aprovar.', era = [PARECIDA, VENDE, SEM, CAPA_SEM_IMAGEM];
+  for (const [APURAR, frase] of [[{ achou: false }, /^Não achei outra história/], [{ achou: false, semBusca: true }, /^Desta vez a pesquisa de outra história/]]) { m.app.carrosseis.guardar(id, c => { c.recado = era.join('\n'); }); responde(t, { ...semImagem, APURAR }); await m.post(`${u}/historia`, {}); await parado(m, id); const l = linhas(await m.ler(u)); assert.match(l[0], frase); assert.deepEqual(l.slice(1), era); }
+  responde(t, { ...semImagem, APURAR: { achou: false } }); await m.post(`${u}/historia`, {}); await parado(m, id); assert.equal(linhas(await m.ler(u)).length, 5, 'pedida de novo, o de antes sai e o de agora entra');
+});
+test('buscar outra e pedido por escrito não apagam recado que ainda vale; capa que ganhou imagem perde o dela', async t => {
+  responde(t, semImagem); const baixarImagem = baixarFalso(), m = await subir(t, { runners: { baixarImagem } }), id = await tweetPronto(m), u = `/api/carrosseis/${id}`, era = [PARECIDA, VENDE, SEM_RESPOSTA(4), CAPA_SEM_IMAGEM], por = () => m.app.carrosseis.guardar(id, c => { c.recado = ['O Roteiro não achou o que mudar com esse pedido. Diga qual slide e o que você quer diferente.', ...era].join('\n'); });
+  por(); await m.post(`${u}/buscar`, { slide: 's3', texto: 'x' }); await parado(m, id); let l = linhas(await m.ler(u)); assert.deepEqual(l.slice(0, 4), era); assert.match(l[4], /^Não achei uma imagem boa/); assert.equal(l.length, 5);
+  por(); responde(t, { ...semImagem, MUDAR: { slides: [{ id: 's2', campos: { texto: 'Outro texto no dois.' } }] } }); await m.post(`${u}/pedir`, { texto: 'mexe no dois' }); await parado(m, id); l = linhas(await m.ler(u)); for (const r of era) assert.ok(l.includes(r), r);
+  por(); responde(t, { ...semImagem, MUDAR: { slides: [{ id: 's4', campos: { texto: 'Leva doze dias.' } }] } }); await m.post(`${u}/pedir`, { texto: 'no quatro, diz que leva doze dias' }); await parado(m, id); l = linhas(await m.ler(u)); assert.equal(l.includes(SEM_RESPOSTA(4)), false, 'a resposta entrou'); assert.ok(l.includes(PARECIDA));
+  por(); await m.post(`${u}/link`, { slide: 's1', lugar: 0, endereco: de('a') }); await parado(m, id); l = linhas(await m.ler(u)); assert.equal(l.includes(CAPA_SEM_IMAGEM), false); assert.ok(l.includes(PARECIDA) && l.includes(VENDE));
 });
