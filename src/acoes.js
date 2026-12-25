@@ -1,8 +1,8 @@
 // What the buttons of a video do (data-acao, inside something with data-id), in any room and in Prontos, and the window
 // with the engine's panel of choices.
 import { api } from './api.js';
-import { abrirLeitura, nomearEstilo, pedirOutraVersao } from './formularios.js';
-import { desfazerCarrossel, guardarDigitado, podeAprovar, travado } from './carrossel.js';
+import { abrirLeitura, nomearEstilo, pedirOutraVersao, rascunhoDaVersao } from './formularios.js';
+import { desfazerCarrossel, guardarDigitado, podeAprovar, porQueTravado, travado } from './carrossel.js';
 import { abrirSala } from './janela.js';
 import { registrarCamada, aoAbrir, aoFechar, cuidarDoFoco, lembrar } from './camadas.js';
 import { cliqueSemQuerer } from './cliques.js';
@@ -45,7 +45,7 @@ export async function agir(btn) {
   if (acao === 'fazer-carrossel') return carrosselDoVideo(v);
   if (acao === 'relatorio') return abrirSala('analise', { item: id });
   if (acao === 'ler') return abrirLeitura(v.roteiro);
-  if (btn.dataset.trava !== undefined && travado(v)) return avisar('Espere a imagem nova dos slides ficar pronta.');
+  if (btn.dataset.trava !== undefined && travado(v)) return avisar(`${porQueTravado(v)}.`);
   // On the final screen there may be changes made by hand after that; anywhere else (an error halfway) there is nothing more to lose.
   if (acao === 'desfazer-carrossel' && v.etapa === 'aprovacao-pacote' && !confirm('Voltar os slides e as legendas pra como estavam antes da última mudança pedida?\n\nO que você mudou à mão depois dela também se perde.')) return;
   btn.disabled = true;
@@ -92,7 +92,7 @@ export async function agir(btn) {
     }
     else if (acao === 'editar-de-novo') {
       const pedido = await pedirOutraVersao(v, quem); if (!pedido) return;
-      const nova = await api.post(base + '/editar-de-novo', pedido);
+      const nova = await api.post(base + '/editar-de-novo', pedido); esquecer(rascunhoDaVersao(id));
       await window.ESC.lerEstado(); abrirSala('edicao', { item: nova.id });
       avisar(pedido.modo === 'ajuste' ? 'A Edição já está mudando. A versão atual continua em Prontos.' : 'Preparando a gravação de novo. Já já dá pra escolher outro formato e estilo.');
     }

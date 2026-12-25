@@ -13,6 +13,7 @@ import { conferir } from './conferir.js';
 import { antesDeAprovar, comAviso, daTarefa, deOndeVeio, listaDeAvisos, motivoDe, recadosDeAgora, tarefaDe } from './de-onde-veio.js';
 import { estilosAprovados } from './estilos-de-carrossel.js';
 import { segueNoMesmoPonto } from './cliques.js';
+import { abrirSala } from './janela.js';
 import { cliqueNasImagens, enviarNasImagens, enviandoImagem, guardarPonto, imagemDoEstilo, imagemOcupada, imagensDoTweet, iniciarImagens, lerFotos, pintarPonto, tirarImagem } from './imagens-do-slide.js';
 import { alternarNegrito, estaEmNegrito } from './negrito.js';
 import { perguntarCarrossel } from './novo-carrossel.js';
@@ -29,11 +30,14 @@ const naTela = new Map(), ultimas = new Map(); // carousel → slide · slide �
 // before it got there; it goes back to the way when the carousel is back. Both hold the approval, whatever the slide on the screen is.
 const digitados = new Map(), naoFoi = new Map();
 const semLugar = new Map(); // carousel → field → the text whose slide (or field) is gone, for her to copy
-tambemGuarda(() => semLugar.size > 0);
+const porGuardar = () => digitados.size + naoFoi.size + semLugar.size > 0;
+tambemGuarda(porGuardar); // an update waits: it never reloads the page with one of these, so it never makes the browser ask
+addEventListener('beforeunload', e => { if (porGuardar()) e.preventDefault(); });
 let relogio = null, salvando = null;
 
 const soAqui = id => [digitados, naoFoi].some(l => [...l.values()].some(d => d.id === id));
 export const travado = v => ehCarrossel(v) && (dados?.id !== v.id || dados.pendente || !!dados.erro || soAqui(v.id) || !!salvando || imagemOcupada());
+export const porQueTravado = v => (soAqui(v.id) || salvando ? 'Seu texto ainda não foi guardado' : 'Espere a imagem nova dos slides ficar pronta');
 export const imagensFalharam = v => dados?.id === v.id && !!dados.erro; // "Tentar de novo" is what there is to do
 const slideAtual = () => dados?.slides.find(x => x.id === naTela.get(dados.id)) || dados?.slides[0];
 const ehTweet = () => dados?.visual === 'tweet';
@@ -153,7 +157,7 @@ export function avisosDosSlides() { const n = (dados?.slides || []).filter(x => 
 export function pintarCarrossel(el, v) {
   if (!v || !ehCarrossel(v)) return;
   if (dados?.id === v.id) { if (voltarPraFila()) salvarTextos(); for (const c of el.querySelectorAll('[data-campo-slide]')) conferirCampo(c); }
-  const t = travado(v); for (const b of el.querySelectorAll('[data-trava]')) { b.disabled = t; b.title = t ? 'Espere a imagem nova dos slides ficar pronta' : ''; }
+  const t = travado(v); for (const b of el.querySelectorAll('[data-trava]')) { b.disabled = t; b.title = t ? porQueTravado(v) : ''; }
   for (const c of el.querySelectorAll('[data-campo-slide]')) contar(c);
   pintarPonto(el); pintarNegrito();
 }
@@ -189,11 +193,16 @@ function digitou(c) {
 const naAprovacao = id => window.ESC.ultimoEstado?.videos.find(x => x.id === id)?.etapa === 'aprovacao-pacote';
 // What could not be kept goes to the server again as soon as its carousel is back, whatever the slide on the screen is. → was there any?
 function voltarPraFila() { const l = [...naoFoi].filter(([, d]) => naAprovacao(d.id)); for (const [k, d] of l) { naoFoi.delete(k); if (!digitados.has(k)) digitados.set(k, d); } return l.length > 0; }
+// The text is in a box at the top of its carousel: she is taken there, or told where it is.
+function dizerQueNaoFoi(id) {
+  if (!s.vendo(id)) return avisar('Um texto seu não foi guardado. Ele está no alto do carrossel em que você escreveu, pra copiar.', 'Ver', () => abrirSala('postagem', { item: id }));
+  avisar('Um texto seu não foi guardado. Ele está no alto da tela, pra copiar.'); s.desenhar(); const r = s.el.querySelector('.rolagem'); if (r) r.scrollTop = 0;
+}
 // Saves what was typed. One sending at a time; what is typed meanwhile goes in the next one.
 export function salvarTextos() {
   clearTimeout(relogio); voltarPraFila();
   return (salvando ||= (async () => {
-    const falhou = new Map(); let proximo, perdeu = false; // `falhou`: of this time, text → why. The others still go
+    const falhou = new Map(); let proximo, perdeu = null; // `perdeu`: the carousel of a text that has nowhere to go. `falhou`: of this time, text → why. The others still go
     while ((proximo = [...digitados].find(([, d]) => !falhou.has(d)))) {
       const [k, d] = proximo;
       try {
@@ -201,13 +210,14 @@ export function salvarTextos() {
         if (digitados.get(k) === d) { digitados.delete(k); if (document.activeElement?.dataset?.rascunho !== k) soltarCampo(k); } // in the field, what was typed rules (a space at the end)
       } catch (e) {
         // The slide, or the field, is not there any more: trying again would never work.
-        if (e.status === 404) { const { id, valor } = digitados.get(k) || d; perdeu = true; digitados.delete(k); soltarCampo(k); if (valor.trim()) semLugar.set(id, new Map(semLugar.get(id)).set(k, valor)); }
-        else if (naAprovacao(d.id)) falhou.set(d, e.message);
+        if (e.status === 404) { const { id, valor } = digitados.get(k) || d; perdeu = { id: perdeu?.id, ...(valor.trim() && { id }) }; digitados.delete(k); soltarCampo(k); if (valor.trim()) semLugar.set(id, new Map(semLugar.get(id)).set(k, valor)); }
+        else if (naAprovacao(d.id)) falhou.set(d, e instanceof TypeError ? 'Não consegui falar com a Oficina. Seu texto está aqui, e vai sozinho quando ela voltar.' : e.message);
         else if (digitados.get(k) === d) { digitados.delete(k); naoFoi.set(k, d); avisar('Seu último texto ainda não foi guardado, porque o carrossel saiu da aprovação. Se ele voltar pra lá, a Oficina guarda.'); }
       }
     }
     if (perdeu) await ler(dados.id).catch(() => {}); // the slides of now
     if (falhou.size) { avisar([...falhou.values()][0]); relogio = setTimeout(salvarTextos, NOVA_TENTATIVA); }
+    if (perdeu?.id) dizerQueNaoFoi(perdeu.id);
   })().finally(() => { salvando = null; s?.desenhar(); }));
 }
 // ---- bold ----

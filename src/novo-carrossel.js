@@ -5,6 +5,7 @@ import { mudandoSlides } from '../lib/esperando.mjs';
 import { api } from './api.js';
 import { registrarCamada, aoAbrir, aoFechar } from './camadas.js';
 import { imagem, NO_TITULO } from './cartoes.js';
+import { cliqueNoFundo } from './cliques.js';
 import { miniaturasDoEstilo } from './estilos-de-carrossel.js';
 import { aMarca, aoMudarPerfil, arrobaNoTweet, enviandoFoto, lerPerfil, nomeNoTweet, pedirFoto, perfilGuardado, pintarRetratos, receberMarca, recomecarFoto, retrato, temFoto, vezDaMarca } from './perfil-do-tweet.js';
 import { $, comeco, esc, pintar, tambemGuarda } from './util.js';
@@ -88,7 +89,7 @@ export function perguntarCarrossel({ chave = 'novo', titulo = 'Novo carrossel', 
     }
     desistir = sair; atualizar = mostrar;
     el.onclick = e => {
-      if (e.target === el || e.target.closest('[data-cancelar]')) return sair();
+      if (cliqueNoFundo(e, el) || e.target.closest('[data-cancelar]')) return sair();
       if (e.target.name === 'nc-visual') { visual = e.target.value; lembrar(); } // the one already marked is a choice too, and says nothing in `onchange`
       if (!e.target.closest('[data-sem-foto]')) return;
       const seguir = quisCriar; semFoto = true; recomecarFoto(); mostrar(); criar.focus(); if (seguir) mandar(); // he had already asked to create it

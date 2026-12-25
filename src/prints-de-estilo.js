@@ -40,7 +40,7 @@ async function mandarPrints(arquivos, id) {
     if (ehVideo(arquivo)) recusar(E_VIDEO);
     else if (meu.estilo(id)?.prints.length >= MAX_PRINTS) recusar(CHEIO);
     else try { const { prints } = await api.uploadPrint(id, arquivo), e = meu.estilo(id); if (!prints) throw new TypeError('no answer'); if (e) e.prints = prints; }
-    catch (e) { recusar(e instanceof TypeError || e.name === 'TimeoutError' ? CAIU : e.message); } // TypeError: the sending itself fell, in the browser's English (or the answer was cut)
+    catch (e) { recusar(e instanceof TypeError || e.name === 'TimeoutError' ? CAIU : e.message); } // TypeError: the sending itself fell (or the answer was cut)
     if (envios.get(id) !== envio) return;
     envio.feitos++;
   }

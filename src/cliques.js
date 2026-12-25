@@ -20,6 +20,9 @@ if (typeof document !== 'undefined') document.addEventListener('wheel', () => { 
 export const segueNoMesmoPonto = () => !!rajada?.segue;
 // `b`: the button under the second click, or null.
 export const cliqueSemQuerer = b => segueNoMesmoPonto() && rajada.em !== oQueDecide(b);
+// A click on the back of a window that also began there: a selection of text that ends out of the box does not close what she is writing in.
+let apertou = null; if (typeof document !== 'undefined') document.addEventListener('pointerdown', e => { apertou = e.target; }, true);
+export const cliqueNoFundo = (e, el) => e.target === el && apertou === el;
 // Holds, in all of `el`, the second click that got to another button. The arrows, the numbers and any button clicked fast go on answering.
 export const segurarSegundoClique = el => el.addEventListener('click', e => { const b = e.target.closest('button'); if (b && cliqueSemQuerer(b)) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
 // A reading of the state may change what is under the mouse right before the click gets there: for a moment after that, what was

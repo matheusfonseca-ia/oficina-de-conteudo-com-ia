@@ -6,12 +6,18 @@ import { comoEditarDeNovo } from '../lib/ficha.mjs';
 import { ETAPAS, TELAS, preencher, lerRespostas, mostrarProdutos, editorDePastas, lerPastas } from './perfil-form.js';
 import { abrirSala } from './janela.js';
 import { registrarCamada, aoAbrir, aoFechar } from './camadas.js';
-import { $, comeco, esc, avisar } from './util.js';
+import { cliqueNoFundo } from './cliques.js';
+import { $, comeco, esc, avisar, guardarRascunhos, rascunho } from './util.js';
 
 const abrir = (id, quem) => { $(id).classList.add('aberta'); aoAbrir(id.slice(1), quem); };
 const fechar = id => { $(id).classList.remove('aberta'); aoFechar(id.slice(1)); };
 const camada = (id, ordem, aoEsc, neutro) => registrarCamada({ id, ordem, neutro, el: () => $('#' + id), aberta: () => $('#' + id).classList.contains('aberta'), fechar: aoEsc });
 let desistir = null; // the answer "gave up" of the question that is open
+// The boss window: what the open part had when it was drawn. A tab reads everything again, and closing too, so what was changed would be lost without a word.
+const LER = { perfil: () => lerRespostas($('#cerebro-perguntas')), pastas: () => lerPastas($('#pastas-editor')) }, abaAberta = () => $('#cerebro .aba.ativa').dataset.aba, agora = () => JSON.stringify(LER[abaAberta()]?.() ?? null);
+let comoEstava = null;
+const podeSair = () => agora() === comoEstava || confirm('Sair sem salvar?\n\nO que você mudou aqui se perde.');
+const sairDoChefe = () => { if (podeSair()) fechar('#cerebro'); };
 
 export const textoDoRoteiro = r => r ? [r.gancho, ...r.desenvolvimento, r.cta].filter(Boolean).join('\n\n') : '';
 
@@ -32,11 +38,12 @@ export function iniciarFormularios() {
 
   // Clicking the boss (src/main.js) opens his window; a room card can ask for the Conexões tab.
   addEventListener('abrir-chefe', e => abrirChefe(e.detail?.aba, e.detail?.servico).catch(err => alert(err.message)));
-  for (const b of document.querySelectorAll('#cerebro .aba')) b.addEventListener('click', () => abrirChefe(b.dataset.aba).catch(err => alert(err.message)));
+  for (const b of document.querySelectorAll('#cerebro .aba')) b.addEventListener('click', () => { if (b.dataset.aba !== abaAberta() && podeSair()) abrirChefe(b.dataset.aba).catch(err => alert(err.message)); });
   $('#conexoes-fechar').addEventListener('click', () => fechar('#cerebro'));
   $('#conexoes').addEventListener('click', e => { const b = e.target.closest('[data-con]'); if (b) agirConexao(b); });
   $('#conexoes').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('input')) { e.preventDefault(); const b = e.target.closest('.conexao').querySelector('[data-con="conectar"]'); if (!b.disabled) agirConexao(b); } });
-  for (const id of ['#cerebro-cancelar', '#pastas-cancelar']) $(id).addEventListener('click', () => fechar('#cerebro'));
+  for (const id of ['#cerebro-cancelar', '#pastas-cancelar']) $(id).addEventListener('click', sairDoChefe);
+  guardarRascunhos($('#outra-versao'));
   $('#cerebro-blocos').addEventListener('click', e => { const b = e.target.closest('button'); if (b) mostrarBloco(Number(b.dataset.bloco)); });
   $('#cerebro-form').addEventListener('input', () => { mostrarProdutos($('#cerebro-perguntas')); $('#cerebro-erro').textContent = ''; });
   $('#cerebro-form').addEventListener('submit', async e => {
@@ -60,7 +67,7 @@ export function iniciarFormularios() {
   $('#leitura-fechar').addEventListener('click', () => fechar('#leitura'));
   // In the order of the page. The question of the destination waits for an answer: only its buttons close it.
   camada('ideia', 60, () => fechar('#ideia'));
-  camada('cerebro', 60, () => fechar('#cerebro'), '[data-painel]:not([hidden])'); // a tab reads everything again, and closing too: what was typed would be lost
+  camada('cerebro', 60, sairDoChefe, '[data-painel]:not([hidden])'); // not on a tab, nor on Cancelar
   camada('guardar-estilo', 65, () => desistir?.());
   camada('outra-versao', 65, () => desistir?.());
   camada('leitura', 65, () => fechar('#leitura'), '#leitura-fechar');
@@ -73,7 +80,7 @@ async function abrirPerfil() {
   $('#cerebro-blocos').innerHTML = ETAPAS.slice(0, -1).map((n, i) => `<button type="button" data-bloco="${i}">${esc(n)}</button>`).join('');
   raiz.innerHTML = TELAS.map(t => `<section data-bloco="${t.etapa}"><h2>${esc(t.etapa ? t.titulo : 'Seus dados')}</h2><p class="dica">${esc(t.dica)}</p>${t.html}</section>`).join('');
   preencher(raiz, perfil); $('#cerebro-erro').textContent = '';
-  mostrarAba('perfil'); abrir('#cerebro'); mostrarBloco(0);
+  mostrarAba('perfil'); comoEstava = agora(); abrir('#cerebro'); mostrarBloco(0);
 }
 function mostrarBloco(n) {
   for (const b of document.querySelectorAll('#cerebro-blocos button')) b.classList.toggle('ativa', Number(b.dataset.bloco) === n);
@@ -83,14 +90,14 @@ function mostrarBloco(n) {
 async function abrirPastas() {
   const { pastas } = await api.get('/api/ideias');
   editorDePastas($('#pastas-editor'), pastas); $('#pastas-erro').textContent = '';
-  mostrarAba('pastas'); abrir('#cerebro');
+  mostrarAba('pastas'); comoEstava = agora(); abrir('#cerebro');
 }
 
 // `servico`: the connection a room card asked for (its key field gets the focus).
 export async function abrirChefe(aba = 'perfil', servico = null) {
   if (aba === 'perfil') return abrirPerfil();
   if (aba === 'pastas') return abrirPastas();
-  mostrarAba('conexoes'); abrir('#cerebro');
+  mostrarAba('conexoes'); comoEstava = agora(); abrir('#cerebro');
   pintarConexoes((await api.estado()).conexoes || {});
   const campos = [...document.querySelectorAll('#conexoes .desligada:not([hidden]) input')];
   (campos.find(i => i.closest('.conexao').dataset.servico === servico) || campos[0])?.focus();
@@ -128,7 +135,7 @@ function perguntar(id, resposta, quem) {
     const el = $(id), fim = valor => { el.onsubmit = el.onclick = desistir = null; fechar(id); resolve(valor); };
     desistir = () => fim(undefined);
     el.onsubmit = e => { e.preventDefault(); const r = resposta(e.submitter); if (r !== undefined) fim(r); };
-    el.onclick = e => { if (e.target === el || e.target.closest('[data-cancelar]')) fim(undefined); };
+    el.onclick = e => { if (cliqueNoFundo(e, el) || e.target.closest('[data-cancelar]')) fim(undefined); };
     abrir(id, quem);
   });
 }
@@ -139,8 +146,10 @@ export function nomearEstilo(v, quem) {
   const r = perguntar('#guardar-estilo', () => $('#estilo-nome').value.trim(), quem); $('#estilo-nome').focus(); return r;
 }
 // "Editar de novo": one change on what exists, or another way from the recording. → { modo, texto } | undefined
+// What was written stays with the video (`rascunhoDaVersao`) until it is sent, whatever closes the window.
+export const rascunhoDaVersao = id => `versao-${id}`;
 export function pedirOutraVersao(v, quem) {
-  const como = comoEditarDeNovo(v), texto = $('#versao-texto'), aviso = $('#versao-aviso'); texto.value = ''; aviso.textContent = como.ajuste || '';
+  const como = comoEditarDeNovo(v), texto = $('#versao-texto'), aviso = $('#versao-aviso'); texto.dataset.rascunho = rascunhoDaVersao(v.id); texto.value = como.ajuste ? '' : rascunho(rascunhoDaVersao(v.id)); aviso.textContent = como.ajuste || '';
   $('#versao-ajuste').hidden = v.etapa === 'aprovacao-video'; texto.disabled = $('#versao-pedir').disabled = !!como.ajuste; $('#versao-refazer').disabled = !!como.refazer;
   $('#versao-fica').textContent = v.etapa === 'aprovacao-video' ? 'A tentativa de agora vai pra Cancelados.' : 'O vídeo de agora, a legenda e os números dele continuam em Prontos.';
   const r = perguntar('#outra-versao', botao => {

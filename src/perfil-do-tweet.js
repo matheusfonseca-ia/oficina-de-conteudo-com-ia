@@ -74,7 +74,7 @@ export async function perfilGuardado() { if (enviando) { await enviando; if (err
 const mandar = arquivo => (enviando ||= (async () => {
   erro = ''; vez++; const daVez = vez;
   try { marca = await comAviso(arquivo.name, () => api.uploadFotoDePerfil(arquivo)); if (vez === daVez) vez++; clearTimeout(relogio); recorte = null; versao++; nova = true; }
-  catch (e) { erro = e instanceof TypeError ? 'Não consegui enviar a foto. Tente de novo.' : e.message; } // TypeError: the sending itself fell, in the browser's English
+  catch (e) { erro = e instanceof TypeError ? 'Não consegui enviar a foto. Tente de novo.' : e.message; } // TypeError: the sending itself fell
   if (erro && ![...document.querySelectorAll('.pedir-foto, .ajustar-foto')].some(c => c.checkVisibility())) avisar(erro); // the window it was sent from is closed
 })().finally(() => { enviando = null; mudou(); }));
 export async function tirarFoto() { clearTimeout(relogio); recorte = null; erro = ''; marca = await api.del('/api/marca/foto'); vez++; nova = false; mudou(); }

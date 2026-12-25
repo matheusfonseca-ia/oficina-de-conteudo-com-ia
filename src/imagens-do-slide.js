@@ -78,7 +78,6 @@ export function guardarPonto() {
 // ---- clicks ----
 const fechar = (slide, id) => { abertas.delete(qualE(slide, id)); };
 const receberDe = (id, d) => { if (casa.dados()?.id === id) casa.receber(d); }; // another carousel may have been opened meanwhile
-const falha = e => (e instanceof TypeError ? 'Não consegui falar com a Oficina. Tente de novo.' : e.message); // TypeError: the connection itself fell, in the browser's English
 function mostrarRecusa(k, slide, mensagem, id) {
   recusas.set(k, mensagem); const d = casa.dados(), n = d.id === id ? d.slides.findIndex(x => x.id === slide) + 1 : 0;
   if (!n || casa.slide().id !== slide || abertas.get(qualE(slide)) !== 'link') avisar(n ? `Slide ${n}: ${mensagem}` : mensagem); // nobody is looking at the place of it
@@ -91,13 +90,13 @@ async function usarLink(x, lugar) {
     await casa.guardar(id); const r = await api.post(`/api/carrosseis/${encodeURIComponent(id)}/link`, { slide: x.id, lugar, endereco: link }); receberDe(id, r);
     if (rascunho(k).trim() === link) esquecer(k); if (abertas.get(qualE(x.id, id)) === 'link' && (marcada.slide === qualE(x.id, id) ? marcada.lugar : 0) === lugar) fechar(x.id, id); // at the other place, the field that is open is of another link
     const s = r.slides.find(y => y.id === x.id); if (s && noLugar(s, lugar) && noLugar(s, lugar) === noLugar(x, lugar)) avisar('Essa imagem já estava no slide.');
-  } catch (e) { mostrarRecusa(k, x.id, falha(e), id); } finally { baixando.delete(k); await window.ESC.lerEstado().catch(() => {}); casa.desenhar(); }
+  } catch (e) { mostrarRecusa(k, x.id, e.message, id); } finally { baixando.delete(k); await window.ESC.lerEstado().catch(() => {}); casa.desenhar(); }
 }
 async function buscar(x, lugar, campo) {
   const { id } = casa.dados(), k = chaveDe('buscar', x.id, lugar), texto = campo.value.trim(); if (buscando.has(k)) return; recusas.delete(k);
   if (!texto) { recusas.set(k, 'Escreva o que você quer ver na imagem.'); casa.desenhar(); return casa.el().querySelector('[data-no-slide] textarea')?.focus(); }
   preencherRascunho(k, campo.value); // whatever happens, it is there
-  buscando.add(k); await casa.fazer(async () => { try { casa.receber(await api.post(`/api/carrosseis/${encodeURIComponent(id)}/buscar`, { slide: x.id, texto })); buscas.set(k, texto); esquecer(k); fechar(x.id); } catch (e) { recusas.set(k, falha(e)); } }); buscando.delete(k);
+  buscando.add(k); await casa.fazer(async () => { try { casa.receber(await api.post(`/api/carrosseis/${encodeURIComponent(id)}/buscar`, { slide: x.id, texto })); buscas.set(k, texto); esquecer(k); fechar(x.id); } catch (e) { recusas.set(k, e.message); } }); buscando.delete(k);
   casa.desenhar();
 }
 const focar = seletor => casa.el().querySelector(seletor)?.focus();
