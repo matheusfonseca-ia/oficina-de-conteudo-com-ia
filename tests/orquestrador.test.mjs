@@ -667,6 +667,13 @@ test('roteiro.md é o do ângulo escolhido, e trocar regrava; o mesmo clique dua
 });
 
 test('roteiro.md que não dá pra gravar não aprova nada', async t => {
-  const m = comRoteiro({ etapa: 'aprovacao-roteiro', roteiros: TRES }), gravar = fs.writeFileSync; t.mock.method(fs, 'writeFileSync', (arq, ...r) => { if (String(arq).endsWith('roteiro.md')) throw new Error('disco cheio'); return gravar(arq, ...r); });
+  const m = comRoteiro({ etapa: 'aprovacao-roteiro', roteiros: TRES }), gravar = fs.writeFileSync; t.mock.method(fs, 'writeFileSync', (arq, ...r) => { if (String(arq).includes('roteiro.md')) throw new Error('disco cheio'); return gravar(arq, ...r); });
   assert.throws(() => m.o.evento('i', { tipo: 'aprovou', angulo: 'erro' }), /disco cheio/); assert.deepEqual([m.f().etapa, m.f().roteiro], ['aprovacao-roteiro', null]);
+});
+
+test('trocar o ângulo com o disco falhando no meio da escrita: o roteiro.md aprovado continua inteiro', async t => {
+  const m = comRoteiro({ etapa: 'aprovacao-roteiro', roteiros: TRES }), gravar = fs.writeFileSync; m.o.evento('i', { tipo: 'aprovou', angulo: 'historia' }); const antes = m.md(); assert.match(antes, /historia/);
+  t.mock.method(fs, 'writeFileSync', (arq, texto, ...r) => { if (!String(arq).includes('roteiro.md')) return gravar(arq, texto, ...r); gravar(arq, ''); throw new Error('disco cheio'); }); // opened, and nothing more
+  assert.throws(() => m.o.evento('i', { tipo: 'trocou-angulo', angulo: 'erro' }), /disco cheio/); assert.equal(m.md(), antes); assert.equal(m.f().angulo, 'historia');
+  t.mock.restoreAll(); m.o.evento('i', { tipo: 'trocou-angulo', angulo: 'erro' }); assert.match(m.md(), /## Gancho\nerro\n/); assert.deepEqual(fs.readdirSync(m.store.pasta('i')).sort(), ['ficha.json', 'roteiro.md']);
 });

@@ -548,7 +548,7 @@ test('mais ângulos que falha: tentar de novo pede a mesma coisa, e desistir dev
     const t = aplicar(falhou, { tipo: 'tentar-de-novo' }); assert.deepEqual([t.etapa, t.maisAngulos, t.angulosDe, t.erro], ['roteiro', true, etapa, null]);
     const { historico, atualizadaEm, ...d } = aplicar(falhou, { tipo: 'desistiu-dos-angulos' }), { historico: _h, atualizadaEm: _a, ...era } = antes; assert.deepEqual(d, era);
   }
-  for (const f of [escolhendo(), gravando(), aplicar(escrevendo(), { tipo: 'falhou', mensagem: 'x' })]) assert.throws(() => aplicar(f, { tipo: 'desistiu-dos-angulos' }), /não estava escrevendo outros ângulos/);
+  for (const f of [escolhendo(), gravando(), aplicar(escrevendo(), { tipo: 'falhou', mensagem: 'x' })]) assert.throws(() => aplicar(f, { tipo: 'desistiu-dos-angulos' }), /não tem um pedido de roteiro pra desistir/);
 });
 
 test('mais ângulos é recusado sem roteiro, com três, ou depois da gravação', () => {
@@ -581,4 +581,24 @@ test('editar de novo e refazer levam o roteiro escolhido', () => {
   const { guardada, nova } = separarVersao(f, { idDaGuardada: 'g', tema: 'T (versão 2)', texto: 'x' }); for (const v of [guardada, nova]) assert.deepEqual([v.roteiro.gancho, v.angulo, outrosAngulos(v).length], ['erro', 'erro', 2]);
   assert.deepEqual([guardada.irmaoDe, nova.irmaoDe], [undefined, 'outro']); // one video only answers for "Gravar também"
   const { roteiros, angulo, ...antiga } = f; assert.deepEqual([fichaRefeita(antiga, { id: 'r', tema: 'T' }).roteiro.gancho, outrosAngulos(fichaRefeita(antiga, { id: 'r', tema: 'T' }))], ['erro', []]);
+});
+
+test('ajuste que falhou também dá pra desistir: volta pra escolha com tudo como estava', () => {
+  const sem = ({ historico, atualizadaEm, ...f }) => f, tres = escolhendo(), escolhido = concluir(aplicar(daAntiga('aguardando-gravacao'), { tipo: 'mais-angulos' }), TRES.with(0, { angulo: 'historia', roteiro: rot('de antes') }));
+  // Among three, with one of them already chosen before, and the single script of the 0.9.0.
+  for (const [f, angulo] of [[tres, 'passos'], [escolhido, 'historia'], [daAntiga('aprovacao-roteiro'), undefined]]) {
+    const r = aplicar(f, { tipo: 'revisar', texto: 'mais curto', angulo }); assert.throws(() => aplicar(r, { tipo: 'desistiu-dos-angulos' }), /não tem um pedido de roteiro pra desistir/); // nothing went wrong
+    assert.deepEqual(sem(aplicar(aplicar(r, { tipo: 'falhou', mensagem: 'x' }), { tipo: 'desistiu-dos-angulos' })), sem(f));
+  }
+  // Stopped there by the 0.9.0 itself, which did not write which one it was.
+  const erro = { sala: 'roteiro', mensagem: 'x', em: 1 }, d = aplicar(daAntiga('roteiro', { revisao: 'x', erro }), { tipo: 'desistiu-dos-angulos' }); assert.deepEqual([d.etapa, d.roteiro.gancho, d.revisao, d.erro], ['aprovacao-roteiro', 'de antes', null, null]);
+  // A first writing has nothing to keep, even with a request left over from the search.
+  for (const revisao of [null, 'só em português']) assert.throws(() => aplicar({ ...escrevendo(), revisao, erro }, { tipo: 'desistiu-dos-angulos' }), /não tem um pedido de roteiro pra desistir/);
+});
+
+test('pular o Roteiro com vários pra escolher é recusado; com um só, segue com ele', () => {
+  const f = escolhendo(), pular = { tipo: 'pular', sala: 'roteiro' }, ajuste = aplicar(aplicar(f, { tipo: 'revisar', texto: 'x', angulo: 'erro' }), { tipo: 'falhou', mensagem: 'x' });
+  for (const g of [f, ajuste]) assert.throws(() => aplicar(g, pular), /Escolha qual roteiro você vai gravar\./);
+  const u = aplicar(daAntiga('aprovacao-roteiro'), pular); assert.deepEqual([u.etapa, u.roteiro.gancho], ['aguardando-gravacao', 'de antes']);
+  assert.equal(aplicar(aplicar(escrevendo(), { tipo: 'falhou', mensagem: 'x' }), pular).etapa, 'aguardando-gravacao'); assert.equal(aplicar(gravando(), { tipo: 'pular', sala: 'postagem' }).etapa, 'aguardando-gravacao');
 });

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { comeco, primeiraFrase, regraNaTela } from '../src/util.js';
 import { ANGULOS, nomeDoAngulo } from '../lib/angulos.mjs';
+import { comAngulo } from '../lib/comeco.mjs';
 
 test('primeiraFrase: só a primeira, e as notas técnicas que vêm depois ficam de fora', () => {
   assert.equal(primeiraFrase('"legenda maior": toda a legenda ficou 20% maior que o padrão do formato. Frase acumulando: 54 → 65 px. O topo continua 40 px abaixo do queixo (y = 1361).'), '"legenda maior": toda a legenda ficou 20% maior que o padrão do formato.');
@@ -25,4 +26,9 @@ test('comeco: o ângulo que diferencia dois vídeos da mesma ideia fica no fim, 
   for (const k of [...Object.keys(ANGULOS), null]) { const fim = ` (${nomeDoAngulo(k).toLowerCase()})`, c = comeco(longo + fim); assert.ok(c.endsWith(`…${fim}`) && c.length <= 91, c); }
   assert.match(comeco(`${longo} (história) (versão 2)`), /… \(história\) \(versão 2\)$/); assert.match(comeco(`${longo} (rascunho)`), /[^)]…$/, 'outro parêntese não é ângulo');
   assert.equal(comeco('Cobrar (história)'), 'Cobrar (história)');
+});
+
+test('comAngulo: um ângulo só no nome, também antes da versão', () => {
+  for (const [de, para] of [['Cobrar', 'Cobrar (erro comum)'], ['Cobrar (história)', 'Cobrar (erro comum)'], ['Cobrar (história) (versão 2)', 'Cobrar (erro comum) (versão 2)'], ['Cobrar (versão 2)', 'Cobrar (versão 2) (erro comum)'], ['Cobrar (versão 2) (roteiro de antes)', 'Cobrar (versão 2) (erro comum)'], ['A (história) de um cliente', 'A (história) de um cliente (erro comum)']])
+    assert.equal(comAngulo(de, 'erro'), para);
 });
