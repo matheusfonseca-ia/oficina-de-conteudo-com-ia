@@ -2,7 +2,7 @@
 // name of the step) to the text of every file, so whatever is written always has everything done so far, also in earlier runs.
 import { ANGULOS, nomeDoAngulo } from '../lib/angulos.mjs';
 import { nomeDoMes } from '../lib/mes-da-estrategia.mjs';
-import { planoEmTexto } from '../lib/estrategia.mjs';
+import { planoEmTexto } from '../lib/plano-do-mes.mjs';
 
 export const min = ms => `${(ms / 60000).toFixed(1).replace('.', ',')} min`;
 const igual = (a, b) => JSON.stringify(a) === JSON.stringify(b), juntar = partes => `${partes.filter(Boolean).join('\n\n')}\n`;

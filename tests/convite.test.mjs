@@ -26,7 +26,7 @@ test('o convite aponta pra sala do primeiro que espera; sem ninguém esperando, 
 });
 
 test('o chefe não é uma sala: o convite pula ele, e o botão dele diz que espera', () => {
-  const doChefe = { chave: 'estrategia', sala: 'chefe', nome: 'Vamos alinhar janeiro?', falta: 'Alinhar', quantos: 1 }, daSala = { chave: 'video:a', sala: 'edicao', nome: 'A', falta: 'Aprovar vídeo', quantos: 1 };
+  const doChefe = { chave: 'estrategia', sala: 'chefe', nome: 'Vamos alinhar janeiro?', falta: 'Manter ou mudar', quantos: 1 }, daSala = { chave: 'video:a', sala: 'edicao', nome: 'A', falta: 'Aprovar vídeo', quantos: 1 };
   assert.equal(salaDoConvite([doChefe]), 'pesquisa'); assert.equal(salaDoConvite([doChefe, daSala]), 'edicao');
   assert.deepEqual(botaoDoChefe([]), { espera: false, chama: false, rotulo: 'Falar com o chefe' });
   assert.deepEqual(botaoDoChefe([daSala, doChefe]), { espera: true, chama: false, rotulo: 'Falar com o chefe: Vamos alinhar janeiro?' }); assert.equal(botaoDoChefe([doChefe]).chama, true, 'sozinho, é ele que chama');

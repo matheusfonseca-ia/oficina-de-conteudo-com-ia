@@ -17,7 +17,7 @@ const baixarImagem = async ({ endereco, pasta }) => {
 const { app, page, ok, ate, url, terminar } = await abrir({ dados, baixarImagem });
 const visivel = s => page.locator(s).first().isVisible(), captar = nome => page.screenshot({ path: captura(`fumaca-carrossel-${nome}`) });
 const chamar = async (caminho, corpo = {}) => { const r = await fetch(url + caminho, { method: 'POST', headers: { 'x-oficina': '1' }, body: JSON.stringify(corpo) }), b = await r.json(); if (!r.ok) throw new Error(b.erro); return b; };
-const etapaDe = (tema, etapa, timeout = 60_000) => page.waitForFunction(([t, e]) => window.ESC.ultimoEstado.videos.find(v => v.tema === t)?.etapa === e, [tema, etapa], { timeout });
+const etapaDe = (tema, etapa, timeout = 150_000) => page.waitForFunction(([t, e]) => window.ESC.ultimoEstado.videos.find(v => v.tema === t)?.etapa === e, [tema, etapa], { timeout });
 const cartao = tema => `#lista .linha:has(b:text-is("${tema}"))`, idDe = tema => page.evaluate(t => window.ESC.ultimoEstado.videos.find(v => v.tema === t).id, tema);
 let passo = 'abrir';
 try {

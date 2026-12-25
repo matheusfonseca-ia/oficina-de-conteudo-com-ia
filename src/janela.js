@@ -6,8 +6,11 @@ import { $, esc, pintar } from './util.js';
 
 let ESC = null, atual = null, contas = {}, faltavam = 0, acabou = false, abertaEm = 0, noFundo = false;
 let queEsperam = () => [], soVistas = () => 0;
-const ouvintes = [], jeitos = {};
+const ouvintes = [], jeitos = {}, donos = [];
 export const salaAberta = () => atual;
+// Who may be over the rooms with something not saved: f() takes it out of the way, or answers false and no room opens.
+export const antesDeAbrirSala = f => donos.push(f);
+export const podeAbrirSala = () => donos.every(f => f());
 export const aoMudarSala = f => ouvintes.push(f); // f(room | null), after every opening, change and closing
 // How a room puts something on its screen: f({ item, chave }), before it is drawn. `item`: the id of a video or carousel. `chave`:
 // what waits without being one (the `chave` of lib/esperando.mjs) or a place of the room ("modelos", "cancelados"). Neither, or one
@@ -17,7 +20,7 @@ export const aoAbrirItem = (sala, f) => { jeitos[sala] = f; };
 // Without `item` and without `chave`: the only thing that waits in that room or, with none or several, its list (`chave: 'lista'`
 // asks for the list anyway).
 export function abrirSala(sala, { item = null, chave = null } = {}) {
-  if (!ORDEM.includes(sala)) return;
+  if (!ORDEM.includes(sala) || !podeAbrirSala()) return;
   if (!item && !chave) { const la = queEsperam().filter(i => i.sala === sala); if (la.length === 1) ({ item, chave } = la[0]); }
   const alvo = jeitos[sala]?.({ item, chave });
   mostrarSala(sala);
@@ -26,6 +29,7 @@ export function abrirSala(sala, { item = null, chave = null } = {}) {
 // Only the window: the room keeps what it had on the screen. Every way into a room ends here, also when it is already open: the
 // listeners take away what is over it.
 export function mostrarSala(sala) {
+  if (!podeAbrirSala()) return;
   const el = $('#sala'), abriu = !atual, trocou = !abriu && atual !== sala, mesma = atual === sala;
   if (!mesma) acabou = false;
   atual = sala; el.dataset.sala = sala; el.style.cssText = coresDaSala(sala);

@@ -12,7 +12,7 @@ import { agir } from './acoes.js';
 import { barra, blocoDeErro, comBarra, comecarPor, criarSecao, cuidarDosPlayers, duas, leitura, nadaAberto, pastaDoVideo, pastas, pularPostagem, selo, seloDoTipo, trilha, voltar, grupo, decisao, campo } from './cartoes.js';
 import { telaQueMuda } from './cliques.js';
 import { cliqueNosEstilosDeCarrossel, dosEstilosDeCarrossel, estiloAndando, estiloQuePede, htmlDosEstilosDeCarrossel, iniciarEstilosDeCarrossel, pastaDosEstilosDeCarrossel, PASTA as CARROSSEL } from './estilos-de-carrossel.js';
-import { aoAbrirItem, salaAberta } from './janela.js';
+import { podeAbrirSala, aoAbrirItem, salaAberta } from './janela.js';
 import { aoMudarPerfil, pedirFoto, pintarRetratos } from './perfil-do-tweet.js';
 import { comAviso, comeco, esc, avisar, plural, rascunho, esquecer, preencherRascunho } from './util.js';
 import { abrirEstilo, amostra, atualizarEstilo, comoFica, iniciarVerEstilo, videoDo } from './ver-estilo.js';
@@ -203,6 +203,7 @@ let secao;
 export async function atualizarEdicao(estado) { if (estado.estilos && estado.estilos.rev !== revLida) { await ler(); secao.desenhar(); } }
 // To Estilos, with that one open over it.
 export async function irProEstilo(id) {
+  if (!podeAbrirSala()) return;
   secao.abrir(ESTILOS); await Promise.all([ler().catch(e => console.warn('estilos:', e.message)), lerGaleria(GERAL)]); secao.desenhar(); // just kept: the last reading may not have it
   const c = galeriaDe(GERAL).cartoes.find(x => x.id === `guardado:${id}`); if (c && salaAberta() === 'edicao') abrirEstilo(c);
 }

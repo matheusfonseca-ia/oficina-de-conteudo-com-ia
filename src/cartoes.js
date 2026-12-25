@@ -8,7 +8,7 @@ import { roteirosDe, textoDosAngulos } from '../lib/angulos.mjs';
 import { NOMES, ORDEM } from './layout.js';
 import { camadaDeCima } from './camadas.js';
 import { segurarSegundoClique } from './cliques.js';
-import { aoMudarSala, mostrarSala, salaAberta } from './janela.js';
+import { aoMudarSala, mostrarSala, podeAbrirSala, salaAberta } from './janela.js';
 
 export const campo = (rotulo, html) => (html ? `<div class="campo"><dt>${rotulo}</dt><dd>${html}</dd></div>` : '');
 export const grupo = (nome, html) => (html ? `<div class="grupo">${nome}</div>${html}` : '');
@@ -137,7 +137,7 @@ export function criarSecao(secao, { html, clique, tem, colunas = false, depois =
   let chegando = false;
   s.chegar = (id, chave = null) => { s.aberta = id || null; s.naLista = !id; chegando = !id && !chave; };
   s.escolher = ids => { s.aberta = itemInicial(ids, s.aberta); if (chegando && s.aberta) s.naLista = false; chegando = false; };
-  s.abrir = (id, cartao = null) => { s.naLista = !id; if (id || !colunas) s.aberta = id || null; if (id && cartao !== null) s.naTela.set(id, String(cartao)); mostrarSala(secao); };
+  s.abrir = (id, cartao = null) => { if (!podeAbrirSala()) return; s.naLista = !id; if (id || !colunas) s.aberta = id || null; if (id && cartao !== null) s.naTela.set(id, String(cartao)); mostrarSala(secao); };
   // Runs what a click asked for and shows the result right away, without waiting for the next reading of the state.
   s.fazer = async (fn, btn = null) => {
     if (btn) btn.disabled = true;

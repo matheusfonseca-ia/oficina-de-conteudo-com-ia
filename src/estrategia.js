@@ -3,9 +3,11 @@
 // action); the only thing that lives here is which field is open. What was written in it is a draft: it outlives a repaint and the closed window.
 import { api } from './api.js';
 import { nomeDoMes } from '../lib/mes-da-estrategia.mjs';
+import { NO_MESMO_MES, planoDoTexto } from '../lib/plano-do-mes.mjs';
 import { camadaDeCima, cuidarDoFoco } from './camadas.js';
 import { cliqueSemQuerer, telaQueMuda } from './cliques.js';
-import { $, avisar, comeco, compacto, esc, esquecer, guardarRascunhos, pintar, plural, rascunho } from './util.js';
+import { coresDaSala } from './layout.js';
+import { $, avisar, comeco, compacto, esc, esquecer, guardarRascunhos, pintar, plural, preencherRascunho, rascunho, temRascunho } from './util.js';
 
 const maiuscula = t => t[0].toUpperCase() + t.slice(1), comAno = mes => `${nomeDoMes(mes)} de ${mes.slice(0, 4)}`;
 
@@ -13,12 +15,13 @@ const maiuscula = t => t[0].toUpperCase() + t.slice(1), comAno = mes => `${nomeD
 // The text of the file is all there is when the person changed it by hand.
 const focoDe = ({ plano, texto }) => plano?.foco ?? /^Foco: *(.+)$/m.exec(texto)?.[1] ?? comeco(texto);
 const comPonto = t => (/[.!?…]$/.test(t) ? t : `${t}.`);
+const QUANDO = { '7d': 'em 7 dias', '48h': 'em 48 horas' }; // the views are the ones of that moment, and the network goes on counting
 // Only what the summary has: a number, or a comparison, that nobody measured is not said. `ligado`: Post for Me is connected.
 export function linhasDoMes({ resumoDoMes: r, atual }, ligado) {
   const mes = nomeDoMes(r.mes), { melhor, pior } = r;
   return [
     r.postados ? `Em ${mes} você postou ${plural(r.postados, 'vez', 'vezes')}.` : r.prontos && `Em ${mes} ${r.prontos === 1 ? 'ficou pronto 1 conteúdo' : `ficaram prontos ${r.prontos} conteúdos`}.`,
-    melhor && `Foi melhor: “${melhor.nome}”, ${melhor.views === 1 ? '1 view' : `${compacto.format(melhor.views).replace(/\s/g, ' ')} views`}${melhor.vezes ? `, ${melhor.vezes.toLocaleString('pt-BR')}x a sua média` : ''}.`,
+    melhor && `Foi melhor: “${melhor.nome}”, ${melhor.views === 1 ? '1 view' : `${compacto.format(melhor.views).replace(/\s/g, ' ')} views`} ${QUANDO[r.marco]}${melhor.vezes ? `, ${melhor.vezes.toLocaleString('pt-BR')}x o que você costuma ter` : ''}.`,
     pior && `Foi pior: “${pior.nome}”.`,
     !r.temNumeros && (!ligado ? 'Os números aparecem aqui quando você ligar a publicação, em Conexões.' : r.postados && 'Os números aparecem aqui depois que a Análise ler os seus posts.'),
     atual ? `Hoje o foco é: ${comPonto(focoDe(atual))}` : 'Você ainda não tem uma estratégia. As salas seguem o seu perfil.',
@@ -33,6 +36,9 @@ const lista = (nome, itens) => (itens.length ? `<div><h4>${nome}</h4><ul>${itens
 // `pedidos`: the subjects already sent to the Pesquisa, when they can be sent; null while it is only a plan.
 export const planoNaTela = ({ foco, mais, menos, assuntos }, pedidos = null) => `<article class="folha plano-do-mes"><h4>Foco</h4><h3>${esc(foco)}</h3>${mais.length || menos.length ? `<div class="mais-e-menos">${lista('Mais disto', mais)}${lista('Menos disto', menos)}</div>` : ''}
   <h4>Três assuntos pra começar</h4><ol class="assuntos">${assuntos.map((a, i) => `<li><div class="assunto"><span>${esc(a)}</span>${!pedidos ? '' : botao('pesquisar', pedidos.includes(a) ? 'Pedido feito' : 'Pesquisar isto', ` data-n="${i}" data-foco="assunto-${i}"${pedidos.includes(a) ? ' aria-disabled="true"' : ''}`)}</div></li>`).join('')}</ol></article>`;
+const escritaAMao = texto => `<article class="folha plano-do-mes escrita-a-mao">${esc(texto.trim())}</article>`;
+// A month before, in the reading window: the same card, one for each plan of that month.
+export const mesNaTela = texto => `<div class="do-chefe-lido da-sala" style="${coresDaSala('cerebro')}">${texto.split(NO_MESMO_MES).map(t => { const p = planoDoTexto(t); return p ? planoNaTela(p) : escritaAMao(t); }).join('<p>Depois, no mesmo mês:</p>')}</div>`;
 const CAMPOS = {
   pedir: { chave: 'estrategia-pedir', pergunta: 'O que você quer mudar?', dica: 'Ex.: quero dar mais ênfase em vendas pelo WhatsApp', manda: 'Montar o plano', vazio: 'Escreva o que você quer mudar.' },
   ajustar: { chave: 'estrategia-ajustar', pergunta: 'O que você quer diferente neste plano?', dica: 'Ex.: fala mais de preço e menos de bastidor', manda: 'Pedir ajuste', vazio: 'Escreva o que você quer diferente.' },
@@ -45,10 +51,10 @@ let dados = null, campo = null, ligado = false; // `campo`: 'pedir', 'ajustar' o
 const resumo = d => `<div class="do-mes">${linhasDoMes(d, ligado).map(l => `<p>${esc(l)}</p>`).join('')}</div>`;
 const escolha = (acao, nome, sobre) => botao(acao, `<b>${nome}</b><small>${sobre}</small>`);
 const convite = d => `<h2>Vamos alinhar ${nomeDoMes(d.convite)}?</h2>${resumo(d)}${campo === 'pedir' ? oCampo('pedir') + peDoCampo('pedir')
-  : `<div class="escolhas-do-mes">${escolha('manter', 'Manter a estratégia', d.atual ? 'Está bom assim. As salas continuam como estão.' : 'Está bom assim. As salas continuam seguindo o seu perfil.')}${escolha('mudar', 'Mudar a estratégia', 'Você diz o que quer, e o chefe monta um plano curto.')}</div>${erro ? `<div class="erro" role="alert">${esc(erro)}</div>` : ''}${botao('adiar', 'Agora não', ' class="link"')}`}`;
+  : `<div class="escolhas-do-mes">${d.atual ? escolha('manter', 'Manter a estratégia', 'Está bom assim. As salas continuam como estão.') : escolha('manter', 'Seguir o meu perfil', 'Está bom assim. As salas continuam pelo seu perfil.')}${escolha('mudar', d.atual ? 'Mudar a estratégia' : 'Montar uma estratégia', 'Você diz o que quer, e o chefe monta um plano curto.')}</div>${erro ? `<div class="erro" role="alert">${esc(erro)}</div>` : ''}${botao('adiar', 'Agora não', ' class="link"')}`}`;
 function deAgora(d) {
   const { atual, antigas } = d, mudando = campo === 'pedir', corpo = !atual ? '<p class="dica">Você ainda não tem uma estratégia. As salas seguem o seu perfil. Se quiser, diga pro chefe do que falar mais, e ele monta um plano curto pra você aprovar.</p>'
-    : `<p class="dica">Vale desde ${comAno(atual.mes)}. É o que a Pesquisa, o Roteiro e a Postagem seguem.</p>${atual.plano ? planoNaTela(atual.plano, jaPedidos()) : `<article class="folha plano-do-mes escrita-a-mao">${esc(atual.texto.trim())}</article>`}`;
+    : `<p class="dica">Vale desde ${comAno(atual.mes)}. É o que a Pesquisa, o Roteiro e a Postagem seguem.</p>${atual.plano ? planoNaTela(atual.plano, jaPedidos()) : escritaAMao(atual.texto)}`;
   const meses = antigas.length && !mudando ? `<h4 class="titulo-campo">Meses anteriores</h4><div class="meses">${antigas.map(m => botao('ler', maiuscula(comAno(m)), ` data-de="${m}"`)).join('')}</div>` : '';
   return `<h2>${atual ? 'A sua estratégia de agora' : 'A sua estratégia'}</h2>${corpo}${mudando ? oCampo('pedir') : ''}${meses}${mudando ? peDoCampo('pedir') : pe(FECHAR + forte('mudar', atual ? 'Mudar a estratégia' : 'Montar uma estratégia'))}`;
 }
@@ -56,7 +62,9 @@ const pediu = ({ texto, ajuste }) => `<p class="dica">Você pediu: “${esc(come
 // Of an adjustment, what comes back is the plan of before: `data-volta` tells this button from the one that throws that plan away (src/cliques.js).
 const largar = p => (p.plano ? botao('desistir', 'Ficar com o plano de antes', ' data-volta="1"') : botao('desistir', 'Desistir'));
 const pensando = ({ pedido: p }) => `<div class="chefe-pensando"><h2>${p.ajuste ? 'O chefe está mudando o plano…' : 'O chefe está montando o plano…'}</h2>${pediu(p)}<div class="barra sem-conta"><b></b></div><p>Pode fechar esta janela e fazer outra coisa. Quando o plano ficar pronto, ele aparece em <b>Esperando você</b>.</p></div>${pe(FECHAR + largar(p))}`;
-const falhou = ({ pedido: p }) => `<h2>${p.ajuste ? 'O plano não mudou' : 'O plano não saiu'}</h2>${pediu(p)}<div class="erro">${esc(p.erro)}</div>${pe(FECHAR + largar(p) + forte('tentar', 'Tentar de novo'))}`;
+// What was asked for is in the field, whole: trying again sends what is there now.
+const qualDoErro = p => (p.ajuste === null ? 'pedir' : 'ajustar');
+const falhou = ({ pedido: p }) => `<h2>${p.ajuste ? 'O plano não mudou' : 'O plano não saiu'}</h2><div class="erro">${esc(p.erro)}</div>${oCampo(qualDoErro(p))}${pe(FECHAR + largar(p) + forte('tentar', 'Tentar de novo'))}`;
 const plano = ({ mes, pedido: p }) => `<h2>Plano de ${nomeDoMes(mes)}</h2><p class="dica">Veja se é isso que você quer. Só passa a valer quando você aprovar.</p>${planoNaTela(p.plano)}${campo === 'ajustar' ? oCampo('ajustar') + peDoCampo('ajustar') : pe(FECHAR + botao('desistir', 'Desistir') + botao('abrir-ajuste', 'Pedir ajuste') + forte('aprovar', 'Aprovar o plano'))}`;
 const tela = d => (d.pedido ? { fila: pensando, erro: falhou, pronto: plano }[d.pedido.estado](d) : d.convite ? convite(d) : deAgora(d));
 
@@ -71,10 +79,10 @@ let sair = () => {}, lerTexto = () => {}, irPraPesquisa = () => {}; // from src/
 export const vendoEstrategia = () => $('#cerebro').classList.contains('aberta') && !$('#estrategia').hidden;
 const mudouSozinha = telaQueMuda();
 // Drawn as soon as something is known, so the button that was clicked, or what took its place, keeps the keyboard.
-function desenhar() { const mudou = pintar($('#estrategia'), tela(dados)); cuidarDoFoco(); return mudou; }
+function desenhar() { if (dados.pedido?.estado === 'erro') devolver(qualDoErro(dados.pedido)); const mudou = pintar($('#estrategia'), tela(dados)); cuidarDoFoco(); return mudou; }
 // The answers may arrive out of order: an older question never undoes what a newer one said.
 let perguntas = 0, respondida = 0;
-async function perguntar(fn) { const n = ++perguntas, d = await fn(); if (n > respondida) { respondida = n; dados = d; } }
+async function perguntar(fn) { const n = ++perguntas, d = await fn(); if (n > respondida) { respondida = n; dados = d; if (d.atual) d.atual.plano ??= planoDoTexto(d.atual.texto); } }
 const reler = () => perguntar(() => api.get('/api/estrategia'));
 // Before the tab shows up. A field left empty is closed again, and one with something written is as it was.
 export async function lerEstrategia() {
@@ -91,6 +99,8 @@ export function atualizarEstrategia({ estrategia, conexoes }) {
 
 // ---- what the buttons do ----
 const mandar = async (acao, corpo) => { await perguntar(() => api.post(`/api/estrategia/${acao}`, corpo)); };
+// What was asked for goes back to its field, unless something newer is written there: until the plan is approved, no text of hers is lost.
+function devolver(qual) { const { texto, ajuste } = dados.pedido, { chave } = CAMPOS[qual]; if (!temRascunho(chave)) preencherRascunho(chave, qual === 'pedir' ? texto : ajuste); }
 async function mandarCampo(qual) {
   const { chave, vazio } = CAMPOS[qual], texto = rascunho(chave).trim(); if (!texto) { erro = vazio; desenhar(); $('#estrategia textarea').focus(); return; }
   await mandar(qual, { texto }); esquecer(chave); campo = null;
@@ -103,17 +113,17 @@ async function acabou(acao, recado) {
 const abrirCampo = qual => { campo = qual; desenhar(); $('#estrategia textarea').focus(); };
 const FAZ = {
   fechar: () => sair(),
-  manter: () => acabou('manter', dados.atual ? 'Combinado. A estratégia continua a mesma.' : 'Combinado. As salas continuam seguindo o seu perfil.'),
+  manter: () => acabou('manter', dados.atual ? 'Combinado. A estratégia continua a mesma.' : 'Combinado. As salas continuam pelo seu perfil.'),
   adiar: () => acabou('adiar', 'Tudo bem. Quando quiser mudar, é só falar com o chefe.'),
   mudar: () => abrirCampo('pedir'), 'abrir-ajuste': () => abrirCampo('ajustar'),
   cancelar() { const volta = campo === 'ajustar' ? 'abrir-ajuste' : 'mudar'; campo = null; desenhar(); $(`#estrategia [data-chefe="${volta}"]`).focus(); },
   pedir: () => mandarCampo('pedir'), ajustar: () => mandarCampo('ajustar'),
-  tentar: () => { const { texto, ajuste } = dados.pedido; return ajuste === null ? mandar('pedir', { texto }) : mandar('ajustar', { texto: ajuste }); },
-  async aprovar() { await mandar('aprovar', { id: dados.pedido.id }); esquecer(CAMPOS.ajustar.chave); avisar('Plano aprovado. As salas já usam no próximo trabalho.'); },
-  desistir() { const p = dados.pedido; if (p.estado !== 'pronto' || confirm('Desistir deste plano?\n\nEle é apagado, e tudo continua como estava.')) return mandar('desistir', { id: p.id }); },
+  tentar: () => mandarCampo(qualDoErro(dados.pedido)),
+  async aprovar() { await mandar('aprovar', { id: dados.pedido.id }); for (const c of Object.values(CAMPOS)) esquecer(c.chave); avisar('Plano aprovado. As salas já usam no próximo trabalho.'); },
+  desistir() { const p = dados.pedido; if (p.estado === 'pronto' && !confirm('Desistir deste plano?\n\nEle é apagado, e tudo continua como estava.')) return; devolver(p.estado === 'pronto' ? 'pedir' : qualDoErro(p)); return mandar('desistir', { id: p.id }); },
   async pesquisar({ n }) { const texto = dados.atual.plano.assuntos[n]; if (jaPedidos().includes(texto)) return; await api.post('/api/pesquisas', { texto }); marcarPedido(texto); avisar('A Pesquisa vai procurar ideias sobre isto.', 'Ver', () => irPraPesquisa()); },
-  // Each part with some air before it. The button gets the focus back when the reading window closes.
-  async ler({ de }, b) { const { texto } = await api.get(`/api/estrategia/${de}`); b.disabled = false; lerTexto(`Estratégia de ${comAno(de)}`, texto.replace(/\n+(?=[^-\n][^\n]*:$)/gm, '\n\n'), b); },
+  // The button gets the focus back when the reading window closes.
+  async ler({ de }, b) { const { texto } = await api.get(`/api/estrategia/${de}`); b.disabled = false; lerTexto(`Estratégia de ${comAno(de)}`, mesNaTela(texto), b); },
 };
 let fazendo = false; // one at a time: what is on the screen is about to be another thing
 async function clicar(b) {
