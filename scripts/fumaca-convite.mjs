@@ -75,6 +75,7 @@ async function cliques(p) {
   }
   await quieta(p); const [x, y] = await lugar(p, 'analise', 'piso');
   await p.mouse.move(x, y); await p.mouse.down(); await p.mouse.move(x + 20, y, { steps: 4 }); await p.mouse.move(x + 40, y, { steps: 4 }); await p.mouse.up(); await p.waitForTimeout(150); ok(await aberta(p) === null, 'arrastar 40 px começando numa sala não abre nada'); await p.click('#zHome'); await p.waitForTimeout(100); await quieta(p);
+  { const alvo = () => p.evaluate(() => window.ESC.view.target.x), antes = await alvo(); await p.mouse.move(700, 860); await p.mouse.down(); await p.mouse.up(); await p.mouse.down({ clickCount: 2 }); await p.mouse.move(520, 860, { steps: 6 }); await p.mouse.up({ clickCount: 2 }); await p.waitForTimeout(150); ok(Math.abs(await alvo() - antes) > 1, 'clicar e arrastar logo em seguida também move a cena'); await p.click('#zHome'); await p.waitForTimeout(100); await quieta(p); }
   // The floor: between two rooms, and on a walkway halfway to the boss.
   const entre = await p.evaluate(() => { const { pesquisa: a, analise: b } = window.ESC.salas; return a.centro.clone().add(b.centro).multiplyScalar(0.5).toArray(); });
   for (const [nome, ponto] of [['entre duas salas', entre], ['na frente de tudo', [34, 0, 34]]]) { const q = await noMundo(p, ...ponto); ok(await naCena(p, q), `o chão ${nome} está à vista`); await p.mouse.click(...q); await p.waitForTimeout(80); ok(await aberta(p) === null && await p.evaluate(() => window.ESC.focada()) === null, `clicar no chão ${nome} não abre nada`); }

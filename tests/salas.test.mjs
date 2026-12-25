@@ -46,6 +46,11 @@ test('resumo: programa faltando é problema da Edição, com o nome dele', () =>
   assert.deepEqual(fazendo(resumo([], {}, { ok: false, mensagem: 'x', itens: [{ nome: 'Node', ok: true }, { nome: 'FFmpeg', ok: false }] }).edicao), ['problema', 'Falta: FFmpeg']);
 });
 
+test('resumo: a Pesquisa parada conta as ideias que tem guardadas', () => {
+  const pesquisa = ideias => fazendo(resumo([], banco(ideias)).pesquisa); assert.deepEqual(pesquisa({ guardadas: 0 }), NADA); assert.deepEqual(pesquisa({ guardadas: 1 }), ['ocioso', '1 ideia guardada']); assert.deepEqual(pesquisa({ guardadas: 3 }), ['ocioso', '3 ideias guardadas']);
+  assert.deepEqual(pesquisa({ guardadas: 3, trabalhos: { pesquisa: true } }), ['trabalhando', 'Pesquisando ideias']); assert.deepEqual(fazendo(resumo([], banco({ guardadas: 3 })).roteiro), NADA);
+});
+
 test('resumo: Pesquisa and Roteiro count only videos that went through them', () => {
   const porIdeia = { ...criarFicha({ id: 'i', porta: 'ideia', tema: 't', agora: 1 }), etapa: 'aguardando-gravacao' };
   porIdeia.historico.push({ em: 2, etapa: 'roteiro', nota: 'concluiu' });

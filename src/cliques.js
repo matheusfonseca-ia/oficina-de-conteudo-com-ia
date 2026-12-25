@@ -9,7 +9,10 @@ function oQueDecide(b) {
   return JSON.stringify([foco ?? faz, foco || Object.keys(faz).length ? '' : b.id || b.textContent, b.closest('[data-id]')?.dataset.id]);
 }
 let ultimoClique = 0; // when
-let rajada = null; // clicks in a row on the same point: what the first one decided, and the window it was in
+let rajada = null; // clicks in a row on the same point: what the first one decided, if it was on something to press, and the window it was in
+// What is pressed, and not read or written in. The scene is one: a click on it opens a room.
+const CAMPOS = 'input, textarea, select, [contenteditable]', CONTROLES = 'button, a, summary, label, canvas';
+export const noControle = alvo => !alvo.closest?.(CAMPOS) && !!alvo.closest?.(CONTROLES);
 // The rest of a burst whose first click closed a window: it was meant for what was there, and not for the scene, the column or the window under it.
 export const sobraDaRajada = (r, { timeStamp, clientX, clientY }) => !!r?.janela && timeStamp - r.quando < PRESSA && Math.hypot(clientX - r.x, clientY - r.y) < 12 && !r.janela.checkVisibility();
 // For who does not wait for the click (the scene opens a room when the button of the mouse goes up).
@@ -17,9 +20,17 @@ export const sobrouDaJanela = e => sobraDaRajada(rajada, e);
 const JANELAS = '.janela, #sala, #modal, .palco-caixa';
 if (typeof document !== 'undefined') document.addEventListener('click', e => {
   const sobrou = !!e.detail && sobrouDaJanela(e), quando = ultimoClique = e.timeStamp, segue = rajada && quando - rajada.quando < PRESSA && Math.hypot(e.clientX - rajada.x, e.clientY - rajada.y) < 12;
-  if (e.detail) rajada = { quando, x: e.clientX, y: e.clientY, em: segue ? rajada.em : oQueDecide(e.target.closest?.('button')), janela: segue ? rajada.janela : e.target.closest?.(JANELAS), segue }; else rajada = null; // the keyboard
+  if (e.detail) rajada = { quando, x: e.clientX, y: e.clientY, em: segue ? rajada.em : oQueDecide(e.target.closest?.('button')), controle: segue ? rajada.controle : noControle(e.target), janela: segue ? rajada.janela : e.target.closest?.(JANELAS), segue }; else rajada = null; // the keyboard
   if (sobrou) { e.preventDefault(); e.stopImmediatePropagation(); }
 }, true);
+// The second click of a burst that began on a button, or that finds one now, takes neither the cursor nor what is selected: the first one may have opened
+// a field, and what is being typed there goes on there instead of on whatever is under the mouse now. What is there to read is chosen as in any page.
+export function perdeOLugar({ detail, target }, ativo, r = rajada) {
+  if (detail < 2) return false;
+  const campo = target.closest?.(CAMPOS); // a field that has just opened under the mouse keeps the cursor where it is
+  return campo ? !!r?.controle && campo === ativo : !!r?.controle || noControle(target);
+}
+if (typeof document !== 'undefined') document.addEventListener('mousedown', e => { if (perdeOLugar(e, document.activeElement)) e.preventDefault(); }, true);
 // The wheel in between brought the other button there on purpose.
 if (typeof document !== 'undefined') document.addEventListener('wheel', () => { rajada = null; }, { capture: true, passive: true });
 // The click being handled comes right after another one on the same point.

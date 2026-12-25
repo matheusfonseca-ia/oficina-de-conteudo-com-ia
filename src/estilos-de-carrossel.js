@@ -190,7 +190,7 @@ export function iniciarEstilosDeCarrossel(secao) {
   s = secao;
   s.el.addEventListener('change', e => {
     const c = e.target, d = c.dataset;
-    if (d.cor !== undefined) { c.blur(); preencherRascunho(`cor-${d.cor}`, c.value); mudarCor(Number(d.cor), c.value); }
+    if (d.cor !== undefined) { c.blur(); preencherRascunho(`cor-${d.cor}`, c.value, { salvaSozinho: true }); mudarCor(Number(d.cor), c.value); }
     else if (d.corTexto !== undefined) { if (c.value.trim()) mudarCor(Number(d.corTexto), c.value.trim()); }
     else if (d.fonte !== undefined) salvarMarca({ fonte: d.fonte || null });
   });

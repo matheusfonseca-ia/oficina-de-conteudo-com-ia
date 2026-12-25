@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { CHAMADAS, contarPorSala, esperandoVoce, fazendoNaEdicao, itensEsperando, naHora, salaDoVideo, salasComoEstao, salasSemVideo } from '../lib/esperando.mjs';
+import { CHAMADAS, contarPorSala, esperamGravacao, esperandoVoce, fazendoNaEdicao, itensEsperando, naHora, salaDoVideo, salasComoEstao, salasSemVideo } from '../lib/esperando.mjs';
 import { ETAPAS, criarCarrossel, criarFicha } from '../lib/ficha.mjs';
 
 const video = (etapa, extra = {}) => ({ ...criarFicha({ id: etapa, porta: 'ideia', tema: `Tema ${etapa}`, agora: 1 }), etapa, ...extra });
@@ -124,7 +124,7 @@ test('texto curto novo em CHAMADAS não faz uma etapa esperar', t => {
 test('o chefe espera por último, sem ser uma sala: não entra em conta nenhuma nem quebra as placas', () => {
   const com = (estrategia, videos = []) => ({ ...estado(videos, { estrategia: { rev: 'x', mes: '2027-01', convite: null, pronta: false, erro: false, pensando: false, ...estrategia } }), salas: [{ chave: 'roteiro', fazendo: { estado: 'ocioso', texto: 'Nada' } }] });
   const chefe = e => itensEsperando(e).filter(i => i.sala === 'chefe').map(({ chave, item, nome, tipo, falta, erro, quantos }) => [chave, item, nome, tipo, falta, erro, quantos]);
-  assert.deepEqual(chefe(com({ convite: '2027-01' })), [['estrategia', null, 'Vamos alinhar janeiro?', null, 'Manter ou mudar', false, 1]]); assert.deepEqual(chefe(com({ pronta: true })), [['estrategia-pronta', null, 'Plano de janeiro', null, 'Aprovar plano', false, 1]]);
+  assert.deepEqual(chefe(com({ convite: '2027-01' })), [['estrategia', null, 'Vamos alinhar janeiro?', null, 'Escolher do que falar', false, 1]]); assert.deepEqual(chefe(com({ pronta: true })), [['estrategia-pronta', null, 'Plano de janeiro', null, 'Aprovar plano', false, 1]]);
   assert.deepEqual(chefe(com({ erro: true })), [['erro-estrategia', null, 'Plano do mês', null, 'Resolver', true, 1]]); assert.deepEqual(chefe(com({ pensando: true })), []); assert.deepEqual(chefe(com({})), []); assert.deepEqual(chefe(estado()), []);
   const e = com({ convite: '2027-01' }, [video('aprovacao-roteiro')]), itens = itensEsperando(e); assert.deepEqual(itens.map(i => i.sala), ['roteiro', 'chefe']); assert.deepEqual(contarPorSala(itens), { pesquisa: 0, roteiro: 1, edicao: 0, postagem: 0, analise: 0 });
   assert.deepEqual(salasComoEstao(e, itens).map(s => [s.estado, s.texto]), [['esperando', 'Tema aprovacao-roteiro']]); assert.deepEqual(salasComoEstao({ ...e, videos: [] }, itens.slice(1)).map(s => s.estado), ['ocioso']);
@@ -147,4 +147,10 @@ test('Hora de postar: vale o dia que a pessoa marcou e, sem ele, o da sugestão'
   assert.equal(v(daqui(-1), daqui(5)), true); assert.equal(v(daqui(5), daqui(-1)), false, 'remarcado pra depois, não chama antes'); assert.equal(v(null, daqui(-1)), true); assert.equal(v(undefined, daqui(-1)), true, 'ficha de antes');
   assert.equal(v(daqui(-1), null), true); assert.equal(v(null, null), false); assert.equal(v(daqui(-1), daqui(-1), 'aprovacao-pacote'), false);
   assert.equal(itensEsperando(estado([video('pronto-pra-postar', { dataPlanejada: daqui(-1), postagem: { horario: daqui(5) } })]))[0].falta, 'Hora de postar');
+});
+
+test('uma gravação solta também pode ser de quem está escrevendo outros ângulos, que ainda não recebe', () => {
+  const v = (id, etapa, mais = {}) => ({ ...criarFicha({ id, porta: 'ideia', tema: id, agora: 1 }), etapa, trabalhando: false, ...mais }), erro = { sala: 'roteiro', mensagem: 'x', em: 1 };
+  const videos = [v('grava', 'aguardando-gravacao'), v('outros', 'roteiro', { angulosDe: 'aguardando-gravacao', trabalhando: true }), v('parou', 'roteiro', { angulosDe: 'aguardando-gravacao', erro }), v('escolhia', 'roteiro', { angulosDe: 'aprovacao-roteiro' }), v('primeira', 'roteiro'), v('aprova', 'aprovacao-roteiro')];
+  assert.deepEqual(esperamGravacao(videos).map(x => [x.id, x.escrevendo]), [['grava', false], ['outros', true], ['parou', true]]);
 });

@@ -99,6 +99,16 @@ test('nenhum bom nas duas vezes é o erro da sala; o erro da própria sala sobe 
   await assert.rejects(claude().chamar({ run: async () => { throw new Error('limite do plano'); } }), /limite do plano/);
 });
 
+test('a segunda chamada que falha não joga fora o que a primeira já trouxe', async t => {
+  t.mock.method(console, 'error', () => {}); const limite = new Error('Claude AI usage limit reached'), semGancho = { ...novo('erro'), gancho: '' };
+  const falha = (primeira, extra = {}) => { let n = 0; return claude().chamar({ ...extra, run: async () => { if (n++) throw limite; return { text: JSON.stringify(primeira) }; } }); };
+  assert.deepEqual(chaves(await falha({ roteiros: [novo('historia'), novo('passos'), semGancho] })), ['historia', 'passos']);
+  assert.deepEqual(chaves(await falha({ anguloDoAtual: 'erro', roteiros: [novo('passos')] }, { ja: [{ angulo: null, roteiro: R }] })), ['erro', 'passos']);
+  await assert.rejects(falha({ roteiros: [semGancho] }), limite); await assert.rejects(falha(TRES.roteiros.slice(0, 1).map(x => ({ x }))), limite);
+  // Closing the Oficina is not a failure: it goes on when it opens again.
+  const ctrl = new AbortController(); let n = 0; await assert.rejects(claude().chamar({ signal: ctrl.signal, run: async () => { if (n++) { ctrl.abort(limite); throw limite; } return { text: JSON.stringify({ roteiros: [novo('historia')] }) }; } }), limite);
+});
+
 test('com um roteiro de antes, escreve só os que faltam e não toca nele', async () => {
   const antes = JSON.stringify(R), c = claude({ anguloDoAtual: 'erro', roteiros: [novo('historia'), novo('passos')] });
   const r = await c.chamar({ ja: [{ angulo: null, roteiro: R }], abertura: 'Gancho velho' });
@@ -135,6 +145,12 @@ test('dois sem ângulo: não dá pra saber de qual a resposta fala, e nenhum gan
 
 test('com três já escritos, não chama ninguém', async () => {
   const ja = ['historia', 'passos', null].map(angulo => ({ angulo, roteiro: R })), c = claude(TRES); assert.deepEqual(await c.chamar({ ja }), ja); assert.equal(c.pedidos.length, 0);
+});
+
+test('o ajuste repetido fica quando a segunda chamada falha, menos se a Oficina está fechando', async t => {
+  t.mock.method(console, 'error', () => {}); const outros = [{ angulo: 'passos', roteiro: R }], ctrl = new AbortController();
+  const ajustar = extra => { let n = 0; return escreverRoteiro({ tema: 'x', angulo: 'erro', anterior: R, revisao: 'y', outros, cerebroDir: tmp(), pastaTrabalho: tmp(), config, run: async () => { if (n++) { if (extra?.signal) ctrl.abort(); throw new Error('limite'); } return { text: JSON.stringify(R) }; }, ...extra }); };
+  assert.equal((await ajustar()).gancho, 'Gancho velho'); await assert.rejects(ajustar({ signal: ctrl.signal }), /limite/);
 });
 
 test('o ajuste que abre como outro roteiro é pedido mais uma vez, e aí fica', async () => {

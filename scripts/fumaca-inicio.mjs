@@ -2,12 +2,12 @@
 // keep the others → a script as a model. Fake Claude, temp data folder, real Chrome/Edge.
 import fs from 'node:fs';
 import path from 'node:path';
-import { abrir, abrirNaSala, captura, escolherArquivo, fecharASala, pastaTemporaria } from './comum.mjs';
+import { abrir, abrirNaSala, captura, escolherArquivo, fecharASala, ferramentas, pastaTemporaria } from './comum.mjs';
 
 const dados = pastaTemporaria('inicio');
 const { app, page, ok, ate, url, terminar } = await abrir({ dados, jaEntrou: false });
 const ideias = async () => (await (await fetch(url + 'api/ideias')).json());
-const visivel = s => page.locator(s).isVisible();
+const visivel = s => page.locator(s).isVisible(), { PRESSAS, clicarDuasVezes } = ferramentas({ nome: 'inicio', ok, ate, url });
 let passo = 'abrir';
 try {
   // ---- Onboarding: mandatory, one screen at a time
@@ -18,9 +18,14 @@ try {
   await page.keyboard.press('Escape'); await page.mouse.click(60, 60);
   ok(await visivel('#onboarding') && !(await visivel('#painel')) && !(await visivel('#ver-guia')), 'onboarding não fecha com Esc nem com clique fora, e nada mais fica à mão');
   const campo = (nome, i = 0) => page.locator(`#onb-telas .tela.atual [name="${nome}"]`).nth(i);
-  const seguir = () => page.click('#onb-seguir');
+  const seguir = async () => { await page.waitForTimeout(620); await page.click('#onb-seguir'); }; // less than that is a double click (src/cliques.js)
   passo = 'responder o onboarding';
-  await campo('nome').fill('Ana'); await campo('email').fill('ana@exemplo.com'); await campo('instagram').fill('@ana.teste'); await seguir();
+  await campo('nome').fill('Ana'); await campo('email').fill('ana@exemplo.com'); await campo('instagram').fill('@ana.teste');
+  // Two clicks on Continuar are one: the next question is not answered, nor skipped, before anyone reads it.
+  { const tela = () => page.evaluate(() => [...document.querySelectorAll('#onb-telas .tela')].findIndex(t => t.classList.contains('atual'))), ruins = [];
+    for (const ms of PRESSAS) { await page.waitForTimeout(620); await clicarDuasVezes(page, '#onb-seguir', ms); await page.waitForTimeout(100); const n = await tela(), erro = await page.textContent('#onb-erro'), noCampo = await page.evaluate(() => document.activeElement.name); if (n !== 1 || erro || noCampo !== 'quem') ruins.push(`${ms} ms: tela ${n}, "${erro}", ${noCampo}`); await page.waitForTimeout(620); await clicarDuasVezes(page, '#onb-voltar', ms); await page.waitForTimeout(100); if (await tela() !== 0) ruins.push(`Voltar, ${ms} ms: tela ${await tela()}`); }
+    ok(!ruins.length, `dois cliques em Continuar, ou em Voltar, andam uma tela só, com o cursor no campo dela (${ruins})`); }
+  await seguir();
   {
     const longo = 'Sou nutricionista e não paro de contar histórias. '.repeat(1200), antes = (await campo('quem').boundingBox()).height; await campo('quem').fill(longo); const c = await campo('quem').boundingBox(), b = await page.locator('#onb-seguir').boundingBox();
     ok(antes > 90 && Math.abs(c.height - 450) <= 1 && b.y + b.height <= 900 && await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.id, [b.x + 20, b.y + 10]) === 'onb-seguir' && await campo('quem').inputValue() === longo, `60 mil letras numa pergunta: o campo cresce até meia tela e o Continuar segue à vista (${antes} → ${c.height})`);
@@ -56,7 +61,7 @@ try {
     focos.push(await page.evaluate(() => window.ESC.focada())); ensina.push(/Depois do guia, clique na sala pra abrir\./.test(await page.innerText('#guia-corpo')));
     await page.keyboard.press('Escape'); await page.mouse.click(60, 60);
     if (!(await visivel('#guia'))) break;
-    if (i < 6) await page.click('#guia-seguir');
+    if (i < 6) { await page.waitForTimeout(620); await clicarDuasVezes(page, '#guia-seguir', PRESSAS[i % 4]); } // the last one would choose where to start
   }
   ok(focos.join(',') === 'cerebro,pesquisa,roteiro,edicao,postagem,analise,', 'guia passa pelo chefe e pelas cinco salas, e Esc não fecha: ' + focos.join(','));
   ok(ensina.join() === [false, true, true, true, true, true, false].join(), `cada sala do guia diz que ela abre com um clique (${ensina})`);
@@ -93,7 +98,8 @@ try {
   passo = 'aprovar uma ideia';
   await page.waitForSelector('.ideia [data-ideia="aprovar"]');
   await page.click('[data-ideia="aprovar"]');
-  await page.waitForSelector('.selo-ideia.ok');
+  await ate(page.waitForSelector('#aviso:not([hidden]):has-text("Veja o roteiro e aprove.") button:text-is("Ver")'), 'Fazer vídeo com um roteiro só já escrito: diz o próximo passo, com Ver');
+  await ate(page.waitForSelector('.selo-ideia.ok:text-is("Em produção")'), 'e a ideia fica Em produção, porque ainda não existe vídeo');
   { const b = await ideias(); ok(b.ideias.length === 3 && b.ideias.filter(i => i.status === 'aprovada').length === 1 && await page.locator('#sec-pesquisa .ideia').count() === 3, 'aprovar uma ideia não some com as outras'); }
   passo = 'recusar e recuperar';
   await page.click('[data-ideia="recusar"]');
@@ -167,7 +173,7 @@ try {
   // Every step fits in that small window: nothing out of it, nothing cut.
   for (let i = 0; i < 7; i++) {
     const cabe = await page.evaluate(() => { const g = document.querySelector('#guia'), r = g.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth && g.scrollHeight <= g.clientHeight && [...g.querySelectorAll('button')].filter(b => b.checkVisibility()).every(b => b.getBoundingClientRect().bottom <= r.bottom); });
-    ok(cabe, `passo ${i + 1} do guia cabe em 800x700`); if (i < 6) await page.click('#guia-seguir');
+    ok(cabe, `passo ${i + 1} do guia cabe em 800x700`); if (i < 6) { await page.waitForTimeout(620); await page.click('#guia-seguir'); }
   }
   await page.keyboard.press('Escape'); await page.waitForSelector('#painel', { state: 'visible' });
   ok(!(await visivel('#novidade')) && await page.evaluate(() => document.activeElement?.id) === 'ver-guia', 'fechado o guia, o aviso já foi, e o teclado continua no botão do guia');
@@ -180,12 +186,12 @@ try {
   await page.keyboard.press('Tab'); ok(await page.evaluate(() => document.activeElement?.id) === 'tenho-ideia', 'e o Tab segue pro primeiro botão da coluna');
   for (let i = 0; i < 100 && JSON.parse(fs.readFileSync(path.join(dados, 'inicio.json'), 'utf8')).novidade === '0.9.0'; i++) await page.waitForTimeout(50);
   await page.reload(); await page.waitForSelector('#lista .linha, #lista .grupo'); await page.waitForTimeout(400); ok(!(await visivel('#novidade')), 'Entendi também vale pra sempre');
-  await page.click('#ver-guia'); for (let i = 0; i < 6; i++) { await page.click('#guia-seguir'); if (i === 2) { await page.waitForTimeout(500); await page.screenshot({ path: captura('fumaca-guia-edicao') }); } } await page.waitForTimeout(500); await page.screenshot({ path: captura('fumaca-guia-fim') });
+  await page.click('#ver-guia'); for (let i = 0; i < 6; i++) { await page.waitForTimeout(620); await page.click('#guia-seguir'); if (i === 2) { await page.waitForTimeout(500); await page.screenshot({ path: captura('fumaca-guia-edicao') }); } } await page.waitForTimeout(500); await page.screenshot({ path: captura('fumaca-guia-fim') });
   await page.click('#guia-inicio [data-destino="carrossel"]'); await ate(page.waitForSelector('#pedir-carrossel.aberta'), 'o guia também leva pro carrossel novo'); await page.keyboard.press('Escape');
   passo = 'dúvidas';
   await page.click('#ver-duvidas'); await page.waitForSelector('#duvidas.aberta');
   // [question, what the answer has to say]
-  const NOVAS = [['Por que aparecem três roteiros?', /Gravar este.*Gravar também/s], ['Preciso conferir o roteiro antes de gravar?', /rascunho.*voz alta/s], ['Como mudo o foco do meu conteúdo?', /Estratégia.*Aprovar o plano/s], ['Por que as ideias não mostram mais as views?', /Sinal/],
+  const NOVAS = [['Por que aparecem três roteiros?', /Gravar este.*Gravar também/s], ['Preciso conferir o roteiro antes de gravar?', /rascunho.*voz alta/s], ['Como mudo o foco do meu conteúdo?', /Estratégia.*Aprovar o plano/s], ['Por que as ideias não mostram mais as views?', /Sinal/], ['Desisti de um vídeo antes de gravar. O que eu faço?', /Não quero mais este vídeo.*Voltar pro roteiro/s],
     ['Quanto posso escrever nos campos?', /65 de 400.*240 com imagem/s], ['Tweet ou Meu estilo: qual eu escolho?', /Fazer no visual Tweet/], ['De onde vem a história do Tweet?', /De onde veio.*Contar outra história/s], ['Posso usar qualquer imagem da internet?', /de quem fez.*De onde veio.*Buscar outra/s],
     ['Como faço um carrossel de um vídeo que já editei?', /Prontos.*Fazer carrossel/s], ['Como copio o jeito de um carrossel que eu gosto?', /De um carrossel que admiro.*3 a 10 prints/s], ['Quanto tempo leva e quanto gasta?', /5 a 12 minutos.*limite/s], ['Preciso conferir antes de postar?', /rascunho.*trocar um ou outro slide/s]];
   for (const [pergunta, diz] of NOVAS) {

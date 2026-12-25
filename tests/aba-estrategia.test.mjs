@@ -31,6 +31,7 @@ test('a estratégia de agora: sem nenhuma, e a que a pessoa mudou à mão', () =
   assert.equal(linhas({}, { atual: { mes: '2026-12', plano: null, texto: '# Oi\nFoco: Falar de preço!\nMais disto:\n- x' } }).at(-1), 'Hoje o foco é: Falar de preço!');
   assert.equal(linhas({}, { atual: { mes: '2026-12', plano: null, texto: 'Falar só de preço\ne de prazo' } }).at(-1), 'Hoje o foco é: Falar só de preço…');
 });
+test('no plano, os assuntos vêm logo depois do foco', () => { const html = planoNaTela(PLANO); assert.ok(html.indexOf('Foco') < html.indexOf('Três assuntos') && html.indexOf('Três assuntos') < html.indexOf('Mais disto')); });
 test('o plano: lista vazia não vira título, e nada dele vira código', () => {
   const html = planoNaTela({ ...PLANO, foco: '<b>x</b>' }); assert.match(html, /Mais disto/); assert.doesNotMatch(html, /Menos disto|<b>x/); assert.match(html, /&lt;b&gt;x/);
 });

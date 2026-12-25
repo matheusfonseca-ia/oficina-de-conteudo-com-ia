@@ -34,8 +34,8 @@ let erro = ''; // what the last click could not do
 const pe = botoes => `<div class="pe" data-parte="pe">${erro ? `<div class="erro" role="alert">${esc(erro)}</div>` : ''}${botoes}</div>`, FECHAR = botao('fechar', 'Fechar', ' class="sai"');
 const lista = (nome, itens) => (itens.length ? `<div><h4>${nome}</h4><ul>${itens.map(i => `<li>${esc(i)}</li>`).join('')}</ul></div>` : '');
 // `pedidos`: the subjects already sent to the Pesquisa, when they can be sent; null while it is only a plan.
-export const planoNaTela = ({ foco, mais, menos, assuntos }, pedidos = null) => `<article class="folha plano-do-mes"><h4>Foco</h4><h3>${esc(foco)}</h3>${mais.length || menos.length ? `<div class="mais-e-menos">${lista('Mais disto', mais)}${lista('Menos disto', menos)}</div>` : ''}
-  <h4>Três assuntos pra começar</h4><ol class="assuntos">${assuntos.map((a, i) => `<li><div class="assunto"><span>${esc(a)}</span>${!pedidos ? '' : botao('pesquisar', pedidos.includes(a) ? 'Pedido feito' : 'Pesquisar isto', ` data-n="${i}" data-foco="assunto-${i}"${pedidos.includes(a) ? ' aria-disabled="true"' : ''}`)}</div></li>`).join('')}</ol></article>`;
+export const planoNaTela = ({ foco, mais, menos, assuntos }, pedidos = null) => `<article class="folha plano-do-mes"><h4>Foco</h4><h3>${esc(foco)}</h3>
+  <h4>Três assuntos pra começar</h4><ol class="assuntos">${assuntos.map((a, i) => `<li><div class="assunto"><span>${esc(a)}</span>${!pedidos ? '' : botao('pesquisar', pedidos.includes(a) ? 'Pedido feito' : 'Pesquisar isto', ` data-n="${i}" data-foco="assunto-${i}"${pedidos.includes(a) ? ' aria-disabled="true"' : ''}`)}</div></li>`).join('')}</ol>${mais.length || menos.length ? `<div class="mais-e-menos">${lista('Mais disto', mais)}${lista('Menos disto', menos)}</div>` : ''}</article>`;
 const escritaAMao = texto => `<article class="folha plano-do-mes escrita-a-mao">${esc(texto.trim())}</article>`;
 // A month before, in the reading window: the same card, one for each plan of that month.
 export const mesNaTela = texto => `<div class="do-chefe-lido da-sala" style="${coresDaSala('cerebro')}">${texto.split(NO_MESMO_MES).map(t => { const p = planoDoTexto(t); return p ? planoNaTela(p) : escritaAMao(t); }).join('<p>Depois, no mesmo mês:</p>')}</div>`;
@@ -53,10 +53,10 @@ const escolha = (acao, nome, sobre) => botao(acao, `<b>${nome}</b><small>${sobre
 const convite = d => `<h2>Vamos alinhar ${nomeDoMes(d.convite)}?</h2>${resumo(d)}${campo === 'pedir' ? oCampo('pedir') + peDoCampo('pedir')
   : `<div class="escolhas-do-mes">${d.atual ? escolha('manter', 'Manter a estratégia', 'Está bom assim. As salas continuam como estão.') : escolha('manter', 'Seguir o meu perfil', 'Está bom assim. As salas continuam pelo seu perfil.')}${escolha('mudar', d.atual ? 'Mudar a estratégia' : 'Montar uma estratégia', 'Você diz o que quer, e o chefe monta um plano curto.')}</div>${erro ? `<div class="erro" role="alert">${esc(erro)}</div>` : ''}${botao('adiar', 'Agora não', ' class="link"')}`}`;
 function deAgora(d) {
-  const { atual, antigas } = d, mudando = campo === 'pedir', corpo = !atual ? '<p class="dica">Você ainda não tem uma estratégia. As salas seguem o seu perfil. Se quiser, diga pro chefe do que falar mais, e ele monta um plano curto pra você aprovar.</p>'
+  const { atual, antigas } = d, mudando = campo === 'pedir', corpo = !atual ? `<p class="dica">${antigas.length ? 'Você não tem uma estratégia agora' : 'Você ainda não tem uma estratégia'}. As salas seguem o seu perfil. Se quiser, diga pro chefe do que falar mais, e ele monta um plano curto pra você aprovar.</p>`
     : `<p class="dica">Vale desde ${comAno(atual.mes)}. É o que a Pesquisa, o Roteiro e a Postagem seguem.</p>${atual.plano ? planoNaTela(atual.plano, jaPedidos()) : escritaAMao(atual.texto)}`;
   const meses = antigas.length && !mudando ? `<h4 class="titulo-campo">Meses anteriores</h4><div class="meses">${antigas.map(m => botao('ler', maiuscula(comAno(m)), ` data-de="${m}"`)).join('')}</div>` : '';
-  return `<h2>${atual ? 'A sua estratégia de agora' : 'A sua estratégia'}</h2>${corpo}${mudando ? oCampo('pedir') : ''}${meses}${mudando ? peDoCampo('pedir') : pe(FECHAR + forte('mudar', atual ? 'Mudar a estratégia' : 'Montar uma estratégia'))}`;
+  return `<h2>${atual ? 'A sua estratégia de agora' : 'A sua estratégia'}</h2>${corpo}${mudando ? oCampo('pedir') : ''}${meses}${atual && !mudando ? botao('so-perfil', 'Voltar a seguir só o meu perfil', ' class="link"') : ''}${mudando ? peDoCampo('pedir') : pe(FECHAR + forte('mudar', atual ? 'Mudar a estratégia' : 'Montar uma estratégia'))}`;
 }
 const pediu = ({ texto, ajuste }) => `<p class="dica">Você pediu: “${esc(comeco(ajuste ?? texto))}”</p>`;
 // Of an adjustment, what comes back is the plan of before: `data-volta` tells this button from the one that throws that plan away (src/cliques.js).
@@ -107,19 +107,25 @@ async function mandarCampo(qual) {
 }
 // The talk is over: the window closes and the column, already without the invitation, has the keyboard when nothing else took it.
 async function acabou(acao, recado) {
-  await mandar(acao); campo = null; await window.ESC.lerEstado(); sair(); avisar(recado);
+  await mandar(acao); campo = null; await window.ESC.lerEstado(); sair(); avisar(typeof recado === 'function' ? recado() : recado);
   if (document.activeElement === document.body && !camadaDeCima()) { const coluna = $('#painel'); if (coluna.tabIndex < 0) coluna.tabIndex = -1; coluna.focus({ preventScroll: true }); }
 }
-const abrirCampo = qual => { campo = qual; desenhar(); $('#estrategia textarea').focus(); };
+// Under a long plan: the question and all of the field, over the bar with the button.
+const abrirCampo = qual => { campo = qual; desenhar(); $('#estrategia textarea').focus(); $('#estrategia .o-que-mudar').scrollIntoView({ block: 'nearest' }); };
+const doComeco = () => { desenhar(); $('#cerebro .caixa').scrollTop = 0; }; // another thing altogether is on the screen
 const FAZ = {
   fechar: () => sair(),
   manter: () => acabou('manter', dados.atual ? 'Combinado. A estratégia continua a mesma.' : 'Combinado. As salas continuam pelo seu perfil.'),
-  adiar: () => acabou('adiar', 'Tudo bem. Quando quiser mudar, é só falar com o chefe.'),
+  adiar: () => acabou('adiar', () => `Combinado. Eu pergunto de novo ${dados.perguntaDeNovo}.`),
   mudar: () => abrirCampo('pedir'), 'abrir-ajuste': () => abrirCampo('ajustar'),
   cancelar() { const volta = campo === 'ajustar' ? 'abrir-ajuste' : 'mudar'; campo = null; desenhar(); $(`#estrategia [data-chefe="${volta}"]`).focus(); },
   pedir: () => mandarCampo('pedir'), ajustar: () => mandarCampo('ajustar'),
   tentar: () => mandarCampo(qualDoErro(dados.pedido)),
-  async aprovar() { await mandar('aprovar', { id: dados.pedido.id }); for (const c of Object.values(CAMPOS)) esquecer(c.chave); avisar('Plano aprovado. As salas já usam no próximo trabalho.'); },
+  async aprovar() { await mandar('aprovar', { id: dados.pedido.id }); for (const c of Object.values(CAMPOS)) esquecer(c.chave); doComeco(); avisar('Plano aprovado. As salas já usam no próximo trabalho.'); },
+  async 'so-perfil'() {
+    if (!confirm('Voltar a seguir só o seu perfil?\n\nAs salas deixam de usar esta estratégia. Ela fica guardada em Meses anteriores.')) return;
+    await mandar('so-perfil'); doComeco(); avisar('Combinado. As salas voltam a seguir só o seu perfil.');
+  },
   desistir() { const p = dados.pedido; if (p.estado === 'pronto' && !confirm('Desistir deste plano?\n\nEle é apagado, e tudo continua como estava.')) return; devolver(p.estado === 'pronto' ? 'pedir' : qualDoErro(p)); return mandar('desistir', { id: p.id }); },
   async pesquisar({ n }) { const texto = dados.atual.plano.assuntos[n]; if (jaPedidos().includes(texto)) return; await api.post('/api/pesquisas', { texto }); marcarPedido(texto); avisar('A Pesquisa vai procurar ideias sobre isto.', 'Ver', () => irPraPesquisa()); },
   // The button gets the focus back when the reading window closes.

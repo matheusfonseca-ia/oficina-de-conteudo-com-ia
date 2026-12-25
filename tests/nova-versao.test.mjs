@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { FichasStore } from '../lib/fichas-store.mjs';
-import { aplicar, comoEditarDeNovo, criarFicha, nomeDaVersao } from '../lib/ficha.mjs';
+import { acharIrmao, aplicar, comoEditarDeNovo, criarFicha, nomeDaVersao } from '../lib/ficha.mjs';
 import { ajustarPronto, gravarTambem, refazerVideo } from '../lib/nova-versao.mjs';
 
 const POST = { opcoes: [{ numero: 1, angulo: '', titulo: 'T', legenda: 'Legenda aprovada', hashtags: ['#a'], recusada: false }], escolhida: 0, titulo: 'T', legenda: 'Legenda aprovada', hashtags: ['#a'], horario: '2026-01-05T18:00:00.000Z', motivoHorario: '' };
@@ -93,6 +93,17 @@ test('gravar também duas vezes é uma ficha só', async () => {
   // The new video went on its own way, with angles of its own: it is still the answer for that one, and only for that one.
   m.store.salvar({ ...s, roteiros: [...s.roteiros, { angulo: 'erro', roteiro: rot('x') }], angulo: 'erro', roteiro: rot('x') }); const mais = { ...m.ficha, roteiros: [...m.ficha.roteiros, { angulo: 'erro', roteiro: rot('três') }] };
   assert.equal(gravarTambem({ store: m.store, ficha: mais, angulo: 'passos' }).id, s.id); const t = gravarTambem({ store: m.store, ficha: mais, angulo: 'erro' }); assert.notEqual(t.id, s.id); assert.equal(m.store.listar().length, 3);
+});
+test('gravar também numa versão do vídeo acha o que qualquer outra versão já fez', async () => {
+  const m = comAngulos({ roteiros: [...['passos', 'erro'].map(angulo => ({ angulo, roteiro: rot(angulo) })), { angulo: null, roteiro: rot('um') }] }), pedir = (ficha, angulo) => gravarTambem({ store: m.store, ficha, angulo }).id, s = pedir(m.ficha, 'passos');
+  m.store.salvar({ ...m.ficha, etapa: 'concluido' }); const v2 = await refazerVideo({ store: m.store, ficha: m.store.carregar(m.id) }), v3 = await refazerVideo({ store: m.store, ficha: m.store.salvar({ ...v2, etapa: 'concluido' }) });
+  assert.equal(pedir(v2, 'passos'), s); assert.equal(pedir(v3, 'passos'), s, 'a versão da versão também'); const e = pedir(v3, 'erro'); assert.notEqual(e, s); assert.equal(pedir(m.store.carregar(m.id), 'erro'), e, 'e o caminho de volta');
+  assert.equal(acharIrmao(m.store.listar(), { ...m.ficha, id: 'outro' }, 'passos'), null, 'outro vídeo, com os mesmos roteiros, não é da família'); assert.equal(acharIrmao(m.store.listar(), m.ficha, 'bastidor'), null);
+});
+test('gravar também com o outro vídeo em Cancelados faz um novo', () => {
+  const m = comAngulos(), pedir = () => gravarTambem({ store: m.store, ficha: m.ficha, angulo: 'passos' }), acha = () => acharIrmao(m.store.listar(), m.ficha, 'passos')?.id ?? null, s = pedir(); assert.equal(acha(), s.id);
+  m.store.salvar(aplicar(s, { tipo: 'cancelou-edicao' })); assert.equal(acha(), null, 'quem está em Cancelados não conta'); const novo = pedir(); assert.notEqual(novo.id, s.id); assert.equal(m.store.listar().length, 3);
+  assert.equal(pedir().id, novo.id, 'e o segundo clique devolve o novo'); m.store.salvar(aplicar(m.store.carregar(s.id), { tipo: 'voltar-pra-edicao' })); assert.ok([s.id, novo.id].includes(pedir().id), 'o de antes voltou: nada novo é feito'); assert.equal(m.store.listar().length, 3);
 });
 test('gravar também: o que é recusado, ou que o disco não aceita, não deixa pasta pra trás', t => {
   const m = comAngulos(), pedir = (angulo, ficha = m.ficha) => gravarTambem({ store: m.store, ficha, angulo }), so = () => assert.equal(fs.readdirSync(m.store.videosDir).length, 1);

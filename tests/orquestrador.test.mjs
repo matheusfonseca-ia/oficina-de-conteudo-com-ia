@@ -365,6 +365,12 @@ test('cancelar no meio da edição para a sala, não marca erro e libera a vez d
   assert.equal(store.carregar('a').etapa, 'aprovacao-video'); assert.equal(chamadas.length, 3);
 });
 
+test('não quero mais este vídeo, com o Roteiro escrevendo: para na hora, e desfazer na mesma hora volta a escrever', async () => {
+  let vezes = 0; const { store, o, nova } = montar({ roteiro: ({ signal }) => (++vezes === 1 ? ateParar()({ signal }) : Promise.resolve({ roteiros: [{ angulo: 'passos', roteiro: { titulo: 'T', gancho: 'G', desenvolvimento: ['d'], cta: '' } }] })) });
+  nova('a', 'roteiro'); nova('b', 'roteiro'); o.acordar(); await new Promise(r => setTimeout(r, 10)); assert.equal(o.evento('a', { tipo: 'cancelou-edicao' }).etapa, 'cancelado'); assert.equal(o.ocupado('a'), true, 'ainda parando');
+  assert.equal(o.evento('a', { tipo: 'voltar-pra-edicao' }).etapa, 'roteiro'); await o.esperarOcioso(); const a = store.carregar('a'); assert.deepEqual([a.etapa, a.erro, vezes], ['aguardando-gravacao', null, 3]); assert.equal(store.carregar('b').etapa, 'aguardando-gravacao', 'e a vez passou pro próximo enquanto isso');
+});
+
 test('cancelar um vídeo que ainda está na fila da Edição tira ele da fila', async () => {
   const chamadas = [];
   const { store, o, nova } = montar({ edicao: ateParar(chamadas) });

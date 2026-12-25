@@ -3,21 +3,22 @@
 import { api } from './api.js';
 import { esperandoVoce, salaDoVideo } from '../lib/esperando.mjs';
 import { roteirosDe } from '../lib/angulos.mjs';
-import { cabecaDoAngulo, comTextoEscrito, inspirado, linkDosOutros, outrosAngulosHtml, rascunhosDe, tresColunas, verOutros } from './angulos.js';
-import { aoAbrirItem } from './janela.js';
-import { ajuste, blocoDeErro, comecarPor, duas, folha, grupo, leitura, nadaAberto, pastaDoVideo, pastas, pularPostagem, situacaoDe, trabalho, trilha, voltar } from './cartoes.js';
+import { ehCarrossel } from '../lib/ficha.mjs';
+import { cabecaDoAngulo, comTextoEscrito, esquecerMudado, EXEMPLO_DE_AJUSTE, inspirado, linkDosOutros, outrosAngulosHtml, rascunhosDe, seloDeMudado, tresColunas, verOutros } from './angulos.js';
+import { aoAbrirItem, aoMudarSala } from './janela.js';
+import { ajuste, blocoDeErro, comecarPor, duas, folha, grupo, leitura, nadaAberto, naoQueroMais, pastaDoVideo, pastas, pularPostagem, situacaoDe, trabalho, trilha, voltar } from './cartoes.js';
 import { criarSalaComIdeias, detalheDosRoteiros, idsDosRoteiros, ligarRoteiro, listaDosRoteiros, estaAberto, mostrarNosRoteiros, soNaLista } from './ideias.js';
 import { botaoDeArquivo, campoDeArquivo } from './arquivo.js';
 import { telaQueMuda } from './cliques.js';
-import { comAviso, comeco, esc } from './util.js';
+import { comAviso, comeco, esc, tirarAvisoDe } from './util.js';
 
-const oRoteiro = (v, { angulo, roteiro }) => cabecaDoAngulo(angulo) + folha(roteiro) + inspirado(v);
+const oRoteiro = (v, { angulo, roteiro }) => cabecaDoAngulo(angulo) + seloDeMudado(v, angulo) + folha(roteiro) + inspirado(v);
 const escolhendo = v => v.etapa === 'aprovacao-roteiro' && !v.erro && !v.trabalhando && roteirosDe(v).length > 1;
 const paraAprovar = v => leitura(oRoteiro(v, roteirosDe(v)[0]), `<button class="forte largo" data-acao="aprovar">Aprovar roteiro</button><button class="largo" data-acao="aprovar-estilo">Aprovar e usar como estilo</button><div class="etapa">Como estilo, os próximos roteiros saem parecidos com este.</div>
-  <hr><div class="titulo-bloco">Quer mudar algo?</div>${ajuste(v, 'Ex.: gancho mais forte, mais curto')}<button class="largo" data-acao="revisar">Pedir ajuste</button><hr>${verOutros(v)}<hr><button class="largo" data-acao="ler">Ler em tela cheia</button>${pularPostagem(v)}`);
+  <hr><div class="titulo-bloco">Quer mudar algo?</div>${ajuste(v, EXEMPLO_DE_AJUSTE)}<button class="largo" data-acao="revisar">Pedir ajuste</button><hr>${verOutros(v)}<hr><button class="largo" data-acao="ler">Ler em tela cheia</button>${pularPostagem(v)}${naoQueroMais(v)}`);
 const enviar = botaoDeArquivo('gravacao', 'Enviar gravação', { classe: 'forte largo' });
-const paraGravar = v => (v.roteiro ? leitura(oRoteiro(v, v) + outrosAngulosHtml(v, estaAberto(`angulos-${v.id}`)), `<div class="titulo-bloco">Agora é com você</div><div class="etapa">Grave o vídeo lendo o roteiro e mande o arquivo aqui.</div>${enviar}<hr><button class="largo" data-acao="ler">Ler pra gravar</button>${linkDosOutros(v)}${pularPostagem(v)}`)
-  : `<div class="ficha"><div class="etapa">Grave o vídeo e mande o arquivo aqui.</div><div class="acoes">${enviar}</div></div>${pularPostagem(v)}`);
+const paraGravar = v => (v.roteiro ? leitura(oRoteiro(v, v) + outrosAngulosHtml(v, estaAberto(`angulos-${v.id}`)), `<div class="titulo-bloco">Agora é com você</div><div class="etapa">Grave o vídeo lendo o roteiro e mande o arquivo aqui.</div>${enviar}<hr><button class="largo" data-acao="ler">Ler pra gravar</button>${linkDosOutros(v)}${pularPostagem(v)}${naoQueroMais(v)}`)
+  : `<div class="ficha"><div class="etapa">Grave o vídeo e mande o arquivo aqui.</div><div class="acoes">${enviar}</div></div>${pularPostagem(v)}${naoQueroMais(v)}`);
 // While one is written again, or others are, nothing of what there is gets lost: said right there.
 function oQueFica(v) {
   const varios = roteirosDe(v).length > 1; if (!v.maisAngulos && !v.revisao) return '';
@@ -25,6 +26,7 @@ function oQueFica(v) {
   return varios ? 'Os outros continuam como estão.' : '';
 }
 const lerOsQueTem = v => { const { length } = roteirosDe(v); return v.etapa === 'roteiro' && length ? `<div class="acoes"><button data-acao="ler">${length > 1 ? `Ler os ${length} roteiros` : 'Ler o roteiro'}</button></div>` : ''; };
+const QUANTO_LEVA = '<div class="etapa quanto-leva">Costuma levar cerca de meio minuto.</div>';
 const arrumados = new Map(); // video → how far its story was when the fields of its scripts were last set
 function doVideo(v, s) {
   // They have just arrived: a change that was being written, here or on the screen of a single script, is in the field of its script, open.
@@ -34,11 +36,13 @@ function doVideo(v, s) {
   }
   if (escolhendo(v)) return `<div data-id="${esc(v.id)}">${tresColunas(v, { naTela: s.naTela.get(v.id), mudando: s.modificando })}</div>`;
   const corpo = v.erro || v.trabalhando ? null : v.etapa === 'aprovacao-roteiro' && roteirosDe(v).length ? paraAprovar(v) : v.etapa === 'aguardando-gravacao' ? paraGravar(v) : null, fica = v.etapa === 'roteiro' ? oQueFica(v) : '';
-  return `<div data-id="${esc(v.id)}">${voltar(v.tema || v.id, v.erro ? 'Precisa de você' : situacaoDe(v))}${trilha(v)}${corpo ?? `<div class="ficha">${v.erro ? blocoDeErro(v) : trabalho(v)}${fica && `<div class="etapa o-que-fica">${fica}</div>`}${lerOsQueTem(v)}</div>${pularPostagem(v)}`}</div>`;
+  return `<div data-id="${esc(v.id)}">${voltar(v.tema || v.id, v.erro ? 'Precisa de você' : situacaoDe(v))}${trilha(v)}${corpo ?? `<div class="ficha">${v.erro ? blocoDeErro(v) : trabalho(v) + (v.etapa === 'roteiro' && !v.revisao && !v.naFila && !ehCarrossel(v) ? QUANTO_LEVA : '')}${fica && `<div class="etapa o-que-fica">${fica}</div>`}${lerOsQueTem(v)}</div>${naoQueroMais(v)}`}</div>`;
 }
 
 // The three arrive while the video is open: they take the place of the list, and a click that was on its way to it is not a choice.
 const chegaram = telaQueMuda(); let naTela = null; // the video on the screen that has nothing to choose yet
+let lendo = null; // the one with its scripts on the screen: gone from there, what was marked as changed in it has been seen
+const agoraLe = id => { if (lendo && lendo !== id) esquecerMudado(lendo); lendo = id; };
 function html(s, e, foi) {
   const daqui = e.videos.filter(x => salaDoVideo(x) === 'roteiro'), gravar = daqui.filter(x => x.etapa === 'aguardando-gravacao' && !x.erro && !x.trabalhando);
   const espera = daqui.filter(x => !gravar.includes(x) && (x.erro || esperandoVoce(x, e))), andando = daqui.filter(x => !gravar.includes(x) && !espera.includes(x));
@@ -50,13 +54,15 @@ function html(s, e, foi) {
     : nadaAberto('Nenhum roteiro ainda', 'Escolha uma ideia na Pesquisa e clique em <b>Fazer vídeo</b>. O roteiro aparece aqui pra você ler e aprovar.', '<button class="forte" data-abrir="pesquisa" data-chave="lista">Ver as ideias</button>'));
   // With nothing to open nor to list, the narrow window shows where to start. Choosing between scripts takes the whole window; Voltar brings the list back.
   if (v && escolhendo(v) && naTela === v.id) chegaram.mudou(); naTela = v && !escolhendo(v) ? v.id : null;
+  agoraLe(v?.etapa === 'aprovacao-roteiro' ? v.id : null);
   const semLista = !foi && !!v && escolhendo(v) && !s.naLista;
   return duas({ aberto: (!ids.length && !soNaLista()) || (!s.naLista && !!s.aberta), detalhe: foi || (v ? doVideo(v, s) : detalheDosRoteiros(s.aberta) || nada()),
     lista: semLista ? '' : grupo('Esperando você', lista(espera, true)) + grupo('Esperando a gravação', lista(gravar, true)) + grupo('Trabalhando', lista(andando)) + listaDosRoteiros() });
 }
 
 export function iniciarRoteiro() {
-  const s = criarSalaComIdeias('roteiro', { html, colunas: true });
+  const s = criarSalaComIdeias('roteiro', { html, colunas: true, depois: () => { if (s.vendo(s.aberta)) tirarAvisoDe(s.aberta); } });
+  aoMudarSala(sala => { if (sala !== 'roteiro') agoraLe(null); });
   s.el.addEventListener('click', e => { if (e.target.closest('.angulo button') && chegaram.cedo()) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
   s.el.addEventListener('click', e => { // "Outros ângulos (2)", on the side of the script
     if (!e.target.closest('[data-ver-outros]')) return;

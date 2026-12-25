@@ -3,10 +3,11 @@
 // (src/roteiro.js) to show. An idea never leaves its folder: approved ones stay marked, refused ones go to "Recusadas".
 import { api } from './api.js';
 import { esperandoVoce, salaDoVideo } from '../lib/esperando.mjs';
-import { textoDaEspera } from '../lib/ficha.mjs';
-import { porQueFechou, viraQue } from '../lib/ideia.mjs';
+import { textoDaEspera, videoPronto } from '../lib/ficha.mjs';
+import { chegouOPedido, porQueFechou, situacaoDaIdeia } from '../lib/ideia.mjs';
 import { nomeDoAngulo, QUANTOS_ANGULOS, roteirosDe } from '../lib/angulos.mjs';
 import { agir } from './acoes.js';
+import { COMECOU_A_ESCREVER } from './angulos.js';
 import { ajuste, blocoDeErro, campo, comecarPor, criarSecao, decisao, duas, folha, grupo, inteiro, leitura, nadaAberto, NO_TITULO, pastaDoVideo, pastas, pularPostagem, selo, trabalho, trilha, voltar } from './cartoes.js';
 import { $, comeco, compacto, esc, urlSegura, rascunho, esquecer, avisar, dois, plural } from './util.js';
 import { abrirLeitura, abrirLeituras, abrirChefe } from './formularios.js';
@@ -19,7 +20,7 @@ const modificando = new Set();          // ideas with the "what to change" field
 const vistasAqui = new Set();           // ideas seen for the first time since the room opened: seen is not decided
 const novasAqui = new Set();            // unseen ideas of the folder that is open (the server already marked them as seen)
 let marcada = null;                     // that folder
-const esperandoRoteiro = new Set();     // ideas whose script, or whose other scripts, the student asked for: a notice when they are ready
+const esperandoRoteiro = new Map();     // idea → what the student asked of the Roteiro for it ('roteiro' or 'angulos'): a notice when it is ready
 let irPraVideo = () => {};              // set by the panel
 let s = null, sRoteiro = null;          // the sections of the two rooms (criarSecao)
 
@@ -47,6 +48,7 @@ const link = u => { const s = urlSegura(u); return s ? `<a href="${s}" target="_
 // The scripts to read: once the idea became a video, the video's own (they may have been adjusted there). The reader opens on the chosen one.
 const videoDa = i => (i.destinos.video && window.ESC.ultimoEstado?.videos.find(v => v.id === i.destinos.video)) || null;
 const roteirosDa = i => { const doVideo = roteirosDe(videoDa(i)); return doVideo.length ? doVideo : roteirosDe(i); };
+const situacaoDa = i => { const v = videoDa(i); return v?.etapa === 'cancelado' ? 'Em Cancelados' : situacaoDaIdeia(i, !!v && videoPronto(v, v.exportadoEm)); };
 const roteiroDa = i => videoDa(i)?.roteiro || roteirosDa(i)[0]?.roteiro;
 function lerDaIdeia(i, qual = null) {
   const lista = roteirosDa(i), v = videoDa(i); if (lista.length < 2) return abrirLeitura(lista[0]?.roteiro);
@@ -71,7 +73,7 @@ function acoesDaIdeia(i) {
   const roteiro = ler || (i.trabalho === 'roteiro' ? `<button disabled>${trabalhando('ideia:' + i.id) ? 'Escrevendo…' : 'Roteiro na fila…'}</button>` : botao('roteiro', 'Ver roteiro'));
   return fazer + decisao([roteiro, ...outras]);
 }
-const selosDa = i => (i.status === 'aprovada' ? selo(`Virou ${viraQue(i)}`, true) : '') + (novasAqui.has(i.id) ? '<span class="conta">nova</span>' : '');
+const selosDa = i => (i.status === 'aprovada' ? selo(situacaoDa(i), true) : '') + (novasAqui.has(i.id) ? '<span class="conta">nova</span>' : '');
 const porQues = i => campo('Por que deu certo', esc(i.porQueDeuCerto)) + campo('Por que serve pra você', esc(i.porQueServe));
 function corpoDaIdeia(i) {
   const r = i.referencia, links = r ? [urlSegura(r.url) ? `<a href="${urlSegura(r.url)}" target="_blank" rel="noopener noreferrer">Ver o post</a>` : '', link(r.perfil) || (r.criador ? esc(r.criador) : '')].filter(Boolean).join(' · ') : '';
@@ -129,8 +131,10 @@ function htmlDasIdeias(_, e, foi) {
     return { id: PASTA + p.id, nome: p.nome, sobre: p.sobre, conta: novas ? plural(novas, 'nova', 'novas') : '', etapa: lista.length ? plural(lista.length, 'ideia', 'ideias') : 'Nenhuma ideia ainda', aqui: p === aberta };
   });
   const cartao = (x, sim = false) => ({ ...pastaDoVideo(x, sim), aqui: x.id === s.aberta }), comNovas = nasPastas.find(p => p.conta);
+  const procurando = banco?.pedidos.some(p => p.tipo === 'ideias' && p.estado === 'fila');
   const nada = () => (espera.length ? nadaAberto(espera.length === 1 ? 'Um vídeo espera você' : `${espera.length} vídeos esperam você`, 'Escolha a referência e o Roteiro começa a escrever.', comecarPor(espera))
     : !banco ? (falhou ? nadaAberto('Não consegui abrir as suas pastas', SEM_BANCO) : '')
+    : procurando ? nadaAberto('Procurando…', 'Costuma levar cerca de um minuto.', comNovas ? comecarPor([comNovas], 'Ver as ideias novas') : '')
     : nadaAberto('Escolha uma pasta', 'Cada ideia que a Pesquisa traz fica guardada numa das suas pastas. Abra uma na lista, ou escreva um assunto novo lá em cima.', comNovas ? comecarPor([comNovas], 'Ver as ideias novas') : ''));
   // A request of the folder on the right shows up there.
   return buscaNova(!foi && !v && !espera.length && !comNovas && !(aberta && vivas(aberta.id).some(emAberto))) + duas({ aberto: !s.naLista && !!s.aberta, detalhe: foi || (v ? doVideo(v) : aberta ? pastaDeIdeias(aberta) : nada()),
@@ -147,7 +151,7 @@ export function listaDosRoteiros() {
   // Seen once one of them is open, or nothing is. While reading something else, they go on waiting in the column.
   if (!sRoteiro.aberta || sRoteiro.naLista || semPrefixo(IDEIA, sRoteiro.aberta)) marcarVistas(ESTILO);
   const aqui = id => sRoteiro.aberta === id, novos = vivas(ESTILO), pedidos = pedidosHtml('estilo');
-  const daIdeia = i => ({ id: IDEIA + i.id, nome: i.titulo, aqui: aqui(IDEIA + i.id), conta: novasAqui.has(i.id) || !i.vista ? 'novo' : '', espera: i.status === 'nova', etapa: i.erro && !porQueFechou(i) ? 'Precisa de você' : i.status === 'aprovada' ? `Virou ${viraQue(i)}` : i.trabalho ? 'Sendo refeito…' : nomeDa(i) });
+  const daIdeia = i => ({ id: IDEIA + i.id, nome: i.titulo, aqui: aqui(IDEIA + i.id), conta: novasAqui.has(i.id) || !i.vista ? 'novo' : '', espera: i.status === 'nova', etapa: i.erro && !porQueFechou(i) ? 'Precisa de você' : i.status === 'aprovada' ? situacaoDa(i) : i.trabalho ? 'Sendo refeito…' : nomeDa(i) });
   return grupo('Roteiros novos', pedidos + pastas(novos.map(daIdeia)) + recusadasDe(ESTILO)) + '<div class="grupo">Seus roteiros-modelo</div>'
     + (banco.modelos.length ? pastas(banco.modelos.map(m => ({ id: MODELO + m.id, nome: m.roteiro.titulo, etapa: 'Modelo', aqui: aqui(MODELO + m.id) })))
       : '<div class="etapa explica">Ainda não tem nenhum. Quando um roteiro ficar com a sua cara, clique em <b>Usar como estilo</b>. Ele aparece aqui, e o Roteiro passa a escrever parecido.</div>');
@@ -176,12 +180,12 @@ export const porDecidir = sala => (banco?.ideias || []).filter(i => vistasAqui.h
 
 function avisarNovidades(antes) {
   const conhecidas = new Map(antes.ideias.map(i => [i.id, i])), chegaram = banco.ideias.filter(i => !conhecidas.has(i.id));
-  for (const id of [...esperandoRoteiro]) {
+  for (const [id, trabalho] of [...esperandoRoteiro]) {
     const i = banco.ideias.find(x => x.id === id);
     if (['roteiro', 'angulos'].includes(i?.trabalho)) continue;
     esperandoRoteiro.delete(id);
-    if (!i?.roteiro || i.erro) continue;
-    const varios = roteirosDe(i).length > 1, abrir = () => lerDaIdeia(i, varios ? 1 : null); // the first one was there already
+    if (!chegouOPedido(i, trabalho)) continue;
+    const varios = trabalho === 'angulos', abrir = () => lerDaIdeia(i, varios ? 1 : null); // the first one was there already
     // Still on that idea, doing nothing else: the script opens by itself. Otherwise, a notice with the way there.
     const parado = !document.querySelector('.janela.aberta') && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName);
     if (parado && esperandoRoteiro.size === 0 && s.vendo(PASTA + i.pastaId)) abrir();
@@ -217,14 +221,16 @@ export async function atualizarIdeias(estado) {
   if (estado.ideias && estado.ideias.rev !== revLida) await ler();
 }
 
+// What the person does next with an idea that already had its script.
+const PROXIMO_PASSO = { 'aprovacao-roteiro': v => (roteirosDe(v).length > 1 ? 'Escolha qual roteiro gravar.' : 'Veja o roteiro e aprove.'), 'aguardando-gravacao': () => 'Agora é só gravar e mandar o arquivo.' };
 const cada = id => `/api/ideias/${encodeURIComponent(id)}`;
 const ACOES = {
   ler: i => lerDaIdeia(i),
   video: i => irPraVideo(i.destinos.video),
   'ver-carrossel': i => irPraVideo(i.destinos.carrossel),
-  roteiro: async i => { await api.post(cada(i.id) + '/roteiro'); esperandoRoteiro.add(i.id); },
-  angulos: async i => { await api.post(cada(i.id) + '/angulos'); esperandoRoteiro.add(i.id); },
-  aprovar: async i => { const v = await api.post(cada(i.id) + '/aprovar'); avisar(`A ${nomeDa(i)} virou vídeo. As outras continuam aqui.`, 'Ver o vídeo', () => irPraVideo(v.id)); },
+  roteiro: async i => { await api.post(cada(i.id) + '/roteiro'); esperandoRoteiro.set(i.id, 'roteiro'); },
+  angulos: async i => { await api.post(cada(i.id) + '/angulos'); esperandoRoteiro.set(i.id, 'angulos'); },
+  aprovar: async i => { const v = await api.post(cada(i.id) + '/aprovar'); avisar(PROXIMO_PASSO[v.etapa]?.(v) ?? COMECOU_A_ESCREVER, 'Ver', () => irPraVideo(v.id)); },
   carrossel: async i => {
     let v; const pedido = await perguntarCarrossel({ chave: i.id, titulo: 'Fazer carrossel', sobre: i.titulo, objetivo: i.objetivo || 'ensinar', vale: () => { const x = banco?.ideias.find(y => y.id === i.id); return !!x && x.status !== 'recusada' && !x.destinos.carrossel; }, enviar: async pedido => { v = await api.post(cada(i.id) + '/aprovar', { tipo: 'carrossel', ...pedido }); } }); if (!pedido) return;
     avisar(`A ${nomeDa(i)} virou carrossel. ${tempoDoCarrossel(pedido)} As outras continuam aqui.`, 'Ver o carrossel', () => irPraVideo(v.id));
@@ -257,6 +263,7 @@ async function pesquisar(form) {
 // The clicks of the bank, in the two rooms. What is not from here (data-acao) belongs to a video.
 function cliqueNasIdeias(d, b) {
   if (d.acao) return void agir(b);
+  if (d.fecharMudanca) return void esquecer(d.fecharMudanca); // the change of a script (src/angulos.js), whose field is called by its draft: given up, Gravar este does not ask about it
   if (d.editarPastas !== undefined) abrirChefe('pastas').catch(err => avisar(err.message));
   else if (d.pedido) fazer(() => api.post(`/api/pesquisas/${encodeURIComponent(d.id)}/${d.pedido}`), b);
   else if (d.modelo === 'ler') abrirLeitura(banco.modelos.find(m => m.id === d.id)?.roteiro);

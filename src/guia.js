@@ -1,6 +1,7 @@
 // The guide: the camera goes to each room, its robot waves and says what it does.
 // First time: mandatory, right after the onboarding. Afterwards: the small "Ver o guia" button, and it can be closed.
 import { api } from './api.js';
+import { segurarSegundoClique } from './cliques.js';
 import { coresDaSala, ROBOS } from './layout.js';
 import { $ } from './util.js';
 
@@ -16,6 +17,8 @@ export const PASSOS = [
 ];
 
 let aberto = false;
+// `data-passo` says which step a button is for: the second click of a double click on Continuar does not go through a screen nobody read.
+export const iniciarGuia = () => segurarSegundoClique($('#guia'));
 // Resolves with where the student wants to start ('ideias' | 'carrossel' | 'videos'), or null when it was closed.
 export function abrirGuia(ESC, { obrigatorio = false } = {}) {
   if (aberto) return Promise.resolve(null);
@@ -33,7 +36,7 @@ export function abrirGuia(ESC, { obrigatorio = false } = {}) {
     $('#guia-voce').hidden = !p.voce; $('#guia-voce-texto').textContent = p.voce || '';
     $('#guia-pontos').innerHTML = PASSOS.map((_, j) => `<i class="${j === atual ? 'aqui' : j < atual ? 'feito' : ''}"></i>`).join('');
     $('#guia-conta').textContent = `${atual + 1} de ${PASSOS.length}`;
-    voltar.style.visibility = atual ? 'visible' : 'hidden';
+    voltar.style.visibility = atual ? 'visible' : 'hidden'; seguir.dataset.passo = voltar.dataset.passo = atual;
     seguir.hidden = ultimo; acoes.hidden = !ultimo;
     const corpo = $('#guia-corpo'); corpo.classList.remove('entra'); void corpo.offsetWidth; corpo.classList.add('entra');
     ESC.apresentar(p.sala);

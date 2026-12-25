@@ -13,6 +13,7 @@ import { criarCarrossel } from '../lib/ficha.mjs';
 import { digital } from '../lib/pagina-de-slides.mjs';
 import { registrarAprendizado } from '../lib/aprendizados.mjs';
 import { salvarPerfil } from '../lib/cerebro.mjs';
+import { aprovar } from '../lib/estrategia.mjs';
 import { baixarFalso } from './fixtures/baixar-falso.mjs';
 import { fazerPNG } from './fixtures/png.mjs';
 import { comFrases, paginasFalsas } from './fixtures/paginas.mjs';
@@ -330,6 +331,10 @@ test('Tweet: número sem fonte vira aviso do slide, enquanto o texto for aquele'
   m.cs.desfazer(id); assert.equal(m.slide('s2').campos.texto, texto); assert.deepEqual(semFonte(m, 's2'), aviso('347%'), 'desfazer traz de volta');
   await pedindo(m, 'foram 480 mesmo', { mudados: ['s4'] }); assert.deepEqual(semFonte(m, 's4'), aviso('80%')); assert.doesNotMatch(m.pedido('OLHAR').prompt, /de onde/, 'o olhar confere a imagem, não a fonte');
   const e = montar(t, { slides: SLIDES.with(1, s('frase', { frase: 'Cresci 347%' })) }); await e.rodar(); assert.deepEqual(e.cs.avisos(id), {}, '"Meu estilo" fica como era');
+});
+test('Tweet: número da estratégia aprovada é do dono, e não vira aviso', async t => {
+  const m = comTweet(t, { por: { ARTE: [entra(['s1', ['f1']])] }, slides: TWEETS.with(1, tw('A mentoria custa R$ 1.997 e cresceu 347%')) }); aprovar(m.args.cerebroDir, { mes: '2027-01', plano: { foco: 'Vender a mentoria de R$ 1.997', mais: [], menos: [], assuntos: ['a', 'b', 'c'] } });
+  await m.rodar(); assert.deepEqual(semFonte(m, 's2'), aviso('347%'));
 });
 test('Tweet: o olhar não recebe o aviso de fonte que já estava no slide', async t => {
   const m = comTweet(t, { slides: TWEETS.with(1, tw('Cresceu 347%')), por: { ARTE: [entra(['s1', ['f1']]), entra(['s2', ['f2']])] } }); await m.rodar(); await pedindo(m, 'a minha foto no 2', { paraArte: [{ slide: 's2', nota: 'a foto', pede: 'nova' }] });
