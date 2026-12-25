@@ -6,19 +6,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { escreverPNG } from '../lib/png.mjs';
 import { renderFalso } from '../tests/fixtures/carrossel.mjs';
-import { abrir, abrirNaSala, captura, escolherArquivo, estiloPronto, fecharASala, ferramentas, pastaTemporaria } from './comum.mjs';
+import { abrir, abrirNaSala, captura, capturas, escolherArquivo, estiloPronto, fecharASala, ferramentas, pastaTemporaria } from './comum.mjs';
 
-const pastaDasCapturas = process.argv.find(a => a.startsWith('--capturas='))?.slice(11); if (pastaDasCapturas) fs.mkdirSync(pastaDasCapturas, { recursive: true });
 const dados = pastaTemporaria('pedir'), { app, page: p, ok, esperar, ate, url, terminar } = await abrir({ dados });
 app.desenhista.runners.renderizar = renderFalso(); app.carrosseis.renderizar = renderFalso();
 const store = app.caixa.store, { chamar, foco, visivel } = ferramentas({ nome: 'pedir', store, ok, ate, url });
 const J = '#pedir-carrossel', E = '#sec-edicao', RECADO_DO_ESTILO = 'Você cria o seu na sala de Edição, e o carrossel espera por ele.';
-const tema = claro => p.evaluate(c => window.ESC.tema(c), claro);
-async function captar(nome) {
-  if (!pastaDasCapturas) return void await p.screenshot({ path: captura(`fumaca-pedir-${nome}`) });
-  await p.mouse.move(2, 2);
-  for (const modo of ['escuro', 'claro']) { await tema(modo === 'claro'); await p.waitForTimeout(250); await p.screenshot({ path: path.join(pastaDasCapturas, `${nome}-${modo}.png`) }); } await tema(false);
-}
+const captar = capturas(p, 'fumaca-pedir');
 // Somebody at the top of a tall photo: the centre crop cuts the face.
 const pele = [236, 196, 160], camisa = [46, 110, 100], parede = [214, 206, 190], cabelo = [70, 48, 36];
 const retrato = path.join(dados, 'eu.png'), quadrada = path.join(dados, 'quadrada.png'), heic = path.join(dados, 'praia.jpg');
@@ -68,7 +62,12 @@ const PARTES = {
     await p.click('[data-chamada="comentar"]'); await p.fill('#nc-entrega', 'a planilha pronta'); await p.keyboard.press('Escape'); await fechada(); await p.click(trocar); ok(await p.inputValue('#nc-entrega') === 'a planilha pronta', 'fechou sem querer: o que foi escrito volta'); ok(await p.isChecked('[data-objetivo="contato"]'), 'e o objetivo marcado é o do carrossel');
     await p.route('**/objetivo', x => x.fulfill({ status: 500, json: { erro: 'Caiu no meio.' } })); await p.click('#nc-criar'); await p.waitForSelector('#nc-erro:has-text("Caiu no meio.")'); ok(await p.inputValue('#nc-entrega') === 'a planilha pronta', 'o envio falhou: o texto fica'); await p.unroute('**/objetivo');
     await p.fill('#nc-palavra', 'PLANILHA'); await p.click('#nc-criar'); await fechada(); ok(chamada().palavra === 'PLANILHA' && chamada().entrega === 'a planilha pronta', 'e vai junto ao refazer'); await esperar(i => window.ESC.ultimoEstado.videos.find(v => v.id === i).etapa === 'aprovacao-pacote', id, 60_000);
-    await p.waitForSelector(`${P} button:text-is("Trocar o objetivo ou a chamada")`); await esperar(() => /PLANILHA/.test(document.querySelector('#sec-postagem').innerText)); await p.click(trocar); ok(await p.inputValue('#nc-entrega') === 'a planilha pronta' && await p.inputValue('#nc-palavra') === 'PLANILHA', 'reaberta, a janela mostra o que valeu'); await p.keyboard.press('Escape'); await fecharASala(p);
+    await p.waitForSelector(`${P} button:text-is("Trocar o objetivo ou a chamada")`); await esperar(() => /PLANILHA/.test(document.querySelector('#sec-postagem').innerText)); await p.click(trocar); ok(await p.inputValue('#nc-entrega') === 'a planilha pronta' && await p.inputValue('#nc-palavra') === 'PLANILHA', 'reaberta, a janela mostra o que valeu');
+    // Only looked at: nothing is kept, and after Desfazer the window shows, and sends, what the carousel has then.
+    const cancelar = async () => { await p.click(`${J} [data-cancelar]`); await fechada(); }; await cancelar(); p.once('dialog', d => d.accept()); await p.click(`${P} button:text-is("Desfazer a troca de objetivo")`); await esperar(() => /GUIA/.test(document.querySelector('#sec-postagem .linha-do-conjunto:last-child').innerText)); await p.waitForTimeout(700); await p.click(trocar);
+    ok(await p.inputValue('#nc-entrega') === 'o PDF com o passo a passo' && await p.inputValue('#nc-palavra') === 'GUIA', `abriu só pra olhar e depois desfez: a janela mostra a chamada de antes, e não a desfeita (${await p.inputValue('#nc-palavra')}, ${await p.inputValue('#nc-entrega')})`);
+    await p.click('[data-objetivo="vender"]'); await p.click('[data-chamada="direct"]'); await cancelar(); await p.click(trocar); ok(await p.isChecked('[data-objetivo="vender"]') && await p.isChecked('[data-chamada="direct"]') && await p.inputValue('#nc-entrega') === 'o PDF com o passo a passo', 'fechou sem querer: o objetivo e a chamada escolhidos também voltam');
+    await p.click('[data-objetivo="contato"]'); await p.click('[data-chamada="comentar"]'); await cancelar(); await fecharASala(p);
   },
   // ---- what the person receives, by kind of call ----
   async entrega() {
@@ -79,13 +78,14 @@ const PARTES = {
     await p.click('[data-chamada="direct"]'); await p.fill('#nc-tema', 'Tema pela metade'); await p.fill('#nc-entrega', 'um orçamento\nno mesmo dia'); await p.click('[data-de="texto"]'); await p.fill('#nc-texto', 'Texto colado'); await escolher('estilo'); await escolher('tweet'); await escolher('estilo'); await p.keyboard.press('Escape'); await fechada(); await abrirJanela();
     ok(await p.inputValue('#nc-texto') === 'Texto colado' && await p.inputValue('#nc-tema') === 'Tema pela metade' && await p.inputValue('#nc-entrega') === 'um orçamento\nno mesmo dia' && await marcada('estilo') && await p.isChecked('[data-chamada="direct"]'), 'trocar tudo no meio e fechar com Esc não perde nada, nem o visual escolhido');
     await captar('janela-completa'); await p.click('#nc-criar'); await fechada(); const id = await criado('Texto colado'); ok(app.carrosseis.ler(id).visual === 'estilo' && app.carrosseis.ler(id).chamada.entrega === 'um orçamento\nno mesmo dia', 'e Meu estilo é o que vai');
-    await abrirJanela(); ok(await marcada('estilo'), 'a próxima vem com o último visual usado'); await p.keyboard.press('Escape'); await fechada(); return id;
+    await abrirJanela(); ok(await marcada('estilo'), 'a próxima vem com o último visual usado'); await p.keyboard.press('Escape'); await fechada();
+    await p.reload(); await p.waitForSelector('#lista [data-abrir]'); await abrirJanela(); await p.click('[data-chamada="comentar"]'); await ate(p.waitForFunction(() => document.querySelector('#nc-palavra').value === 'PLANILHA', null, { timeout: 3000 }), 'página recém-carregada: a palavra do último já vem na primeira abertura'); await p.keyboard.press('Escape'); await fechada(); return id;
   },
   // A page left open during an update does not reload over what was written in a closed window.
   async recarga() {
     let versao = null; const rota = async x => { try { const j = await (await x.fetch()).json(); await x.fulfill({ json: { ...j, versao: versao || j.versao } }); } catch { await x.abort().catch(() => {}); } }; await p.route('**/api/estado', rota); await p.waitForTimeout(1700); await p.evaluate(() => { window.__minha = true; });
     await abrirJanela(); await p.click('[data-chamada="direct"]'); await p.fill('#nc-entrega', 'só isto'); await p.keyboard.press('Escape'); await fechada(); versao = 'outra'; await ate(p.waitForSelector('#aviso:has-text("A Oficina foi atualizada")', { timeout: 6000 }), 'só o que a pessoa recebe, escrito numa janela fechada, também segura a recarga'); ok(await p.evaluate(() => window.__minha === true), 'e a página continua');
-    await abrirJanela(); ok(await p.inputValue('#nc-entrega') === 'só isto', 'com o texto lá'); await p.fill('#nc-entrega', ''); await Promise.all([p.waitForEvent('load', { timeout: 9000 }), p.keyboard.press('Escape')]); ok(true, 'apagou, ela recarrega sozinha'); await p.unroute('**/api/estado', rota); await p.goto(url); await p.waitForSelector('#lista [data-abrir]');
+    await abrirJanela(); ok(await p.inputValue('#nc-entrega') === 'só isto', 'com o texto lá'); await p.fill('#nc-entrega', ''); await Promise.all([p.waitForEvent('load', { timeout: 9000 }), p.keyboard.press('Escape')]); ok(true, 'apagou, ela recarrega sozinha'); versao = null; await p.waitForTimeout(1700); await p.unroute('**/api/estado', rota); await p.goto(url); await p.waitForSelector('#lista [data-abrir]');
   },
   // ---- the carousel that waits for a style ----
   async esperando(id) {
@@ -113,9 +113,36 @@ const PARTES = {
     const banco = app.pesquisador.banco, pastaId = banco.pastas()[0].id; banco.entregar(banco.criarPedido({ tipo: 'ideias', pastaId, texto: 'x' }).id, [{ pastaId, titulo: 'Cobrar sem medo', abertura: 'Você cobra pouco?', porQueDeuCerto: 'b', porQueServe: 'c', referencia: null, objetivo: 'vender' }]);
     const abrirDaIdeia = async () => { await p.click('#sec-pesquisa button:text-is("Fazer carrossel")'); await p.waitForSelector(`${J}.aberta`); }; await p.waitForSelector('#lista [data-chave="ideias"]'); await abrirNaSala(p, 'pesquisa'); await abrirDaIdeia(); ok(await marcada('tweet') && await p.isChecked('[data-objetivo="vender"]') && !(await visivel(p, '#nc-tema')), 'da ideia, a janela também tem o visual, com o último usado'); await captar('janela-da-ideia');
     await p.fill('#nc-entrega', 'a aula grátis'); await p.keyboard.press('Escape'); await fechada(); await abrirDaIdeia(); ok(await p.inputValue('#nc-entrega') === 'a aula grátis', 'fechou sem querer: o texto da ideia volta');
+    // The idea is refused: what was written for it does not hold the page any more, and is still there if it comes back.
+    { let versao = null; const rota = async x => { try { const j = await (await x.fetch()).json(); await x.fulfill({ json: { ...j, versao: versao || j.versao } }); } catch { await x.abort().catch(() => {}); } }; await p.route('**/api/estado', rota); await p.waitForTimeout(1700);
+      await p.keyboard.press('Escape'); await fechada(); await p.click('#sec-pesquisa [data-ideia="recusar"]'); await p.click('#aviso button:text-is("Desfazer")'); await abrirDaIdeia(); ok(await p.inputValue('#nc-entrega') === 'a aula grátis', 'recusou a ideia e desfez: o texto dela continua lá'); await p.keyboard.press('Escape'); await fechada(); await p.waitForTimeout(700);
+      await p.click('#sec-pesquisa [data-ideia="recusar"]'); await p.waitForSelector('#sec-pesquisa [data-ideia="recusar"]', { state: 'detached' }); await p.evaluate(() => { window.__minha = true; }); versao = 'outra'; await ate(p.waitForFunction(() => !window.__minha, null, { timeout: 6000 }), 'ideia recusada: o texto dela não segura a página depois de uma atualização'); versao = null; await p.unroute('**/api/estado', rota); await p.goto(url); await p.waitForSelector('#lista [data-abrir]');
+      await chamar(`api/ideias/${banco.ler().ideias.find(i => i.titulo === 'Cobrar sem medo').id}/recuperar`); await abrirNaSala(p, 'pesquisa'); await p.click(`#sec-pesquisa [data-pasta="pasta:${pastaId}"]`).catch(() => {}); await abrirDaIdeia(); await p.fill('#nc-entrega', 'a aula grátis'); }
     await p.click(`${J} [data-sem-foto]`); ok(await visivel(p, J) && /primeira letra/.test(await p.innerText('#nc-foto')) && await visivel(p, `${J} [data-arquivo="foto-de-perfil"]`), '"Seguir sem foto" explica o que vai no lugar, e ainda dá pra mandar'); await captar('janela-seguir-sem-foto'); await p.click('#nc-criar'); await fechada(); const id = await criado('Cobrar sem medo'), c = app.carrosseis.ler(id); ok(c.visual === 'tweet' && c.fixos.foto === null && c.chamada.entrega === 'a aula grátis', 'a ideia vira um Tweet, sem foto e com a entrega'); await fecharASala(p);
     await p.reload(); await p.waitForSelector('#lista [data-abrir]'); await abrirJanela(); await p.fill('#nc-tema', 'Dir'); await p.click('#nc-criar'); await p.fill('#nc-tema', 'Direto'); await p.click(`${J} [data-sem-foto]`); ok(await visivel(p, J), 'mexeu no texto depois de clicar em criar: "Seguir sem foto" não cria sozinho'); await p.keyboard.press('Escape'); await fechada();
     await p.reload(); await p.waitForSelector('#lista [data-abrir]'); await abrirJanela(); await p.fill('#nc-tema', 'Direto'); await p.click('#nc-criar'); await p.click(`${J} [data-sem-foto]`); await fechada(); ok(app.carrosseis.ler(await criado('Direto')).visual === 'tweet', 'quem já tinha clicado em criar segue direto, sem clicar de novo');
+  },
+  // ---- the look already marked, clicked before the brand gets here ----
+  async marcaDevagar() {
+    await fetch(`${url}api/marca/foto`, { method: 'DELETE', headers: { 'x-oficina': '1' } }); app.marca.guardarVisual('estilo'); let soltar; const espera = new Promise(k => { soltar = k; }), rotas = ['**/api/marca', '**/api/estilos-de-carrossel']; for (const r of rotas) await p.route(r, async x => { await espera; await x.continue().catch(() => {}); });
+    await p.reload(); await p.waitForSelector('#lista [data-abrir]'); await abrirJanela(); ok(await marcada('tweet'), 'sem saber ainda o último usado, vem marcado Tweet'); await escolher('tweet'); soltar(); await p.waitForTimeout(900); ok(await marcada('tweet'), 'quem clicou no que já estava marcado escolheu: a marcação não pula quando a marca chega'); await p.keyboard.press('Escape'); await fechada(); for (const r of rotas) await p.unroute(r);
+  },
+  // ---- 1440x900: nothing that is asked stays cut behind the buttons ----
+  async cabe() {
+    await p.reload(); await p.waitForSelector('#lista [data-abrir]'); await abrirJanela(); await p.click('[data-chamada="comentar"]'); const inteiro = async onde => { await p.locator(`${J} .caixa`).evaluate(c => { c.scrollTop = 0; }); const r = await p.evaluate(() => Math.round(document.querySelector('#pedir-carrossel .caixa > .acoes').getBoundingClientRect().top - document.querySelector('#nc-entrega').getBoundingClientRect().bottom)); ok(r >= 0, `1440x900, ${onde}: “O que a pessoa recebe?” aparece inteiro, sem rolar (${r})`); };
+    await p.evaluate(() => { document.querySelector('#nc-sem-estilo').hidden = false; }); // the tallest cards
+    await escolher('estilo'); for (const de of ['tema', 'texto']) { await p.click(`[data-de="${de}"]`); await p.evaluate(() => { document.querySelector('#nc-sem-estilo').hidden = false; }); await inteiro(`Meu estilo, ${de}`); }
+    await escolher('tweet'); for (const de of ['tema', 'texto']) { await p.click(`[data-de="${de}"]`); await p.evaluate(() => { document.querySelector('#nc-sem-estilo').hidden = false; }); await inteiro(`Tweet sem foto, ${de}`); }
+    await escolherArquivo(p, `${J} [data-arquivo="foto-de-perfil"]`, retrato); await p.waitForSelector(`${J} [data-enquadrar] img`); for (const de of ['tema', 'texto']) { await p.click(`[data-de="${de}"]`); await p.evaluate(() => { document.querySelector('#nc-sem-estilo').hidden = false; }); await inteiro(`recorte aberto, ${de}`); if (de === 'texto') await captar('janela-mais-cheia'); }
+    // in a narrow window the button must not take the room of the control
+    for (const w of [390, 480]) { await p.setViewportSize({ width: w, height: 780 }); await p.waitForTimeout(150); const largura = await p.locator(`${J} [data-aproximar]`).evaluate(i => Math.round(i.getBoundingClientRect().width)); ok(largura >= 80, `${w}px de largura, recorte aberto: dá pra arrastar o Aproximar (${largura}px)`); }
+    await p.setViewportSize({ width: 1440, height: 900 }); await p.click('[data-de="tema"]'); await p.keyboard.press('Escape'); await fechada(); await fetch(`${url}api/marca/foto`, { method: 'DELETE', headers: { 'x-oficina': '1' } });
+  },
+  // ---- what was written for a carousel only holds the page while it waits for the approval ----
+  async dono(id) {
+    let versao = null; const rota = async x => { try { const j = await (await x.fetch()).json(); await x.fulfill({ json: { ...j, versao: versao || j.versao } }); } catch { await x.abort().catch(() => {}); } }; await p.route('**/api/estado', rota); await p.reload(); await p.waitForSelector('#lista [data-abrir]'); await p.waitForTimeout(1700);
+    await p.click(`#lista [data-item="${id}"]`); await p.click('#sec-postagem summary:has-text("Refazer de outro jeito")'); await p.click('#sec-postagem button:text-is("Trocar o objetivo ou a chamada")'); await p.fill('#nc-entrega', 'pela metade'); await p.click(`${J} [data-cancelar]`); await fechada(); await fecharASala(p); await p.evaluate(() => { window.__minha = true; }); versao = 'outra'; await p.waitForTimeout(3500); ok(await p.evaluate(() => window.__minha === true), 'texto escrito pra um carrossel que espera a aprovação segura a página');
+    await chamar(`api/videos/${id}/evento`, { tipo: 'recusou-carrossel' }); await ate(p.waitForFunction(() => !window.__minha, null, { timeout: 8000 }), 'recusado o carrossel, não segura mais'); versao = null; await p.unroute('**/api/estado', rota); await p.goto(url); await p.waitForSelector('#lista [data-abrir]');
   },
   // ---- by keyboard, and with little height ----
   async tamanhos() {
@@ -125,7 +152,7 @@ const PARTES = {
       const r = await p.evaluate(() => { const c = document.querySelector('#pedir-carrossel .caixa'), q = c.getBoundingClientRect(), pe = document.querySelector('#pedir-carrossel .caixa > .acoes').getBoundingClientRect(), t = document.querySelector('#nc-tema').getBoundingClientRect(); return { largura: c.scrollWidth <= c.clientWidth && q.left >= 0 && q.right <= innerWidth, tema: t.bottom <= pe.top + 1, rola: c.scrollHeight - c.clientHeight }; });
       ok(r.largura && await naVista('#nc-criar'), `${w}x${h}: nada passa da largura e o botão está à vista`); if (w > 500) ok(r.tema, `${w}x${h}: ao abrir, o visual e o tema aparecem sem rolar (${JSON.stringify(r)})`); if (h === 900) { await escolher('estilo'); const sobra = await p.locator(`${J} .caixa`).evaluate(c => c.scrollHeight - c.clientHeight); ok(sobra === 0, `${w}x${h}: sem nada pra responder sobre a foto, a janela inteira cabe sem rolar (${sobra})`); await escolher('tweet'); }
       await p.click('[data-chamada="seguir"]'); await p.click('[data-chamada="comentar"]'); ok(await naVista('#nc-palavra') && await naVista('#nc-entrega') && await naVista('#nc-sem-entrega'), `${w}x${h}: escolheu a chamada, o que ela pergunta fica à vista`); if (w === 1366) await captar('janela-baixa-chamada');
-      if (w === 1366) await captar('janela-baixa'); if (w === 390) await captar('janela-estreita');
+      await p.locator(`${J} .caixa`).evaluate(c => { c.scrollTop = 0; }); if (w === 1366) await captar('janela-baixa'); if (w === 390) await captar('janela-estreita');
     }
     await p.setViewportSize({ width: 1440, height: 900 }); await p.keyboard.press('Escape'); await ate(foco(p, '#novo-carrossel'), 'Esc fecha e o foco volta pra quem abriu');
   },
@@ -133,6 +160,6 @@ const PARTES = {
 let passo = 'abrir';
 try {
   await p.goto(url); await p.waitForFunction(() => !!window.ESC?.ultimoEstado); const rodar = (nome, ...mais) => { passo = nome; return PARTES[nome](...mais); };
-  await rodar('primeira'); await rodar('telaFinal', await rodar('foto')); const espera = await rodar('entrega'); await rodar('recarga'); await rodar('esperando', espera); await rodar('suaMarca'); await rodar('comEstilo'); await rodar('tamanhos');
+  await rodar('primeira'); const pronto = await rodar('foto'); await rodar('telaFinal', pronto); const espera = await rodar('entrega'); await rodar('recarga'); await rodar('esperando', espera); await rodar('suaMarca'); await rodar('comEstilo'); await rodar('marcaDevagar'); await rodar('cabe'); await rodar('dono', pronto); await rodar('tamanhos');
 } catch (e) { ok(false, `parou em "${passo}": ${String(e.message).split(/\r?\n/)[0]}`); await p.screenshot({ path: captura('fumaca-pedir-erro') }).catch(() => {}); }
 await terminar();

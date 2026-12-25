@@ -58,7 +58,7 @@ try {
 
   // ---- Creating, asking for a change, approving
   passo = 'criar o estilo';
-  await page.click(`${E} button:text-is("Criar meu estilo")`); await page.waitForSelector(`${E} .trabalho`);
+  await page.click(`${E} button:text-is("Criar meu estilo")`); await page.click(`${E} .partida:has-text("Da minha marca")`); await page.waitForSelector(`${E} .trabalho`);
   await ate(page.waitForSelector(`${E} .trabalho:has-text("Testando os slides")`), 'enquanto desenha, diz o passo');
   await page.waitForSelector(`${E} .slide-exemplo`, { timeout: 60_000 });
   ok(await page.locator(`${E} .numeros-ideias button`).count() === 8, 'são oito slides de exemplo');

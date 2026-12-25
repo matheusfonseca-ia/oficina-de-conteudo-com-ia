@@ -7,6 +7,7 @@ import { abrirSala } from './janela.js';
 import { registrarCamada, aoAbrir, aoFechar, cuidarDoFoco, lembrar } from './camadas.js';
 import { cliqueSemQuerer } from './cliques.js';
 import { ehCarrossel } from '../lib/ficha.mjs';
+import { perguntarCarrossel } from './novo-carrossel.js';
 import { perfilGuardado } from './perfil-do-tweet.js';
 import { pedidoDePublicacao } from './publicar.js';
 import { escolhidaDaPostagem, legendaInteira, opcoesDaPostagem } from '../lib/postagem.mjs';
@@ -32,6 +33,12 @@ const EVENTOS = { postado: 'postado', tentar: 'tentar-de-novo', 'voltar-pra-apro
 // and the panel, which stands where a style was used a moment ago.
 const SEM_VOLTA = ['painel', 'aprovar', 'aprovar-estilo', 'publicar', 'postado', 'postar-na-mao', 'tentar-rede', 'pular-postagem', 'pular-pesquisa'];
 const semQuerer = b => SEM_VOLTA.includes(b.dataset.acao) && cliqueSemQuerer(b);
+// A finished video, in the same window of a new carousel. What was written for it stays there while the video exists.
+async function carrosselDoVideo(v) {
+  let novo; if (!await perguntarCarrossel({ chave: `video:${v.id}`, titulo: 'Fazer carrossel', sobre: 'O Roteiro escreve a partir do que você fala no vídeo, a Edição monta e você aprova tudo no fim.', doVideo: v,
+    vale: () => window.ESC.ultimoEstado.videos.some(x => x.id === v.id), enviar: async pedido => { novo = await api.post('/api/carrosseis', pedido); } })) return;
+  avisar('O carrossel do vídeo já está com o Roteiro.', 'Ver o carrossel', () => ir.video(novo.id)); await window.ESC.lerEstado();
+}
 const LIMPAM = ['revisar', 'aprovar', 'aprovar-estilo', 'publicar', 'referencia', 'sem-referencia']; // what was being typed there is done
 export async function agir(btn) {
   if (semQuerer(btn)) return;
@@ -42,6 +49,7 @@ export async function agir(btn) {
   if (acao === 'assistir') return ir.historico(id);
   if (acao === 'previa') return ir.previa(id);
   if (acao === 'estilo-de-carrossel') return ir.estiloDeCarrossel(btn.dataset.estilo || null);
+  if (acao === 'fazer-carrossel') return carrosselDoVideo(v);
   if (acao === 'relatorio') return abrirSala('analise', { item: id });
   if (acao === 'ler') return abrirLeitura(v.roteiro);
   if (btn.dataset.trava !== undefined && travado(v)) return avisar('Espere a imagem nova dos slides ficar pronta.');

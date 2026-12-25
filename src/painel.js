@@ -2,7 +2,7 @@
 import { api } from './api.js';
 import { ehCarrossel, salaDaEtapa, textoDaEspera } from '../lib/ficha.mjs';
 import { contarPorSala, fazendoNaEdicao, naHora, salaDoVideo, salasComoEstao } from '../lib/esperando.mjs';
-import { campoDeArquivo } from './arquivo.js';
+import { campoDeArquivo, quemRecebe } from './arquivo.js';
 import { camadaDeCima, cuidarDoFoco } from './camadas.js';
 import { criarPacotes } from './pacote.js';
 import { calcularMovimentos } from './movimentos.js';
@@ -224,7 +224,7 @@ export function iniciarPainel(ESC) {
   const posts = iniciarPosts(), dasSalas = [pesquisa, roteiro, iniciarEdicao(), posts, iniciarAnalise()];
   iniciarColuna(); convite = iniciarConvite(ESC);
   olhandoOPost = posts.vendo;
-  ligarCaminhos({ estiloDeCarrossel: abrirEstilosDeCarrossel, historico: abrirHistorico, previa: abrirPrevia, estilo: irProEstilo });
+  ligarCaminhos({ estiloDeCarrossel: abrirEstilosDeCarrossel, historico: abrirHistorico, video: verVideo, previa: abrirPrevia, estilo: irProEstilo });
   $('#novidade').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
     // The keyboard goes on from what stays there. After "Entendi", from the column itself: no key acts on it, so the same one again opens nothing.
@@ -240,9 +240,9 @@ export function iniciarPainel(ESC) {
   campoDeArquivo('video', { aceita: 'video/*', enviar: enviarArquivos }); // "Já gravei" and, in the Edição, "Mandar gravação"
   const arquivos = e => [...(e.dataTransfer?.types || [])].includes('Files');
   const noPalco = () => document.body.classList.contains('palco'); // first visit: a dropped file is ignored (and never opened by the browser)
-  addEventListener('dragover', e => { if (!arquivos(e)) return; e.preventDefault(); if (!noPalco()) document.body.classList.add('soltando'); });
+  addEventListener('dragover', e => { if (!arquivos(e)) return; e.preventDefault(); if (noPalco() || document.body.classList.contains('soltando')) return; $('#soltar').textContent = quemRecebe()?.texto || 'Solte o vídeo bruto aqui'; document.body.classList.add('soltando'); });
   addEventListener('dragleave', e => { if (!e.relatedTarget) document.body.classList.remove('soltando'); });
-  addEventListener('drop', async e => { if (!arquivos(e)) return; e.preventDefault(); document.body.classList.remove('soltando'); if (!noPalco()) await enviarArquivos(e.dataTransfer.files); });
+  addEventListener('drop', async e => { if (!arquivos(e)) return; e.preventDefault(); document.body.classList.remove('soltando'); if (noPalco()) return; const soltos = [...e.dataTransfer.files], outro = quemRecebe(), gravacoes = outro ? outro.enviar(soltos) : soltos; if (gravacoes?.length) await enviarArquivos(gravacoes); });
   $('#modal-fechar').addEventListener('click', fecharModal);
   addEventListener('keydown', e => { if (e.key.toLowerCase() === 'l' && !noPalco() && !camadaDeCima() && !e.ctrlKey && !e.metaKey && !e.altKey && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) && !document.activeElement?.isContentEditable) { document.body.classList.toggle('limpo'); ESC.enquadrar(); } });
   // A room on the scene opens its window (the centre is the boss's: src/main.js opens it).

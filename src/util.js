@@ -105,7 +105,9 @@ export function pintar(el, html, arrumar = () => {}) {
 }
 // Something written and not sent yet, on the screen or kept for when its window opens again.
 const GUARDAM = '#ideia-tema, #nc-tema, #nc-texto'; // out of the rooms, the fields that keep the text with their window closed
-export const temTextoDigitado = () => [...rascunhos.values()].some(t => t?.trim()) || [...document.querySelectorAll('textarea, input[type="text"], input[type="password"], input[type="email"]')].some(c => (c.matches(GUARDAM) || c.checkVisibility()) && c.value.trim() && c.value !== c.defaultValue);
+const guardam = []; // who else keeps a text with its window closed: functions that say if there is one now
+export const tambemGuarda = fn => guardam.push(fn);
+export const temTextoDigitado = () => guardam.some(fn => fn()) || [...rascunhos.values()].some(t => t?.trim()) || [...document.querySelectorAll('textarea, input[type="text"], input[type="password"], input[type="email"]')].some(c => (c.matches(GUARDAM) || c.checkVisibility()) && c.value.trim() && c.value !== c.defaultValue);
 export const guardarRascunhos = el => el.addEventListener('input', e => { const c = e.target.dataset?.rascunho; if (c) rascunhos.set(c, e.target.value); });
 
 // "Enviando…" while a file goes up.
