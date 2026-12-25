@@ -25,9 +25,9 @@ await p.addInitScript(() => {
 const id = por('Editado com prévia', 'aprovacao-video', {}, { previa: true }); por('Um roteiro', 'aprovacao-roteiro', { roteiro });
 let passo = 'abrir';
 try {
-  await pronta(p); ok(!await claro(p) && await texto(p) === 'Modo claro', 'abre no escuro, e o botão oferece o modo claro');
+  const doNavegador = () => p.evaluate(() => ['#nc-visuais input', '#sala-corpo'].map(s => getComputedStyle(document.querySelector(s)).colorScheme).join()); await pronta(p); ok(await doNavegador() === 'dark,dark', `no escuro, bolinha, data e barra de rolagem do navegador também são escuras: a opção que ninguém marcou não parece marcada (${await doNavegador()})`); ok(!await claro(p) && await texto(p) === 'Modo claro', 'abre no escuro, e o botão oferece o modo claro');
   const escura = await cena(p); await p.click('#ver-tema'); const clara = await cena(p);
-  ok(await claro(p) && await texto(p) === 'Modo escuro', 'um clique e a tela fica clara, com o botão ao contrário');
+  ok(await doNavegador() === 'light,light', 'e no claro, claras'); ok(await claro(p) && await texto(p) === 'Modo escuro', 'um clique e a tela fica clara, com o botão ao contrário');
   ok(['plinth', 'floor', 'walkway'].every(k => escura.partes[k].length >= 5 && escura.partes[k].every((c, i) => c !== clara.partes[k][i])) && new Set(clara.partes.floor).size === 6, `ilhas, pisos e passarelas mudam, cada piso com a cor da sua sala (${clara.partes.floor})`);
   ok(await p.evaluate(() => { const c = window.ESC.salas.edicao.tela.canvas, d = c.getContext('2d').getImageData(4, c.height - 4, 1, 1).data; return d[0] + d[1] + d[2] < 120; }), 'a TV continua escura'); await captar(p, 'geral-claro');
   await p.focus('#ver-tema'); await p.keyboard.press('Enter'); ok(!await claro(p) && igual(await cena(p), escura), 'pelo teclado também, e a cena volta exatamente como era'); await foco(p, '#ver-tema').then(() => ok(true, 'com o foco no mesmo botão'), () => ok(false, 'com o foco no mesmo botão'));

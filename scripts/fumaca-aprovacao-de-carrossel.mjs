@@ -101,7 +101,7 @@ try {
   await page.click(`${P} button:text-is("Recusar o carrossel")`); await etapaDe(id, 'cancelado'); await fecharASala(page); await page.click('#lista [data-chave="cancelados"]:has-text("Cancelados (1)")'); await page.click('#sec-edicao button:text-is("Voltar pro carrossel")'); await etapaDe(id, 'aprovacao-pacote');
   await page.click('#sec-edicao .foi [data-abrir="postagem"]'); await assentar(); ok((await textos()).join() === t0.join(), 'recusado, volta de Cancelados pra mesma tela'); ok(await page.locator('#aviso').isHidden(), 'abriu o carrossel, o aviso dele sai da frente');
   passo = 'aprovar pra postar na mão';
-  await page.click(`${P} button:text-is("Aprovar")`); await etapaDe(id, 'pronto-pra-postar'); await page.waitForSelector(`${P} button:text-is("Já postei")`); ok(!(await page.locator(`${P} [data-campo-slide]`).count()) && await visivel(`${P} .slide-atual img`), 'aprovado, os slides ficam só pra ver');
+  await page.click(`${P} button:text-is("Aprovar")`); await etapaDe(id, 'pronto-pra-postar'); await page.waitForSelector(`${P} button:text-is("Já postei")`); ok(/Baixe os slides, copie a legenda e poste\. Depois, avise aqui\./.test(await page.innerText(`${P} .barra-do-post`)), 'aprovado pra postar na mão, a barra diz o que fazer'); ok(!(await page.locator(`${P} [data-campo-slide]`).count()) && await visivel(`${P} .slide-atual img`), 'aprovado, os slides ficam só pra ver');
   await page.click(`${P} button:text-is("Voltar e mudar")`); await etapaDe(id, 'aprovacao-pacote'); await page.waitForSelector(campo('titulo')); ok(true, '"Voltar e mudar" reabre a aprovação'); await assentar();
 
   passo = 'duas páginas';

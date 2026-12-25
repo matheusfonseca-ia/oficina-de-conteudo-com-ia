@@ -24,7 +24,7 @@ import { conferirModal, fecharModal, ligarCaminhos } from './acoes.js';
 import { cuidarDasContas } from './publicar.js';
 import { atualizarCarrossel } from './carrossel.js';
 import { iniciarConferir } from './conferir.js';
-import { iniciarNovoCarrossel, perguntarCarrossel } from './novo-carrossel.js';
+import { iniciarNovoCarrossel, perguntarCarrossel, tempoDoCarrossel } from './novo-carrossel.js';
 import { iniciarPerfilDoTweet } from './perfil-do-tweet.js';
 import { abrirOnboarding } from './onboarding.js';
 import { abrirGuia } from './guia.js';
@@ -242,7 +242,8 @@ export function iniciarPainel(ESC) {
   });
   $('#ver-guia').addEventListener('click', () => abrirGuia(ESC).then(depoisDoGuia));
   $('#novo-carrossel').addEventListener('click', async () => {
-    if (!await perguntarCarrossel({ comTexto: true, sobre: 'O Roteiro escreve, a Edição monta e você aprova tudo no fim.', enviar: pedido => api.post('/api/carrosseis', pedido) })) return;
+    const pedido = await perguntarCarrossel({ comTexto: true, sobre: 'O Roteiro escreve, a Edição monta e você aprova tudo no fim.', enviar: pedido => api.post('/api/carrosseis', pedido) }); if (!pedido) return;
+    avisar(`${tempoDoCarrossel(pedido)} Eu aviso quando ficar pronto.`);
     await ESC.lerEstado(); // the column shows it
   });
   campoDeArquivo('video', { aceita: 'video/*', enviar: enviarArquivos }); // "Já gravei" and, in the Edição, "Mandar gravação"

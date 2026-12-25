@@ -1,6 +1,6 @@
 // The window that asks for a carousel: the look, the theme (or a pasted text), the goal and where the call to action leads. An idea that
 // becomes a carousel opens it without the theme, a finished video with its name in place of the theme and a field for the part of it, and the final screen (another goal) without the theme and without the look.
-import { CHAMADAS, OBJETIVOS, chamadaPadrao, lerObjetivoEChamada, lerPedidoDeCarrossel, lerVisual } from '../lib/carrossel.mjs';
+import { CHAMADAS, OBJETIVOS, chamadaPadrao, lerObjetivoEChamada, lerPedidoDeCarrossel, lerVisual, quantoLeva } from '../lib/carrossel.mjs';
 import { mudandoSlides } from '../lib/esperando.mjs';
 import { api } from './api.js';
 import { registrarCamada, aoAbrir, aoFechar } from './camadas.js';
@@ -38,6 +38,9 @@ export function iniciarNovoCarrossel() {
 const doTema = () => $(marcado('nc-de') === 'texto' ? '#nc-texto' : '#nc-tema');
 // Where the message sends the eyes: the first field that the message is about.
 const focar = comTexto => (comTexto && !doTema().value.trim() ? doTema() : $('#nc-da-palavra').hidden ? $('#nc-criar') : $('#nc-palavra')).focus();
+
+// For the notice of who has just asked for one.
+export const tempoDoCarrossel = pedido => quantoLeva(pedido, !!window.ESC.ultimoEstado?.estilosDeCarrossel?.aprovados);
 
 // → { de, texto, objetivo, chamada, visual } (with `doVideo`, a finished video: { de, videoId, assunto, ... }; without the two, only the rest; without `comVisual`, not the last), or null when the student gives up.
 // `chave`: which window this is, so that what was written in it is there when it opens again.

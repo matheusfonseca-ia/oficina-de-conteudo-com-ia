@@ -76,8 +76,8 @@ export function contarSalas(novas) {
 }
 function contar() {
   for (const b of document.querySelectorAll('#sala-topo [data-sala]')) { const n = contas[b.dataset.sala] || 0, el = b.querySelector('.conta'); el.textContent = n; el.hidden = !n; }
-  const texto = ESC.ultimoEstado?.salas.find(s => s.chave === atual)?.texto;
-  $('#sala-agora').hidden = !acabou || !texto; $('#sala-agora').textContent = acabou && texto ? `Nada mais espera você aqui. ${texto.replace(/[.…]+$/, '')}.` : '';
+  const sala = ESC.ultimoEstado?.salas.find(s => s.chave === atual), texto = sala?.texto;
+  $('#sala-agora').hidden = !acabou || !texto; $('#sala-agora').textContent = acabou && texto ? `Nada mais espera você aqui. ${sala.estado === 'ocioso' ? 'Quando algo precisar de você, aparece em Esperando você, na coluna da direita' : texto.replace(/[.…]+$/, '')}.` : '';
 }
 
 // `esperando()`: the items of lib/esperando.mjs, for who opens a room without saying what for. `vistas(sala)`: how many things were

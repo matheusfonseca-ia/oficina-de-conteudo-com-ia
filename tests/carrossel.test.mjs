@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { quantoLeva } from '../lib/carrossel.mjs';
 import { TIPOS, limparSlide, limitesDoEstilo, naoCabe, faltaTexto, mover, tirar, acrescentar, motivoDaRede, chamadaPadrao, lerPedidoDeCarrossel, carrosselEmTexto, numerosForaDe, textoDaChamada, tipoDe, VISUAIS, AJUSTES_PADRAO } from '../lib/carrossel.mjs';
 
 const slide = (id, tipo = 'frase', campos = { frase: 'Oi ' + id }) => limparSlide({ tipo, campos }, id);
@@ -118,3 +119,9 @@ test('no Tweet não há capa presa: o primeiro se move, sai, e o novo nasce Twee
   assert.throws(() => acrescentar(tres, 'tweet', 'b', 'n'), /tipo de slide/i);
 });
 test('o Tweet em texto sai sem os ** e com os parágrafos', () => assert.equal(carrosselEmTexto([tweet('a', 'A **IA** voltou.\n\nE agora?'), tweet('b')]), 'Slide 1 (Tweet)\nTexto: A IA voltou.\n\nE agora?\n\nSlide 2 (Tweet)\nTexto: Oi b'));
+
+test('quanto leva: o tempo de cada caminho, e quem ainda não tem estilo sabe que ele vem antes', () => {
+  for (const pedido of [{ visual: 'tweet', de: 'tema' }, { visual: 'tweet' }]) assert.equal(quantoLeva(pedido, false), 'Costuma levar de 5 a 12 minutos.', 'de um tema ou de uma ideia, com a pesquisa');
+  for (const pedido of [{ visual: 'tweet', de: 'texto' }, { visual: 'tweet', de: 'video' }, { visual: 'estilo', de: 'video' }, { visual: 'estilo', de: 'tema' }]) assert.equal(quantoLeva(pedido, true), 'Costuma levar de 2 a 5 minutos.');
+  assert.match(quantoLeva({ visual: 'estilo', de: 'tema' }, false), /^Antes dos slides vem o seu estilo.*sala Edição.*de 7 a 10 minutos/);
+});

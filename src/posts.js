@@ -92,7 +92,7 @@ function doPost(s, v, pfm) {
     + (pfm ? '' : '<button class="link" data-acao="conectar-pfm">Conectar o Post for Me pra publicar daqui</button>');
   // The bar at the bottom: the one thing to do now, always in view. While a change is being written, that is the thing to do.
   const mudandoAqui = s.modificando.has(`${v.id}/${vista}`) || s.modificando.has(`slides-${v.id}`), legenda = `<b>Legenda ${todas[Number(vista)]?.numero}</b>`, daBarra = (recado, botao) => `<span>${recado}</span>${botao}`;
-  const barra = v.etapa === 'pronto-pra-postar' && parado(v) ? daBarra(naHora(v) ? `<b class="hora">${CHAMADAS['hora-de-postar']}</b>` : 'Postou? Avise aqui.', '<button class="forte" data-acao="postado">Já postei</button>')
+  const barra = v.etapa === 'pronto-pra-postar' && parado(v) ? daBarra(naHora(v) ? `<b class="hora">${CHAMADAS['hora-de-postar']}</b>` : `Baixe ${carrossel ? 'os slides' : 'o vídeo'}, copie a legenda e poste. Depois, avise aqui.`, '<button class="forte" data-acao="postado">Já postei</button>')
     : !mexer || mudandoAqui || (carrossel && imagensFalharam(v)) ? '' : !cartoes.length ? daBarra('Falta uma legenda pra aprovar.', '<button class="forte" data-post="ir-pras-outras">Pedir outras legendas</button>')
     : daBarra(carrossel ? `Os slides e a ${legenda}` : `Vai com a ${legenda}`, pfm ? barraPublicar(v) : `<button class="forte" data-acao="aprovar"${carrossel ? ' data-trava' : ''}>Aprovar</button>`);
   // Pieces, each redrawn on its own: a new caption does not touch the video. data-opcao: which caption the approval is about.

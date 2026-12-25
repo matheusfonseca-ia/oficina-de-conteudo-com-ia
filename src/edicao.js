@@ -79,7 +79,7 @@ function doCarrossel(v, e) {
   const cancelar = cancelarEdicao('Cancelar este carrossel'), topo = sobre => voltar(v.tema || v.id, sobre);
   if (v.erro) return `<div data-id="${esc(v.id)}">${topo('Precisa de você')}<div class="ficha">${blocoDeErro(v)}</div>${cancelar}</div>`;
   if (v.etapa !== 'esperando-estilo' || v.trabalhando) return `<div data-id="${esc(v.id)}">${topo(v.andamento ? `${v.andamento.mensagem}…` : textoDaEspera(v))}${semFazerNada(v, 'Quando os slides ficarem prontos, o carrossel aparece na Postagem pra você ver e aprovar.')}${cancelar}</div>`;
-  const saindo = estiloSaindo(v, e), botao = forte => `<button${forte ? ' class="forte"' : ''} data-acao="estilo-de-carrossel">${e.estilosDeCarrossel?.total ? 'Ver o meu estilo' : 'Criar o meu estilo'}</button>`;
+  const saindo = estiloSaindo(v, e), botao = forte => `<button${forte ? ' class="forte"' : ''} data-acao="estilo-de-carrossel">${e.estilosDeCarrossel?.total ? 'Ver o meu estilo' : 'Criar meu estilo'}</button>`;
   return comBarra(v.id, `${topo(saindo ? 'A Edição está desenhando o seu estilo' : textoDaEspera(v))}<div class="ficha"><div class="etapa explica">O texto dos slides já está escrito. Quando você aprovar o seu estilo, ele é montado sozinho.</div>${saindo ? `<div class="acoes">${botao(false)}</div>` : ''}</div>
     <div class="ficha"><h3>Não quer esperar o estilo?</h3><div class="etapa explica">O Roteiro escreve de novo, como uma história contada em tweets, com a sua foto e o seu nome.</div>${pedirFoto()}<div class="acoes"><button data-acao="virar-tweet">Fazer no visual Tweet</button></div></div>${cancelar}`, saindo ? '' : daBarra('Falta só o estilo.', botao(true)));
 }

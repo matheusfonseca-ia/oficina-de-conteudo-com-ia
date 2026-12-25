@@ -63,7 +63,7 @@ try {
       const r = await page.evaluate(() => { const c = document.querySelector('#nc-texto'), b = document.querySelector('#nc-criar').getBoundingClientRect(); return { campo: c.getBoundingClientRect().height, rola: c.scrollHeight > c.clientHeight, naVista: document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)?.id === 'nc-criar' }; });
       ok(Math.abs(r.campo - h / 2) <= 1 && r.campo > antes && r.rola && r.naVista, `${w}x${h}: colar 60 mil letras faz o campo crescer até meia janela, e o botão continua à vista (${JSON.stringify(r)})`); if (h === 900) await captar('texto-longo');
     }
-    await page.click('#nc-criar'); await page.waitForSelector('#pedir-carrossel', { state: 'hidden' }); await page.waitForSelector('#lista .linha b:has-text("Um artigo inteiro")');
+    await page.click('#nc-criar'); await page.waitForSelector('#pedir-carrossel', { state: 'hidden' }); await ate(page.waitForSelector('#aviso:has-text("minutos.")', { timeout: 4000 }), 'criado, a tela diz quanto costuma levar e que avisa'); await page.waitForSelector('#lista .linha b:has-text("Um artigo inteiro")');
     const id = await page.evaluate(() => window.ESC.ultimoEstado.videos.find(v => v.tema.startsWith('Um artigo')).id), texto = await page.locator('#lista .linha b', { hasText: 'Um artigo inteiro' }).innerText();
     ok(app.carrosseis.ler(id).texto === LONGO || app.carrosseis.origem(id) === LONGO, 'e o texto é guardado inteiro'); ok(texto.length <= 91 && texto.endsWith('…'), `o cartão mostra só o começo: ${texto}`);
     await page.click('#novo-carrossel'); await page.click('[data-de="tema"]'); await page.fill('#nc-tema', `Tema comprido ${LONGO}`); await page.click('#nc-criar'); await page.waitForSelector('#pedir-carrossel', { state: 'hidden' });

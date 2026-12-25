@@ -213,8 +213,8 @@ const ACOES = {
   roteiro: async i => { await api.post(cada(i.id) + '/roteiro'); esperandoRoteiro.add(i.id); },
   aprovar: async i => { const v = await api.post(cada(i.id) + '/aprovar'); avisar(`A ${nomeDa(i)} virou vídeo. As outras continuam aqui.`, 'Ver o vídeo', () => irPraVideo(v.id)); },
   carrossel: async i => {
-    let v; if (!await perguntarCarrossel({ chave: i.id, titulo: 'Fazer carrossel', sobre: i.titulo, objetivo: i.objetivo || 'ensinar', vale: () => { const x = banco?.ideias.find(y => y.id === i.id); return !!x && x.status !== 'recusada' && !x.destinos.carrossel; }, enviar: async pedido => { v = await api.post(cada(i.id) + '/aprovar', { tipo: 'carrossel', ...pedido }); } })) return;
-    avisar(`A ${nomeDa(i)} virou carrossel. As outras continuam aqui.`, 'Ver o carrossel', () => irPraVideo(v.id));
+    let v; const pedido = await perguntarCarrossel({ chave: i.id, titulo: 'Fazer carrossel', sobre: i.titulo, objetivo: i.objetivo || 'ensinar', vale: () => { const x = banco?.ideias.find(y => y.id === i.id); return !!x && x.status !== 'recusada' && !x.destinos.carrossel; }, enviar: async pedido => { v = await api.post(cada(i.id) + '/aprovar', { tipo: 'carrossel', ...pedido }); } }); if (!pedido) return;
+    avisar(`A ${nomeDa(i)} virou carrossel. ${tempoDoCarrossel(pedido)} As outras continuam aqui.`, 'Ver o carrossel', () => irPraVideo(v.id));
   },
   modificar: i => { modificando.add(i.id); },
   'cancelar-mudanca': i => { modificando.delete(i.id); esquecer('modificar-' + i.id); },

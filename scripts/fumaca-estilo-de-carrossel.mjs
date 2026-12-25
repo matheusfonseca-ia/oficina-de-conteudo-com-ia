@@ -27,7 +27,7 @@ try {
   ok(true, 'o carrossel que espera leva pros estilos de carrossel');
   ok(await visivel(`${E} .pasta.espera:has-text("Organizar a semana")`), 'a Edição mostra o carrossel esperando');
   await page.click(`${E} .pasta:has-text("Organizar a semana")`); ok(await visivel(`${E} button:text-is("Cancelar este carrossel")`), 'dá pra abrir ele e cancelar por ali');
-  await page.click(`${E} button:text-is("Criar o meu estilo")`); await page.waitForSelector(`${E} .nome-pasta:text-is("Estilos de carrossel")`);
+  await page.click(`${E} button:text-is("Criar meu estilo")`); await page.waitForSelector(`${E} .nome-pasta:text-is("Estilos de carrossel")`);
 
   // ---- The brand saves itself
   passo = 'marca';
