@@ -102,6 +102,11 @@ if (modo === 'lento') { /* sem resposta */ } else if (cmd) {
     { titulo: 'Referência de teste 2', url: 'https://example.com/r2', plataforma: 'tiktok', criador: '@outro', porQueFuncionou: 'História pessoal curta.', gancho: '' },
   ] });
   emit({ type: 'result', subtype: 'success', result: texto });
+} else if (/Roteiros pra escrever: \d/.test(prompt)) {
+  // As many as the request asks for, by the first angles of its list.
+  const quantos = Number(/Roteiros pra escrever: (\d)/.exec(prompt)[1]), livres = [...prompt.split('## Ângulos')[1].matchAll(/^- ([a-z]+): /gm)].map(m => m[1]).slice(0, quantos);
+  const roteiros = livres.map((angulo, i) => ({ angulo, titulo: i ? `Roteiro de teste ${i + 1}` : 'Roteiro de teste', gancho: i ? `Gancho de teste ${i + 1}` : 'Gancho de teste', desenvolvimento: ['Bloco um', 'Bloco dois', 'Bloco três'], cta: 'Comenta EU', duracaoSegundos: 45 }));
+  emit({ type: 'result', subtype: 'success', result: JSON.stringify({ roteiros }) });
 } else if (/sala de ROTEIRO/.test(prompt)) {
   const texto = process.env.OFC_TEST_ROTEIRO ?? JSON.stringify({ titulo: 'Roteiro de teste', gancho: 'Gancho de teste', desenvolvimento: ['Bloco um', 'Bloco dois', 'Bloco três'], cta: 'Comenta EU', duracaoSegundos: 45 });
   emit({ type: 'result', subtype: 'success', result: texto });
