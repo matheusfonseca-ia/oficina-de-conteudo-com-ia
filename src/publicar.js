@@ -28,14 +28,15 @@ let aoCarregar = () => {};
 export const quandoCarregarContas = f => { aoCarregar = f; };
 const escolhaDe = id => { let e = escolhas.get(id); if (!e) { e = { marcadas: null, quando: null, plano: null, horario: '', editado: false, contra: null }; escolhas.set(id, e); } return e; };
 const marcadasDe = (id, info) => escolhaDe(id).marcadas || new Set((info?.redes || []).filter(r => (info.contas || []).some(c => c.id === r)));
-// A day chosen on the calendar, still to come, is to be scheduled: a click on the button may not put it out today.
-const quandoDe = v => escolhaDe(v.id).quando ?? (noFuturo(v.dataPlanejada) ? 'agendar' : 'agora');
+// With a day chosen on the calendar it is to be scheduled, also when that hour is already gone (then another one is asked for): "Publicar agora" is only for
+// who clicks on it, never what the button becomes while the page is open.
+const quandoDe = v => escolhaDe(v.id).quando ?? (v.dataPlanejada ? 'agendar' : 'agora');
 const esquecerHora = e => Object.assign(e, { horario: '', editado: false });
 const APROVADO = ['pronto-pra-postar', 'publicando', 'agendado'];
-// Every reading of the state: loads the accounts of who got to the approval and forgets the ones of who left it. The time typed for a post served
+// Every reading of the state: loads the accounts of who got to the approval and forgets the ones of who left it. The time typed for a post, and "agora", served
 // for that approval: back here, it starts again from the day planned.
 export function cuidarDasContas(estado) {
-  for (const v of estado.videos) if (escolhas.has(v.id) && (APROVADO.includes(v.etapa) || jaSaiu(v))) esquecerHora(escolhas.get(v.id));
+  for (const v of estado.videos) if (escolhas.has(v.id) && (APROVADO.includes(v.etapa) || jaSaiu(v))) { esquecerHora(escolhas.get(v.id)); escolhas.get(v.id).quando = null; }
   // "Agora" ticked before the day was chosen, or changed, does not count any more, even if that day comes back.
   for (const v of estado.videos) { const e = escolhas.get(v.id); if (e?.quando === 'agora' && e.plano !== (v.dataPlanejada ?? null)) e.quando = null; }
   const pfm = !!estado.conexoes?.postForMe;
@@ -92,7 +93,7 @@ export function pintarPublicar(el, v) {
     campo.hidden = quando !== 'agendar';
     // Another day chosen on the calendar after the time was typed: the typed one is gone, even with the cursor there.
     const velha = e.editado && e.contra !== (v.dataPlanejada ?? null); if (velha) esquecerHora(e);
-    if (velha || document.activeElement !== campo) campo.value = e.editado ? e.horario : paraCampo(noFuturo(v.dataPlanejada) ? v.dataPlanejada : v.postagem?.horario); // the day chosen on the calendar, while it is still to come
+    if (velha || document.activeElement !== campo) campo.value = e.editado ? e.horario : paraCampo(v.dataPlanejada ?? v.postagem?.horario); // the day chosen on the calendar, also when it is gone: the button asks for another
   }
   const btn = el.querySelector('button[data-acao="publicar"]'), falta = btn && oQueFalta(el, v);
   if (btn) btn.textContent = falta?.dataset.conta ? 'Escolher onde postar' : falta ? 'Escolher dia e hora' : quando === 'agendar' ? 'Agendar' : 'Publicar';

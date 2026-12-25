@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { criarCarrossel, criarFicha } from '../lib/ficha.mjs';
-import { diaPraProgramar, nomeDoPeriodo, porExtenso, telaDoCalendario } from '../src/calendario.js';
+import { atrasados, diaPraProgramar, nomeDoPeriodo, porExtenso, telaDoCalendario } from '../src/calendario.js';
 
 const em = (a, m, d, h = 12, min = 0) => new Date(a, m - 1, d, h, min).toISOString(), ms = (...a) => Date.parse(em(...a)), AGORA = ms(2026, 12, 23, 10); // a Wednesday
 let n = 0; const video = (tema, etapa, extra = {}) => ({ ...criarFicha({ id: `v${++n}`, porta: 'ideia', tema, agora: n }), etapa, ...extra });
@@ -69,6 +69,17 @@ test('sem data: embaixo, com o que é só um plano escrito sempre', () => {
   assert.match(baixo, /Sem data \(1\)/); assert.match(cartao(baixo, v), /data-move/); assert.match(cartao(baixo, v), /Marcar data/);
   const semNenhum = tela([video('Com', 'editando', { dataPlanejada: em(2026, 12, 24) })]); assert.doesNotMatch(semNenhum, /Sem data/); for (const h of [html, semNenhum]) assert.match(h, /só um plano: nada sai sem você aprovar/);
   assert.doesNotMatch(tela([video('Foi', 'cancelado')]), /Foi/);
+});
+
+test('o que passou do dia antes do que está na tela não some: uma linha diz quantos, com Ver', () => {
+  const velho = (n, etapa = 'editando') => video(`V${n}`, etapa, { dataPlanejada: em(2026, 12, n) }), linha = html => html.match(/(\d+ conteúdos? pass\w+ do dia)[^<]*<\/span><button[^>]*data-atrasados/)?.[1] ?? null;
+  assert.equal(linha(tela([velho(18), velho(19), velho(22)])), '2 conteúdos passaram do dia', 'o da semana na tela já aparece nela'); assert.equal(linha(tela([velho(18)])), '1 conteúdo passou do dia'); assert.equal(linha(tela([velho(22)])), null);
+  assert.equal(linha(tela([velho(22)], { onde: '2026-12-30' })), '1 conteúdo passou do dia', 'na semana seguinte'); assert.equal(linha(tela([velho(22)], { agora: ms(2026, 12, 27, 0, 1) })), '1 conteúdo passou do dia', 'virou domingo'); assert.equal(linha(tela([velho(2)], { visao: 'mes' })), null); assert.equal(linha(tela([video('N', 'editando', { dataPlanejada: em(2026, 11, 30) })], { visao: 'mes' })), '1 conteúdo passou do dia');
+  assert.equal(linha(tela([velho(18, 'cancelado'), agendado('A', em(2026, 12, 17))])), null, 'cancelado e agendado não são atraso'); assert.deepEqual(atrasados([velho(19), velho(18), velho(25)], AGORA).map(v => v.tema), ['V18', 'V19'], 'do mais antigo pro mais novo');
+});
+
+test('mês: a hora está escrita no cartão, e no nome do botão', () => {
+  const v = video('Cobrar', 'editando', { dataPlanejada: em(2026, 12, 24, 19, 30) }), html = cartao(tela([v], { visao: 'mes' }), v); assert.match(html, /<span class="hora-no-mes">19:30<\/span>/);
 });
 
 test('vazio: uma frase, um botão, e só ele é o forte', () => {

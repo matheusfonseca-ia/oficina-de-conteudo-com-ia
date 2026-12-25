@@ -128,13 +128,25 @@ test('comHora hoje: a hora que ainda vem fica; a que passou vira a próxima chei
 });
 
 // ---- the field of "Agendar" ----
-test('Agendar começa no dia marcado, se ele ainda vier; senão, na sugestão', async () => {
+test('Agendar começa no dia marcado, também quando ele já passou; sem dia, na sugestão', async () => {
   const { pintarPublicar } = await import('../src/publicar.js'), campo = { value: '' }, bloco = { querySelectorAll: () => [], querySelector: s => (s.includes('data-campo="quando"') ? campo : null) };
   globalThis.document = { activeElement: null }; const daqui = d => { const x = new Date(); return new Date(x.getFullYear(), x.getMonth(), x.getDate() + d, 23, 30); }, local = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}T23:30`;
   const mostra = (id, dataPlanejada, horario) => { pintarPublicar({ querySelector: s => (s === '.publicar' ? bloco : null) }, { id, dataPlanejada, postagem: { horario } }); return campo.value; };
   try {
-    assert.equal(mostra('a', daqui(3).toISOString(), daqui(1).toISOString()), local(daqui(3))); assert.equal(mostra('b', daqui(-3).toISOString(), daqui(1).toISOString()), local(daqui(1)));
+    assert.equal(mostra('a', daqui(3).toISOString(), daqui(1).toISOString()), local(daqui(3))); assert.equal(mostra('b', daqui(-3).toISOString(), daqui(1).toISOString()), local(daqui(-3)));
     assert.equal(mostra('c', null, daqui(1).toISOString()), local(daqui(1))); assert.equal(mostra('d', undefined, daqui(1).toISOString()), local(daqui(1)));
+  } finally { delete globalThis.document; }
+});
+
+test('publicar na hora é só com um clique em "Publicar agora": com dia marcado o começo é Agendar, e a hora que chega não muda isso', async () => {
+  const { cuidarDasContas, mudouPublicar, pintarPublicar } = await import('../src/publicar.js'), radio = quando => ({ dataset: { quando }, checked: false, closest: () => ({ classList: { toggle() {} } }) }), agora = radio('agora'), agendar = radio('agendar'), campo = { value: '', dataset: {} }, btn = { textContent: '', dataset: {} };
+  const bloco = { querySelectorAll: s => (s.includes('data-quando') ? [agora, agendar] : []), querySelector: s => (s.includes('data-campo="quando"') ? campo : s.includes('data-conta]:checked') ? {} : null) }, el = { querySelectorAll: () => [], querySelector: s => (s === '.publicar' ? bloco : s.includes('data-acao="publicar"') ? btn : null) };
+  const v = (id, dataPlanejada, etapa = 'aprovacao-pacote') => ({ id, etapa, dataPlanejada, postagem: { horario: em(2099, 1, 1) } }), diz = x => { pintarPublicar(el, x); return `${btn.textContent}|${agora.checked ? 'agora' : 'agendar'}`; }, ja = new Date(Date.now() - 1000).toISOString(), vem = new Date(Date.now() + 9e6).toISOString();
+  globalThis.document = { activeElement: null };
+  try {
+    assert.equal(diz(v('h1', vem)), 'Agendar|agendar'); assert.equal(diz(v('h1', ja)), 'Escolher dia e hora|agendar', 'a hora chegou com a tela aberta'); assert.equal(diz(v('h2', null)), 'Publicar|agora', 'sem dia, como sempre');
+    mudouPublicar(agora, el, v('h1', ja)); assert.equal(diz(v('h1', ja)), 'Publicar|agora', 'ela clicou'); cuidarDasContas({ conexoes: {}, videos: [v('h1', vem)] }); assert.equal(diz(v('h1', vem)), 'Agendar|agendar', 'outro dia marcado depois');
+    mudouPublicar(agora, el, v('h1', vem)); cuidarDasContas({ conexoes: {}, videos: [v('h1', vem, 'publicando')] }); assert.equal(diz(v('h1', vem)), 'Agendar|agendar', 'o "agora" de uma aprovação não vale pra seguinte');
   } finally { delete globalThis.document; }
 });
 

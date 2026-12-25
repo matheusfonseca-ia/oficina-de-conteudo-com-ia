@@ -1,5 +1,6 @@
 // Reads the state every 1.5 s, moves the scene and tells everyone: the column, the open room, Prontos, the preview.
 import { api } from './api.js';
+import { dataDe } from '../lib/calendario.mjs';
 import { ehCarrossel, salaDaEtapa, textoDaEspera } from '../lib/ficha.mjs';
 import { contarPorSala, fazendoNaEdicao, horaDePostar, naHora, salaDoVideo, salasComoEstao } from '../lib/esperando.mjs';
 import { campoDeArquivo, quemRecebe } from './arquivo.js';
@@ -182,9 +183,10 @@ async function enviarArquivos(arquivos, em = null) {
   let destino = null;
   if (lista.length === 1 && esperando.length) { destino = await escolherDestino(lista[0], esperando); if (destino === undefined) return; }
   for (const f of lista) {
+    const antes = new Set(window.ESC.ultimoEstado?.videos.map(v => v.id));
     try {
       await comAviso(f.name, () => destino ? api.uploadBruto(destino, f) : api.upload(f, em));
-      if (em && destino) { const erro = await mudarData(destino, em); if (erro) avisar(erro); } else if (em) { await window.ESC.lerEstado(); avisarMarcado('A gravação chegou, marcada pra', em); }
+      if (em && destino) { const erro = await mudarData(destino, em); if (erro) avisar(erro); } else if (em) { await window.ESC.lerEstado(); const v = window.ESC.ultimoEstado.videos.find(x => !antes.has(x.id) && x.porta === 'bruto'); if (v) avisarMarcado('A gravação chegou, marcada pra', dataDe(v)?.em); else avisar('A gravação chegou. Ela já vai aparecer no calendário.'); } // what the ficha has, and not what was asked
     } catch (err) { alert(err.message); }
   }
 }

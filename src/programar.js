@@ -4,7 +4,7 @@ import { comHora, dataDe, ESTADOS, estadoDe, podeMudarData, porDia } from '../li
 import { diaLocal } from '../lib/dia.mjs';
 import { ehCarrossel } from '../lib/ficha.mjs';
 import { api } from './api.js';
-import { avisarMarcado, mudarData, porExtenso } from './calendario.js';
+import { atrasados, avisarMarcado, mudarData, porExtenso } from './calendario.js';
 import { aoAbrir, aoFechar, registrarCamada } from './camadas.js';
 import { grupo, imagem, selo } from './cartoes.js';
 import { cliqueNoFundo, segueNoMesmoPonto, segurarSegundoClique, telaQueMuda } from './cliques.js';
@@ -12,7 +12,7 @@ import { aoMudarSala } from './janela.js';
 import { coresDaSala } from './layout.js';
 import { perguntarCarrossel } from './novo-carrossel.js';
 import { paraCampo } from './publicar.js';
-import { $, avisar, comeco, esc, esquecer, guardarRascunhos, pintar, rascunho } from './util.js';
+import { $, avisar, comeco, esc, esquecer, guardarRascunhos, horaTexto, pintar, rascunho } from './util.js';
 
 const PRG = '#programar', MUD = '#mudar-data', TEMA = 'programar-tema', aberta = id => $(id).classList.contains('aberta');
 const abrir = (id, quem) => { $(id).classList.add('aberta'); aoAbrir(id.slice(1), quem); }, fechar = id => { if (!aberta(id)) return; $(id).classList.remove('aberta'); aoFechar(id.slice(1)); };
@@ -24,10 +24,11 @@ export const diaDaGravacao = () => comHora(dia(), null, Date.now()); // when the
 const oQueFaltaNoDia = () => (!dia() ? 'Escolha o dia.' : dia() < diaLocal() ? 'Escolha um dia de hoje em diante.' : '');
 const linha = ({ atributo, img = '', tipo = '', nome, sobre }) => `<button type="button" class="pra-programar" ${atributo}>${img ? `<span class="mini">${img}</span>` : tipo && selo(tipo)}<span><b>${esc(comeco(nome))}</b><small>${esc(sobre)}</small></span></button>`;
 function pintarLista() {
-  const soltos = porDia(window.ESC.ultimoEstado.videos).semData.filter(v => !podeMudarData(v)), vista = todas ? ideias : ideias.slice(0, PRIMEIRAS), resto = ideias.length - vista.length;
-  const mudou = pintar($('#programar-lista'), grupo('Sem data', soltos.map(v => linha({ atributo: `data-solto="${esc(v.id)}"`, img: imagem(v), tipo: ehCarrossel(v) ? 'Carrossel' : 'Vídeo', nome: v.tema || v.id, sobre: ESTADOS[estadoDe(v)] })).join(''))
+  const { videos } = window.ESC.ultimoEstado, velhos = atrasados(videos, Date.now()), soltos = porDia(videos).semData.filter(v => !podeMudarData(v)), vista = todas ? ideias : ideias.slice(0, PRIMEIRAS), resto = ideias.length - vista.length;
+  const conteudo = (v, mais = '') => linha({ atributo: `data-solto="${esc(v.id)}"`, img: imagem(v), tipo: ehCarrossel(v) ? 'Carrossel' : 'Vídeo', nome: v.tema || v.id, sobre: ESTADOS[estadoDe(v)] + mais });
+  const mudou = pintar($('#programar-lista'), grupo('Passaram do dia', velhos.map(v => conteudo(v, ` · era pra ${horaTexto(dataDe(v).em)}`)).join('')) + grupo('Sem data', soltos.map(v => conteudo(v)).join(''))
     + grupo('Ideias da Pesquisa', vista.map(i => linha({ atributo: `data-da-ideia="${esc(i.id)}"`, nome: i.titulo, sobre: 'Vira vídeo, e o Roteiro já começa a escrever' })).join('') + (resto ? `<button type="button" class="link" data-todas>Ver as outras ${resto}</button>` : ''))
-    + (soltos.length || ideias.length ? '' : '<p class="etapa">Nada esperando uma data. Comece um novo aqui embaixo.</p>'));
+    + (velhos.length || soltos.length || ideias.length ? '' : '<p class="etapa">Nada esperando uma data. Comece um novo aqui embaixo.</p>'));
   const falta = oQueFaltaNoDia(); $('#programar-nome-do-dia').textContent = falta ? '' : porExtenso(dia());
   for (const b of document.querySelectorAll(`${PRG} :is([data-solto], [data-da-ideia], [data-novo], [data-arquivo])`)) b.disabled = !!falta || ocupado;
   return mudou;
@@ -46,7 +47,7 @@ async function fazer(fn) {
   try { const erro = await fn(comHora(dia(), null, Date.now())); if (erro) dizer(erro); else if (erro !== false) fecharProgramar(); } catch (e) { dizer(e.message); } finally { ocupado = false; pintarLista(); }
 }
 // Something that was just made for that day: on the calendar at once.
-async function nasceu(v, texto) { await window.ESC.lerEstado(); avisarMarcado(texto, dataDe(v).em); }
+async function nasceu(v, texto) { await window.ESC.lerEstado(); avisarMarcado(texto, dataDe(v)?.em); }
 const JEITOS = {
   ideia: () => { escrever(true); $('#programar-tema').focus(); },
   voltar: () => { escrever(false); $(`${PRG} [data-novo="ideia"]`).focus(); },
@@ -66,11 +67,12 @@ export function abrirMudarData(v) {
   // One whose day is gone, or that has none, begins on tomorrow, at the hour it has.
   $('#mudar-data-quando').value = paraCampo(quando && new Date(quando.em) > new Date() ? quando.em : comHora(amanha(), v, Date.now()));
   $('#mudar-data-explica').textContent = agendado ? 'Este post já está agendado: a data muda no Post for Me também. Pra tirar a data, abra o post e cancele o agendamento.' : 'O dia é só um plano: nada sai sem você aprovar.';
-  $('#mudar-data-tirar').hidden = quando?.de !== 'plano'; abrir(MUD); $('#mudar-data-quando').focus();
+  $('#mudar-data-tirar').hidden = quando?.de !== 'plano'; esperando(false); abrir(MUD); $('#mudar-data-quando').focus();
 }
+function esperando(sim) { for (const b of document.querySelectorAll(`${MUD} button:not([data-cancelar])`)) b.disabled = sim; $(`${MUD} .forte`).textContent = sim ? 'Mudando…' : 'Salvar'; }
 async function salvarData(em) {
-  const id = deQuem, botoes = [...document.querySelectorAll(`${MUD} button:not([data-cancelar])`)], salvar = $(`${MUD} .forte`); for (const b of botoes) b.disabled = true; salvar.textContent = 'Mudando…'; $('#mudar-data-erro').textContent = '';
-  const erro = await mudarData(id, em), aqui = aberta(MUD) && deQuem === id; for (const b of botoes) b.disabled = false; salvar.textContent = 'Salvar';
+  const id = deQuem; esperando(true); $('#mudar-data-erro').textContent = '';
+  const erro = await mudarData(id, em), aqui = aberta(MUD) && deQuem === id; if (aqui) esperando(false); // by now the window may be of another one
   if (!erro) { if (aqui) fechar(MUD); } else if (aqui) { $('#mudar-data-erro').textContent = erro; $('#mudar-data-quando').focus(); } else avisar(erro); // it was closed while the service answered
 }
 
