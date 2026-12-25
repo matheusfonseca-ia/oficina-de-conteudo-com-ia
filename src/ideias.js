@@ -8,7 +8,7 @@ import { porQueFechou, viraQue } from '../lib/ideia.mjs';
 import { nomeDoAngulo, QUANTOS_ANGULOS, roteirosDe } from '../lib/angulos.mjs';
 import { agir } from './acoes.js';
 import { ajuste, blocoDeErro, campo, comecarPor, criarSecao, decisao, duas, folha, grupo, inteiro, leitura, nadaAberto, NO_TITULO, pastaDoVideo, pastas, pularPostagem, selo, trabalho, trilha, voltar } from './cartoes.js';
-import { $, comeco, esc, urlSegura, rascunho, esquecer, avisar, dois, plural } from './util.js';
+import { $, comeco, compacto, esc, urlSegura, rascunho, esquecer, avisar, dois, plural } from './util.js';
 import { abrirLeitura, abrirLeituras, abrirChefe } from './formularios.js';
 import { abrirSala, aoAbrirItem, aoMudarSala, salaAberta } from './janela.js';
 import { perguntarCarrossel, tempoDoCarrossel } from './novo-carrossel.js';
@@ -32,7 +32,6 @@ const chaveDa = i => i.pastaId ?? ESTILO;
 const daPasta = chave => banco.ideias.filter(i => chaveDa(i) === chave).sort((a, b) => b.criadaEm - a.criadaEm || a.numero - b.numero);
 const vivas = chave => daPasta(chave).filter(i => i.status !== 'recusada');
 const nomeDa = i => (i.pastaId === null ? 'Roteiro ' : 'Ideia ') + dois(i.numero);
-const compacto = new Intl.NumberFormat('pt-BR', { notation: 'compact', maximumFractionDigits: 1 });
 const trabalhando = chave => banco.trabalhando.includes(chave);
 
 // "170 mil views, 8,5x a média": only what was really measured, and only ideas from before 0.10.0 have it. The new ones say the signal the search saw.

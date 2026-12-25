@@ -95,6 +95,14 @@ async function tela(p, nome, ...raizes) {
 }
 const sala = async (p, s, item, nome = `${s}: ${item || 'lista'}`) => { await abrirNaSala(p, s, item); await p.waitForTimeout(80); await tela(p, nome, '#sala', '#aviso'); };
 const clicar = async (p, s, chegou) => { await p.click(s); await p.waitForSelector(chegou, { state: 'visible' }); await p.waitForTimeout(60); };
+// The strategy of the month, each of its screens as the server would send it: the clock of this test never invites (DIA_SEM_CONVITE in scripts/comum.mjs).
+const PLANO = { foco: 'Vender pelo WhatsApp, pra quem trabalha sozinho', mais: ['Conversas de venda contadas do começo ao fim'], menos: ['Dicas de ferramenta'], assuntos: ['O cliente que some depois do preço', 'Como responder quando dizem que está caro', 'O áudio longo que ninguém ouve'] };
+const DO_MES = { convite: null, atual: { mes: '2026-12', plano: PLANO, texto: '' }, pedido: null, antigas: ['2026-11', '2026-10'], resumoDoMes: { mes: '2026-12', postados: 9, prontos: 9, medidos: 7, marco: '7d', melhor: { nome: 'Cobrar sem medo', views: 12000, vezes: 3 }, pior: { nome: 'Três aplicativos', views: 900, vezes: null }, temNumeros: true } };
+const PEDIDO = { id: 'p', texto: 'mais vendas', ajuste: null, estado: 'pronto', plano: PLANO, erro: null }, ESTRATEGIA = { convite: { convite: '2027-01' }, pensando: { pedido: { ...PEDIDO, estado: 'fila', plano: null } }, erro: { pedido: { ...PEDIDO, estado: 'erro', erro: 'O Claude não respondeu.', ajuste: 'mais curto' } }, plano: { pedido: PEDIDO }, agora: {} };
+async function noMes(p, qual) {
+  const d = { ...DO_MES, ...ESTRATEGIA[qual], rev: qual, mes: '2027-01' }; await p.unroute('**/api/estrategia'); await p.route('**/api/estrategia', x => x.fulfill({ json: d }));
+  p.mexer = j => { j.estrategia = { rev: qual, mes: d.mes, convite: d.convite, pronta: d.pedido?.estado === 'pronto', erro: d.pedido?.estado === 'erro', pensando: d.pedido?.estado === 'fila' }; }; await lerDeNovo(p);
+}
 const PLACAS = '.badge, .pill, #convite', PAGINA = ['#hud', '#painel', '#ajuda', '#zoomCtl', '#overviewBtn'];
 
 const LEITURAS = {
@@ -157,6 +165,14 @@ const LEITURAS = {
     await clicar(p, `${P} [data-acao="aprovar"]`, '#conferir.aberta'); await tela(p, 'antes de aprovar', '#conferir'); await p.keyboard.press('Escape'); await p.waitForTimeout(650);
     for (const a of ['outra-historia', 'trocar-visual']) { await clicar(p, `${P} [data-dobra="refazer"] [data-slide-acao="${a}"]`, '#conferir.aberta'); await tela(p, `confirmar: ${a}`, '#conferir'); await p.keyboard.press('Escape'); await p.waitForTimeout(650); }
     p.mexer = j => { Object.assign(j.videos.find(v => v.id === tweet), { etapa: 'roteiro', trabalhando: true, outraHistoria: { dica: '' }, andamento: { progresso: null, mensagem: 'Apurando a história' } }); }; await lerDeNovo(p); await p.waitForSelector(`${P} .andando`); await tela(p, 'tweet: contando outra história', '#sala'); p.mexer = () => {};
+  },
+  async estrategia(p) {
+    const E = '#estrategia'; await noMes(p, 'convite'); await tela(p, 'o chefe esperando', ...PAGINA); await clicar(p, '#lista [data-abrir="chefe"]', '#cerebro.aberta');
+    for (const [qual, tem, campo] of [['convite', '.escolhas-do-mes', 'mudar'], ['pensando', '.chefe-pensando'], ['erro', '.erro'], ['plano', '[data-chefe="aprovar"]', 'abrir-ajuste'], ['agora', '.meses']]) {
+      await noMes(p, qual); await p.waitForSelector(`${E} ${tem}`); await tela(p, `estratégia: ${qual}`, '#cerebro'); if (!campo) continue;
+      await p.waitForTimeout(650); await clicar(p, `${E} [data-chefe="${campo}"]`, `${E} textarea`); await p.click(`${E} .pe .forte`); await p.waitForSelector(`${E} [role="alert"]`); await tela(p, `estratégia: ${qual}, escrevendo`, '#cerebro'); await p.waitForTimeout(650); await p.click(`${E} [data-chefe="cancelar"]`);
+    }
+    await p.route('**/api/pesquisas', x => x.fulfill({ json: {} })); await p.waitForTimeout(650); await clicar(p, `${E} [data-chefe="pesquisar"]`, `${E} [aria-disabled="true"]`); await tela(p, 'estratégia: pedido feito', '#cerebro'); await p.evaluate(() => localStorage.removeItem('ofc-assuntos-pedidos'));
   },
   async janelas(p) {
     await clicar(p, '.do-chefe', '#cerebro.aberta'); const blocos = await p.locator('#cerebro-blocos button').count(); for (let i = 0; i < blocos; i++) { await p.click(`#cerebro-blocos [data-bloco="${i}"]`); await tela(p, `chefe: perfil ${i + 1}`, '#cerebro'); }
@@ -311,6 +327,8 @@ const TECLADO = {
     await p.focus('[data-acao-lista="historico"]'); await p.keyboard.press('Enter'); await p.focus(`#hist-lista [data-ver="${V.numeros}"]`); await p.keyboard.press('Enter'); await p.focus('#hist-dados [data-acao="editar-de-novo"]'); await p.keyboard.press('Enter'); await p.focus('#versao-refazer'); await p.keyboard.press('Enter');
     await p.waitForSelector('#sala.aberta'); await p.waitForTimeout(400); await ate(foco(p, '#sala *'), 'Editar de novo: a sala abre com o foco dentro'); await fecharASala(p); await quieta(p);
     await abrirNaSala(p, 'edicao', V.assistir); await porTeclado(p, 'prévia', '#sec-edicao [data-acao="previa"]', '#previa'); await abrirNaSala(p, 'edicao', V.escolher); await porTeclado(p, 'estilo', '#sec-edicao .lado-detalhe .estilo', '#ver-estilo'); await fecharASala(p); await quieta(p);
+    for (const qual of ['convite', 'pensando', 'erro', 'plano']) { await noMes(p, qual); await porTeclado(p, `estratégia: ${qual}`, '#lista [data-abrir="chefe"]', '#cerebro'); }
+    await noMes(p, 'agora'); await porTeclado(p, 'estratégia de agora', '.do-chefe', '#cerebro', { async dentro() { await p.focus('#cerebro [data-aba="estrategia"]'); await p.keyboard.press('Enter'); await p.waitForSelector('#estrategia', { state: 'visible' }); await p.waitForTimeout(80); await volta(p, 'estratégia: agora', '#cerebro'); } }); p.mexer = () => {}; await p.unroute('**/api/estrategia'); await lerDeNovo(p); await p.evaluate(() => window.ESC.visaoGeral()); await quieta(p);
     await porTeclado(p, 'chefe', '.do-chefe', '#cerebro', { async dentro() { for (const [aba, nome] of [['conexoes', 'chefe: conexões'], ['pastas', 'chefe: pastas']]) { await p.focus(`#cerebro [data-aba="${aba}"]`); await p.keyboard.press('Enter'); await p.waitForSelector(`#cerebro [data-painel="${aba}"]`, { state: 'visible' }); await p.waitForTimeout(80); await volta(p, nome, '#cerebro'); } } });
     for (const [nome, abre, raiz, fechar] of [['Dúvidas', '#ver-duvidas', '#duvidas'], ['tenho uma ideia', '#tenho-ideia', '#ideia'], ['novo carrossel', '#novo-carrossel', '#pedir-carrossel'], ['guia', '#ver-guia', '#guia', '#guia-fechar']]) await porTeclado(p, nome, abre, raiz, { fechar });
     await semFoto(p); await tema(p, modo); await porTeclado(p, 'novo carrossel: Tweet', '#novo-carrossel', NC, { gira: false, async dentro() { await p.focus(`${NC} [name="nc-visual"]:checked`); await p.keyboard.press('ArrowLeft'); if (!await p.isChecked(`${NC} [data-visual="tweet"]`)) await p.keyboard.press('ArrowLeft'); await p.waitForSelector(`${NC} [data-sem-foto]`); await volta(p, 'novo carrossel: Tweet sem foto', NC); await mandarRetrato(p); await volta(p, 'novo carrossel: recorte da foto', NC); } });

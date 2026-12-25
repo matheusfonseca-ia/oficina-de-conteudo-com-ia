@@ -72,13 +72,16 @@ export async function clicarNoEstilo(p, botao, apareceu = null) {
   for (let i = 0; i < 12; i++) { await p.click(botao, { timeout: 5000 }).catch(() => {}); if (await feito()) return; }
   throw new Error(`o clique não valeu: ${botao}`);
 }
+// A day in the last week of a month: the boss never invites to align the strategy then, so a smoke test shows the same column on any day of the year.
+export const DIA_SEM_CONVITE = () => new Date(2026, 11, 28, 12);
 // `jaEntrou`: someone who already went through the first visit. `baixarImagem`: where the images of the carousels come from; without one, every site refuses.
-export async function abrir({ dados, jaEntrou = true, baixarImagem = async () => { throw new RecusaDeImagem('recusado'); }, viewport = { width: 1440, height: 900 } }) {
+// `agora`: the date the strategy of the month goes by.
+export async function abrir({ dados, jaEntrou = true, agora = DIA_SEM_CONVITE, baixarImagem = async () => { throw new RecusaDeImagem('recusado'); }, viewport = { width: 1440, height: 900 } }) {
   for (const f of ['reels-com-broll', 'reels-de-negocio']) for (const a of ['SKILL.md', 'formato.md']) { fs.mkdirSync(path.join(dados, 'skills', f), { recursive: true }); fs.writeFileSync(path.join(dados, 'skills', f, a), `# ${f}`); }
   const instrucao = path.join(dados, 'skills', MOTOR, 'referencias'); fs.mkdirSync(instrucao, { recursive: true }); fs.copyFileSync(path.resolve('motor', MOTOR, 'referencias/estilo-de-carrossel.md'), path.join(instrucao, 'estilo-de-carrossel.md'));
   const config = loadConfig({ OFC_DATA: dados, OFC_SKILLS: path.join(dados, 'skills'), OFC_MAQUINA: path.join(dados, 'maquina'), OFC_CLAUDE_COMMAND: process.execPath, OFC_CLAUDE_PREFIX_ARGS: falso('claude-falso.mjs'), OFC_YTDLP_COMMAND: process.execPath, OFC_YTDLP_PREFIX_ARGS: falso('ytdlp-falso.mjs') });
   if (jaEntrou) { salvarPerfil(path.join(dados, 'cerebro'), PERFIL); new BancoDeIdeias(dados).salvarPastas([{ nome: 'Vendas', sobre: '' }]); marcarGuiaVisto(dados); }
-  const app = criarServidor({ config, checagem: () => ({ ok: true, mensagem: null, itens: [] }), painelScript: path.resolve('tests/fixtures/painel-falso.mjs'), intervaloCaixa: 0,
+  const app = criarServidor({ config, checagem: () => ({ ok: true, mensagem: null, itens: [] }), painelScript: path.resolve('tests/fixtures/painel-falso.mjs'), intervaloCaixa: 0, agora,
     runners: { previa: async ({ pastaVideo }) => { fs.copyFileSync(process.env.OFC_TEST_MP4, path.join(pastaVideo, 'edit', 'previa.mp4')); }, baixarImagem, baixarPagina: paginaDoJornal } });
   await new Promise(r => app.server.listen(0, '127.0.0.1', r));
   app.iniciar();

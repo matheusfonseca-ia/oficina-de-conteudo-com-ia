@@ -90,6 +90,13 @@ async function escritorio(p) {
   // The button of a badge does its own thing and does not open the room.
   await p.route('**/api/estado', async x => { const j = await (await x.fetch()).json(); j.checagem.ok = false; await x.fulfill({ json: j }); });
   const conferir = p.waitForRequest('**/api/checagem'); await p.click('.badge[data-sala="edicao"] [data-acao="checar"]'); await ate(conferir, 'checar: placa da Edição'); ok(await aberta(p) === null, 'e não abre a sala'); await p.unrouteAll({ behavior: 'wait' });
+  // The boss is not a room: his line in the column, whatever it says, opens the Estratégia tab, and so does he while he waits.
+  for (const [estado, chave, falta] of [['convite', 'estrategia', 'Alinhar'], ['pronta', 'estrategia-pronta', 'Aprovar plano'], ['erro', 'erro-estrategia', 'Resolver'], ['pensando', 'estrategia-pensando', 'O chefe está montando o plano']]) {
+    await p.route('**/api/estado', async x => { const j = await (await x.fetch()).json(); j.estrategia[estado] = estado === 'convite' ? '2027-01' : true; await x.fulfill({ json: j }); }); const linha = `#lista [data-abrir="chefe"][data-chave="${chave}"]`; await p.waitForSelector(linha);
+    ok((await p.innerText(linha)).includes(falta), `chefe na coluna: ${falta}`); await p.click(linha); await ate(p.waitForSelector('#cerebro.aberta #estrategia:not([hidden])'), `${chave}: a linha abre a aba Estratégia`); ok(await aberta(p) === null, 'e nenhuma sala'); await p.keyboard.press('Escape');
+    if (estado === 'convite') { await p.click('.do-chefe'); await ate(p.waitForSelector('#cerebro.aberta #estrategia:not([hidden])'), 'esperando, o chefe abre na Estratégia'); await p.keyboard.press('Escape'); await p.evaluate(() => window.ESC.visaoGeral()); }
+    await p.unrouteAll({ behavior: 'wait' });
+  }
   // Typed text, the layers and the ways in and out of the window.
   await abrirNaSala(p, 'roteiro', V.ajuste); await p.click(acao('roteiro', 'ler')); await p.waitForSelector('#leitura.aberta'); ok((await p.innerText('#leitura-texto')).includes('Você ainda erra nisso?'), 'ler: roteiro');
   await p.keyboard.press('2'); await p.keyboard.press('3'); ok(await aberta(p) === 'roteiro', 'com outra janela por cima, as teclas 1 a 5 não trocam de sala');

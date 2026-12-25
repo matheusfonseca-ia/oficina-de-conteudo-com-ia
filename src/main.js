@@ -274,7 +274,7 @@ const chefe = (() => {
   scene.add(robo);
   // He has no card: his name is the button that opens his window.
   const pill = document.createElement('button');
-  pill.type = 'button'; pill.className = 'pill do-chefe'; pill.dataset.sala = 'cerebro';
+  pill.type = 'button'; pill.className = 'pill do-chefe da-sala'; pill.dataset.sala = 'cerebro'; pill.style.cssText = coresDaSala('cerebro');
   pill.innerHTML = '<span class="star">★</span>Falar com o chefe ›';
   pill.title = 'O que a Oficina sabe sobre você';
   pill.addEventListener('click', () => clicarSala('cerebro'));
