@@ -32,6 +32,15 @@ test('o mês novo convida; manter confirma sem chamar ninguém', t => {
   const antes = e.resumo().rev; relogio.agora = new Date('2027-02-01T00:00:00-03:00'); assert.equal(e.resumo().convite, '2027-02'); assert.notEqual(e.resumo().rev, antes);
 });
 
+test('manter com um plano esperando, ou sendo escrito, larga o pedido: ela escolheu ficar com a de agora', async t => {
+  let preso = false; const { e, cerebro, chamadas } = montar(t, ({ signal }) => (preso ? pendente(signal) : PLANO)); e.pedir('vendas'); await e.esperarOcioso(); e.manter(); assert.equal(e.estado().pedido, null); assert.deepEqual([e.resumo().pronta, e.resumo().convite], [false, null]); assert.equal(textoDaEstrategia(cerebro), '');
+  preso = true; e.pedir('outra'); await ate(() => chamadas.length === 2); e.manter(); await e.esperarOcioso(); assert.deepEqual([e.estado().pedido, e.resumo().pensando, e.resumo().erro, chamadas.length], [null, false, false, 2]);
+});
+
+test('o chefe trabalha numa pasta só dele, longe do nome e do e-mail', async t => {
+  const { e, chamadas, cerebro, dados } = montar(t); e.pedir('vendas'); await e.esperarOcioso(); const { pastaTrabalho } = chamadas[0]; assert.ok(fs.statSync(pastaTrabalho).isDirectory()); assert.ok(path.relative(cerebro, pastaTrabalho).startsWith('..')); assert.equal(path.dirname(pastaTrabalho), dados); assert.deepEqual(fs.readdirSync(pastaTrabalho), []);
+});
+
 test('Agora não: dois cliques contam um, e a segunda vez é a última do mês', t => {
   const { e, relogio, cerebro } = montar(t), andar = dias => { relogio.agora = new Date(relogio.agora.getTime() + dias * 86_400_000); };
   e.adiar(); e.adiar(); assert.equal(lerEstrategia(cerebro).adiou.vezes, 1); assert.equal(e.resumo().convite, null); andar(3); assert.equal(e.resumo().convite, '2027-01');
@@ -107,14 +116,14 @@ test('arquivo que não abre agora não derruba a página', t => {
 });
 
 // ---- the request ----
-const RESUMO = { mes: '2026-12', postados: 9, prontos: 2, medidos: 4, melhor: { nome: 'Cobrar sem medo', views: 12_000, vezes: 3 }, pior: { nome: 'Cinco ferramentas', views: 300, vezes: null }, temNumeros: true };
-const VAZIO = { mes: '2026-12', postados: 0, prontos: 0, medidos: 0, melhor: null, pior: null, temNumeros: false };
+const RESUMO = { mes: '2026-12', postados: 9, prontos: 2, medidos: 4, marco: '7d', melhor: { nome: 'Cobrar sem medo', views: 12_000, vezes: 3 }, pior: { nome: 'Cinco ferramentas', views: 300, vezes: null }, temNumeros: true };
+const VAZIO = { mes: '2026-12', postados: 0, prontos: 0, medidos: 0, marco: null, melhor: null, pior: null, temNumeros: false };
 function chefe(...respostas) { const vistos = []; return { vistos, run: async ({ entrada, args }) => { vistos.push({ entrada, args }); const r = respostas[Math.min(vistos.length, respostas.length) - 1]; return { text: typeof r === 'string' ? r : JSON.stringify(r) }; } }; }
 const escrever = (c, extra = {}) => escreverPlano({ perfil: 'Falo de vendas', estrategia: '', resumo: VAZIO, oQueFuncionou: null, texto: 'Quero vender mais', ajuste: null, anterior: null, mes: '2027-01', pastaTrabalho: '.', config, run: c.run, ...extra });
 
 test('o pedido leva o mês em palavras, com número só do que foi medido, e nenhuma ferramenta', async () => {
   const c = chefe(PLANO); assert.deepEqual(await escrever(c, { resumo: RESUMO, estrategia: "Foco: antigo", oQueFuncionou: "- Bastidor" }), PLANO); const { entrada, args } = c.vistos[0]; assert.equal(args[args.indexOf('--tools') + 1], '');
-  for (const x of ['postou 9 vezes', '“Cobrar sem medo”', '12.000 visualizações', '3x a mediana', '“Cinco ferramentas”', 'Foco: antigo', '- Bastidor', 'Falo de vendas', 'dezembro', 'janeiro']) assert.ok(entrada.includes(x), x);
+  for (const x of ['postou 9 vezes', '“Cobrar sem medo”', '12.000 visualizações', '7 dias depois', '3x a mediana', '“Cinco ferramentas”', 'Foco: antigo', '- Bastidor', 'Falo de vendas', 'dezembro', 'janeiro']) assert.ok(entrada.includes(x), x);
   const nada = chefe(PLANO); await escrever(nada); assert.match(nada.vistos[0].entrada, /Nenhum número foi lido/); assert.doesNotMatch(nada.vistos[0].entrada, /Foi melhor|Foi pior|mediana|null|undefined|NaN/); assert.doesNotMatch(entrada, /—/);
   const um = chefe(PLANO); await escrever(um, { resumo: { ...VAZIO, postados: 1 } }); assert.match(um.vistos[0].entrada, /postou 1 vez\./);
 });
@@ -136,6 +145,13 @@ test('o plano: foco, até três de cada e três assuntos; torto é pedido de nov
 test('número que ninguém deu não entra no plano', async () => {
   const inventou = { ...PLANO, mais: ['Vídeos que rendem 40% a mais', 'Conversas de venda'] }, c = chefe(inventou, inventou); assert.deepEqual((await escrever(c)).mais, ['Conversas de venda']); assert.match(c.vistos[1].entrada, /40/);
   assert.deepEqual((await escrever(chefe(inventou), { texto: 'os que rendem 40%' })).mais, inventou.mais); await assert.rejects(escrever(chefe({ ...PLANO, foco: 'Dobrar pra 10 mil' })), /10/);
+});
+
+test('número conhecido dito de um jeito natural, e contagem pequena, não são inventados', () => {
+  const passa = (foco, ...fontes) => { try { return lerPlano(JSON.stringify({ ...PLANO, foco }), fontes).foco === foco; } catch (e) { assert.match(e.message, /ninguém deu/); return false; } };
+  for (const [t, fonte] of [['12 mil', 'teve 12.000 no mês'], ['12 mil views', '12.000 visualizações'], ['12 mil', '12.345'], ['1,2 mil', '1.200'], ['1,5 milhão', '1.500.000'], ['12.000', '12 mil'], ['3x o costume', '3x a mediana'], ['3 vezes mais', '3x a mediana'], ['40 por cento', 'rendem 40%'], ['R$ 497', 'Ticket médio: 497']]) assert.ok(passa(t, fonte), `${t} de ${fonte}`);
+  for (const t of ['Contar em 3 partes', 'As 10 perguntas de sempre', '3 vezes por semana', '2 dicas de vendas']) assert.ok(passa(t), t);
+  for (const [t, fonte = ''] of [['13 mil', '12.000'], ['11 partes'], ['5%', '5 partes'], ['3x mais', '3 partes'], ['3 vezes mais'], ['2 vendas', '2 posts'], ['5 mil', '5 posts'], ['8 views'], ['7 curtidas'], ['9 mil seguidores', '9 posts'], ['R$ 5'], ['1,5 por dia']]) assert.ok(!passa(t, fonte), `${t} de ${fonte}`);
 });
 
 // ---- the routes ----

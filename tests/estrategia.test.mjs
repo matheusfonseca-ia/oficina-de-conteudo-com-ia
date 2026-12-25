@@ -42,9 +42,11 @@ test('mês já alinhado não volta, e o seguinte volta', () => {
   assert.equal(em('2027-01-10T12:00:00-03:00', { alinhados: ['2027-01'] }), null); assert.equal(em('2027-02-01T08:00:00-03:00', { alinhados: ['2027-01'] }), '2027-02');
 });
 
-test('quem terminou o onboarding há menos de 20 dias espera; sem saber quando começou, não há convite', () => {
-  const agora = '2027-01-15T12:00:00-03:00', ha = dias => ({ comecouEm: Date.parse(agora) - dias * DIA });
-  assert.equal(em(agora, ha(19.9)), null); assert.equal(em(agora, ha(20)), '2027-01'); assert.equal(em(agora, { comecouEm: null }), null); assert.equal(em(agora, { comecouEm: undefined }), null);
+test('quem é novo só alinha o mês que começou com 20 dias de casa; sem saber quando começou, não há convite', () => {
+  const primeiro = iso => { const comecouEm = Date.parse(iso); for (let d = new Date(comecouEm); ; d = new Date(d.getTime() + DIA)) { const m = mesParaAlinhar({ agora: d, comecouEm }); if (m) return m; } };
+  assert.equal(primeiro('2026-12-05T15:00:00-03:00'), '2027-01'); assert.equal(primeiro('2026-12-20T15:00:00-03:00'), '2027-02'); assert.equal(primeiro('2027-01-01T09:00:00-03:00'), '2027-02');
+  assert.equal(primeiro('2026-12-12T23:00:00-03:00'), '2027-01', 'dias de calendário, e não horas'); assert.equal(primeiro('2026-12-13T00:10:00-03:00'), '2027-02');
+  const agora = '2027-01-15T12:00:00-03:00'; assert.equal(em(agora, { comecouEm: null }), null); assert.equal(em(agora, { comecouEm: undefined }), null);
 });
 
 test('nos últimos 7 dias do mês é tarde demais, também em fevereiro', () => {
@@ -82,6 +84,16 @@ test('o mês é o do computador dela: 31/12 às 22h ainda é dezembro', () => {
   const f = postado('a', 10, { publicacao: { publicadoEm: '2027-01-01T01:00:00.000Z' } }); assert.equal(mes([f]).postados, 1); assert.equal(mes([f], '2027-01').postados, 0);
 });
 
+test('agendado pra dezembro e só visto em janeiro, com a Oficina fechada no meio: é de dezembro', () => {
+  const as = iso => Date.parse(iso), publicar = (quando, visto) => {
+    let f = aplicar({ ...video('v'), etapa: 'aprovacao-pacote', postagem: { legenda: 'x' } }, { tipo: 'aprovou', publicar: { contas: [{ id: 'c1', plataforma: 'instagram', usuario: 'a' }], quando } }, as('2026-12-28T12:00:00-03:00'));
+    f = aplicar(f, { tipo: 'concluiu', dados: { publicacao: { ...f.publicacao, postIds: ['p1'], contas: { c1: { ...f.publicacao.contas.c1, status: 'esperando', postId: 'p1' } } } } }, as('2026-12-28T12:01:00-03:00'));
+    return aplicar(f, { tipo: 'publicou', resultados: [{ conta: 'c1', ok: true }] }, as(visto));
+  };
+  const f = publicar('2026-12-30T19:00:00-03:00', '2027-01-02T10:00:00-03:00'); assert.equal(mesDe(new Date(f.publicacao.publicadoEm)), '2027-01'); assert.equal(mes([f]).postados, 1); assert.equal(mes([f], '2027-01').postados, 0);
+  assert.equal(mes([publicar(null, '2026-12-28T12:05:00-03:00')]).postados, 1); assert.equal(mes([{ ...f, publicacao: { ...f.publicacao, publicadoEm: null } }]).postados, 0, 'agendado ainda não é postado');
+});
+
 test('"Editar de novo" não conta o mesmo post duas vezes, e o segundo post conta', () => {
   let f = video('v', { etapa: 'pronto-pra-postar', bruto: 'b.mp4' }); f = aplicar(f, { tipo: 'postado' }, DEZ);
   let { guardada, nova } = separarVersao(f, { idDaGuardada: 'v-1', tema: 'Tema v (versão 2)', texto: 'corta', agora: DEZ + DIA });
@@ -104,8 +116,8 @@ test('prontos: exportado no mês ou carrossel que chegou na aprovação, uma vez
 
 test('sem leitura medida não há melhor, pior nem vezes', () => {
   const r = mes([postado('a'), postado('b', null), postado('c', undefined, { analise: { leituras: [{ marco: '7d', em: 'x', numeros: null, naoAchou: true }] } }), postado('d', undefined, { analise: null })]);
-  assert.deepEqual(r, { mes: '2026-12', postados: 4, prontos: 0, medidos: 0, melhor: null, pior: null, temNumeros: false });
-  assert.deepEqual(mes([]), { mes: '2026-12', postados: 0, prontos: 0, medidos: 0, melhor: null, pior: null, temNumeros: false });
+  assert.deepEqual(r, { mes: '2026-12', postados: 4, prontos: 0, medidos: 0, marco: null, melhor: null, pior: null, temNumeros: false });
+  assert.deepEqual(mes([]), { mes: '2026-12', postados: 0, prontos: 0, medidos: 0, marco: null, melhor: null, pior: null, temNumeros: false });
 });
 
 test('visualizações null não viram zero', () => {
@@ -115,12 +127,22 @@ test('visualizações null não viram zero', () => {
   assert.equal(mes([postado('a', undefined, { analise: { leituras: [leitura('48h', 70), leitura('7d', null)] } })]).melhor.views, 70);
 });
 
-test('melhor, pior e vezes: a de 7 dias vale mais, a conta é com a mediana dos outros e só com três ou mais', () => {
+test('melhor, pior e vezes: a conta é com a mediana dos outros e só com três ou mais', () => {
   const r = mes([postado('a', undefined, { tema: 'Cobrar sem medo', analise: { leituras: [leitura('48h', 9000), leitura('7d', 12_000)] } }), postado('b', 4000), postado('c', 3000), postado('d', 5000), postado('fora', 99_000, { publicacao: { publicadoEm: '2026-11-02T12:00:00Z' } })]);
   assert.deepEqual(r.melhor, { nome: 'Cobrar sem medo', views: 12_000, vezes: 3 }); assert.deepEqual(r.pior, { nome: 'Tema c', views: 3000, vezes: null }); assert.equal(r.temNumeros, true); assert.equal(r.medidos, 4);
   assert.equal(mes([postado('a', 900), postado('b', 100), postado('c', 100)]).melhor.vezes, null, 'só dois outros');
   assert.equal(mes([postado('a', 149), postado('b', 100), postado('c', 100), postado('d', 100)]).melhor.vezes, null); assert.equal(mes([postado('a', 150), postado('b', 100), postado('c', 100), postado('d', 100)]).melhor.vezes, 1.5);
   assert.equal(mes([postado('a', 10), postado('b', 0), postado('c', 0), postado('d', 0)]).melhor.vezes, null, 'mediana zero não divide nada');
+});
+
+test('leitura de 48 horas nunca é comparada com a de 7 dias', () => {
+  const com = (id, h48, d7) => postado(id, undefined, { analise: { leituras: [...(h48 === null ? [] : [leitura('48h', h48)]), ...(d7 === null ? [] : [leitura('7d', d7)])] } }), quais = r => [r.marco, r.melhor?.nome, r.melhor?.views, r.pior?.nome, r.medidos];
+  // Three with 7 days: the ones that only have 48 hours stay out, however big or small, and still count as posted.
+  let r = mes([com('a', 100, 500), com('b', 90, 400), com('c', 80, 300), com('d', 9000, null), com('e', 1, null)]); assert.deepEqual(quais(r), ['7d', 'Tema a', 500, 'Tema c', 5]); assert.equal(r.postados, 5); assert.equal(r.melhor.vezes, null, 'só dois outros na mesma leitura');
+  // Two with 7 days: 48 hours, for whoever has it.
+  r = mes([com('a', 100, 9000), com('b', 400, null), com('c', 100, null), com('d', 100, null), com('e', null, 99_000)]); assert.deepEqual(quais(r), ['48h', 'Tema b', 400, undefined, 5]); assert.equal(r.melhor.vezes, 4);
+  // Nobody has 48 hours: what there is, with nothing said about the others.
+  r = mes([com('a', null, 700), com('b', null, null)]); assert.deepEqual(r.melhor, { nome: 'Tema a', views: 700, vezes: null }); assert.deepEqual([r.marco, r.pior, r.medidos, r.temNumeros], ['7d', null, 1, true]);
 });
 
 test('empate não é melhor nem pior', () => {
@@ -137,6 +159,16 @@ const JAN = new Date('2027-01-05T12:00:00-03:00');
 test('sem arquivo nenhum está tudo vazio', t => {
   const d = path.join(tmp(t), 'cerebro'); assert.deepEqual(lerEstrategia(d), { atual: null, alinhados: [], adiou: null, pedido: null, antigas: [] });
   assert.equal(textoDaEstrategia(d), ''); assert.equal(secaoEstrategia(''), ''); assert.equal(estrategiaDoMes(d, '2027-01'), null);
+});
+
+test('memória com um pedaço estragado: só ele some, e o resto abre', t => {
+  const d = path.join(tmp(t), 'cerebro'), arq = path.join(d, 'estrategia.json'); aprovar(d, { mes: '2026-12', plano: PLANO, agora: JAN }); guardarPedido(d, { id: 'p', texto: 'x', ajuste: null, estado: 'pronto', plano: PLANO, erro: null });
+  const bom = JSON.parse(fs.readFileSync(arq, 'utf8')), com = campos => { fs.writeFileSync(arq, JSON.stringify({ ...bom, ...campos })); return lerEstrategia(d); };
+  assert.equal(com({}).pedido.id, 'p'); fs.writeFileSync(arq, `\uFEFF${JSON.stringify(bom)}`); assert.deepEqual([lerEstrategia(d).pedido.id, lerEstrategia(d).atual.plano], ['p', PLANO]); fs.writeFileSync(arq, JSON.stringify(bom));
+  for (const plano of [{ foco: 'só isso' }, 'texto', { ...PLANO, mais: 'x' }, { ...PLANO, assuntos: [1] }, 7]) { const e = com({ atual: { mes: '2026-12', plano } }); assert.equal(e.atual.plano, null); assert.equal(e.atual.mes, '2026-12'); assert.equal(e.pedido.id, 'p'); assert.equal(com({ pedido: { ...bom.pedido, plano } }).pedido, null); }
+  for (const pedido of ['x', [], {}, { ...bom.pedido, texto: null }, { ...bom.pedido, estado: 'voando' }, { ...bom.pedido, plano: null }, { ...bom.pedido, ajuste: 3 }]) assert.equal(com({ pedido }).pedido, null, JSON.stringify(pedido));
+  assert.equal(com({ adiou: 'ontem' }).adiou, null); assert.match(com({ atual: 'x' }).atual.mes, /^\d{4}-\d{2}$/); assert.match(com({ atual: { mes: '2026-99', plano: PLANO } }).atual.mes, /-(0\d|1[0-2])$/);
+  assert.ok(!fs.readdirSync(d).some(n => n.includes('corrompida')), 'nada disso é um arquivo perdido');
 });
 
 test('manter e adiar só mexem no que é deles', t => {
