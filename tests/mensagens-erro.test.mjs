@@ -16,9 +16,9 @@ test('limite de uso e serviço instável têm texto próprio', () => {
   assert.match(mensagemAmigavel('API Error: 529 {"type":"error","error":{"type":"overloaded_error"}}'), /instável/);
 });
 
-const SEM_HORA = 'O limite de uso do seu plano acabou por enquanto. Espere liberar e clique em Tentar de novo.';
+const SEM_HORA = 'O limite de uso do seu plano do Claude acabou por enquanto. Espere liberar e clique em Tentar de novo.';
 test('limite do plano com a hora em que libera: em pt-BR, em 24 horas, sem nada em inglês', () => {
-  const libera = m => { const r = mensagemAmigavel(m); assert.equal(mensagemAmigavel(r), r, 'read again from the disk, it stays the same'); return /^O limite de uso do seu plano acabou por enquanto\. Ele libera (.+)\. Depois disso, clique em Tentar de novo\.$/.exec(r)?.[1] ?? r; };
+  const libera = m => { const r = mensagemAmigavel(m); assert.equal(mensagemAmigavel(r), r, 'read again from the disk, it stays the same'); return /^O limite de uso do seu plano do Claude acabou por enquanto\. Ele libera (.+)\. Depois disso, clique em Tentar de novo\.$/.exec(r)?.[1] ?? r; };
   for (const [ingles, quando] of [
     ["You've hit your 5-hour limit · resets 7:50pm (America/Sao_Paulo)", 'às 19h50'], ['You’ve hit your weekly limit · resets 7pm', 'às 19h'], ["You've hit your session limit · resets 9:05am (America/Sao_Paulo)", 'às 9h05'],
     ["You've hit your Opus limit · resets 12am (America/Sao_Paulo)", 'à 0h'], ["You've hit your Sonnet limit · resets 12:30pm", 'às 12h30'], ["You've hit your limit · resets 1am", 'à 1h'], ["You've reached your weekly limit · resets 11 PM", 'às 23h'],
@@ -32,13 +32,18 @@ test('limite do plano sem hora, ou com uma que não dá pra entender: a frase de
   assert.equal(mensagemAmigavel('O corte passou do limite de 60 s.'), 'O corte passou do limite de 60 s.');
 });
 
+test('o limite de outro agente não é do plano do Claude', () => {
+  const m = "You've hit your usage limit · resets 7pm"; assert.match(mensagemAmigavel(Object.assign(new Error(m), { code: 'AGENTE_FAILED' })), /^O limite de uso do seu plano acabou por enquanto\. Ele libera às 19h\./); assert.match(mensagemAmigavel(new Error(m)), /^O limite de uso do seu plano do Claude acabou/);
+});
+test('o agente que sai sem resposta não fala em resultado concluído', () => { for (const m of ['O Claude não devolveu um resultado concluído.', 'O Codex não devolveu um resultado concluído.']) assert.equal(mensagemAmigavel(new Error(m)), 'Não deu certo desta vez. Tente de novo.'); });
+
 test('modelo grátis do OpenCode: não manda esperar, manda conectar um provedor', () => {
   const m = mensagemAmigavel('Free usage limit reached. Connect a provider or subscribe to OpenCode Go to keep going, or switch models.');
   assert.match(m, /modelos grátis do OpenCode/); assert.match(m, /provedor/); assert.doesNotMatch(m, /Espere/);
 });
 
 test('mensagem desconhecida (ou já nossa) passa sem mudar', () => {
-  assert.equal(mensagemAmigavel('O Claude não devolveu um resultado concluído.'), 'O Claude não devolveu um resultado concluído.');
+  assert.equal(mensagemAmigavel('O Claude saiu com código 1.'), 'O Claude saiu com código 1.');
   assert.equal(mensagemAmigavel(undefined), '');
 });
 
