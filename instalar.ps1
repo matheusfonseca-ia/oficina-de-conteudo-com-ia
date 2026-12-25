@@ -42,5 +42,6 @@ try {
   if (Test-Path $destino) { $guarda = Join-Path $HOME ('.agents\skills-backup\' + (Split-Path -Leaf $backup)); New-Item -ItemType Directory -Force $guarda | Out-Null; Move-Item $destino $guarda }
   Copy-Item -Recurse (Join-Path $pasta 'skill\oficina-de-conteudo') $destino
 } finally { Pop-Location }
+Write-Host 'Se a Oficina estiver aberta, feche a Oficina agora: a versão nova só vale quando você abre de novo. Da próxima vez, feche a Oficina antes de atualizar.'
 Write-Host 'Pronto! Feche e abra o Claude Code e chame /oficina-de-conteudo (ou rode: npm start, nesta pasta).'
 if (-not $claudeExe) { Write-Host ('Sem o Claude Code: abra com "npm start" nesta pasta e escolha o agente em ' + (Join-Path $dados 'config.json') + ', com "motor": "codex" ou "motor": "opencode".') }

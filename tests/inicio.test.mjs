@@ -75,7 +75,7 @@ test('Dúvidas: as perguntas dos carrosséis da 0.9.0, com os números do códig
 });
 test('Dúvidas: o que a revisão achou de falso ou incompleto não volta', () => {
   const diz = (p, ...res) => { for (const re of res) assert.match(resposta(p), re, p); };
-  diz('Quanto tempo leva e quanto gasta?', /levou de 5 a 9 minutos, e um chegou a 12/); assert.doesNotMatch(resposta('Quanto tempo leva e quanto gasta?'), /uma vez só/);
+  diz('Quanto tempo leva e quanto gasta?', /levou de 5 a 12 minutos\. Com um texto colado ou um vídeo, de 2 a 5\./); diz('Como eu atualizo a Oficina?', /^Feche a Oficina antes de atualizar/); assert.doesNotMatch(resposta('Quanto tempo leva e quanto gasta?'), /uma vez só/);
   diz('Os meus dados vão pra algum lugar?', /respondeu no perfil, com o seu @/, /vídeo inteiro só sai daqui se você publicar pelo Post for Me/);
   for (const p of ['De onde vem a história do Tweet?', 'Posso usar qualquer imagem da internet?']) diz(p, /Antes de aprovar, .*<b>De onde veio<\/b>/); // the approved carousel does not show it any more
   diz('De onde vem a história do Tweet?', /o carrossel fica como estava/); diz('Posso usar qualquer imagem da internet?', /<b>Colar um link<\/b>/);

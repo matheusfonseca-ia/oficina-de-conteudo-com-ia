@@ -199,12 +199,20 @@ async function verVideo(id) {
 
 // The page was left open during an update: the server is another one now, and this page may ask for what is not there any more. It is loaded
 // again by itself; with something typed, choices open in the panel of the engine or a file going up, it asks first. → is it leaving?
-let versaoDaPagina = null;
+let versaoDoServidor = null; // when the page opened
 function mudouDeVersao({ versao }) {
-  if (!versao || versao === (versaoDaPagina ??= versao)) return false;
+  if (!versao || versao === (versaoDoServidor ??= versao)) return false;
   if (!temTextoDigitado() && camadaDeCima()?.id !== 'modal' && $('#envio').hidden) { location.reload(); return true; }
   if ($('#aviso').hidden) avisar('A Oficina foi atualizada. Termine o que está escrevendo e recarregue a página.', 'Recarregar', () => location.reload());
   return false;
+}
+
+// The other way around: updated with the Oficina open, the old server goes on, and gives out the page of the new version, which it reads from the
+// disk. It does not know what this page asks for (a Tweet would come out as something else), so nothing is drawn until it is opened again.
+const VERSAO_DA_PAGINA = $('meta[name="versao"]').content;
+function servidorAntigo({ versao }) {
+  const antigo = !!versao && VERSAO_DA_PAGINA.localeCompare(versao, 'en', { numeric: true }) > 0;
+  if (antigo) { document.body.classList.add('palco'); window.ESC.travar(true); } $('#desatualizada').hidden = !antigo; return antigo;
 }
 
 let convite = null;
@@ -253,7 +261,7 @@ export function iniciarPainel(ESC) {
   // Duas leituras seguidas sem resposta: o servidor caiu (quase sempre porque o Claude Code foi fechado).
   let falhas = 0;
   const receber = e => {
-    if (mudouDeVersao(e)) return;
+    if (mudouDeVersao(e) || servidorAntigo(e)) return;
     const itens = itensDaColuna(e); e.salas = salasComoEstao(e, itens);
     ESC.ultimoEstado = e;
     aplicarEstado(ESC, e, pacotes); ESC.aoEstado?.(e); placas(e, itens); convite.desenhar(e, itens);
@@ -277,7 +285,7 @@ export function iniciarPainel(ESC) {
   const ciclo = async () => {
     let e = null;
     try { e = await ler(); falhas = 0; } catch (err) { falhas++; console.warn('estado:', err.message); }
-    $('#fechado').hidden = falhas < 2;
+    $('#fechado').hidden = falhas < 2; if (falhas > 1) $('#desatualizada').hidden = true;
     if (e) try { receber(e); } catch (err) { console.warn('estado:', err.message); }
     setTimeout(ciclo, 1500);
   };

@@ -95,7 +95,7 @@ O texto costuma ter de 6 a 10 slides (menos, se o vídeo for curto). A Edição 
 
 **Confira antes de postar.** O texto é um rascunho bom, que você ajusta, e é comum trocar um ou outro slide. A Oficina confere os fatos nas páginas, mas pode errar. As histórias são de gente de verdade e as imagens da internet são de quem fez: quem decide se usa é você.
 
-**Quanto demora.** Nos nossos testes, um Tweet feito de um tema levou de 5 a 9 minutos, e um chegou a 12; de um texto colado ou de um vídeo, de 3 a 5; criar um estilo, de 7 a 10; contar outra história, uns 10. No seu computador pode mudar. Tudo usa o limite do seu plano, e o Tweet com história é o que mais gasta.
+**Quanto demora.** Nos nossos testes, um Tweet feito de um tema levou de 5 a 12 minutos; de um texto colado ou de um vídeo, de 2 a 5; criar um estilo, de 7 a 10; contar outra história, uns 10. No seu computador pode mudar. Tudo usa o limite do seu plano, e o Tweet com história é o que mais gasta.
 
 **O seu estilo.** Na sala **Edição**, abra **Estilos de carrossel** e clique em **Criar meu estilo**. Dá pra partir **da sua marca** (mande as cores, a fonte, o logo e as fotos que tiver; o que faltar, ela propõe a partir do seu perfil) ou **de um carrossel que você admira** (mande de 3 a 10 prints dele; a Edição segue o jeito, e o logo, as fotos e o texto da outra pessoa ficam de fora). Você vê oito tipos de slide e aprova, pede mudança ou recusa. Dá pra ter mais de um estilo.
 
@@ -195,6 +195,8 @@ Cada post que sai pela Oficina ganha dois relatórios na sala **Análise**: com 
 **Ela precisa da Oficina aberta.** Os números são lidos 48 horas e 7 dias depois do post, e quem faz essa conferência é a própria Oficina (a janela do Claude Code que a abriu). Se ela estiver fechada na hora, a leitura acontece quando você abrir de novo. Se você ficar muitos dias sem abrir, a Oficina faz só a leitura de 7 dias. Quando um post nem aparece no feed da rede, a Análise anota "post não encontrado" e conclui. Uma vez por semana ela também escreve um resumo da semana anterior, que aparece em **Esperando você** até você abrir.
 
 ## Atualizar
+
+**Feche a Oficina antes de atualizar**: ela fecha junto com a janela do Claude Code, ou do Terminal, em que você abriu. Com ela aberta, o programa antigo continua rodando por trás da página nova. Se isso acontecer, uma faixa no topo da página pede pra você fechar e abrir de novo.
 
 Se você baixou com git, dentro da pasta rode `git pull` e depois o instalador de novo. Se baixou o ZIP, baixe o ZIP novo, troque a pasta antiga pela nova e rode o instalador de novo. Nos dois casos os seus dados em `~/.oficina-de-conteudo` continuam intactos.
 

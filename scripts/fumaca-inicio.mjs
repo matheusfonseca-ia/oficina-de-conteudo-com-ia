@@ -186,7 +186,7 @@ try {
   await page.click('#ver-duvidas'); await page.waitForSelector('#duvidas.aberta');
   // [question, what the answer has to say]
   const NOVAS = [['Quanto posso escrever nos campos?', /65 de 400.*240 com imagem/s], ['Tweet ou Meu estilo: qual eu escolho?', /Fazer no visual Tweet/], ['De onde vem a história do Tweet?', /De onde veio.*Contar outra história/s], ['Posso usar qualquer imagem da internet?', /de quem fez.*De onde veio.*Buscar outra/s],
-    ['Como faço um carrossel de um vídeo que já editei?', /Prontos.*Fazer carrossel/s], ['Como copio o jeito de um carrossel que eu gosto?', /De um carrossel que admiro.*3 a 10 prints/s], ['Quanto tempo leva e quanto gasta?', /5 a 9 minutos.*limite/s], ['Preciso conferir antes de postar?', /rascunho.*trocar um ou outro slide/s]];
+    ['Como faço um carrossel de um vídeo que já editei?', /Prontos.*Fazer carrossel/s], ['Como copio o jeito de um carrossel que eu gosto?', /De um carrossel que admiro.*3 a 10 prints/s], ['Quanto tempo leva e quanto gasta?', /5 a 12 minutos.*limite/s], ['Preciso conferir antes de postar?', /rascunho.*trocar um ou outro slide/s]];
   for (const [pergunta, diz] of NOVAS) {
     const q = page.locator('#duvidas summary', { hasText: pergunta }), tem = await q.count() === 1; if (tem) await q.click(); const resposta = tem ? await page.innerText('#duvidas details[open] p') : '';
     ok(diz.test(resposta), `Dúvidas responde “${pergunta}”`);

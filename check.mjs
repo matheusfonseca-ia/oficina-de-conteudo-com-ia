@@ -10,6 +10,7 @@ for (const s of salas) {
   ok(CORES[s.chave]?.chip === s.chip && CORES[s.chave]?.piso === s.piso, `cores da sala ${s.chave} iguais em salas.json e src/layout.js`);
 }
 ok(fs.existsSync('dist/oficina.html'), 'página construída (npm run build)');
+ok(fs.readFileSync('dist/oficina.html', 'utf8').includes(`<meta name="versao" content="${JSON.parse(fs.readFileSync('package.json', 'utf8')).version}">`), 'página construída com a versão do package.json (npm run build)');
 ok(fs.existsSync('skill/oficina-de-conteudo/SKILL.md'), 'skill /oficina-de-conteudo presente');
 ok(fs.existsSync('motor/oficina-de-conteudo-motor/referencias/modo-escritorio.md'), 'motor de edição com o modo escritório presente');
 for (const f of ['lib/claude-runner.mjs', 'lib/execution.mjs', 'src/builders.js']) ok(fs.existsSync(f), `${f} presente (cópia da Oficina)`);

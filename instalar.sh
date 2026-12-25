@@ -37,5 +37,6 @@ mkdir -p "$agentes"
 if [ -d "$agentes/oficina-de-conteudo" ]; then mkdir -p "$HOME/.agents/skills-backup/$(basename "$backup")"; mv "$agentes/oficina-de-conteudo" "$HOME/.agents/skills-backup/$(basename "$backup")/"; fi
 cp -R "$pasta/skill/oficina-de-conteudo" "$agentes/oficina-de-conteudo"
 
+echo "Se a Oficina estiver aberta, feche a Oficina agora: a versão nova só vale quando você abre de novo. Da próxima vez, feche a Oficina antes de atualizar."
 echo "Pronto! Feche e abra o Claude Code e chame /oficina-de-conteudo (ou rode: npm start, nesta pasta)."
 command -v claude >/dev/null || echo "Sem o Claude Code: abra com \"npm start\" nesta pasta e escolha o agente em $dados/config.json, com \"motor\": \"codex\" ou \"motor\": \"opencode\"."

@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="pt-BR">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta charset="utf-8"><meta name="versao" content="__VERSAO__"><meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="data:,"><title>Oficina de Conteúdo</title>
 <style>
   /* The Oficina's look (projetos/agents-office/src/shell.html), dark and light. */
@@ -547,7 +547,7 @@
   #modal iframe { flex: 1; border: 0; width: 100%; background: var(--foto); }
   #soltar { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: var(--veu-forte); font: 700 22px var(--ui); z-index: 60; border: 3px dashed var(--ink); }
   body.soltando #soltar { display: flex; }
-  #fechado { position: fixed; top: 0; left: 0; right: 0; z-index: 70; background: var(--faixa); color: var(--sobre-faixa); font: 700 14px var(--ui); text-align: center; padding: 14px 20px; }
+  #fechado, #desatualizada { position: fixed; top: 0; left: 0; right: 0; z-index: 70; background: var(--faixa); color: var(--sobre-faixa); font: 700 14px var(--ui); text-align: center; padding: 14px 20px; }
 </style>
 </head>
 <body class="carregando">
@@ -695,6 +695,7 @@
 <div id="aviso" role="status" hidden></div>
 <div id="soltar">Solte o vídeo bruto aqui</div>
 <div id="fechado" role="alert" hidden>A Oficina foi fechada. Abra o Claude Code e chame /oficina-de-conteudo de novo.</div>
+<div id="desatualizada" role="alert" hidden>Feche a Oficina e abra de novo pra terminar a atualização. Ela fecha junto com a janela do Claude Code ou do Terminal em que foi aberta.</div>
 <!--APP-->
 </body>
 </html>

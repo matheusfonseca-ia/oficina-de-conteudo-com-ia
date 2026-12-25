@@ -434,13 +434,23 @@ function abrirNavegador(url) {
   spawn(cmd, args, { stdio: 'ignore', detached: true, windowsHide: true }).unref();
 }
 
+// The version of the Oficina that has the port, or null: another program, or no answer in time.
+async function versaoAberta(porta) {
+  try { const e = await (await fetch(`http://127.0.0.1:${porta}/api/estado`, { signal: AbortSignal.timeout(5000) })).json(); return typeof e?.versao === 'string' && Array.isArray(e.salas) ? e.versao : null; } catch { return null; }
+}
+
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
   const config = loadConfig();
   const url = `http://localhost:${config.porta}`;
   const app = criarServidor({ config });
   app.server.on('error', e => {
-    if (e.code === 'EADDRINUSE') { console.log(`A Oficina já está aberta em ${url}`); if (process.argv.includes('--abrir')) abrirNavegador(url); process.exit(0); }
-    throw e;
+    if (e.code !== 'EADDRINUSE') throw e;
+    versaoAberta(config.porta).then(aberta => {
+      // Updated with the Oficina open: the old server would go on answering, now to the new page.
+      if (aberta && aberta !== versao) console.log(`A Oficina que está aberta ainda é a versão antiga (${aberta}). Feche a janela do Claude Code ou do Terminal em que ela foi aberta e abra de novo pra usar a versão ${versao}.`);
+      else { console.log(`A Oficina já está aberta em ${url}`); if (process.argv.includes('--abrir')) abrirNavegador(url); }
+      process.exit(0);
+    });
   });
   app.server.listen(config.porta, '127.0.0.1', () => {
     console.log(`Oficina de Conteúdo ${versao} → ${url}`);
