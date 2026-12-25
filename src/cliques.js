@@ -20,6 +20,15 @@ if (typeof document !== 'undefined') document.addEventListener('click', e => {
   if (e.detail) rajada = { quando, x: e.clientX, y: e.clientY, em: segue ? rajada.em : oQueDecide(e.target.closest?.('button')), janela: segue ? rajada.janela : e.target.closest?.(JANELAS), segue }; else rajada = null; // the keyboard
   if (sobrou) { e.preventDefault(); e.stopImmediatePropagation(); }
 }, true);
+// The second click of a burst takes neither the cursor nor what is selected: the first one may have opened a field, and what is being typed there goes on
+// there instead of on whatever button is under the mouse now. Two clicks still choose a word where one writes, or in what is there to be read or copied.
+const CAMPOS = 'input, textarea, select, [contenteditable]', LEITURA = '.folha, #leitura-texto, .nome-inteiro, #sala-reparo, blockquote, code, video';
+export function perdeOLugar({ detail, target }, ativo, r = rajada) {
+  if (detail < 2) return false;
+  const deBotao = !!r?.em, campo = target.closest?.(CAMPOS); // a field that has just opened under the mouse keeps the cursor where it is
+  return campo ? deBotao && campo === ativo : deBotao || !target.closest?.(LEITURA);
+}
+if (typeof document !== 'undefined') document.addEventListener('mousedown', e => { if (perdeOLugar(e, document.activeElement)) e.preventDefault(); }, true);
 // The wheel in between brought the other button there on purpose.
 if (typeof document !== 'undefined') document.addEventListener('wheel', () => { rajada = null; }, { capture: true, passive: true });
 // The click being handled comes right after another one on the same point.

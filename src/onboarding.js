@@ -2,6 +2,7 @@
 // No way out before the end; closing the browser in the middle keeps the answers (this browser's storage).
 import { api } from './api.js';
 import { validarPerfil } from '../lib/perfil.mjs';
+import { segurarSegundoClique } from './cliques.js';
 import { ETAPAS, TELAS, preencher, lerRespostas, mostrarProdutos, editorDePastas, lerPastas } from './perfil-form.js';
 import { $, esc } from './util.js';
 
@@ -9,6 +10,8 @@ const CHAVE = 'ofc-onboarding';
 const guardado = () => { try { return JSON.parse(localStorage.getItem(CHAVE)); } catch { return null; } };
 const guardar = v => { try { if (v) localStorage.setItem(CHAVE, JSON.stringify(v)); else localStorage.removeItem(CHAVE); } catch { /* storage blocked: only the "continue later" is lost */ } };
 
+// A second click never answers the screen that has just arrived (`data-passo`, as in src/guia.js).
+export const iniciarOnboarding = () => segurarSegundoClique($('#onboarding'));
 // Resolves when the profile and the folders are saved. soPastas: the questions were already answered in another visit.
 export async function abrirOnboarding(ESC, { soPastas = false } = {}) {
   const { perfil } = await api.get('/api/cerebro');
@@ -30,7 +33,7 @@ export async function abrirOnboarding(ESC, { soPastas = false } = {}) {
     $('#onb-etapas').innerHTML = ETAPAS.map((n, j) => `<li class="${j < etapa ? 'feita' : j === etapa ? 'aqui' : ''}"${j === etapa ? ' aria-current="step"' : ''}>${esc(n)}</li>`).join('');
     $('#onb-barra').style.width = Math.round((atual / ULTIMA) * 100) + '%';
     voltar.style.visibility = atual && !(soPastas && atual === ULTIMA) ? 'visible' : 'hidden';
-    btn.textContent = atual === ULTIMA ? 'Conhecer a Oficina' : 'Continuar';
+    btn.textContent = atual === ULTIMA ? 'Conhecer a Oficina' : 'Continuar'; btn.dataset.passo = voltar.dataset.passo = atual;
     erro.textContent = ''; telas.scrollTop = 0;
     (secoes[atual].querySelector('input[type=radio]:checked') || secoes[atual].querySelector('textarea, input'))?.focus({ preventScroll: true });
   };

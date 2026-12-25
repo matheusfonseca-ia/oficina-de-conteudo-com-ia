@@ -58,6 +58,8 @@ export async function abrirNaSala(page, sala, item = null) {
   // double click, which the room holds (src/cliques.js).
   await page.waitForTimeout(620); await trazerALista(); await page.click(naLista); await page.waitForFunction(naTela, [sec, item]);
 }
+// What was written and not sent outlives the page loaded again: a part that begins from nothing takes it away first.
+export const semRascunhos = p => p.evaluate(() => sessionStorage.clear()).catch(() => {});
 export const fecharASala = async page => { if (await page.locator('#sala.aberta').count()) await page.click('#sala-fechar'); };
 // Clicks on `onde` and chooses in the window of the system, like a person. `arquivos`: what to choose or a function, for what happens while that window is open.
 export async function escolherArquivo(p, onde, arquivos) {
@@ -182,7 +184,9 @@ export function ferramentas({ nome, store, ok, ate, url }) {
     const cdp = await p.context().newCDPSession(p), t = Date.now(), manda = (type, clickCount, depois) => cdp.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount, timestamp: (t + depois) / 1000 });
     await p.mouse.move(x, y); await manda('mousePressed', 1, 0); await manda('mouseReleased', 1, 0); await p.waitForTimeout(intervalo); await noMeio?.(); await manda('mousePressed', 2, intervalo); await manda('mouseReleased', 2, intervalo); await cdp.detach();
   }
+  // The times between the two clicks of a person, from the quickest to the slowest one a computer still takes as a double click.
+  const PRESSAS = [80, 150, 250, 400];
   async function clicarDuasVezes(p, s, intervalo) { await p.locator(s).first().click({ trial: true }); const c = await caixa(p, s); await doisCliques(p, c.x + c.width / 2, c.y + c.height / 2, intervalo); }
-  const passo = async (parte, fn, p) => { try { await p.goto(url); await p.waitForSelector('#lista [data-abrir]'); await fn(p); } catch (e) { ok(false, `parou em "${parte}": ${String(e.message || e).split(/\r?\n/)[0]}`); await captar(p, `erro-${parte}`).catch(() => {}); } };
-  return { captar, nota, chamar, etapaNaTela, acao, visivel, clicar, noAviso, aceitar, foco, aberta, caixa, cabe, inteiro, conferirBarra, clicarDuasVezes, doisCliques, passo };
+  const passo = async (parte, fn, p) => { try { await semRascunhos(p); await p.goto(url); await p.waitForSelector('#lista [data-abrir]'); await fn(p); } catch (e) { ok(false, `parou em "${parte}": ${String(e.message || e).split(/\r?\n/)[0]}`); await captar(p, `erro-${parte}`).catch(() => {}); } };
+  return { captar, nota, chamar, etapaNaTela, acao, visivel, clicar, noAviso, aceitar, foco, aberta, caixa, cabe, inteiro, conferirBarra, PRESSAS, clicarDuasVezes, doisCliques, passo };
 }

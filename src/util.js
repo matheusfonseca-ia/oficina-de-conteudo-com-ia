@@ -1,5 +1,7 @@
 // Small helpers shared by the page's parts.
+import { algumRascunho, preencherRascunho, rascunho, temRascunho } from './rascunhos.js';
 export { comeco } from '../lib/comeco.mjs';
+export { esquecer, preencherRascunho, rascunho, temRascunho } from './rascunhos.js';
 export const $ = s => document.querySelector(s);
 export const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 // Only http(s) links go into an href (already escaped for the double-quoted attribute).
@@ -85,18 +87,14 @@ function segurar(el) {
     if (Math.abs(anda) >= 1) r.scrollTop += anda;
   } };
 }
-const rascunhos = new Map(), ultimos = new WeakMap();
-export const rascunho = chave => rascunhos.get(chave) || '';
-export const temRascunho = chave => rascunhos.has(chave); // an empty one counts: she took everything out
-export const esquecer = chave => rascunhos.delete(chave);
-export const preencherRascunho = (chave, valor) => rascunhos.set(chave, valor); // a field that opens already filled
+const ultimos = new WeakMap();
 // `arrumar`: what still changes in it by hand, before anyone sees it.
 export function pintar(el, html, arrumar = () => {}) {
   if (ultimos.get(el) === html) { arrumar(); return false; }
   const soltar = segurar(el), foco = document.activeElement, dentro = el.contains(foco), chave = dentro ? foco.dataset.rascunho : null, quem = dentro && !chave ? quemE(foco) : null;
   const cursor = chave ? [foco.selectionStart, foco.selectionEnd, foco.scrollTop] : null;
   const mudaram = trocar(el, molde(ultimos.get(el) || ''), molde(html)); ultimos.set(el, html);
-  for (const p of mudaram) for (const c of p.querySelectorAll('[data-rascunho]')) if (rascunhos.has(c.dataset.rascunho)) c.value = rascunhos.get(c.dataset.rascunho);
+  for (const p of mudaram) for (const c of p.querySelectorAll('[data-rascunho]')) if (temRascunho(c.dataset.rascunho)) c.value = rascunho(c.dataset.rascunho);
   if (dentro && !foco.isConnected) { // otherwise what had the focus was not touched
     const novo = chave && el.querySelector(`[data-rascunho="${CSS.escape(chave)}"]`);
     if (novo) { novo.focus({ preventScroll: true }); if (cursor[0] != null) novo.setSelectionRange(cursor[0], cursor[1]); novo.scrollTop = cursor[2]; }
@@ -105,11 +103,12 @@ export function pintar(el, html, arrumar = () => {}) {
   arrumar(); soltar(); return true;
 }
 // Something written and not sent yet, on the screen or kept for when its window opens again.
-const GUARDAM = '#ideia-tema, #nc-tema, #nc-texto'; // out of the rooms, the fields that keep the text with their window closed
+const GUARDAM = '#nc-tema, #nc-texto'; // out of the rooms, the fields that keep the text with their window closed
 const guardam = []; // who else keeps a text with its window closed: functions that say if there is one now
 export const tambemGuarda = fn => guardam.push(fn);
-export const temTextoDigitado = () => guardam.some(fn => fn()) || [...rascunhos.values()].some(t => t?.trim()) || [...document.querySelectorAll('textarea, input[type="text"], input[type="password"], input[type="email"]')].some(c => (c.matches(GUARDAM) || c.checkVisibility()) && c.value.trim() && c.value !== c.defaultValue);
-export const guardarRascunhos = el => el.addEventListener('input', e => { const c = e.target.dataset?.rascunho; if (c) rascunhos.set(c, e.target.value); });
+export const temTextoDigitado = () => guardam.some(fn => fn()) || algumRascunho() || [...document.querySelectorAll('textarea, input[type="text"], input[type="password"], input[type="email"]')].some(c => (c.matches(GUARDAM) || c.checkVisibility()) && c.value.trim() && c.value !== c.defaultValue);
+const SE_SALVAM = '[data-campo-slide], [data-cor-texto], [data-nome-no-tweet]'; // on their own, a moment after the last key
+export const guardarRascunhos = el => el.addEventListener('input', e => { const c = e.target.dataset?.rascunho; if (c) preencherRascunho(c, e.target.value, { salvaSozinho: e.target.matches(SE_SALVAM) }); });
 
 // "Enviando…" while a file goes up.
 export async function comAviso(nome, fn) {
