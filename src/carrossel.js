@@ -236,7 +236,7 @@ export const enviarNoCarrossel = enviarNasImagens;
 // Before a Tweet goes out: what is still open in it and what it tells people to do. → may it go on? `fazer`: what the button that was clicked says.
 export async function podeAprovar(v, fazer, quem) {
   if (dados?.id !== v.id || !ehTweet()) return true; const recado = recadoAberto(), corpo = antesDeAprovar(dados, recado); if (!corpo) return true;
-  const r = await conferir({ quem, titulo: `Antes de ${fazer.toLowerCase()}`, corpo, botao: comAviso(dados).length || recado ? `${fazer} assim mesmo` : `Sim, ${fazer.toLowerCase()}` });
+  const r = await conferir({ quem, titulo: `Antes de ${fazer.toLowerCase()}`, corpo, botao: comAviso(dados).length || recado ? `${fazer} assim mesmo` : `Já conferi, ${fazer.toLowerCase()}` });
   if (r?.slide) irProSlide(r.slide); return !!r?.ok;
 }
 export async function desfazerCarrossel(id) { clearTimeout(relogio); if (dados?.id === id) esquecerTextos(); const d = await api.post(`${cada(id)}/desfazer`); if (dados?.id === id) { receber(d); esquecerTextos(); } }
