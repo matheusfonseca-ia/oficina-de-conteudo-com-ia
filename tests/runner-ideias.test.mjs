@@ -25,7 +25,7 @@ test('unsafe or missing links, repeated references and incomplete ideas are drop
 
 test('o sinal com número medido cai, e o que só descreve fica', () => {
   for (const x of ['1,2 milhão de views', '300 mil curtidas', '12.500 seguidores', '80k views', '4x a média', '2M de visualizações', 'mais de 500 comentários', '1.200.000 plays', 'milhões de views', 'cem mil curtidas', 'views: 900', '3 vezes a média do perfil', 'bem acima da média do perfil', 'o dobro de curtidas', '90% de aprovação', '100+ likes']) assert.equal(lerSinal(x), '', x);
-  for (const x of ['comentários pedindo a parte 2', 'aparece copiado em outros perfis', 'virou série de 3 vídeos', 'pediram a parte 2 nos comentários', 'querem a parte 2, comentários cheios de perguntas', 'voltou a circular em 2026', 'citado na mídia', 'copiado por pequenas e médias empresas', 'repostado em 3 perfis']) assert.equal(lerSinal(x), x, x);
+  for (const x of ['comentários pedindo a parte 2', 'aparece copiado em outros perfis', 'copiado em 3 vídeos', 'pediram a parte 2 nos comentários', 'querem a parte 2, comentários cheios de perguntas', 'voltou a circular em 2026', 'citado na mídia', 'copiado por pequenas e médias empresas', 'repostado em 3 perfis']) assert.equal(lerSinal(x), x, x);
   for (const x of [undefined, null, 7, {}, ['a'], '  ']) assert.equal(lerSinal(x), '');
   assert.equal(lerSinal(' “virou\n moda” '), 'virou moda'); assert.equal(lerSinal('muito '.repeat(60) + '80k views'), ''); // the number is looked for before anything is cut
 });
@@ -33,7 +33,7 @@ test('o sinal com número medido cai, e o que só descreve fica', () => {
 test('sinal: qualquer contagem ou comparação cai, em algarismo ou por extenso', () => {
   for (const x of ['300 pessoas comentaram', '12500 pessoas salvaram', '500 pessoas pedindo a parte 2', '200 respostas pedindo o link', '500 reposts', 'teve 900 salvos', '3 vezes mais que os outros vídeos do perfil', 'três vezes mais views que o normal', 'muito acima do normal do perfil', 'doze seguidores',
     'Quinhentas curtidas', 'cinco pessoas pedindo o link', '3 comentários pedindo a parte 2', 'bateu 2000 no primeiro dia', 'em 2000 perfis', '2026 curtidas', 'mais de 1500 compartilhando', 'dobrou os seguidores', 'nove por cento de quem viu', 'mais comentários do que os outros', 'o vídeo mais visto do perfil', 'recorde do canal', 'uma dúzia de reposts', 'viralizou em 24h']) assert.equal(lerSinal(x), '', x);
-  for (const x of ['comentários pedindo a parte 2', 'aparece copiado em outros perfis', 'virou série de 3 vídeos', 'repostado em 3 perfis', 'muito copiado em 2026', 'voltou em 2026 no TikTok', 'virou série em março de 2026', 'voltou a circular em dezembro', 'copiado por dois perfis do nicho', 'muita gente contando a própria história nos comentários', 'pessoas marcando amigos']) assert.equal(lerSinal(x), x, x);
+  for (const x of ['comentários pedindo a parte 2', 'aparece copiado em outros perfis', 'copiado em 3 vídeos', 'repostado em 3 perfis', 'muito copiado em 2026', 'voltou em 2026 no TikTok', 'voltou em março de 2026', 'voltou a circular em dezembro', 'copiado por dois perfis do nicho', 'muita gente contando a própria história nos comentários', 'pessoas marcando amigos']) assert.equal(lerSinal(x), x, x);
 });
 
 test('sinal: dizer que não viu nenhum é não ter sinal, e o comprido é cortado entre palavras', () => {
@@ -50,8 +50,17 @@ test('cada ideia traz o sinal que a busca viu, e o pedido diz como', () => {
 
 test('o sinal pede o que um resultado de busca mostra, e o que ele mostra passa', () => {
   const p = montarPromptIdeias({ ...base, recusadas: [], existentes: [] }), regra = /^- "sinal":.*$/m.exec(p)[0];
-  assert.match(regra, /vários resultados/); assert.match(regra, /parte 2/); assert.match(regra, /refeito/); assert.doesNotMatch(regra, /comentários/);
-  for (const x of ['a mesma ideia volta em vários resultados', 'virou série, com parte 2 e parte 3', 'post refeito por outros perfis', 'citado num portal de notícias', 'a mesma dica aparece em três perfis diferentes']) assert.equal(lerSinal(x), x);
+  for (const x of [/comentários/, /cópias/, /vários resultados/, /parte 2 que pediram/, /formato[^.]*não é sinal/]) assert.match(regra, x);
+  for (const x of ['a mesma ideia volta em vários resultados', 'pediram a parte 2 nos comentários', 'série copiada por outros perfis', 'post refeito por outros perfis', 'citado num portal de notícias', 'a mesma dica aparece em três perfis diferentes']) assert.equal(lerSinal(x), x);
+});
+
+test('sinal: dizer só o formato do post não é sinal', () => {
+  for (const x of ['Série numerada: primeiro dia e segunda lancheira do mesmo desafio', 'Apresentada como mini série de 3 dias', 'Desafio de cinco dias', 'Post em formato de lista', 'virou série de 3 vídeos']) assert.equal(lerSinal(x), '', x);
+});
+
+test('a ideia e a abertura não inventam a vida do dono, na nova e na refeita', async () => {
+  const v = []; await modificarIdeia({ ideia: { titulo: 'T', abertura: 'A', referencia: null, porQueDeuCerto: '', porQueServe: '' }, texto: 'curta', perfil: 'x', config: { claude: { command: 'x', prefixArgs: [] } }, pastaTrabalho: '.', run: roda([J({ ideia: 'N', abertura: 'B', referencia: 'mesma' })], v) });
+  for (const p of [montarPromptIdeias({ ...base, recusadas: [], existentes: [] }), v[0].prompt]) assert.match(p, /^- .*"ideia" e.*"abertura".*do dono só o que está aqui.*faz, viveu ou ouviu/m);
 });
 
 test('quem lê os porquês é o dono: o pedido manda falar com ele, na ideia nova e na refeita', async () => {

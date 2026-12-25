@@ -38,12 +38,12 @@ test('a duração vem da conta das palavras faladas, a 160 por minuto, e não do
 
 test('o ajuste sabe quantas palavras tem a versão de agora e até onde vai uma mais curta', () => {
   const anterior = { ...ROT, desenvolvimento: [Array(198).fill('fala').join(' ')] }, p = montarPromptRoteiro({ tema: 'x', revisao: 'mais curto', anterior }); // 1 + 198 + 1
-  assert.match(p, /200 palavras/); assert.match(p, /no máximo 140/); assert.doesNotMatch(montarPromptRoteiro({ tema: 'x' }), /no máximo/);
+  assert.match(p, /200 palavras/); assert.match(p, /no máximo 140/); assert.doesNotMatch(montarPromptRoteiro({ tema: 'x' }), /versão anterior|escreva no máximo/);
 });
 
 test('todo pedido de roteiro protege o dono e quem assiste', () => {
   for (const p of [montarPromptRoteiro({ tema: 'x' }), montarPromptEstilo({ modelo: MODELO('M') })]) {
-    assert.match(p, /costuma ouvir, ver ou responder/); assert.match(p, /prometa.*resposta, diagnóstico ou presente/); assert.match(p, /imposto, lei, saúde, dinheiro.*na dúvida, fica de fora/i);
+    assert.match(p, /costuma ouvir, ver ou responder/); assert.match(p, /prometa.*resposta, diagnóstico ou presente/); assert.match(p, /mesmo ramo.*corrigiria.*ao pé da letra/); assert.match(p, /"não é X, é Y".*uma vez/i);
   }
 });
 

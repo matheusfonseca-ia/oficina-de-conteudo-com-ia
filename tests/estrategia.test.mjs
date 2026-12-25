@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { mesAnterior, mesDe, mesParaAlinhar, nomeDoMes, resumoDoMes } from '../lib/mes-da-estrategia.mjs';
-import { adiar, aprovar, estrategiaDoMes, guardarPedido, lerEstrategia, manter, secaoEstrategia, textoDaEstrategia } from '../lib/estrategia.mjs';
+import { adiar, aprovar, ditaPeloDono, estrategiaDoMes, guardarPedido, lerEstrategia, manter, secaoEstrategia, textoDaEstrategia } from '../lib/estrategia.mjs';
 import { planoEmTexto } from '../lib/plano-do-mes.mjs';
 import { aplicar, criarCarrossel, criarFicha, fichaRefeita, separarVersao } from '../lib/ficha.mjs';
 import { quandoViuOGuia } from '../lib/inicio.mjs';
@@ -19,7 +19,7 @@ import { FichasStore } from '../lib/fichas-store.mjs';
 import { ExecutionLimiter } from '../lib/execution.mjs';
 import { rodarPesquisa } from '../lib/runner-pesquisa.mjs';
 import { escreverAngulos, escreverRoteiro, gerarNoEstilo } from '../lib/runner-roteiro.mjs';
-import { converterSlides, corrigirTextos, encurtarSlides, escreverSlides, mudarSlides } from '../lib/runner-texto-carrossel.mjs';
+import { converterSlides, corrigirTextos, encurtarSlides, escreverSlides, lerAsPaginas, mudarSlides } from '../lib/runner-texto-carrossel.mjs';
 import { rodarPostagem } from '../lib/runner-postagem.mjs';
 import { conferirNasPaginas } from '../lib/conferir-nas-paginas.mjs';
 import { apurar } from '../lib/apuracao.mjs';
@@ -264,7 +264,23 @@ test('com estrategia.md a seção vem depois do perfil em cada sala, e quem conf
     const perfil = com[nome].indexOf('## Referências de design de carrossel'), aqui = com[nome].indexOf(secao); assert.ok(perfil > 0 && aqui > perfil, nome); assert.equal(com[nome].indexOf('## ', perfil + 5), aqui, `${nome}: logo depois do perfil`);
     assert.equal(com[nome].replace(`${secao}\n`, ''), sem[nome], `${nome}: nada mais muda`);
   }
-  for (const nome of Object.keys(com).filter(n => !QUEM_RECEBE.includes(n))) assert.equal(com[nome], sem[nome], nome);
+  // Who checks the captions is told what the owner said, and never that it is what to write about.
+  const dita = `\n\n${ditaPeloDono(textoDaEstrategia(cerebro))}`, soSabem = Object.keys(com).filter(n => n.endsWith('LEGENDAS')); assert.ok(soSabem.length); for (const nome of soSabem) { assert.ok(com[nome].includes(dita), nome); assert.equal(com[nome].replace(dita, ''), sem[nome], nome); }
+  for (const nome of Object.keys(com).filter(n => !QUEM_RECEBE.includes(n) && !soSabem.includes(n))) assert.equal(com[nome], sem[nome], nome);
+});
+
+test('o preço que está na estratégia aprovada é dito pelo dono pra quem relê, confere as páginas e confere as legendas', async t => {
+  const cerebro = path.join(tmp(t), 'cerebro'), pasta = tmp(t); salvarPerfil(cerebro, PERFIL); let pedidos;
+  const slides = TWEETS.with(4, { campos: { texto: 'A mentoria custa R$ 1.997 e atende 640 lojas.' } }), base = { cerebroDir: cerebro, pastaTrabalho: pasta, pastaVideo: pasta, config, agora: AGORA };
+  const run = async ({ entrada }) => { const marca = /^CARROSSEL: (\w+)/.exec(entrada)?.[1] ?? 'POST'; pedidos[marca] = entrada; return { text: JSON.stringify({ POST: { opcoes: [{ angulo: 'a', titulo: 't', legenda: 'Custa R$ 1.997. Comenta GUIA', hashtags: ['#a'] }], horario: '2099-01-01T18:00:00-03:00' }, ESCREVER: { slides }, CONFERIR: comFrases(entrada, { problemas: [], naoAbriu: [] }), LEGENDAS: comFrases(entrada, { legendas: [] }) }[marca] || { slides: [] }) }; };
+  const ctx = { ...base, run, visual: 'tweet', de: 'tema', texto: 'Organizar', objetivo: 'ensinar', chamada, limites: limitesDoEstilo(), pasta, modelos: [], fatos: FATOS, paginas: PAGINAS, usados: [], slides: slides.map((x, i) => limparSlide({ tipo: 'tweet', ...x }, `s${i + 1}`)) };
+  const carrosseis = { paginas: () => PAGINAS, guardarPaginas() {}, acertarFatos() {}, guardar: (_, fn) => fn({ slides: ctx.slides, conferencia: {}, medicao: { chamadas: 0 } }) };
+  const rodar = async () => { pedidos = {}; await escreverSlides(ctx); await lerAsPaginas({ id: 'c', carrosseis, ctx, alvo: ['s5'], depois() {} }); await rodarPostagem({ ...base, run, ficha: { postagem: null }, carrossel: { visual: 'tweet', texto: 'Slides', chamada: 'comentar a palavra GUIA', palavra: 'GUIA', pede: chamada, fatos: 'Fatos', textos: ['Página'], provados: 'Slides' } }); return pedidos; };
+  const semFonte = p => /## Números que não achei no material\n(.*)/.exec(p.REVISAR)[1], doDono = p => p.CONFERIR.split('## O que é do dono')[1].split('## Frase por frase')[0];
+  const sem = await rodar(); assert.match(semFonte(sem), /1\.997/); for (const x of [doDono(sem), sem.LEGENDAS, sem.REVISAR]) assert.doesNotMatch(x, /estratégia/);
+  aprovar(cerebro, { mes: '2027-01', plano: { ...PLANO, foco: 'Vender a mentoria de R$ 1.997' }, agora: JAN }); const com = await rodar();
+  assert.doesNotMatch(semFonte(com), /1\.997/); assert.match(semFonte(com), /640/); assert.match(com.REVISAR, /Números que o dono deu[^\n]*\n[^\n]*1\.997/); assert.doesNotMatch(com.REVISAR, /Vender a mentoria/);
+  assert.match(doDono(com), /R\$ 1\.997/); assert.match(com.LEGENDAS.split('## Quem posta')[1].split('## O título e a legenda')[0], /R\$ 1\.997/); for (const x of [doDono(com), com.LEGENDAS]) assert.match(x, /não prova nada da história/);
 });
 
 test('sem estrategia.md os pedidos das salas são os de hoje, letra por letra', async t => {
