@@ -9,8 +9,8 @@ import { escreverAngulos, escreverRoteiro, rodarRoteiro, roteiroEmTexto } from '
 
 const config = { claude: { command: 'x', prefixArgs: [] } };
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'ofc-ang-'));
-const R = { titulo: 'Velho', gancho: 'Gancho velho', desenvolvimento: ['bloco velho'], cta: 'C', duracaoSegundos: 40 };
-const novo = (angulo, gancho = `Abre ${angulo}`) => ({ angulo, titulo: `T ${angulo}`, gancho, desenvolvimento: [`bloco ${angulo}`], cta: 'c', duracaoSegundos: 45 });
+const R = { titulo: 'Velho', gancho: 'Gancho velho', desenvolvimento: ['bloco velho'], cta: 'C', duracaoSegundos: 5 };
+const novo = (angulo, gancho = `Abre ${angulo}`) => ({ angulo, titulo: `T ${angulo}`, gancho, desenvolvimento: [`bloco ${angulo}`], cta: 'c' });
 // Answers in order (the last one repeats) and keeps every request.
 function claude(...respostas) {
   const pedidos = [];
@@ -58,7 +58,7 @@ test('roteirosDe lê a lista nova: chave desconhecida vira null e item sem rotei
 test('três ângulos diferentes numa chamada só', async () => {
   const c = claude(TRES), r = await c.chamar();
   assert.equal(c.pedidos.length, 1); assert.deepEqual(chaves(r), ['historia', 'passos', 'contraria']);
-  for (const { angulo, roteiro } of r) assert.deepEqual(roteiro, { titulo: `T ${angulo}`, gancho: `Abre ${angulo}`, desenvolvimento: [`bloco ${angulo}`], cta: 'c', duracaoSegundos: 45 });
+  for (const { angulo, roteiro } of r) assert.deepEqual(roteiro, { titulo: `T ${angulo}`, gancho: `Abre ${angulo}`, desenvolvimento: [`bloco ${angulo}`], cta: 'c', duracaoSegundos: 5 });
 });
 
 test('o pedido leva a ideia, a referência, o perfil e o que cada ângulo faz; a abertura é de um só', async () => {
@@ -145,6 +145,30 @@ test('o ajuste que abre como outro roteiro é pedido mais uma vez, e aí fica', 
   for (const respostas of [[igual, igual], [{}, igual], [igual, {}]]) { const c = montar(...respostas); assert.deepEqual(await ajustar(c), igual); assert.equal(c.pedidos.length, 2); }
   await assert.rejects(ajustar(montar({}, {})), { message: 'A sala de Roteiro não devolveu o roteiro. Tente de novo.' });
   const so = montar(igual); assert.deepEqual(await ajustar(so, { outros: [] }), igual); assert.equal(so.pedidos.length, 1);
+});
+
+const comConselho = (angulo, conselho) => ({ conselho, ...novo(angulo) });
+test('dois roteiros com o mesmo conselho, ou quase, são pedidos de novo; o conselho não fica guardado', async () => {
+  const lista = 'Montar a lista de quem te pagou pelo extrato do banco', bons = { roteiros: [comConselho('passos', lista), comConselho('erro', 'Pedir o informe antes de março'), comConselho('pergunta', 'Conferir a declaração pronta')] };
+  for (const outro of [lista.toUpperCase() + '!', 'Montar a lista de quem te pagou, pelo extrato']) {
+    const c = claude({ roteiros: [comConselho('historia', lista), comConselho('contraria', outro), novo('erro')] }, bons), r = await c.chamar();
+    assert.match(c.pedidos[1], /não pôde ser usada:.*mesmo conselho/); assert.deepEqual(chaves(r), ['passos', 'erro', 'pergunta']); for (const x of r) assert.ok(!('conselho' in x) && !('conselho' in x.roteiro));
+  }
+  // The same words about two different things to do are two pieces of advice, and an answer without any is still an answer.
+  const d = claude({ roteiros: [comConselho('passos', 'Conferir a luz do canto antes de comprar a planta'), comConselho('erro', 'Conferir a terra do canto antes de regar a planta'), novo('pergunta')] }); await d.chamar(); assert.equal(d.pedidos.length, 1);
+});
+
+test('conselho repetido custa uma nova tentativa, nunca um roteiro', async () => {
+  const iguais = { roteiros: ['passos', 'erro', 'pergunta'].map(a => comConselho(a, 'Fazer a lista hoje')) };
+  for (const segunda of [iguais, 'nada', { roteiros: [novo('historia')] }]) { const c = claude(iguais, segunda); assert.deepEqual(chaves(await c.chamar()), ['passos', 'erro', 'pergunta']); assert.equal(c.pedidos.length, 2); }
+});
+
+test('o pedido decide o conselho antes do roteiro, não anuncia as partes e não põe palavra na boca do dono', async () => {
+  const c = claude(TRES); await c.chamar(); const [p] = c.pedidos;
+  assert.match(p, /"roteiros": \[\{"conselho": "\.\.\.", "angulo"/); assert.match(p, /^- .*"conselho".*antes|^- Decida.*"conselho"/m); assert.match(p, /sem anunciar/); assert.match(p, /se contradiz/);
+  // What leaked from the description of the angles into the speech of the scripts.
+  for (const a of Object.values(ANGULOS)) assert.doesNotMatch(a.como, /parece certo|correção|a cena|o detalhe que faz dar certo|no lugar|o porquê|discorda|filtro|critério/i);
+  assert.match(ANGULOS.contraria.como, /perfil, os produtos ou a ideia/);
 });
 
 test('o ajuste de um leva o ângulo, a versão de agora e os outros', async () => {
