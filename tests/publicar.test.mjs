@@ -39,7 +39,7 @@ async function cenario(t, { modo, videoNoDisco = true } = {}) {
   const cliente = criarPostForMe({ chave: CHAVE_PFM, base: pfm.base });
   const config = { dados: fs.mkdtempSync(path.join(os.tmpdir(), 'ofc-publicar-dados-')) };
   t.after(() => fs.rmSync(config.dados, { recursive: true, force: true }));
-  return { pfm, pastaVideo, cliente, config, rodar: (ficha, extra = {}) => rodarPublicacao({ pastaVideo, ficha, config, deps: { cliente }, ...extra }) };
+  return { pfm, pastaVideo, cliente, config, rodar: (ficha, extra = {}) => rodarPublicacao({ pastaVideo, ficha, config, deps: { cliente }, agora: AGORA, ...extra }) };
 }
 const uploads = pfm => pfm.chamadas.filter(c => c.metodo === 'PUT');
 const criacoes = pfm => pfm.chamadas.filter(c => c.metodo === 'POST' && c.caminho === '/v1/social-posts');
@@ -141,10 +141,10 @@ test('rodarPublicacao agendado leva scheduled_at do pedido', async t => {
   assert.equal(pfm.posts[0].scheduled_at, new Date(FUTURO).toISOString());
 });
 
-test('rodarPublicacao com o horário já vencido (ou a menos de 1 minuto) publica agora, sem scheduled_at', async t => {
+test('rodarPublicacao com o horário vencido há até 10 minutos (ou a menos de 1 minuto) publica agora, sem scheduled_at', async t => {
   const { pfm, rodar } = await cenario(t);
   const ficha = fichaPublicando({ quando: FUTURO });
-  await rodar(ficha, { agora: Date.parse(FUTURO) + 3_600_000 }); // "Tentar de novo" horas depois
+  await rodar(ficha, { agora: Date.parse(FUTURO) + 10 * 60_000 }); // upload demorado: 10 minutos depois
   assert.equal('scheduled_at' in pfm.posts[0], false);
   ficha.id = 'v2';
   await rodar(ficha, { agora: Date.parse(FUTURO) - 30_000 }); // upload demorado: faltam 30 s
@@ -250,7 +250,7 @@ test('sem chave do Post for Me avisa onde conectar, sem chamar a rede', async t 
   const dados = fs.mkdtempSync(path.join(os.tmpdir(), 'ofc-publicar-dados-')); t.after(() => fs.rmSync(dados, { recursive: true, force: true }));
   const antes = process.env.OFC_POSTFORME_URL; process.env.OFC_POSTFORME_URL = pfm.base;
   t.after(() => { if (antes === undefined) delete process.env.OFC_POSTFORME_URL; else process.env.OFC_POSTFORME_URL = antes; });
-  await assert.rejects(rodarPublicacao({ pastaVideo: dados, ficha: fichaPublicando(), config: { dados } }), { message: 'Conecte o Post for Me pra publicar daqui (chefe → Conexões).' });
+  await assert.rejects(rodarPublicacao({ pastaVideo: dados, ficha: fichaPublicando(), config: { dados }, agora: AGORA }), { message: 'Conecte o Post for Me pra publicar daqui (chefe → Conexões).' });
   assert.equal(pfm.chamadas.length, 0);
 });
 
@@ -264,11 +264,11 @@ test('chave guardada no config vira o cliente padrão; chave recusada vira "não
   const ficha = fichaPublicando();
 
   fs.writeFileSync(path.join(dados, 'config.json'), JSON.stringify({ postForMe: 'pfm_outra_chave_errada' }));
-  await assert.rejects(rodarPublicacao({ pastaVideo, ficha, config: { dados } }), /não funcionou/);
+  await assert.rejects(rodarPublicacao({ pastaVideo, ficha, config: { dados }, agora: AGORA }), /não funcionou/);
   assert.equal(pfm.posts.length, 0);
 
   fs.writeFileSync(path.join(dados, 'config.json'), JSON.stringify({ postForMe: CHAVE_PFM }));
-  const pub = await rodarPublicacao({ pastaVideo, ficha, config: { dados } });
+  const pub = await rodarPublicacao({ pastaVideo, ficha, config: { dados }, agora: AGORA });
   assert.equal(pub.contas.spc_tt.postId, 'sp_1'); assert.equal(pfm.posts.length, 1);
 });
 

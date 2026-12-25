@@ -2,7 +2,7 @@
 // at a time, arrows and all the numbers on top. Each room says what its folders and cards are. Also what a video, or a script, shows
 // the same way wherever it is.
 import { $, comeco, esc, dois, oMesmo, pintar, quemE, guardarRascunhos, avisar } from './util.js';
-import { ETAPAS, ehCarrossel, podeDescartar, podeDesfazer, podeLargar, podeVoltarPraAprovacao, salaDaEtapa, textoDaEspera } from '../lib/ficha.mjs';
+import { ETAPAS, ehCarrossel, HORA_PASSOU, podeDescartar, podeDesfazer, podeLargar, podeVoltarPraAprovacao, salaDaEtapa, textoDaEspera } from '../lib/ficha.mjs';
 import { salaDoVideo } from '../lib/esperando.mjs';
 import { roteirosDe, textoDosAngulos } from '../lib/angulos.mjs';
 import { NOMES, ORDEM } from './layout.js';
@@ -78,7 +78,9 @@ export const trabalho = v => `<div class="trabalho">${esc(situacaoDe(v))}…</di
 // The scripts from before the request that failed are still on the ficha. A first writing has none to go back to.
 const podeFicarComOQueTinha = v => v.etapa === 'roteiro' && (!!v.maisAngulos || (!!v.revisao && roteirosDe(v).length > 0));
 // What went wrong and every way out of it. (A carousel in the Edição has "Cancelar este carrossel" right below.)
-export const blocoDeErro = v => `<div class="erro">${esc(v.erro.mensagem)}</div><div class="acoes"><button class="forte" data-acao="tentar">Tentar de novo</button>${podeDesfazer(v) ? '<button data-acao="desfazer-carrossel">Desfazer</button>' : ''}${podeFicarComOQueTinha(v) ? '<button data-acao="desistir-dos-angulos">Ficar com o que eu tinha</button>' : ''}${v.etapa === 'publicando' && podeVoltarPraAprovacao(v.publicacao) ? '<button data-acao="voltar-pra-aprovacao">Voltar pra aprovação</button>' : ''}${podeDescartar(v) && salaDaEtapa(v.etapa) !== 'edicao' ? '<button data-acao="descartar-carrossel">Descartar</button>' : ''}${v.erro.sala === 'pesquisa' ? '<button data-acao="pular-pesquisa">Seguir sem pesquisa</button>' : ''}</div>`;
+// A schedule whose hour is gone only has one way out: trying again would say the same.
+const soVoltando = v => v.etapa === 'publicando' && podeVoltarPraAprovacao(v.publicacao) && v.erro.mensagem.startsWith(HORA_PASSOU);
+export const blocoDeErro = v => (soVoltando(v) ? `<div class="erro">${esc(v.erro.mensagem)}</div><div class="acoes"><button class="forte" data-acao="voltar-pra-aprovacao">Voltar pra aprovação</button></div>` : `<div class="erro">${esc(v.erro.mensagem)}</div><div class="acoes"><button class="forte" data-acao="tentar">Tentar de novo</button>${podeDesfazer(v) ? '<button data-acao="desfazer-carrossel">Desfazer</button>' : ''}${podeFicarComOQueTinha(v) ? '<button data-acao="desistir-dos-angulos">Ficar com o que eu tinha</button>' : ''}${v.etapa === 'publicando' && podeVoltarPraAprovacao(v.publicacao) ? '<button data-acao="voltar-pra-aprovacao">Voltar pra aprovação</button>' : ''}${podeDescartar(v) && salaDaEtapa(v.etapa) !== 'edicao' ? '<button data-acao="descartar-carrossel">Descartar</button>' : ''}${v.erro.sala === 'pesquisa' ? '<button data-acao="pular-pesquisa">Seguir sem pesquisa</button>' : ''}</div>`);
 // For any video that has not got to the Postagem yet, where there is something to decide: not while a room works on it, nor under what went wrong.
 export const pularPostagem = v => (!ehCarrossel(v) && ORDEM.indexOf(salaDaEtapa(v.etapa)) < ORDEM.indexOf('postagem') && ETAPAS[v.etapa].tipo === 'espera' && !v.erro && !v.trabalhando && !v.pular.includes('postagem')
   ? '<div class="acoes"><button data-acao="pular-postagem">Pular postagem (eu mesmo posto)</button></div>' : '');

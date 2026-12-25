@@ -6,7 +6,7 @@ import { desfazerCarrossel, guardarDigitado, podeAprovar, porQueTravado, travado
 import { abrirSala } from './janela.js';
 import { registrarCamada, aoAbrir, aoFechar, cuidarDoFoco, lembrar } from './camadas.js';
 import { cliqueSemQuerer } from './cliques.js';
-import { ehCarrossel, outrosAngulos } from '../lib/ficha.mjs';
+import { ehCarrossel, outrosAngulos, podeVoltarPraAprovacao, saiNaHora } from '../lib/ficha.mjs';
 import { nomeDoAngulo, roteiroNaFrase, roteirosDe } from '../lib/angulos.mjs';
 import { irmaoDe, rascunhoDoAngulo, rascunhosDe } from './angulos.js';
 import { perguntarCarrossel, tempoDoCarrossel } from './novo-carrossel.js';
@@ -69,6 +69,9 @@ export async function agir(btn) {
   // The change she wrote and did not ask for would go away with the choice.
   if (['aprovar', 'aprovar-estilo'].includes(acao) && v?.etapa === 'aprovacao-roteiro' && rascunho(rascunhoDoAngulo(v, angulo)).trim() && !confirm('Gravar sem o ajuste que você escreveu?')) return;
   if (acao === 'pular-postagem' && !confirm('Pular a postagem deste vídeo?\n\nA Oficina não vai escrever as legendas. Isso não tem volta.')) return;
+  // One network of a post that is already out in others: there is no approval to choose another hour in.
+  const naHora = (acao === 'tentar-rede' || (acao === 'tentar' && v.etapa === 'publicando' && !podeVoltarPraAprovacao(v.publicacao))) && saiNaHora(v.publicacao);
+  if (naHora && !confirm('Tentar de novo nesta rede?\n\nVai publicar agora.')) return;
   btn.disabled = true;
   try {
     if (acao !== 'desfazer-carrossel') await guardarDigitado(id);
@@ -76,7 +79,7 @@ export async function agir(btn) {
     if (['aprovar', 'publicar'].includes(acao) && ehCarrossel(v) && !await podeAprovar(v, btn.textContent, quem)) return;
     // The change that failed is hers: back in the field of its script, before the script itself is back, unless something newer is there.
     if (acao === 'desistir-dos-angulos' && v.revisao) { const chave = rascunhoDoAngulo(v, v.refazerAngulo); if (!rascunho(chave).trim()) preencherRascunho(chave, v.revisao); }
-    if (EVENTOS[acao]) await evento({ tipo: EVENTOS[acao] });
+    if (EVENTOS[acao]) await evento({ tipo: EVENTOS[acao], ...(naHora && { agora: true }) });
     else if (acao === 'painel') { const { url } = await api.post(base + '/painel'); abrirModal(url, id, quem); }
     else if (acao === 'refazer-imagens') await api.post(`/api/carrosseis/${encodeURIComponent(id)}/imagens`);
     else if (acao === 'desfazer-carrossel') await desfazerCarrossel(id);
@@ -109,7 +112,7 @@ export async function agir(btn) {
       if (!confirm('Não quer mais este vídeo?\n\nEle fica guardado em Cancelados e você pode voltar quando quiser.')) return;
       await evento({ tipo: 'cancelou-edicao' }); avisar('Combinado. O vídeo está em Cancelados.', 'Desfazer', () => evento({ tipo: 'voltar-pra-edicao' }).then(() => window.ESC.lerEstado()).then(() => ir.video(id)).catch(e => avisar(e.message)));
     }
-    else if (acao === 'tentar-rede') await evento({ tipo: 'republicar', conta: btn.dataset.conta });
+    else if (acao === 'tentar-rede') await evento({ tipo: 'republicar', conta: btn.dataset.conta, ...(naHora && { agora: true }) });
     else if (acao === 'postar-na-mao') await evento({ tipo: 'postar-na-mao', conta: btn.dataset.conta });
     else if (acao === 'conectar-pfm') dispatchEvent(new CustomEvent('abrir-chefe', { detail: { aba: 'conexoes', servico: 'postForMe' } }));
     else if (acao === 'pular-postagem') await evento({ tipo: 'pular', sala: 'postagem' });

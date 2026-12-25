@@ -1104,6 +1104,80 @@ test('envio perdido com a hora de antes chegando: não apaga nem manda outro por
   s.pfm.mudarPost('sp_1', { status: 'processed' }); await s.ev('tentar-de-novo'); assert.equal(s.ficha().publicacao.contas.spc_tt.postId, 'sp_1'); assert.equal(s.pfm.vivos().length, 1);
 });
 
+// ---------- A hora marcada que passou antes do envio ----------
+// An approved schedule stopped before anything was created (the upload fell), and then its hour is `atras` ms ago.
+const MINUTO = 60_000, PASSOU = 'A hora marcada já passou. Volte pra aprovação e escolha outra.', subindo = ({ caminho }) => (caminho.includes('create-upload-url') ? 'cai' : undefined);
+async function paradoNoEnvio(t) {
+  const pfm = await comPostForMe(t), s = await ateAprovacaoDoPostComPfm(t), { orquestrador } = s.app, ficha = () => orquestrador.store.carregar(s.id), ev = async (tipo, mais) => { const r = await lerCorpo(await s.post(`/api/videos/${s.id}/evento`, { tipo, ...mais })); assert.equal(r.status, 200, r.erro); await orquestrador.esperarOcioso(); return ficha(); };
+  pfm.defeito = subindo; assert.ok((await ev('aprovou', { publicar: { contas: [TT], quando: emDias(2) } })).erro); pfm.defeito = null;
+  const passar = atras => { const f = ficha(); f.publicacao.pedido.quando = new Date(Date.now() - atras).toISOString(); orquestrador.store.salvar(f); return f.publicacao.pedido.quando; };
+  return { ...s, pfm, ev, ficha, passar, subidas: () => pfm.chamadas.filter(c => c.caminho.includes('create-upload-url')).length };
+}
+test('a Oficina reaberta dias depois da hora marcada: não publica nem sobe nada, e volta pra aprovação pra escolher outra', { timeout: 40000 }, async t => {
+  const s = await paradoNoEnvio(t), antes = s.subidas(), era = s.passar(2 * 86_400_000), { store } = s.app.orquestrador; await s.app.fechar(); store.salvar({ ...s.ficha(), erro: null });
+  const de = await subir(t, { env: { OFC_DATA: s.dados } }); await de.app.orquestrador.esperarOcioso(); let f = s.ficha(); assert.deepEqual([f.etapa, f.erro?.mensagem], ['publicando', PASSOU]); assert.deepEqual([s.pfm.posts.length, s.subidas()], [0, antes]);
+  const ev = async (tipo, mais) => { await de.post(`/api/videos/${s.id}/evento`, { tipo, ...mais }); await de.app.orquestrador.esperarOcioso(); return s.ficha(); };
+  f = await ev('tentar-de-novo', { agora: true }); assert.equal(f.erro?.mensagem, PASSOU, 'no primeiro envio, só a aprovação escolhe outra hora'); assert.equal(s.pfm.posts.length, 0);
+  f = await ev('voltar-pra-aprovacao'); assert.deepEqual([f.etapa, f.erro, f.dataPlanejada, f.publicacao.erro, f.envioAnterior], ['aprovacao-pacote', null, era, 'A hora marcada já passou. Escolha outra.', { semResposta: false }]);
+  f = await ev('aprovou', { publicar: { contas: [TT], quando: emDias(3) } }); assert.equal(f.etapa, 'agendado'); assert.deepEqual(s.pfm.vivos().map(p => p.scheduled_at), [emDias(3)]); assert.deepEqual(s.pfm.publicadosNaHora, []);
+});
+test('até 10 minutos de atraso sai na hora; passou disso, não', { timeout: 60000 }, async t => {
+  await t.test('9 minutos', async t => { const s = await paradoNoEnvio(t); s.passar(9 * MINUTO); assert.equal((await s.ev('tentar-de-novo')).etapa, 'agendado'); assert.deepEqual(s.pfm.publicadosNaHora, ['sp_1']); });
+  await t.test('11 minutos', async t => { const s = await paradoNoEnvio(t), antes = s.subidas(); s.passar(11 * MINUTO); assert.equal((await s.ev('tentar-de-novo')).erro?.mensagem, PASSOU); assert.deepEqual([s.pfm.posts.length, s.subidas()], [0, antes]); });
+});
+test('o arquivo demora pra subir: a hora vale a de quando ele termina', { timeout: 60000 }, async t => {
+  for (const [demora, sai] of [[12, true], [20, false]]) await t.test(`${demora} minutos, pra um post marcado pra daqui a 5`, async t => {
+    const s = await paradoNoEnvio(t); s.passar(-5 * MINUTO); const de = Date.now(); t.mock.timers.enable({ apis: ['Date'], now: de });
+    s.pfm.defeito = ({ metodo, caminho }) => { if (metodo === 'PUT' && caminho.startsWith('/upload/')) t.mock.timers.setTime(de + demora * MINUTO); };
+    const f = await s.ev('tentar-de-novo'); assert.deepEqual([f.etapa, f.erro?.mensagem, s.pfm.publicadosNaHora.length, s.pfm.posts.length], sai ? ['agendado', undefined, 1, 1] : ['publicando', PASSOU, 0, 0]);
+  });
+});
+test('a hora passou e havia um envio perdido: o que já existe é achado antes, e o que foi trocado sai do caminho', { timeout: 60000 }, async t => {
+  const passar = s => { const f = s.ficha(); f.publicacao.pedido.quando = emDias(-1); s.app.orquestrador.store.salvar(f); };
+  await t.test('na mesma aprovação, ele já tinha saído: é ele, sem outro e sem erro', async t => { const s = await envioPerdido(t); passar(s); s.pfm.mudarPost('sp_1', { status: 'processed' }); const f = await s.ev('tentar-de-novo'); assert.deepEqual([f.etapa, f.publicacao.contas.spc_tt.postId, s.pfm.posts.length], ['agendado', 'sp_1', 1]); });
+  await t.test('depois de voltar: o de antes é apagado, e nada fica marcado sem ela saber', async t => {
+    const s = await envioPerdido(t); await s.voltar(); s.pfm.defeito = ({ caminho }) => (caminho.includes('external_id') ? 'cai' : undefined); assert.ok((await s.aprovar(emDias(6))).erro); s.pfm.defeito = null; passar(s);
+    assert.equal((await s.ev('tentar-de-novo')).erro?.mensagem, PASSOU); assert.deepEqual(s.pfm.vivos(), []); assert.deepEqual((await s.voltar()).envioAnterior, { semResposta: false }); await s.aprovar(emDias(4)); assert.deepEqual(s.pfm.vivos().map(deGrupo), [['sp_2', emDias(4)]]);
+  });
+});
+test('Tentar de novo numa rede, com a hora já passada: só sai com a confirmação, e na hora', { timeout: 60000 }, async t => {
+  const umaFalhou = async t => {
+    const pfm = await comPostForMe(t, { modo: 'falha-youtube' }), s = await ateAprovacaoDoPostComPfm(t), { orquestrador } = s.app, ficha = () => orquestrador.store.carregar(s.id), ev = async (tipo, mais) => { const r = await lerCorpo(await s.post(`/api/videos/${s.id}/evento`, { tipo, ...mais })); assert.equal(r.status, 200, r.erro); await orquestrador.esperarOcioso(); return ficha(); };
+    await ev('aprovou', { publicar: { contas: [TT, YT], quando: emDias(2) } }); await s.app.relogio.volta(); const f = ficha(), era = emDias(-1); f.publicacao.pedido.quando = era; orquestrador.store.salvar(f); assert.equal(f.publicacao.contas.spc_yt.status, 'falhou'); return { ...s, pfm, ev, era };
+  };
+  await t.test('confirmou', async t => { const s = await umaFalhou(t), f = await s.ev('republicar', { conta: 'spc_yt', agora: true }); assert.deepEqual([f.etapa, f.publicacao.contas.spc_yt.status, f.publicacao.pedido.quando, 'publicarAgora' in f.publicacao], ['agendado', 'esperando', s.era, false]); assert.deepEqual([s.pfm.publicadosNaHora, s.pfm.posts[1].social_accounts], [['sp_2'], ['spc_yt']]); });
+  await t.test('não confirmou: nada sai, e o Tentar de novo do erro confirma', async t => {
+    const s = await umaFalhou(t); for (const [tipo, mais] of [['republicar', { conta: 'spc_yt' }], ['tentar-de-novo']]) { const f = await s.ev(tipo, mais); assert.deepEqual([f.etapa, f.erro?.mensagem, s.pfm.posts.length], ['publicando', 'A hora marcada já passou. Se tentar de novo, vai publicar agora.', 1]); }
+    assert.equal((await s.ev('tentar-de-novo', { agora: true })).etapa, 'agendado'); assert.deepEqual(s.pfm.publicadosNaHora, ['sp_2']);
+  });
+});
+test('"Publicar agora" interrompido: retomado mais de 10 minutos depois não sai sozinho; o clique dela é outra permissão', { timeout: 60000 }, async t => {
+  const INTERROMPIDO = 'Este envio foi interrompido. Volte pra aprovação e aprove de novo.';
+  // The Oficina closed during the upload, `atras` ms after the approval, and opened again now.
+  const reaberta = async (t, atras, mexer = () => {}) => {
+    const s = await paradoNoEnvio(t), { store } = s.app.orquestrador; await s.app.fechar(); const f = s.ficha(); f.erro = null; f.publicacao.pedido.quando = null; f.historico = f.historico.map(h => ({ ...h, em: Date.now() - atras })); store.salvar(f); await mexer(s, f);
+    const antes = s.subidas(), de = await subir(t, { env: { OFC_DATA: s.dados } }), ev = async (tipo, mais) => { await de.post(`/api/videos/${s.id}/evento`, { tipo, ...mais }); await de.app.orquestrador.esperarOcioso(); return s.ficha(); }; await de.app.orquestrador.esperarOcioso(); return { ...s, ev, subiu: () => s.subidas() - antes };
+  };
+  await t.test('dias depois: nada sai nem sobe, e volta pra aprovação', async t => {
+    const s = await reaberta(t, 2 * 86_400_000); assert.deepEqual([s.ficha().etapa, s.ficha().erro?.mensagem, s.pfm.posts.length, s.subiu()], ['publicando', INTERROMPIDO, 0, 0]);
+    const f = await s.ev('voltar-pra-aprovacao'); assert.deepEqual([f.publicacao.erro, f.envioAnterior], ['Este envio foi interrompido. Aprove de novo.', { semResposta: false }]); assert.equal((await s.ev('aprovou', { publicar: { contas: [TT], quando: null } })).etapa, 'agendado'); assert.deepEqual(s.pfm.publicadosNaHora, ['sp_1']);
+  });
+  await t.test('dias depois, e ela clica em Tentar de novo: sai', async t => { const s = await reaberta(t, 2 * 86_400_000); assert.equal(s.pfm.posts.length, 0); assert.equal((await s.ev('tentar-de-novo')).etapa, 'agendado'); assert.deepEqual(s.pfm.publicadosNaHora, ['sp_1']); });
+  await t.test('9 minutos depois: continua', async t => { const s = await reaberta(t, 9 * MINUTO); assert.equal(s.ficha().etapa, 'agendado'); assert.deepEqual(s.pfm.publicadosNaHora, ['sp_1']); });
+  await t.test('o post já tinha sido criado: é ele, sem outro e sem erro', async t => {
+    const s = await reaberta(t, 2 * 86_400_000, s => fetch(`${s.pfm.base}/v1/social-posts`, { method: 'POST', headers: { authorization: `Bearer ${CHAVE_PFM}` }, body: JSON.stringify({ caption: 'Oi', social_accounts: ['spc_tt'], external_id: `${s.id}:1` }) })); assert.deepEqual([s.ficha().etapa, s.ficha().publicacao.contas.spc_tt.postId, s.pfm.posts.length], ['agendado', 'sp_1', 1]);
+  });
+  await t.test('começou a tempo e o arquivo demorou: não é cortado no meio', async t => {
+    const s = await paradoNoEnvio(t), f = s.ficha(); f.publicacao.pedido.quando = null; s.app.orquestrador.store.salvar(f); const de = Date.now(); t.mock.timers.enable({ apis: ['Date'], now: de });
+    s.pfm.defeito = ({ metodo, caminho }) => { if (metodo === 'PUT' && caminho.startsWith('/upload/')) t.mock.timers.setTime(de + 40 * MINUTO); }; assert.equal((await s.ev('tentar-de-novo')).etapa, 'agendado'); assert.deepEqual(s.pfm.publicadosNaHora, ['sp_1']);
+  });
+});
+test('uma rede confirmada pra agora e interrompida: também não sai sozinha dias depois', { timeout: 30000 }, async t => {
+  const s = await paradoNoEnvio(t), { store } = s.app.orquestrador, f = s.ficha(); await s.app.fechar(); Object.assign(f.publicacao, { postIds: ['sp_0'], publicarAgora: true }); f.publicacao.pedido.quando = emDias(-3); f.publicacao.contas.spc_yt = { plataforma: 'youtube', status: 'publicado', postId: 'sp_0' }; f.historico.push({ em: Date.now() - 2 * 86_400_000, etapa: 'publicando', nota: 'tentar de novo numa rede' }); store.salvar({ ...f, erro: null });
+  const de = await subir(t, { env: { OFC_DATA: s.dados } }); await de.app.orquestrador.esperarOcioso(); assert.equal(s.ficha().erro?.mensagem, 'Este envio foi interrompido. Se tentar de novo, vai publicar agora.'); assert.equal(s.pfm.posts.length, 0);
+  await de.post(`/api/videos/${s.id}/evento`, { tipo: 'tentar-de-novo', agora: true }); await de.app.orquestrador.esperarOcioso(); assert.equal(s.ficha().etapa, 'agendado'); assert.deepEqual(s.pfm.publicadosNaHora, ['sp_1']);
+});
+
 test('agendado sem o Post for Me conectado: pede pra conectar e nada muda', async t => {
   const s = await agendadoNoFalso(t); await fetch(`${s.base}/api/conexoes/postForMe`, { method: 'DELETE', headers: { 'x-oficina': '1' } }); const r = await s.mudar(emDias(5)); assert.deepEqual([r.status, r.erro], [400, 'Conecte o Post for Me primeiro.']); assert.equal(s.ficha().publicacao.pedido.quando, s.quando);
 });

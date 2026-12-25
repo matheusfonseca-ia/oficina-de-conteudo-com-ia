@@ -151,11 +151,11 @@ try {
   const VIU = { guiaVistoEm: '2026-11-20T10:00:00.000Z' }, chegar = async (inicio) => {
     fs.writeFileSync(path.join(dados, 'inicio.json'), JSON.stringify(inicio)); await page.reload(); await page.waitForSelector('#lista .linha, #lista .grupo');
   };
-  const MUDOU = 'Novidades da Oficina', GANHOS = [/Três roteiros/, /Estratégia do mês/, /não usa mais o Apify/, /apagada deste computador/], oAviso = '#novidade:has(h3:text-is("' + MUDOU + '"))';
+  const MUDOU = 'Novidades da Oficina', GANHOS = [/^Calendário: na sala Postagem/m, /Três roteiros/, /Estratégia do mês/, /não usa mais o Apify/, /apagada deste computador/], oAviso = '#novidade:has(h3:text-is("' + MUDOU + '"))';
   for (const [de, inicio] of [['da 0.9.0', { ...VIU, novidade: '0.9.0', salaAbertaEm: VIU.guiaVistoEm }], ['de uma versão mais antiga', VIU]]) {
     await chegar(inicio); await ate(page.waitForSelector(oAviso, { state: 'visible' }), `quem vem ${de} recebe o aviso da tela nova`);
     ok(!(await visivel('#guia')) && !(await visivel('#onboarding')), `quem vem ${de} não refaz onboarding nem guia`);
-    const lido = await page.innerText('#novidade'); ok(GANHOS.every(g => g.test(lido)) && await page.locator('#novidade li').count() === GANHOS.length, `quem vem ${de} lê o que mudou: os três roteiros, a estratégia, a Pesquisa sem Apify e a chave apagada (${GANHOS.filter(g => !g.test(lido))})`); ok(await page.locator('#painel [role="status"]:visible').count() === 1, `quem vem ${de} vê um aviso só`);
+    const lido = await page.innerText('#novidade'); ok(GANHOS.every(g => g.test(lido)) && await page.locator('#novidade li').count() === 4, `quem vem ${de} lê o que mudou: o calendário, os três roteiros, a estratégia, a Pesquisa sem Apify e a chave apagada (${GANHOS.filter(g => !g.test(lido))})`); ok(await page.locator('#painel [role="status"]:visible').count() === 1, `quem vem ${de} vê um aviso só`);
   }
   // In a small window, with the invitation to click there too.
   for (const [width, height] of [[1440, 900], [800, 700]]) {
@@ -191,7 +191,7 @@ try {
   passo = 'dúvidas';
   await page.click('#ver-duvidas'); await page.waitForSelector('#duvidas.aberta');
   // [question, what the answer has to say]
-  const NOVAS = [['Por que aparecem três roteiros?', /Gravar este.*Gravar também/s], ['Preciso conferir o roteiro antes de gravar?', /rascunho.*voz alta/s], ['Como mudo o foco do meu conteúdo?', /Estratégia.*Aprovar o plano/s], ['Por que as ideias não mostram mais as views?', /Sinal/], ['Desisti de um vídeo antes de gravar. O que eu faço?', /Não quero mais este vídeo.*Voltar pro roteiro/s],
+  const NOVAS = [['Como programo os meus posts?', /Calendário.*Programar conteúdo/s], ['Marcar um dia publica sozinho?', /^Não\..*Agendar.*Hora de postar/s], ['Passou do dia e o post não saiu. O que eu faço?', /Mudar data.*Voltar pra aprovação/s], ['Por que aparecem três roteiros?', /Gravar este.*Gravar também/s], ['Preciso conferir o roteiro antes de gravar?', /rascunho.*voz alta/s], ['Como mudo o foco do meu conteúdo?', /Estratégia.*Aprovar o plano/s], ['Por que as ideias não mostram mais as views?', /Sinal/], ['Desisti de um vídeo antes de gravar. O que eu faço?', /Não quero mais este vídeo.*Voltar pro roteiro/s],
     ['Quanto posso escrever nos campos?', /65 de 400.*240 com imagem/s], ['Tweet ou Meu estilo: qual eu escolho?', /Fazer no visual Tweet/], ['De onde vem a história do Tweet?', /De onde veio.*Contar outra história/s], ['Posso usar qualquer imagem da internet?', /de quem fez.*De onde veio.*Buscar outra/s],
     ['Como faço um carrossel de um vídeo que já editei?', /Prontos.*Fazer carrossel/s], ['Como copio o jeito de um carrossel que eu gosto?', /De um carrossel que admiro.*3 a 10 prints/s], ['Quanto tempo leva e quanto gasta?', /5 a 12 minutos.*limite/s], ['Preciso conferir antes de postar?', /rascunho.*trocar um ou outro slide/s]];
   for (const [pergunta, diz] of NOVAS) {

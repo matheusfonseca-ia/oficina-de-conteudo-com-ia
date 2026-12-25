@@ -8,6 +8,8 @@ import { criarRotasIdeias } from '../lib/rotas-ideias.mjs';
 import { QUANTOS_ANGULOS } from '../lib/angulos.mjs';
 import { MAX_PRINTS, MIN_PRINTS } from '../lib/carrossel.mjs';
 import { LIMITE_COM_IMAGEM, LIMITE_SEM_IMAGEM } from '../lib/tweet.mjs';
+import { comHora } from '../lib/calendario.mjs';
+import { ATRASO_MAXIMO_MS } from '../lib/ficha.mjs';
 import { DUVIDAS } from '../src/duvidas.js';
 import { PASSOS } from '../src/guia.js';
 
@@ -83,9 +85,10 @@ test('Dúvidas: o que a revisão achou de falso ou incompleto não volta', () =>
   diz('Posso usar a minha fonte, o meu logo e as minhas fotos?', /A fonte entra no próximo estilo/, /O logo novo já entra no próximo carrossel, se o estilo tiver lugar pra ele/);
   diz('Quanto posso escrever nos campos?', /No <b>Meu estilo<\/b>, muda em cada campo/, /A letra não diminui/);
 });
-// ---- the 0.10.0 ----
-test('o aviso da 0.10.0: até cinco linhas, com os três roteiros, a estratégia e a chave do Apify que foi apagada', () => {
+// ---- the 0.10.0 and the 0.11.0, which went out together ----
+test('o aviso da 0.11.0: até cinco linhas, com o calendário primeiro, os três roteiros, a estratégia e a chave do Apify que foi apagada', () => {
   const linhas = [...AVISO.matchAll(/<li>(.*?)<\/li>/g)].map(([, l]) => l); assert.ok(linhas.length >= 3 && linhas.length <= 5, `${linhas.length} linhas`);
+  assert.match(linhas[0], /^Calendário.*<b>Postagem<\/b>.*<b>Calendário<\/b>/); assert.match(linhas[1], /^Três roteiros/);
   for (const re of [/^Três roteiros/, /chefe.*<b>Estratégia<\/b>/, /não usa mais o Apify/, /chave.*foi apagada deste computador/]) assert.ok(linhas.some(l => re.test(l)), String(re));
   for (const [, nome] of AVISO.matchAll(/<b>(.*?)<\/b>/g)) assert.ok(naTela(nome, TELA.replace(AVISO, '')), `“${nome}” não está na tela`);
 });
@@ -96,6 +99,14 @@ test('Dúvidas: os três roteiros, a estratégia do mês e a Pesquisa sem views'
   diz('Como mudo o foco do meu conteúdo?', /aba <b>Estratégia<\/b>/, /Só vale depois que você clicar em <b>Aprovar o plano<\/b>/, /Manter não gasta nada/);
   diz('Por que as ideias não mostram mais as views?', /serviço pago/, /<b>Sinal<\/b>/, /ideias antigas continuam com os números/);
   assert.doesNotMatch(JSON.stringify([DUVIDAS, PASSOS]), /apify/i, 'quem chega agora não precisa saber o que era');
+});
+test('Dúvidas: o calendário, o que publica de verdade e o que passou do dia', () => {
+  const diz = (p, ...res) => { for (const re of res) assert.match(resposta(p), re, p); };
+  diz('Como programo os meus posts?', /<b>Calendário<\/b>/, /arraste/, /<b>Marcar data<\/b>/, /<b>Programar conteúdo<\/b>/, /18h/);
+  assert.match(comHora('2026-12-30', null, new Date(2026, 11, 25, 12).getTime()), new RegExp(`^${new Date(2026, 11, 30, 18).toISOString()}$`), 'as 18h da resposta');
+  diz('Marcar um dia publica sozinho?', /^Não\. O dia é só um plano/, /aprovação já abre em <b>Agendar<\/b>/, /<b>Agendado pra<\/b>.*com a Oficina fechada/, /<b>Hora de postar<\/b>, se ela estiver aberta/);
+  assert.equal(ATRASO_MAXIMO_MS, 10 * 60_000); diz('Passou do dia e o post não saiu. O que eu faço?', /^Nada é remarcado nem publicado sozinho/, /<b>Passou do dia<\/b>/, /<b>Mudar data<\/b>/, /mais de 10 minutos.*<b>Voltar pra aprovação<\/b>/);
+  diz('Posso fechar a Oficina no meio do trabalho?', /mais de 10 minutos/); assert.match(PASSOS.find(p => p.sala === 'postagem').voce, /calendário/);
 });
 test('o aviso, o guia e as Dúvidas: sem travessão e sem promessa', () => {
   assert.match(AVISO, /<li>/);

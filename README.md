@@ -7,7 +7,7 @@ Uma oficina que roda no seu computador: cinco salas com agentes de IA que levam 
 1. **Pesquisa** (funciona): traz ideias pro seu conteúdo, cada uma com a abertura pronta e um vídeo que já deu certo como referência. A mesma ideia pode virar vídeo e carrossel
 2. **Roteiro** (funciona): escreve três roteiros da mesma ideia, no seu tom de voz, pra você escolher qual gravar, e aprende com os roteiros que você aprova como estilo. No carrossel, escreve o texto dos slides e, num Tweet feito de um tema ou de uma ideia, procura antes uma história real na internet
 3. **Edição** (funciona): edita o vídeo com a Máquina de Edição e aprende os estilos de edição que você gosta. No carrossel, escolhe as imagens, monta e confere cada slide, e desenha o seu estilo se você quiser um
-4. **Postagem** (funciona): escreve três legendas pra você escolher; com o Post for Me, publica ou agenda nas suas redes
+4. **Postagem** (funciona): escreve três legendas pra você escolher e tem um calendário com o dia de cada conteúdo; com o Post for Me, publica ou agenda nas suas redes
 5. **Análise** (funciona, com o Post for Me): lê os números de 48 horas e 7 dias, conta o que funcionou e faz um resumo por semana
 
 No meio fica o **chefe**. Ele guarda o seu perfil e, uma vez por mês, pergunta se você quer manter ou mudar a estratégia do seu conteúdo. As salas seguem o que você aprovar.
@@ -26,7 +26,7 @@ Se você conectar o Post for Me, a Postagem publica (ou agenda) nas suas redes e
 
 ## Onde esta versão foi testada
 
-A 0.10.0 foi testada no Mac, com o Chrome. **Windows, Linux, Safari e Firefox: não testados nesta versão.** Se algo sair estranho no Safari ou no Firefox, abra o mesmo endereço no Chrome.
+A 0.11.0 foi testada no Mac, com o Chrome. Mudar o dia de um post já agendado foi testado só com um Post for Me de mentira: na primeira vez, confira a data em [app.postforme.dev](https://app.postforme.dev). **Windows, Linux, Safari e Firefox: não testados nesta versão.** Se algo sair estranho no Safari ou no Firefox, abra o mesmo endereço no Chrome.
 
 ## Instalar
 
@@ -59,7 +59,7 @@ Cada sala abre numa janela grande: a lista fica na esquerda e o que você escolh
 - **Pesquisa:** as suas pastas e as ideias
 - **Roteiro:** os roteiros pra ler e escolher, os que esperam a gravação e os seus roteiros-modelo
 - **Edição:** o que está sendo editado agora, o estilo de cada vídeo, a prévia pra aprovar, os seus estilos e os cancelados
-- **Postagem:** as legendas, os slides dos carrosséis e a publicação
+- **Postagem:** as legendas, os slides dos carrosséis, a publicação e o calendário
 - **Análise:** os relatórios e os resumos da semana
 
 **A coluna da direita** é um resumo. Em cima ficam os três botões de começar. Depois vêm **Esperando você** (o que falta você decidir), **Trabalhando** (o que as salas estão fazendo), **Prontos** e **Cancelados**. Clicar numa linha abre a sala certa, já naquele item.
@@ -103,6 +103,17 @@ O texto costuma ter de 6 a 10 slides (menos, se o vídeo for curto). A Edição 
 **As suas fotos.** O Claude olha cada foto e escreve o que aparece nela, pra saber onde usar, e você pode corrigir. Vale JPG, PNG e WEBP. Foto do iPhone em HEIC precisa ser convertida antes.
 
 Pra postar: o Instagram, o Facebook, o Threads, o LinkedIn e o TikTok recebem até 10 slides; o X e o Bluesky, até 4. O YouTube e o Pinterest não recebem carrossel por aqui. No Instagram, o carrossel publicado pela Oficina sai sem música.
+
+## Calendário
+
+Na sala **Postagem**, clique em **Calendário**, no topo da janela. Ele mostra a semana ou o mês, com tudo que você está fazendo e em que pé está: em produção, falta aprovar, pronto pra postar, agendado, no ar ou deu erro.
+
+- **Dar um dia:** arraste o cartão com o mouse, ou clique em **Marcar data** (**Mudar data**, se ele já tem um)
+- **Encher um dia vazio:** clique nele ou em **Programar conteúdo**, e escolha algo sem data, uma ideia da Pesquisa ou comece um novo. Uma ideia escolhida ali já vai pro Roteiro
+
+**O dia é só um plano: nada sai sem você aprovar.** Com o Post for Me, a aprovação já abre em **Agendar**, no dia marcado, e depois de agendado o post sai mesmo com a Oficina fechada. Na mão, a Oficina avisa quando chega a hora, se estiver aberta.
+
+O que passou do dia fica marcado com **Passou do dia**, e você escolhe outro: nada é remarcado sozinho. Se o envio de um post parou no meio (a Oficina fechou, por exemplo) e já faz mais de 10 minutos, ou a hora marcada passou, ele não sai atrasado: a Oficina pede pra você aprovar de novo ou escolher outra hora.
 
 ## Prontos
 
@@ -231,4 +242,4 @@ Se você baixou com git, dentro da pasta rode `git pull` e depois o instalador d
 
 ## O que vem nas próximas versões
 
-Calendário e números sem o Post for Me.
+Números sem o Post for Me.

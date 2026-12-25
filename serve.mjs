@@ -429,7 +429,7 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
           try { banco.guardarModelo({ roteiro, videoId: id }); } catch (e) { return json(res, 500, { erro: `Não consegui guardar o estilo: ${e.message}` }); }
         }
         try {
-          const nova = orquestrador.evento(id, { tipo: ev.tipo, texto: ev.texto, sala: ev.sala, indice: ev.indice, publicar: ev.publicar, conta: ev.conta, opcao: ev.opcao, marco: ev.marco, decisao: ev.decisao, angulo: ev.angulo });
+          const nova = orquestrador.evento(id, { tipo: ev.tipo, texto: ev.texto, sala: ev.sala, indice: ev.indice, publicar: ev.publicar, conta: ev.conta, opcao: ev.opcao, marco: ev.marco, decisao: ev.decisao, angulo: ev.angulo, agora: ev.agora === true });
           if (ev.tipo === 'cancelou-edicao') paineis.fechar(id); // a panel left open has nothing to choose for anymore
           // Approving the post for publishing: the ticked networks are the starting point of the next video.
           if (ev.tipo === 'aprovou' && nova.etapa === 'publicando') {
