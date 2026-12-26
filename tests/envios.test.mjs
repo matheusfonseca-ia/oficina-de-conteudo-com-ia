@@ -226,7 +226,7 @@ const NA_OUTRA = { id: 'spc_b_tt', plataforma: 'tiktok', usuario: '@outra' }, ap
 test('envio perdido numa conta, e ela aprova por outra do mesmo serviço: pergunta antes, e o de antes continua sendo procurado', async t => {
   const s = await subir(t); s.por(); await s.perder(); s.comChave('b'); await s.ev('voltar-pra-aprovacao'); let r = await s.pedir('evento', aprovarNaOutra(emDias(6))); assert.deepEqual([r.status, r.codigo], [409, undefined]); assert.match(r.erro, /Espere uns 3 minutos/); s.passar(10 * MIN);
   r = await s.pedir('evento', aprovarNaOutra(emDias(6))); assert.deepEqual([r.status, r.codigo, s.pfm.posts.length], [409, 'pode-haver-outro', 1]); assert.match(r.erro, /é outra/); assert.match(r.erro, /sai duas vezes/); assert.ok(r.erro.includes(S.site)); assert.throws(() => s.app.orquestrador.evento('post', { ...aprovarNaOutra(emDias(6)), publicar: { contas: [NA_OUTRA], quando: emDias(6), servico: S.servico, chave: 'b' } }), /Ainda não dá pra saber/);
-  await s.ev('publicar-mesmo-assim', { outro: true }); r = await s.pedir('evento', aprovarNaOutra(emDias(6))); assert.equal(r.status, 200, r.erro); await s.quieto(); let f = await s.volta(); assert.equal(f.etapa, 'agendado', f.erro?.mensagem); assert.deepEqual([f.tardios.length, f.tardios[0].outraConta, s.pfm.vivos().length], [1, true, 2]);
+  s.dizerSim(); r = await s.pedir('evento', aprovarNaOutra(emDias(6))); assert.equal(r.status, 200, r.erro); await s.quieto(); let f = await s.volta(); assert.equal(f.etapa, 'agendado', f.erro?.mensagem); assert.deepEqual([f.tardios.length, f.tardios[0].outraConta, s.pfm.vivos().length], [1, true, 2]);
   s.comChave('a'); f = await s.volta(); assert.equal('tardios' in f, false); assert.deepEqual(s.pfm.vivos().map(p => p.id), ['sp_2']); assert.equal(f.etapa, 'agendado', 'o da outra conta continua valendo');
 });
 test('chave ou login novo da mesma conta: aprovar não pergunta nada', async t => {
@@ -242,18 +242,18 @@ test('saiu numa conta, e ela aprova por outra: não vai outro sem ela dizer', as
   const s = await subir(t); s.por(); await s.perder(emDias(1)); s.semRede(); await s.ev('voltar-pra-aprovacao'); s.comRede(); s.passar(3 * 24 * H); assert.ok(envioQueSaiu(await s.volta())); s.comChave('b'); const r = await s.pedir('evento', aprovarNaOutra(emDias(6))); assert.equal(r.status, 409); assert.match(r.erro, /já saiu/); assert.equal(s.pfm.posts.length, 1);
 });
 test('perdeu numa conta e depois na outra, com o mesmo nome: cada um é procurado na sua', async t => {
-  const s = await subir(t, { fim: false }); s.por(); await s.perder(emDias(3)); s.comChave('b'); await s.ev('voltar-pra-aprovacao'); s.passar(10 * MIN); await s.pedir('evento', aprovarNaOutra(emDias(6))); await s.ev('publicar-mesmo-assim', { outro: true });
+  const s = await subir(t, { fim: false }); s.por(); await s.perder(emDias(3)); s.comChave('b'); await s.ev('voltar-pra-aprovacao'); s.passar(10 * MIN); await s.pedir('evento', aprovarNaOutra(emDias(6))); s.dizerSim();
   s.pfm.defeito = x => (CRIAR(x) ? 'faz-e-cai' : undefined); await s.ev('aprovou', aprovarNaOutra(emDias(6))); s.semRede(); let f = await s.ev('voltar-pra-aprovacao'); s.comRede(); assert.deepEqual([f.envioAnterior.semResposta, f.envioAnterior.contas, f.tardios.map(x => x.contas)], [true, ['spc_b_tt'], [['spc_tt']]]);
   s.passar(10 * MIN); f = await s.volta(); assert.deepEqual([f.envioAnterior.semResposta, f.tardios?.length, s.pfm.vivos().map(p => p.id)], [false, 1, ['sp_1']]); s.comChave('a'); f = await s.volta(); assert.deepEqual(['tardios' in f, s.pfm.vivos().length], [false, 0]);
 });
 test('perdeu nas duas contas, com o mesmo nome, e mandou mais uma vez: uma não responde pela outra', async t => {
-  const s = await subir(t, { fim: false }); s.por(); await s.perder(emDias(3)); s.comChave('b'); await s.ev('voltar-pra-aprovacao'); s.passar(10 * MIN); await s.pedir('evento', aprovarNaOutra(emDias(6))); await s.ev('publicar-mesmo-assim', { outro: true });
+  const s = await subir(t, { fim: false }); s.por(); await s.perder(emDias(3)); s.comChave('b'); await s.ev('voltar-pra-aprovacao'); s.passar(10 * MIN); await s.pedir('evento', aprovarNaOutra(emDias(6))); s.dizerSim();
   s.pfm.defeito = ATRASA; await s.ev('aprovou', aprovarNaOutra(emDias(6))); s.comRede(); await s.ev('voltar-pra-aprovacao'); s.passar(3 * MIN); let f = await s.ev('aprovou', aprovarNaOutra(emDias(7))); assert.equal(f.etapa, 'agendado', f.erro?.mensagem); assert.deepEqual(f.tardios.map(x => [x.nome, x.contas[0]]), [['post:1', 'spc_tt'], ['post:1', 'spc_b_tt']]);
   // As if the ficha had the one of the first account alone, with one of the same name late in the second.
   s.store.salvar({ ...f, tardios: [f.tardios[0]] }); s.pfm.chegar(); s.passar(10 * MIN); f = await s.volta(); assert.deepEqual(f.tardios.map(x => [x.contas[0], x.outraConta]), [['spc_tt', true]], 'o que há na segunda não resolve o da primeira'); s.comChave('a'); f = await s.volta(); assert.equal('tardios' in f, false); assert.equal(s.pfm.vivos().some(p => p.id === 'sp_1'), false);
 });
 test('a outra conta recusa o envio com clareza: isso não diz nada do que se perdeu na primeira', async t => {
-  const s = await subir(t, { fim: false }); s.por(); await s.perder(emDias(3)); s.comChave('b'); await s.ev('voltar-pra-aprovacao'); s.passar(10 * MIN); await s.pedir('evento', aprovarNaOutra(emDias(6))); await s.ev('publicar-mesmo-assim', { outro: true }); s.pfm.defeito = x => (CRIAR(x) ? { status: 400 } : undefined); await s.ev('aprovou', aprovarNaOutra(emDias(6))); s.comRede();
+  const s = await subir(t, { fim: false }); s.por(); await s.perder(emDias(3)); s.comChave('b'); await s.ev('voltar-pra-aprovacao'); s.passar(10 * MIN); await s.pedir('evento', aprovarNaOutra(emDias(6))); s.dizerSim(); s.pfm.defeito = x => (CRIAR(x) ? { status: 400 } : undefined); await s.ev('aprovou', aprovarNaOutra(emDias(6))); s.comRede();
   assert.equal((await s.ev('voltar-pra-aprovacao')).envioAnterior.semResposta, true); s.comChave('a'); assert.equal((await s.volta()).envioAnterior.semResposta, false); assert.equal(s.pfm.vivos().length, 0);
 });
 
@@ -465,8 +465,8 @@ test('ao abrir a Oficina, o que pode ter chegado tarde é visto antes de tudo', 
   const s = await subir(t, { fim: false }); s.por(); await atrasar(s); s.pfm.chegar(); s.passar(3 * MIN); const antes = s.pfm.chamadas.length; await s.volta(); const [primeira] = s.pfm.chamadas.slice(antes); assert.match(primeira.caminho, /external_?id=/i); assert.equal(s.pfm.vivos().length, 1);
 });
 test('o que chegou tarde já saiu: fica escrito e dito, com as redes, e se depois a rede recusa, some', async t => {
-  const s = await subir(t, { fim: false }); s.por(); await atrasar(s, emDias(4)); s.pfm.chegar(); s.pfm.mudarPost('sp_3', { scheduled_at: daqui(-MIN) }); s.pfm.segurar('sp_3', 'spc_tt'); s.passar(3 * MIN); let f = await s.volta();
-  assert.deepEqual(f.envioAnterior.saiu.redes, [{ plataforma: 'tiktok', usuario: '@teste' }]); assert.equal(f.etapa, 'agendado'); assert.equal(envioQueSaiu(f), null, 'o de agora continua agendado'); assert.equal(f.tardios.length, 1, 'ainda pode ser recusado'); assert.equal(s.apagou(), 0);
+  const s = await subir(t, { fim: false }); s.por(); await atrasar(s, emDias(4)); s.pfm.chegar(); s.pfm.mudarPost('sp_3', { scheduled_at: daqui(-MIN) }); s.pfm.segurar('sp_3', 'spc_tt'); s.passar(3 * MIN); const antes = s.apagou(); let f = await s.volta();
+  assert.deepEqual(f.envioAnterior.saiu.redes, [{ plataforma: 'tiktok', usuario: '@teste' }]); assert.equal(f.etapa, 'agendado'); assert.equal(envioQueSaiu(f), null, 'o de agora continua agendado'); assert.equal(f.tardios.length, 1, 'ainda pode ser recusado'); assert.equal(s.apagou(), antes);
   s.pfm.soltar('sp_3', 'spc_tt'); s.pfm.falharEm('sp_3', 'spc_tt', 'x'); f = await s.volta(); assert.equal('envioAnterior' in f, false); assert.equal('tardios' in f, false);
 });
 test('o que chegou tarde saiu e o de agora foi cancelado: aprovar outro só depois de dizer que quer mesmo assim', async t => {

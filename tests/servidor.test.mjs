@@ -1095,7 +1095,9 @@ test('envio perdido e o DELETE não dá certo: erro claro e nada mais muda; depo
   for (const defeito of [{ status: 409, corpo: { message: 'cannot delete' } }, 'cai', 'faz-e-cai']) await t.test(JSON.stringify(defeito), async t => {
     const s = await envioPerdido(t); await s.voltar(); const mandados = s.pfm.posts.length; s.pfm.defeito = ({ metodo }) => (metodo === 'DELETE' ? defeito : undefined);
     const f = await s.aprovar(emDias(6)); assert.equal(f.etapa, 'publicando'); assert.match(f.erro.mensagem, /Não consegui apagar o envio anterior/); assert.equal(s.pfm.posts.length, mandados); assert.equal(s.pfm.chamadas.some(c => c.metodo === 'POST' && c.caminho.includes('upload') && s.pfm.chamadas.indexOf(c) > s.pfm.chamadas.findLastIndex(x => x.metodo === 'DELETE')), false);
-    s.pfm.defeito = null; await s.ev('tentar-de-novo'); assert.deepEqual(s.pfm.vivos().map(deGrupo), [['sp_2', emDias(6)]]);
+    // Taken out with the answer lost: from here it is only one that is not there, and it may still be arriving. A while later it goes.
+    s.pfm.defeito = null; if (defeito === 'faz-e-cai') { assert.match((await s.ev('tentar-de-novo')).erro.mensagem, /Espere uns 3 minutos/); const g = s.ficha(); g.envioAnterior.em -= 3 * MINUTO; s.app.orquestrador.store.salvar(g); }
+    await s.ev('tentar-de-novo'); assert.deepEqual(s.pfm.vivos().map(deGrupo), [['sp_2', emDias(6)]]);
   });
 });
 test('envio perdido, apagado lá por fora: cria o novo', { timeout: 30000 }, async t => {
