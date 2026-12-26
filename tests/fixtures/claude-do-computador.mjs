@@ -12,10 +12,10 @@ if (!process.argv.includes('--version')) {
   // A loop of the system's own shell, whose parent is gone before anybody looks: on the Mac its environment does not show.
   const laco = process.platform === 'win32' ? null : Number(spawnSync('/bin/sh', ['-c', 'while :; do /bin/sleep 0.2; done >/dev/null 2>&1 & echo $!'], { encoding: 'utf8' }).stdout);
   let estilo = null; try { estilo = fs.readFileSync('edit/estilo-visual.md', 'utf8'); } catch {}
-  fs.appendFileSync(diario, JSON.stringify({ quem: 'claude', pid: process.pid, neto: neto.pid, laco, estilo, ambiente: Object.keys(process.env), cwd: process.cwd(), args: process.argv.slice(2), final: fs.existsSync('edit/final.mp4'), vivos: antes.flatMap(a => [a.pid, a.neto, a.laco]).filter(vivo) }) + '\n');
+  fs.appendFileSync(diario, JSON.stringify({ quem: 'claude', pid: process.pid, neto: neto.pid, laco, estilo, ambiente: Object.keys(process.env), cwd: process.cwd(), args: process.argv.slice(2), final: fs.existsSync('edit/final.mp4'), contexto: fs.existsSync('edit/painel-contexto.json'), vivos: antes.flatMap(a => [a.pid, a.neto, a.laco]).filter(vivo) }) + '\n');
   while (fs.existsSync(segura)) await new Promise(r => setTimeout(r, 30));
   if (fs.existsSync(falha)) { const result = fs.readFileSync(falha, 'utf8'); fs.rmSync(falha); neto.kill('SIGKILL'); process.stdout.write(JSON.stringify({ type: 'result', subtype: 'success', is_error: true, result }) + '\n', () => process.exit(1)); await new Promise(() => {}); }
-  fs.mkdirSync('edit/projeto', { recursive: true }); fs.writeFileSync('edit/projeto/index.html', '<div data-composition-id="main"></div>'); // what the preview is made of
+  if (fs.existsSync('edit/escolhas.json')) fs.mkdirSync('edit/projeto', { recursive: true }); if (fs.existsSync('edit/projeto')) fs.writeFileSync('edit/projeto/index.html', '<div data-composition-id="main"></div>'); // what the preview is made of
   process.on('exit', () => neto.kill('SIGKILL'));
 }
 await import('./claude-falso.mjs');
