@@ -345,3 +345,7 @@ test('rascunho do TikTok pelo Post for Me, sem achar: como sempre foi', async t 
 test('entrou em outra conta no meio da leitura: adia sem dizer que o login acabou', async t => {
   const c = await cenario(t, { run: naoChama }), f = ficha(); f.publicacao.servico = 'zernio'; const recusa = motivo => ({ ...doZernio({}), metricas: async () => { throw Object.assign(new ErroPostForMe('CHAVE', 'x'), { motivo }); } }), rodar = cliente => c.rodar(f, { deps: { cliente, fichas: () => [] } }); assert.notEqual((await rodar(recusa('outra_conta'))).motivo, 'CHAVE'); assert.equal((await rodar(recusa('outra_conta'))).adiar, true); assert.equal((await rodar(recusa(undefined))).motivo, 'CHAVE');
 });
+test('rascunho publicado cujos números ainda não chegaram: também não segura a outra rede', async t => {
+  const c = await cenario(t, { run: async () => ({ text: '{"resumo":"ok","aprendizado":"a","nota":3}' }) }), f = ficha({ contas: { spc_tt: { plataforma: 'tiktok', status: 'publicado', postId: 'sp_1', idNaRede: null }, spc_yt: { plataforma: 'youtube', status: 'publicado', postId: 'sp_1', idNaRede: 'x' } } }); f.publicacao.servico = 'zernio';
+  const { leitura, adiar } = await c.rodar(f, { deps: { cliente: { ...doZernio({ spc_yt: postado({ views: 10 }) }), metricasDoPost: async () => postado(null) }, fichas: () => [] } }); assert.equal(adiar, undefined); assert.deepEqual([leitura.numeros.total.visualizacoes, Object.keys(leitura.numeros.aindaNao)], [10, ['tiktok']]);
+});
