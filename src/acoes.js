@@ -61,7 +61,7 @@ async function naoSaiu(v, base, btn, quem) {
   const era = btn.textContent, contas = Object.entries(v.publicacao.contas), faltavam = contas.filter(([, c]) => c.status === 'esperando').map(([id]) => id), noAr = contas.some(([, c]) => c.status === 'publicado'); btn.textContent = 'Conferindo…'; let f = null;
   try { f = await api.post(base + '/nao-saiu'); } catch (e) {
     if (e.codigo !== 'ainda-guarda') throw e;
-    await conferir({ titulo: noAr ? 'Dizer que não saiu?' : 'Voltar pra aprovação?', quem, corpo: `${comORisco(e, 'Se ele sair depois, pode sair duas vezes.')}<p>${noAr ? 'Tentar de novo' : 'Voltar'} mesmo assim?</p>`, botao: noAr ? 'Não saiu' : 'Voltar mesmo assim', indo: 'Conferindo…', desiste: 'Deixar como está', async enviar() { f = await api.post(base + '/nao-saiu', { mesmoAssim: true }); } });
+    await conferir({ titulo: noAr ? 'Dizer que não saiu?' : 'Voltar pra aprovação?', quem, corpo: `${comORisco(e, 'Se ele sair depois, pode sair duas vezes.')}<p>${noAr ? 'Tentar de novo' : 'Voltar'} mesmo assim?</p>`, botao: noAr ? 'Não saiu' : 'Voltar mesmo assim', indo: 'Conferindo…', desiste: 'Deixar como está', descansa: true, async enviar() { f = await api.post(base + '/nao-saiu', { mesmoAssim: true }); } });
   } finally { if (btn.isConnected) btn.textContent = era; }
   if (!f || f.etapa === 'aprovacao-pacote') return; // back there, the post says why
   const agora = faltavam.map(id => f.publicacao.contas[id]).filter(Boolean), nao = agora.filter(c => c.status === 'falhou'), sim = agora.filter(c => c.status !== 'falhou'), dizer = l => nomesDasRedes(l, 'no ');
@@ -80,8 +80,8 @@ async function aprovarPraPublicar(aprovou, evento, quem, id) {
   const mandar = () => { duvida = null; return evento({ ...aprovou, publicar: { ...aprovou.publicar, sabe } }).catch(e => { if (e.codigo === 'outra-conta') tentarContas(id); if (e.codigo === 'ja-foi') { jaFoi = e.message; return; } if (e.codigo !== 'pode-haver-outro') throw e; duvida = e; }); };
   await mandar();
   while (duvida) {
-    const { envio } = duvida, mais = sabe.length > 0;
-    if (!await conferir({ titulo: mais ? 'Tem mais um que pode sair' : 'Pode sair duas vezes', quem, botao: 'Publicar mesmo assim', indo: 'Enviando…', desiste: 'Voltar', descansa: mais, enviar: () => { if (!sabe.includes(envio)) sabe.push(envio); return mandar(); },
+    const { envio } = duvida, mais = sabe.length > 0; // it stands where the question before it was, with the same button
+    if (!await conferir({ titulo: mais ? 'Tem mais um que pode sair' : 'Pode sair duas vezes', quem, botao: 'Publicar mesmo assim', indo: 'Enviando…', desiste: 'Voltar', descansa: true, enviar: () => { if (!sabe.includes(envio)) sabe.push(envio); return mandar(); },
       corpo: `${mais ? '<p>Este post tem mais um envio sem resposta, além do que você já viu.</p>' : ''}${comORisco(duvida, 'Se você publicar agora e o envio antigo também sair, o post aparece duas vezes.')}` })) return false;
   }
   if (jaFoi) { avisar(`${jaFoi} Ele foi aprovado em outra página.`); await window.ESC.lerEstado(); }
