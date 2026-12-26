@@ -10,6 +10,7 @@ import { normalizarMetricas, somar, mediaDasLeituras, acharPost, montarPromptAna
 import { iniciarPostForMeFalso, CHAVE_PFM } from './fixtures/postforme-falso.mjs';
 import { H, rede, subirOficina, YT } from './fixtures/oficina-que-envia.mjs';
 import { marcoDevido, PRAZOS } from '../lib/relogio.mjs';
+import { separarVersao } from '../lib/ficha.mjs';
 
 const FAKE = path.resolve('tests/fixtures/claude-falso.mjs');
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'ofc-analise-'));
@@ -345,6 +346,50 @@ test('rascunho publicado com outra legenda, ou post antigo com a mesma: não peg
 test('ela disse que publicou e os números não chegaram: o relatório não diz que falta publicar', { timeout: 30000 }, async t => {
   const s = await comRascunho(t, [TIKTOK]); await s.ev('publicou-no-tiktok', { conta: 'spc_tt' }); await s.volta(); let [l] = s.ficha().analise.leituras; assert.match(l.resumo, /ainda não chegaram.*7 dias/); assert.doesNotMatch(l.resumo, /depois que você publica/);
   s.passar(5 * 24 * H); await s.volta(); l = s.ficha().analise.leituras.at(-1); assert.equal(l.marco, '7d'); assert.match(l.resumo, /não deu pra ler os números.*Veja no aplicativo do TikTok/); assert.doesNotMatch(l.resumo, /Se você já publicou/);
+});
+// ---- the feed never gives the numbers of another post ----
+// v1 is a draft delivered on the 20th, with its own row still empty; `feed` is what the account has. `outras`: the other fichas.
+const ENTREGA = '2026-11-20T10:00:00.000Z', DEPOIS = '2026-11-20T12:00:00.000Z', LINHA_VAZIA = { idNaRede: null, link: null, legenda: '', postadoEm: null, metricas: null };
+const daConta = (mais = {}) => ({ idNaRede: 'real_1', link: 'https://t/real_1', legenda: LEGENDA, postadoEm: DEPOIS, postId: null, tipo: 'video', metricas: { views: 77 }, ...mais });
+const NO_TIKTOK = (mais = {}) => ({ spc_tt: { plataforma: 'tiktok', usuario: '@teste', status: 'publicado', postId: 'sp_1', idNaRede: 'v_inbox_url~v2.1', link: null, ...mais } });
+const rascunhoDe = (id, mais = {}) => { const f = ficha({ contas: NO_TIKTOK(), publicadoEm: ENTREGA }); f.publicacao.servico = 'zernio'; return { ...f, id, historico: [], ...mais }; };
+async function lerDoFeed(t, { f = rascunhoDe('v1'), feed = [daConta()], outras = [], itens = {}, contas } = {}) {
+  const c = await cenario(t, { run: async () => ({ text: '{"resumo":"ok","aprendizado":"a","nota":3}' }) }), pediu = []; if (contas) f.publicacao.contas = contas;
+  const cliente = { ...doZernio(itens), metricas: async (conta, id) => itens[conta] ?? feed.find(i => i.idNaRede === id) ?? null, metricasDoPost: async () => LINHA_VAZIA, feed: async (conta, n) => { pediu.push(conta); return feed.slice(0, n); } }, r = await c.rodar(f, { deps: { cliente, fichas: () => [f, ...outras] } }); return { ...r, pediu };
+}
+const naoLeu = ({ leitura }, porque) => { assert.equal(leitura.numeros, null, porque); assert.match(leitura.resumo, /ainda não chegaram/, porque); assert.equal(leitura.links, undefined, porque); };
+test('feed: o rascunho publicado por fora, sozinho e com tudo igual, é lido', async t => { const { leitura } = await lerDoFeed(t); assert.equal(leitura.numeros.total.visualizacoes, 77); assert.deepEqual(leitura.links, { tiktok: 'https://t/real_1' }); });
+test('feed, caso 1: "Editar de novo" mantém a legenda, e a versão guardada não fica com os números da nova', async t => {
+  const { guardada, nova } = separarVersao({ ...rascunhoDe('v1'), tema: 'T', etapa: 'aguardando-numeros', exportadoEm: 1, historico: [{ em: 1, etapa: 'aguardando-numeros', nota: 'publicado' }], pular: [] }, { idDaGuardada: 'v1-g', tema: 'T (versão 2)', texto: 'mais curto' });
+  Object.assign(guardada, { analise: { proxima: '48h', leituras: [] } }); naoLeu(await lerDoFeed(t, { f: guardada, outras: [{ ...nova, etapa: 'aguardando-numeros', publicacao: { ...rascunhoDe('x').publicacao, publicadoEm: DEPOIS } }] }), 'a nova foi pra mesma conta');
+  const { leitura } = await lerDoFeed(t, { f: guardada, outras: [nova] }); assert.equal(leitura.numeros.total.visualizacoes, 77, 'a nova ainda não foi mandada: não há dúvida');
+});
+test('feed, caso 2: duas versões publicadas por fora não leem o mesmo post', async t => {
+  const outra = rascunhoDe('v2'); for (const [f, o] of [[rascunhoDe('v1'), outra], [outra, rascunhoDe('v1')]]) naoLeu(await lerDoFeed(t, { f, outras: [o], feed: [daConta({ idNaRede: 'real_2' }), daConta()] }));
+  naoLeu(await lerDoFeed(t, { feed: [daConta({ idNaRede: 'real_2' }), daConta()] }), 'dois iguais no feed, mesmo sem outra ficha');
+});
+test('feed, caso 3: legendas com o mesmo começo de 60 letras são de posts diferentes', async t => { assert.ok(LEGENDA.length > 60); naoLeu(await lerDoFeed(t, { feed: [daConta({ legenda: `${LEGENDA} e mais` })] })); assert.equal((await lerDoFeed(t, { feed: [daConta({ legenda: ` ${LEGENDA.replace(/\s+/g, '  ')} ` })] })).leitura.numeros.total.visualizacoes, 77, 'só os espaços mudaram'); });
+test('feed, caso 4: Instagram, YouTube e as outras redes com os números atrasados esperam, sem olhar o feed', async t => {
+  for (const plataforma of ['instagram', 'youtube', 'facebook']) for (const item of [postado(null), null]) { const r = await lerDoFeed(t, { contas: { spc_x: { plataforma, usuario: '@teste', status: 'publicado', postId: 'sp_1', idNaRede: 'x' } }, itens: { spc_x: item }, ...(!item && { f: rascunhoDe('v1') }) }); assert.deepEqual([r.pediu, r.adiar], [[], true], plataforma); }
+});
+test('feed, caso 5: post sem data, ou de antes da entrega do rascunho, não conta', async t => { for (const postadoEm of [null, 'x', '2026-11-20T09:59:00.000Z']) naoLeu(await lerDoFeed(t, { feed: [daConta({ postadoEm })] }), String(postadoEm)); naoLeu(await lerDoFeed(t, { feed: [daConta(), daConta({ idNaRede: 'real_2', postadoEm: null })] }), 'um igual sem data deixa dúvida'); });
+test('feed, caso 6: legenda vazia não procura; curta só casa com outra idêntica', async t => {
+  const com = legenda => rascunhoDe('v1', { postagem: { legenda, hashtags: [] } }); const r = await lerDoFeed(t, { f: com('  '), feed: [daConta({ legenda: '' })] }); naoLeu(r); assert.deepEqual(r.pediu, []); naoLeu(await lerDoFeed(t, { f: com('Oi'), feed: [daConta({ legenda: 'Oi, gente' })] })); assert.ok((await lerDoFeed(t, { f: com('Oi'), feed: [daConta({ legenda: 'Oi' })] })).leitura.numeros);
+});
+test('feed, caso 7: vídeo e carrossel com o mesmo texto não trocam de números', async t => {
+  naoLeu(await lerDoFeed(t, { feed: [daConta({ tipo: 'fotos' })] })); naoLeu(await lerDoFeed(t, { f: rascunhoDe('v1', { tipo: 'carrossel' }) })); assert.ok((await lerDoFeed(t, { f: rascunhoDe('v1', { tipo: 'carrossel' }), feed: [daConta({ tipo: 'fotos' })] })).leitura.numeros); assert.ok((await lerDoFeed(t, { feed: [daConta({ tipo: null })] })).leitura.numeros, 'o feed não diz o que é');
+  naoLeu(await lerDoFeed(t, { outras: [rascunhoDe('c1', { tipo: 'carrossel' })], feed: [daConta({ tipo: null })] }), 'e com o carrossel também mandado, não dá pra saber de quem é');
+});
+test('feed: outra ficha com a mesma legenda nesta conta, ou que já leu o post, deixa dúvida', async t => {
+  const com = (contas, mais = {}) => rascunhoDe('v2', { ...mais, publicacao: { ...rascunhoDe('v2').publicacao, contas, ...mais.publicacao } }), naMao = { ...rascunhoDe('v2'), etapa: 'concluido', publicacao: null, historico: [{ em: 1, etapa: 'concluido', nota: 'postado' }] }, OUTRA = { postagem: { legenda: 'Outra', hashtags: [] } };
+  for (const [o, porque] of [[com(NO_TIKTOK({ status: 'manual' })), 'na mão nesta rede'], [com(NO_TIKTOK({ status: 'esperando' })), 'saindo'], [naMao, 'postado na mão, sabe-se lá onde'], [rascunhoDe('v2', { etapa: 'aprovacao-pacote', publicacao: null, envioAnterior: { semResposta: true, em: 1, contas: ['spc_tt'], servico: 'zernio' } }), 'envio sem resposta'], [com({ spc_9: NO_TIKTOK().spc_tt }, { publicacao: { servico: undefined } }), 'pelo Post for Me, a mesma conta'],
+    [rascunhoDe('v2', { ...OUTRA, analise: { proxima: '7d', leituras: [{ marco: '48h', links: { tiktok: 'https://t/real_1' } }] } }), 'já leu este post'], [rascunhoDe('v2', { ...OUTRA, analise: { proxima: '7d', leituras: [{ marco: '48h', lidos: { spc_tt: 'real_1' } }] } }), 'já leu, sem link']]) naoLeu(await lerDoFeed(t, { outras: [o] }), porque);
+  for (const [o, porque] of [[rascunhoDe('v2', OUTRA), 'outra legenda'], [com({ spc_outra: { ...NO_TIKTOK().spc_tt, usuario: '@outra' } }), 'outra conta'], [com(NO_TIKTOK({ status: 'falhou' })), 'não saiu']]) assert.ok((await lerDoFeed(t, { outras: [o] })).leitura.numeros, porque);
+});
+test('feed: o post é de outro envio pelo Zernio, ou há mais posts do que dá pra ver: não arrisca', async t => { naoLeu(await lerDoFeed(t, { feed: [daConta({ postId: 'sp_7' })] })); naoLeu(await lerDoFeed(t, { feed: [daConta(), ...Array.from({ length: 120 }, (_, i) => daConta({ idNaRede: `o_${i}`, legenda: `Outro ${i}` }))] })); });
+test('feed: aos 7 dias continua no post que leu às 48 horas, e na dúvida diz o do rascunho', async t => {
+  const lido = { ...rascunhoDe('v1'), analise: { proxima: '7d', leituras: [{ marco: '48h', lidos: { spc_tt: 'real_1' } }] } }; const r = await lerDoFeed(t, { f: lido, feed: [daConta(), daConta({ idNaRede: 'real_2' })] }); assert.equal(r.leitura.numeros.total.visualizacoes, 77); assert.deepEqual(r.leitura.lidos, { spc_tt: 'real_1' });
+  const duvida = await lerDoFeed(t, { f: { ...rascunhoDe('v1'), analise: { proxima: '7d', leituras: [] } }, feed: [daConta(), daConta({ idNaRede: 'real_2' })] }); assert.equal(duvida.leitura.numeros, null); assert.match(duvida.leitura.resumo, /foi como rascunho pro TikTok, e não deu pra ler/);
 });
 test('rascunho do TikTok ao lado de outra rede: ela é lida na hora, e o TikTok aparece como por chegar', { timeout: 30000 }, async t => {
   const s = await comRascunho(t, [TIKTOK, INSTA]); await s.volta(); const f = s.ficha(), [l] = f.analise.leituras; assert.deepEqual([f.etapa, l.numeros.total.visualizacoes, Object.keys(l.numeros.aindaNao), f.analise.tentarEm], ['aguardando-numeros', 800, ['tiktok'], undefined]);

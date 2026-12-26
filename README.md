@@ -28,7 +28,7 @@ Se você ligar as suas redes (veja em [Conexões](#conexões)), a Postagem publi
 
 A 0.12.0 foi testada no Mac, com o Chrome. **Windows, Linux, Safari e Firefox: não testados nesta versão.** Se algo sair estranho no Safari ou no Firefox, abra o mesmo endereço no Chrome.
 
-**Zernio, com uma conta de verdade** (26/12/2026, conta grátis, sem cartão, com um Instagram e um TikTok). Testado: entrar, agendar, mudar o dia, cancelar, fechar a Oficina no meio de um envio, ler números, e mandar um vídeo e um carrossel pro TikTok como rascunho. **Ainda não testado de verdade:** publicar no Instagram, no YouTube e nas outras redes, e uma rede que se desliga. Isso só passou com um Zernio de mentira, feito a partir da documentação dele. No seu primeiro post em cada rede, confira em [zernio.com](https://zernio.com) e na própria rede se saiu tudo certo.
+**Zernio, com uma conta de verdade** (26/12/2026, conta grátis, sem cartão, com um Instagram e um TikTok). Testado: entrar, agendar, mudar o dia, cancelar, fechar a Oficina no meio de um envio, ler números (de posts feitos fora da Oficina) e mandar um vídeo e um carrossel pro TikTok como rascunho. **Ainda não testado de verdade:** publicar no Instagram, no YouTube e nas outras redes, a Análise ler um post que saiu pela Oficina, e uma rede que se desliga. Isso só passou com um Zernio de mentira, feito a partir da documentação dele. No seu primeiro post em cada rede, confira em [zernio.com](https://zernio.com) e na própria rede se saiu tudo certo.
 
 No Post for Me, mudar o dia de um post já agendado também foi testado só com um serviço de mentira: na primeira vez, confira a data em [app.postforme.dev](https://app.postforme.dev).
 
@@ -256,7 +256,7 @@ O login dura enquanto a Oficina fala com o Zernio, e aberta ela faz isso sozinha
 
 O que muda em cada rede:
 
-- **TikTok:** o vídeo chega como **rascunho** no app do TikTok; você escolhe a música e publica de lá. Pelo Zernio, ele chega nas notificações do app e **sem a legenda**: abra o post na Oficina, clique em **Copiar legenda** e cole no TikTok. O carrossel chega **com a legenda**. Depois de publicar no app, clique em **Já publiquei**: até lá a Oficina mostra que falta você publicar
+- **TikTok:** o vídeo chega como **rascunho** no app do TikTok; você escolhe a música e publica de lá. Pelo Zernio, ele chega nas notificações do app e **sem a legenda**: abra o post na Oficina, clique em **Copiar legenda** e cole no TikTok. O carrossel chega **com a legenda**. Depois de publicar no app, clique em **Já publiquei**: até lá, por 7 dias, a Oficina mostra que falta você publicar
 - **Instagram:** o Reels sai **sem música**, e sem música ele quase não entra na aba de Reels
 - **YouTube:** o Short sai **público**, não privado, porque um Short privado não deixa a Análise ler os números
 

@@ -15,7 +15,7 @@ const AVISOS_REDE = {
 };
 AVISOS_REDE.tiktok_business = AVISOS_REDE.tiktok;
 const AVISOS_CARROSSEL = { ...AVISOS_REDE, instagram: 'Pela API o carrossel sai sem música. Se quiser música, baixe os slides e poste pelo aplicativo.' };
-// Zernio delivers the video of TikTok without its caption, and a carousel with it (seen in a real account, 26/12/2026).
+// Zernio delivers a carousel to TikTok with its caption (seen in a real account, 26/12/2026) and, by its documentation, a video without it.
 const noCelular = (mais = '') => `Chega nas notificações do app do TikTok, como rascunho${mais}: você escolhe a música e publica de lá.`;
 const AVISOS_NO_ZERNIO = {
   instagram: 'Por aqui o Reels sai sem música, e sem música ele quase não entra na aba de Reels.',
