@@ -26,7 +26,7 @@ async function ligar(s, mais) { const { corpo: { codigo } } = await s.post('/api
 test('o caminho inteiro por HTTP: da gravação que está no computador ao post, sem ela subir', { timeout: 30_000 }, async t => {
   const s = await subir(t), mp4 = Buffer.alloc(9 * 1024 * 1024, 'oficina'), c = await ligar(s, { mp4 }); let e = await s.estado();
   assert.deepEqual([e.computador.ligado, e.computador.nome, e.computador.online, e.computador.gravacoes], [true, 'Mac de teste', true, [GRAVACAO]]);
-  const nova = await s.post('/api/videos/de-gravacao', { gravacao: 'g1' }), { id } = nova.corpo; assert.equal(nova.status, 200); assert.deepEqual([nova.corpo.tema, nova.corpo.bruto, nova.corpo.brutoNoComputador, nova.corpo.porta], ['Minha aula', 'bruto.mov', GRAVACAO, 'bruto']);
+  const nova = await s.post('/api/videos/de-gravacao', { gravacao: 'g1' }), { id } = nova.corpo; assert.equal(nova.status, 200); assert.deepEqual([nova.corpo.tema, nova.corpo.bruto, nova.corpo.brutoNoComputador, nova.corpo.porta], ['Minha aula', 'bruto.mov', { ...GRAVACAO, em: 'Mac de teste' }, 'bruto']);
   assert.deepEqual((await s.estado()).computador.gravacoes, []); assert.equal((await s.post('/api/videos/de-gravacao', { gravacao: 'g1' })).status, 409); assert.equal((await s.post('/api/videos/de-gravacao', { gravacao: 'g9' })).status, 404);
   c.rodar(); await s.ate(x => x.videos[0].etapa === 'escolhas-edicao'); await s.post(`/api/videos/${id}/painel`);
   e = await s.ate(x => x.videos[0].etapa === 'aprovacao-video' && !x.videos[0].trabalhando); assert.ok(e.videos[0].previaEm); assert.equal(e.videos[0].notaEdicao, 'ok');
@@ -158,4 +158,11 @@ test('o que passa sem a senha da página: só os endereços do programa, já lid
 });
 test('a checagem do servidor não cobra o que só a edição usa', () => {
   const r = semAEdicao(checarFerramentas({ exec: c => ({ ok: !c.startsWith('python') }), skillsDir: '/nao/existe', maquinaDir: '/nao/existe' })); assert.equal(r.ok, false); assert.match(r.mensagem, /Máquina de Edição/); assert.ok(!r.itens.some(i => ['Python', 'earshot'].includes(i.nome)));
+});
+
+test('tirar a gravação do vídeo errado: ela volta pra lista, e o trabalho que esperava acaba', { timeout: 30_000 }, async t => {
+  const s = await subir(t), c = await ligar(s), roteiro = { titulo: 'T', gancho: 'G', desenvolvimento: ['a'], cta: 'c' }; fs.mkdirSync(s.store.pasta('espera'), { recursive: true }); s.store.salvar({ ...criarFicha({ id: 'espera', porta: 'ideia', tema: 'Espera' }), etapa: 'aguardando-gravacao', roteiro, historico: [{ em: 1, etapa: 'aguardando-gravacao', nota: 'x' }] });
+  assert.equal((await s.post('/api/videos/espera/usar-gravacao', { gravacao: 'g1' })).status, 200); const { corpo: w } = await c.trabalho(1); assert.equal(w.ficha.id, 'espera'); assert.deepEqual((await s.estado()).computador.gravacoes, []);
+  const r = await s.post('/api/videos/espera/tirar-gravacao'); assert.equal(r.status, 200, r.corpo.erro); assert.deepEqual([r.corpo.etapa, r.corpo.bruto, r.corpo.roteiro], ['aguardando-gravacao', null, roteiro]); assert.equal((await c.andar(w.id)).corpo.cancelado, true); assert.deepEqual((await s.estado()).computador.gravacoes, [GRAVACAO]);
+  assert.equal((await s.post('/api/videos/espera/tirar-gravacao')).status, 409); assert.equal((await s.post('/api/videos/nao-existe/tirar-gravacao')).status, 404); assert.equal((await s.post('/api/videos/espera/usar-gravacao', { gravacao: 'g1' })).status, 200, 'e pode ser usada de novo');
 });

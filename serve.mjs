@@ -202,6 +202,8 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
       return null;
     }
   };
+  // With the editing on her computer a recording never comes in: refused before reading any of it, and the connection ends here, instead of swallowing it all.
+  const naoSobe = res => { res.setHeader('connection', 'close'); json(res, 409, { codigo: 'no-computador', erro: GRAVACAO_FICA_LA }); };
   const nomeDoVideo = (req, res) => {
     let nomeBruto; try { nomeBruto = decodeURIComponent(req.headers['x-nome-arquivo'] || ''); } catch { json(res, 400, { erro: 'Nome de arquivo inválido.' }); return null; }
     const nome = nomeSeguro(nomeBruto);
@@ -287,7 +289,7 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
       }
       if (req.method === 'POST' && url.pathname === '/api/checagem') { ultimaChecagem = checar(); return json(res, 200, ultimaChecagem); }
       if (req.method === 'POST' && url.pathname === '/api/upload') {
-        if (computador) return json(res, 409, { erro: GRAVACAO_FICA_LA });
+        if (computador) return naoSobe(res);
         const nome = nomeDoVideo(req, res); if (!nome) return;
         const parcial = await receber(req, res, store.caixaDir, nome); if (!parcial) return;
         let destino = path.join(store.caixaDir, nome), n = 2;
@@ -363,7 +365,7 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
         // The service this post went by, made for this request; without it, what to say.
         const daFicha = f => clienteDaFicha(config.dados, f), desligado = f => json(res, 400, { erro: semLigacao(servicoDe(f.publicacao), servicoAtivo(config.dados)) });
         if (m[2] === 'bruto') {
-          if (computador) return json(res, 409, { erro: GRAVACAO_FICA_LA });
+          if (computador) return naoSobe(res);
           if (ficha.etapa !== 'aguardando-gravacao' || orquestrador.ocupado(id)) return json(res, 409, { erro: 'Este vídeo não está esperando a gravação.' });
           const nome = nomeDoVideo(req, res); if (!nome) return;
           const parcial = await receber(req, res, pasta, nome); if (!parcial) return;
