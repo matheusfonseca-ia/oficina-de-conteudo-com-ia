@@ -293,6 +293,10 @@ test('a marca de que um envio está saindo some quando o serviço responde, e o 
   // Approved, and closed before its turn: nothing left, so turning the service off says nothing of a post over there.
   f = aplicar(s.ficha(), { tipo: 'aprovou', publicar: { contas: [TT], quando: emDias(5), servico: S.servico, chave: 'x' } }); s.store.salvar(f); s.ligar({}); s.app.orquestrador.abrir(Date.now() + 1); s.app.orquestrador.acordar(); await s.quieto(); assert.ok(s.ficha().erro); assert.equal((await s.ev('voltar-pra-aprovacao')).envioAnterior.semResposta, false);
 });
+test('tentar de novo numa rede que falhou também escreve quando a criação sai', async t => {
+  const s = await subir(t); s.por(); s.pfm.falharEm('sp_1', 'spc_yt', 'x'); await s.aprovar(null, [TT, YT]); await s.volta(); assert.equal('criando' in s.ficha().publicacao, false); const { criando } = aplicar(s.ficha(), { tipo: 'republicar', conta: 'spc_yt' }).publicacao; assert.equal(criando, null, 'nada saiu ainda, e isso se sabe');
+  let marca; s.pfm.defeito = x => { if (CRIAR(x)) marca = s.ficha().publicacao.criando; }; await s.ev('republicar', { conta: 'spc_yt' }); assert.equal(marca?.naHora, true); assert.equal(s.ficha().etapa, 'agendado');
+});
 test('ficha interrompida numa versão que não escrevia a marca: continua como dúvida', async t => {
   const s = await fechouDepoisDeCriar(t); s.ligar({}); const { salvar } = s.store; s.store.salvar = x => { s.store.salvar = salvar; const { criando, chave, ...publicacao } = x.publicacao; void criando; void chave; return salvar.call(s.store, { ...x, publicacao }); }; const f = await s.seguir(); assert.ok(f.erro); assert.equal((await s.ev('voltar-pra-aprovacao')).envioAnterior.semResposta, true);
 });
@@ -311,7 +315,14 @@ test('aprovou numa conta e entrou em outra antes de sair qualquer coisa: pede pr
 test('a limpeza dos atrasados não toca no post que está sendo criado agora, com o mesmo nome', async t => {
   const s = await subir(t, { fim: false }); s.por({ tardios: [{ nome: 'post:1', em: Date.now() - H, contas: ['spc_tt'], ...(S.servico === 'zernio' && { servico: 'zernio' }) }] }); let volta = null; const { evento } = s.app.orquestrador; void evento;
   let soltar, chegou; const preso = new Promise(r => { soltar = r; }), criou = new Promise(r => { chegou = r; }), original = globalThis.fetch; t.after(() => { globalThis.fetch = original; }); globalThis.fetch = async (u, o) => { const r = await original(u, o); if (String(u).startsWith(s.pfm.base) && CRIAR({ metodo: o?.method, caminho: String(u) })) { chegou(); await preso; } return r; };
-  const r = await s.pedir('evento', { tipo: 'aprovou', publicar: { contas: [TT], quando: emDias(5) } }); assert.equal(r.status, 200, r.erro); await criou; volta = s.app.relogio.volta(); await volta; assert.equal(s.pfm.vivos().length, 1, 'o relógio apagou o que estava nascendo'); soltar(); await s.quieto(); const f = await s.volta(); assert.deepEqual([f.etapa, s.pfm.vivos().length, 'tardios' in f], ['agendado', 1, false]);
+  const r = await s.pedir('evento', { tipo: 'aprovou', publicar: { contas: [TT], quando: emDias(5) } }); assert.equal(r.status, 200, r.erro); await criou; const antes = s.pfm.chamadas.length; volta = s.app.relogio.volta(); await volta; assert.equal(s.pfm.vivos().length, 1, 'o relógio apagou o que estava nascendo'); assert.equal(s.pfm.chamadas.length, antes, 'nem pergunta'); assert.equal(s.ficha().tardios.length, 1); soltar(); await s.quieto(); const f = await s.volta(); assert.deepEqual([f.etapa, s.pfm.vivos().length, 'tardios' in f], ['agendado', 1, false]);
+});
+test('a limpeza que começou antes da aprovação, e só acha o post depois de criado e antes de escrito: também não', async t => {
+  for (const quando of [emDias(5), null]) await t.test(quando ? 'marcado' : 'agora', async t => {
+    const s = await subir(t, { fim: false }), original = globalThis.fetch, espera = () => { let soltar, chegou; const preso = new Promise(r => { soltar = r; }), la = new Promise(r => { chegou = r; }); return { soltar, chegou, preso, la, vale: true }; }, busca = espera(), criacao = espera(); s.por({ tardios: [{ nome: 'post:1', em: Date.now() - H, contas: ['spc_tt'], ...(S.servico === 'zernio' && { servico: 'zernio' }) }] });
+    t.after(() => { globalThis.fetch = original; }); globalThis.fetch = async (u, o) => { const x = { metodo: o?.method, caminho: String(u) }, nossa = x.caminho.startsWith(s.pfm.base); if (nossa && busca.vale && /external_?id=/i.test(x.caminho)) { busca.vale = false; busca.chegou(); await busca.preso; } const r = await original(u, o); if (nossa && criacao.vale && CRIAR(x)) { criacao.vale = false; criacao.chegou(); await criacao.preso; } return r; };
+    const volta = s.app.relogio.volta(); await busca.la; await s.pedir('evento', { tipo: 'aprovou', publicar: { contas: [TT], quando } }); await criacao.la; busca.soltar(); await volta; assert.equal(s.pfm.vivos().length, 1); assert.equal(s.ficha().envioAnterior?.saiu, undefined, 'nem diz que o de antes saiu'); criacao.soltar(); await s.quieto(); assert.equal(s.ficha().etapa, 'agendado', s.ficha().erro?.mensagem);
+  });
 });
 test('a limpeza que começou antes da aprovação também não', async t => {
   // "Publicar agora": it is out at once, and must not be told as the late one that went out.
