@@ -263,6 +263,57 @@ test('o que já está saindo: Cancelar deixa agendado, e Voltar mesmo assim diz 
   assert.deepEqual(await conferirSeSaiu({ ...velha, mesmoAssim: true }), { resultados: [], sumiram: ['post_1'], outraConta: [], guardados: ['post_1'] }); assert.equal(z.vivos().length, 1);
 });
 
+// Instagram went out, Facebook did not: a day after the hour, with the ficha still waiting for both.
+async function metadeFora(t, fb) {
+  const s = await cenario(t), { z, c, daqui } = s; z.contas.push({ ...z.contas[2], id: 'acc_fb', platform: 'facebook' });
+  await c.criarPost(corpo({ contas: [IG, conta('acc_fb', 'facebook')], quando: daqui(DIA) })); const [ig, face] = z.posts[0].platforms; z.posts[0].status = 'partial';
+  Object.assign(ig, { status: 'published', platformPostId: 'n1', platformPostUrl: 'https://x/1' }); Object.assign(face, fb);
+  const contas = { acc_ig: { plataforma: 'instagram', status: 'esperando', postId: 'post_1' }, acc_fb: { plataforma: 'facebook', status: 'esperando', postId: 'post_1' } };
+  const ficha = horas => ({ id: 'f1', etapa: 'agendado', historico: [], publicacao: { chave: c.impressao, pedido: { quando: daqui(-60 * horas) }, contas } });
+  return { ...s, face, sair: (mais = {}, horas = 2, cliente = c) => conferirSeSaiu({ store: { carregar: () => ficha(horas) }, cliente, id: 'f1', ...mais }), apagados: () => z.feitos('DELETE /posts/:id').length };
+}
+const PARADA = { status: 'pending', hold: { reason: 'account_inactive' } }, IG_FORA = { postId: 'post_1', conta: 'acc_ig', ok: true, idNaRede: 'n1', link: 'https://x/1', erro: null };
+
+test('Não saiu, com uma rede no ar e a outra parada: a parada sai do caminho, e o que já saiu fica anotado', async t => {
+  for (const [horas, mais] of [[2, {}], [25, { mesmoAssim: true }]]) {
+    const { z, sair } = await metadeFora(t, PARADA); assert.deepEqual(await sair(mais, horas), { resultados: [IG_FORA], sumiram: ['post_1'], outraConta: [], guardados: [] }); assert.equal(z.vivos().length, 0, 'ligar a rede de novo não põe nada no ar');
+  }
+});
+
+test('Não saiu, com a outra rede saindo: nada é apagado, e a pessoa fica sabendo', async t => {
+  for (const status of ['processing', 'uploading']) {
+    const { sair, apagados } = await metadeFora(t, { status }); await assert.rejects(sair(), /ainda está saindo/); await assert.rejects(sair({}, 25), { code: 'ainda-guarda' });
+    assert.deepEqual(await sair({ mesmoAssim: true }, 25), { resultados: [IG_FORA], sumiram: ['post_1'], outraConta: [], guardados: ['post_1'] }); assert.equal(apagados(), 0);
+  }
+});
+
+test('Não saiu: uma parada e outra saindo, ninguém apaga', async t => {
+  const { z, sair, apagados } = await metadeFora(t, PARADA); z.posts[0].platforms[0].status = 'uploading';
+  await assert.rejects(sair(), /ainda está saindo/); assert.deepEqual((await sair({ mesmoAssim: true }, 25)).guardados, ['post_1']); assert.equal(apagados(), 0);
+});
+
+test('a parada apagada com a resposta perdida: o que saiu não se perde; sem conseguir reler, avisa; recusa clara, ainda está lá', async t => {
+  const a = await metadeFora(t, PARADA); a.z.falhar('DELETE /posts/:id', { depoisDeGravar: true }); assert.deepEqual(await a.sair(), { resultados: [IG_FORA], sumiram: ['post_1'], outraConta: [], guardados: [] });
+  const b = await metadeFora(t, PARADA), cego = { ...b.c, cancelar: async (...x) => { await b.c.cancelar(...x); b.z.falhar('GET /posts/:id', { status: 503 }); throw new ErroDoServico('SEM_CONEXAO', 'caiu'); } }; assert.deepEqual(await b.sair({}, 2, cego), { resultados: [IG_FORA], sumiram: ['post_1'], outraConta: [], guardados: ['post_1'] });
+  const d = await metadeFora(t, PARADA); d.z.falhar('DELETE /posts/:id', { status: 429, code: 'rate_limited' }); await assert.rejects(d.sair(), /ainda está saindo/); assert.equal(d.z.vivos().length, 1);
+  const e = await metadeFora(t, PARADA), semLogin = { ...e.c, cancelar: async () => { throw new ErroDoServico('CHAVE', 'x', 401); } }; await assert.rejects(e.sair({}, 2, semLogin), { code: 'CHAVE' });
+});
+
+test('cancelar: só com oQueFalta apaga o que já saiu em parte, e só se o resto está parado', async t => {
+  const recusa = e => e.code === 'RECUSADO' && e.status === 409, tudo = { oQueFalta: true };
+  const { z, c, face, apagados } = await metadeFora(t, PARADA); await assert.rejects(c.cancelar('post_1'), recusa); await assert.rejects(c.cancelar('post_1', undefined, {}), recusa);
+  for (const outro of [{ status: 'processing', hold: undefined }, { status: 'uploading' }, { status: 'pending' }]) { Object.assign(face, outro); await assert.rejects(c.cancelar('post_1', undefined, tudo), recusa, JSON.stringify(outro)); }
+  Object.assign(face, PARADA); const yt = { platform: 'youtube', accountId: 'acc_yt', status: 'published', scheduledFor: new Date(z.agora() + 10 * MIN).toISOString() }; z.posts[0].platforms.push(yt); await assert.rejects(c.cancelar('post_1', undefined, tudo), /YouTube/);
+  assert.equal(apagados(), 0); z.posts[0].platforms.pop(); await c.cancelar('post_1', undefined, tudo); assert.equal(z.vivos().length, 0);
+});
+
+test('sem rede parada, conferirSeSaiu chama o cancelar como sempre chamou (Post for Me)', async () => {
+  const pedidos = [], post = status => ({ id: 'p', status, social_accounts: [] }); let agora = 'scheduled';
+  const cliente = { impressao: 'k', resultados: async () => [], lerPost: async () => post(agora), cancelar: async (...x) => { pedidos.push(x); } }, ficha = { id: 'f1', etapa: 'agendado', historico: [], publicacao: { chave: 'k', pedido: { quando: new Date(Date.now() - 25 * 60 * MIN).toISOString() }, contas: { a: { status: 'esperando', postId: 'p' } } } };
+  const sair = mesmoAssim => conferirSeSaiu({ store: { carregar: () => ficha }, cliente, id: 'f1', mesmoAssim }); await assert.rejects(sair(false), { code: 'ainda-guarda' }); agora = 'processing'; await assert.rejects(sair(false), { code: 'ainda-guarda' }); assert.deepEqual(pedidos, [['p', undefined]]);
+  await sair(true); assert.deepEqual(pedidos, [['p', undefined], ['p', undefined]]);
+});
+
 test('recusa por cobrança ou por acesso não diz que o post saiu', async t => {
   const { z, c, daqui } = await cenario(t); await c.criarPost(corpo({ quando: daqui(DIA) }));
   for (const [status, code] of [[402, 'COBRANCA'], [403, 'RECUSADO'], [409, 'RECUSADO']]) for (const [rota, fazer] of [['DELETE', () => c.cancelar('post_1')], ['PATCH', () => c.remarcar('post_1', daqui(5 * DIA))]]) {
