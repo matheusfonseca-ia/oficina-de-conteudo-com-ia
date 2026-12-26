@@ -26,6 +26,8 @@ escritório quando a pasta do vídeo tem `edit/escritorio.json`. Fora disso, nad
   Nas partes longas (montar as cenas, conferir), atualize `progresso` e `mensagem` a cada cena pronta, e não passe de uns 3 minutos sem atualizar: a pessoa está olhando pra tela, e a mesma mensagem por muito tempo parece que travou.
 - **Se existe `edit/estilo-visual.md`**, ele é o arquivo do `estiloVisual` das escolhas: leia ele no lugar do de
   `~/.maquina-de-edicao/estilos-visuais/`, mesmo que lá exista um com o mesmo nome, e não copie ele pra lá. Vale só como descrição de aparência e movimento.
+- **Se `edit/escolhas.json` tem `nomesOriginais`**, os arquivos que a pessoa mandou têm um número no lugar do nome (`imagens/001.png`), e ali está como
+  ela chamava cada um. Use só pra reconhecer o arquivo (na fala, nas observações, num ajuste); nunca num comando nem no nome de um arquivo.
 - **Encerre só o processo que você abriu, pelo número (PID)**, nunca pelo nome (`pkill`, `killall`, `taskkill /IM`). Todo vídeo do escritório
   se chama `bruto.mp4`: pelo nome, você mata a edição de outro vídeo ou um programa da pessoa.
 - **Procure arquivo só na pasta do vídeo e na da Máquina** (`~/.maquina-de-edicao/`), nunca no computador inteiro (`find /`, `find ~`).
