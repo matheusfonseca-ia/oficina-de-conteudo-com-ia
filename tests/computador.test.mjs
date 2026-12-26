@@ -268,6 +268,9 @@ test('cancelar com o disco falhando não derruba o servidor, e o trabalho some n
 test('sem espaço: recusa o arquivo que deixaria menos de 1 GB livre, a página sabe, e passa quando ela libera', async () => {
   const m = montar(); ligado(m); m.nova('a', 'exportando'); m.o.acordar(); await respiro(); const t = await pegar(m.c), por = tamanho => m.c.receber(t.id, A, 'final.mp4', { tamanho, sha256: sha('x'), inicio: 0 }, Buffer.from('x'));
   m.relogio.livre = 3 * 1024 ** 3; await assert.rejects(por(2 * 1024 ** 3 + 1), e => recusa('espaco', 507)(e) && /espaço/.test(e.message)); assert.equal(m.c.estado().semEspaco, true); assert.equal(m.store.carregar('a').erro, null); assert.deepEqual(await por(2 * 1024 ** 3), { recebido: 1, completo: false }); assert.equal(m.c.estado().semEspaco, false);
+  // The job that asked for the room goes away, or ends without that file: nobody is waiting for space any more.
+  m.relogio.livre = 0; await assert.rejects(m.c.receber(t.id, A, 'final.mp4', { tamanho: 3, sha256: sha('x'), inicio: 1 }, Buffer.from('x')), recusa('espaco')); assert.equal(m.c.estado().semEspaco, true); m.o.evento('a', { tipo: 'cancelou-edicao' }); await respiro(); assert.equal(m.c.estado().semEspaco, false);
+  m.o.evento('a', { tipo: 'voltar-pra-edicao' }); await respiro(); const u = await pegar(m.c); await assert.rejects(m.c.receber(u.id, A, 'final.mp4', { tamanho: 1, sha256: sha('x'), inicio: 0 }, Buffer.from('x')), recusa('espaco')); assert.equal(m.c.estado().semEspaco, true); m.c.terminar(u.id, A, { ok: false, erro: 'x' }); assert.equal(m.c.estado().semEspaco, false);
 });
 
 // ---- what comes up is rebuilt ----

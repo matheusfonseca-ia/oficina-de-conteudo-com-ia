@@ -433,7 +433,7 @@ function etapaRepetir() {
   const fSalvo = formato(p.formato);
   const propSalva = p.zero?.proporcao;
   if ((fSalvo && !serve(fSalvo)) || (propSalva && orientacao() && propSalva !== orientacao())) {
-    corpo += `<p class="aviso"><b>O último vídeo era ${fSalvo ? (fSalvo.orient === 'h' ? 'horizontal' : 'vertical') : propSalva} e esta gravação é ${orientacao()}.</b> Repetir vai cortar bastante a imagem. Se preferir, volte e escolha um formato que combine.</p>`;
+    corpo += `<p class="aviso"><b>O último vídeo era ${fSalvo ? (fSalvo.orient === 'h' ? 'horizontal' : 'vertical') : esc(propSalva)} e esta gravação é ${orientacao()}.</b> Repetir vai cortar bastante a imagem. Se preferir, volte e escolha um formato que combine.</p>`;
   }
   if (p.ajustesFixos?.length) corpo += `<p class="subtitulo">Ajustes fixos que entram junto</p><ul class="ajustes">${p.ajustesFixos.map((a) => `<li>${esc(a)}</li>`).join('')}</ul>`;
   if (p.musicaDaPasta && !temMusicaNaPasta()) {
