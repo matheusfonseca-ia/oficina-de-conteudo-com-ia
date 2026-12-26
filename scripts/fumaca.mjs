@@ -34,7 +34,7 @@ ok((await page.locator('.badge[data-sala="analise"]').innerText()).includes('Lig
 await page.click('.badge[data-sala="postagem"] [data-acao="conectar"]');
 await page.waitForSelector('#cerebro.aberta #conexoes:not([hidden])', { timeout: 5000 }).then(() => ok(true, 'aba Conexões abre pela placa da Postagem'), () => ok(false, 'aba Conexões abre pela placa da Postagem'));
 ok(await page.locator('#sala.aberta').count() === 0, 'e o botão da placa não abre a sala');
-ok(await page.locator('#conexoes .conexao').evaluateAll(l => l.map(c => c.dataset.servico).join()) === 'zernio,postForMe', 'nas conexões, o Zernio primeiro e o Post for Me embaixo');
+ok(await page.locator('#conexoes .conexao').evaluateAll(l => l.filter(c => c.checkVisibility()).map(c => c.dataset.servico).join()) === 'zernio,postForMe', 'nas conexões, o Zernio primeiro e o Post for Me embaixo');
 await page.fill('#conexoes [data-servico="postForMe"] input', 'chave-errada-1234567');
 await page.click('#conexoes [data-servico="postForMe"] [data-con="conectar"]');
 await page.waitForFunction(() => /não funcionou/.test(document.querySelector('#conexoes-erro').textContent), null, { timeout: 5000 })

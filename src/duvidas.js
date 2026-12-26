@@ -69,7 +69,7 @@ export const DUVIDAS = [
 // Only for whose Oficina edits on her own computer, right after how to begin.
 export const DO_COMPUTADOR = ['Edição no seu computador', [
   ['Onde eu ponho a gravação?', 'No computador que está ligado na Oficina, na pasta <code>Oficina de Conteudo/Gravacoes</code>, dentro da pasta do seu usuário. Pra abrir a pasta, aperte Enter na janela da edição, no Terminal. Depois clique em <b>Já gravei</b> e em <b>Usar esta</b>.'],
-  ['A minha gravação sai do meu computador?', 'Não. Ela é editada aí mesmo. Vão pra Oficina a prévia, o vídeo final e os textos da edição, como o plano e a transcrição.'],
+  ['A minha gravação sai do meu computador?', 'O arquivo dela, não: ela é editada aí mesmo, com o Claude do seu computador, que lê a fala e vê algumas imagens do vídeo. Vão pra Oficina a prévia, o vídeo final e os textos da edição, como o plano e a transcrição.'],
   ['O que é Esperando o seu computador?', 'É um vídeo que só anda com a edição aberta no seu computador, e ela está fechada agora. Abra ele e deixe a janela da edição aberta. O vídeo continua de onde parou, e pode esperar o tempo que for. Pra ver como abrir, clique no chefe, no meio da Oficina, e abra <b>Conexões</b>.'],
   ['Posso fechar o computador no meio da edição?', 'Pode. A edição para e volta quando você abrir ele de novo, com a janela da edição aberta. Se ele só ficar sem internet, a edição continua, e o resultado chega quando a internet voltar.'],
   ['Dá pra usar a Oficina pelo celular?', 'Dá. Você pode pedir ideias, escolher roteiro, gravação e estilo, assistir e aprovar de qualquer aparelho. Só a edição precisa do computador aberto. O que você pedir com ele fechado fica guardado.'],
