@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { baseZernio, criarZernio, montarCorpoZernio } from '../lib/zernio.mjs';
 import { criarPostForMe, ErroPostForMe } from '../lib/postforme.mjs';
+import { cancelarAgendamento, conferirSeSaiu } from '../lib/envios.mjs';
 import { ErroDoServico } from '../lib/erro-do-servico.mjs';
 import { mensagemAmigavel } from '../lib/mensagens-erro.mjs';
 import { normalizarMetricas } from '../lib/runner-analise.mjs';
@@ -84,21 +85,22 @@ test('impressao vem da conta, e não do token, que muda a cada hora', () => {
   assert.equal(de('t1', 'u:w'), de('t2', 'u:w')); assert.notEqual(de('t1', 'u:w'), de('t1', 'u:outro')); assert.match(de('t1', 'u:w'), /^[0-9a-f]{16}$/);
 });
 
-test('contas: todas as páginas, mesmo com uma vazia no meio; pula a desligada, marca a que precisa religar e chama twitter de x', async t => {
+test('contas: todas as páginas, mesmo com uma vazia no meio; pula a desligada e o que a Oficina não publica, marca a que precisa religar e chama twitter de x', async t => {
   const { z, c } = await cenario(t); z.paginasDe(2); z.paginaVaziaAntes = true;
-  z.contas.push({ ...z.contas[0], id: 'acc_ads', isEnabled: false }, { ...z.contas[0], id: 'acc_x', platform: 'twitter', username: 'eu', needsReconnection: true }, { ...z.contas[0], id: 'acc_off', status: 'disconnected' });
+  z.contas.push({ ...z.contas[0], id: 'acc_ads', isEnabled: false }, { ...z.contas[0], id: 'acc_x', platform: 'twitter', username: 'eu', needsReconnection: true }, { ...z.contas[0], id: 'acc_off', status: 'disconnected' }, ...['whatsapp', 'reddit'].map(platform => ({ ...z.contas[0], id: `acc_${platform}`, platform })));
   assert.deepEqual(await c.contas(), [{ id: 'acc_tt', plataforma: 'tiktok', usuario: '@teste' }, { id: 'acc_yt', plataforma: 'youtube', usuario: 'Teste' }, { id: 'acc_ig', plataforma: 'instagram', usuario: '@teste' }, { id: 'acc_x', plataforma: 'x', usuario: 'eu', precisaReligar: true }]);
-  assert.equal(z.feitos('GET /accounts').length, 4);
+  assert.equal(z.feitos('GET /accounts').length, 5);
   for (const p of z.pedidos) assert.equal(p.cabecalhos.authorization, `Bearer ${TOKEN_ZERNIO}`);
 });
 
 // ---------- the errors ----------
 test('cada resposta de erro vira o código certo', async () => {
   const casos = [
-    [401, 'invalid_credentials', 'CHAVE'], [401, 'missing_credentials', 'CHAVE'], [403, 'insufficient_permissions', 'CHAVE'], [403, 'account_suspended', 'CHAVE'],
+    [401, 'invalid_credentials', 'CHAVE'], [401, 'missing_credentials', 'CHAVE'], [403, 'insufficient_permissions', 'CHAVE'], [403, 'workspace_forbidden', 'CHAVE'],
     [401, 'reconnect_required', 'REDE'], [403, 'reconnect_required', 'REDE'], [409, 'account_reconnect_required', 'REDE'], [401, 'account_disconnected', 'REDE'], [401, 'platform_api_error', 'REDE'],
-    [402, 'payment_required', 'COBRANCA'], [402, 'insufficient_balance', 'COBRANCA'], [403, 'payment_required', 'COBRANCA'],
-    [403, 'platform_api_error', 'RECUSADO'], [403, 'account_not_enabled_for_posting', 'RECUSADO'], [400, 'unknown_field', 'RECUSADO'], [422, 'account_restricted', 'RECUSADO'], [429, 'rate_limited', 'RECUSADO'], [500, 'internal_error', 'RECUSADO'], [503, 'temporarily_unavailable', 'RECUSADO'],
+    [403, 'missing_scope', 'REDE'], [403, 'linkedin_reconnect_required', 'REDE'], [403, 'account_read_only', 'REDE'], [412, 'account_scope_missing', 'REDE'],
+    [402, 'payment_required', 'COBRANCA'], [402, 'insufficient_balance', 'COBRANCA'], [403, 'payment_required', 'COBRANCA'], [403, 'usage_limit_reached', 'COBRANCA'], [402, 'invalid_resource_state', 'COBRANCA'],
+    [403, 'platform_api_error', 'RECUSADO'], [403, 'account_not_enabled_for_posting', 'RECUSADO'], [403, 'profile_over_limit', 'RECUSADO'], [403, 'invalid_resource_state', 'RECUSADO'], [403, 'account_suspended', 'RECUSADO'], [403, 'um_novo', 'RECUSADO'], [403, undefined, 'RECUSADO'], [400, 'unknown_field', 'RECUSADO'], [422, 'account_restricted', 'RECUSADO'], [429, 'rate_limited', 'RECUSADO'], [500, 'internal_error', 'RECUSADO'], [503, 'temporarily_unavailable', 'RECUSADO'],
   ];
   for (const [status, code, esperado] of casos) await assert.rejects(comResposta(status, erroDe(code)).contas(), e => { assert.ok(e instanceof ErroDoServico && e instanceof ErroPostForMe); assert.equal(e.code, esperado, `${status} ${code}`); assert.equal(e.status, status); return true; });
   await assert.rejects(comResposta(401, 'pane').contas(), { code: 'CHAVE' });
@@ -111,6 +113,13 @@ test('rede desligada diz qual é, e não fala do login; login recusado não fala
   await assert.rejects(comResposta(401, erroDe('reconnect_required', { details: { platform: 'twitter' } })).contas(), e => e.rede === 'x' && e.message === 'O X precisa ser ligado de novo no Zernio.');
   await assert.rejects(comResposta(401, erroDe('reconnect_required')).contas(), e => e.rede === undefined && e.message === 'Uma das suas redes precisa ser ligada de novo no Zernio.');
   await assert.rejects(comResposta(401, erroDe('invalid_credentials')).contas(), { message: 'O Zernio não aceitou o seu login. Entre de novo.' });
+});
+
+test('403 que não é do login: a frase é em português e não manda entrar de novo; o motivo da rede continua', async () => {
+  const frase = async (code, message = 'The profile is not allowed') => { try { await comResposta(403, erroDe(code, { message })).contas(); } catch (e) { return e.message; } };
+  for (const code of ['profile_over_limit', 'invalid_resource_state', 'account_suspended', 'account_not_enabled_for_posting', 'um_novo']) { const f = await frase(code); assert.doesNotMatch(f, /The profile|login|Entre de novo|A rede recusou/, code); assert.match(f, /Zernio/); }
+  assert.match(await frase('profile_over_limit'), /limite de perfis/); assert.equal(await frase('platform_api_error', 'The page is blocked'), 'A rede recusou: The page is blocked');
+  await assert.rejects(comResposta(403, erroDe('missing_scope')).contas(), { rede: 'linkedin', message: 'O LinkedIn precisa ser ligado de novo no Zernio.' });
 });
 
 test('mensagemAmigavel mostra o erro do serviço como ele é, sem achar que é da IA', () => {
@@ -206,7 +215,7 @@ test('o primeiro pedido ainda está rodando lá: não é recusa', async t => {
 // ---------- reading ----------
 test('lerPost: cada status, no formato que o resto da Oficina lê', async t => {
   const { z, c, daqui } = await cenario(t), quando = daqui(DIA); await c.criarPost(corpo({ quando }));
-  assert.deepEqual(await c.lerPost('post_1'), { id: 'post_1', status: 'scheduled', scheduled_at: quando, created_at: z.posts[0].createdAt, external_id: 'f1:1', caption: LEGENDA, social_accounts: [{ id: 'acc_tt', platform: 'tiktok', username: '@teste' }, { id: 'acc_ig', platform: 'instagram', username: '@teste' }] });
+  assert.deepEqual(await c.lerPost('post_1'), { id: 'post_1', status: 'scheduled', scheduled_at: quando, created_at: z.posts[0].createdAt, external_id: 'f1:1', caption: LEGENDA, social_accounts: [{ id: 'acc_tt', platform: 'tiktok', username: '@teste' }, { id: 'acc_ig', platform: 'instagram', username: '@teste' }], parada: [] });
   const le = async (status, mais = {}) => { z.mudarPost('post_1', { status, scheduledFor: quando, ...mais }); const p = await c.lerPost('post_1'); return [p.status, p.scheduled_at]; };
   assert.deepEqual(await le('publishing'), ['processing', quando]);
   for (const s of ['published', 'partial', 'failed', 'cancelled']) assert.deepEqual(await le(s), ['processed', quando], s);
@@ -233,8 +242,50 @@ test('resultados: só as redes que terminaram, com o motivo de quem falhou', asy
 test('cancelar apaga; o que já não existe é 404, e o que já saiu é uma recusa clara', async t => {
   const { z, c, daqui } = await cenario(t); await c.criarPost(corpo({ quando: daqui(DIA) })); await c.cancelar('post_1'); assert.deepEqual(await c.postsPorExterno('f1:1'), []);
   await assert.rejects(c.cancelar('post_1'), { code: 'RECUSADO', status: 404 });
-  await c.criarPost(corpo({ externalId: 'f1:2' })); await assert.rejects(c.cancelar('post_2'), { code: 'RECUSADO', status: 400, message: 'Esse post já saiu, então não dá mais pra cancelar por aqui.' });
+  await c.criarPost(corpo({ externalId: 'f1:2' })); await assert.rejects(c.cancelar('post_2'), { code: 'RECUSADO', status: 409, message: 'Esse post já saiu, então não dá mais pra cancelar por aqui.' });
   await c.criarPost(corpo({ mediaUrls: ['b'], quando: daqui(DIA), externalId: 'f1:3' })); z.falhar('DELETE /posts/:id', { depoisDeGravar: true }); await assert.rejects(c.cancelar('post_3'), { code: 'SEM_CONEXAO' }); assert.equal(await c.lerPost('post_3'), null);
+});
+
+test('cancelar recusa, sem apagar nada, o que já começou a sair em qualquer rede', async t => {
+  const { z, c, daqui } = await cenario(t); await c.criarPost(corpo({ quando: daqui(DIA) })); const p = z.posts[0], [tt] = p.platforms, tentar = async (status, dela) => { p.status = status; tt.status = dela; await assert.rejects(c.cancelar('post_1'), e => e.code === 'RECUSADO' && e.status === 409, `${status} ${dela}`); assert.notEqual((await c.lerPost('post_1')).status, 'scheduled'); };
+  for (const dela of ['processing', 'uploading', 'published']) for (const status of ['scheduled', 'publishing']) await tentar(status, dela);
+  for (const status of ['publishing', 'partial', 'published']) await tentar(status, 'pending');
+  assert.equal(z.feitos('DELETE /posts/:id').length, 0); assert.equal(z.vivos().length, 1);
+  for (const status of ['draft', 'failed', 'cancelled', 'scheduled']) { Object.assign(p, { status, apagado: false }); tt.status = status === 'failed' ? 'failed' : 'pending'; await c.cancelar('post_1'); assert.equal(p.apagado, true, status); }
+});
+
+test('o que já está saindo: Cancelar deixa agendado, e Voltar mesmo assim diz que ficou guardado', async t => {
+  const { z, c, daqui } = await cenario(t); await c.criarPost(corpo({ contas: [TT], quando: daqui(DIA) })); Object.assign(z.posts[0], { status: 'publishing' }); z.posts[0].platforms[0].status = 'uploading';
+  const ficha = quando => ({ id: 'f1', etapa: 'agendado', historico: [], publicacao: { chave: c.impressao, pedido: { quando }, contas: { acc_tt: { plataforma: 'tiktok', status: 'esperando', postId: 'post_1' } } } }), eventos = [];
+  const comFicha = f => ({ store: { carregar: () => f }, orquestrador: { evento: (id, ev) => { eventos.push(ev); if (ev.tipo === 'cancelando') f.publicacao.cancelando = ev.em; return f; } }, cliente: c, id: 'f1' });
+  await assert.rejects(cancelarAgendamento(comFicha(ficha(daqui(DIA)))), /já está sendo publicado/); assert.deepEqual(eventos.map(e => [e.tipo, !!e.em]), [['cancelando', true], ['cancelando', false]]);
+  const velha = comFicha(ficha(daqui(-25 * 60))); await assert.rejects(conferirSeSaiu(velha), { code: 'ainda-guarda' });
+  assert.deepEqual(await conferirSeSaiu({ ...velha, mesmoAssim: true }), { resultados: [], sumiram: ['post_1'], outraConta: [], guardados: ['post_1'] }); assert.equal(z.vivos().length, 1);
+});
+
+test('recusa por cobrança ou por acesso não diz que o post saiu', async t => {
+  const { z, c, daqui } = await cenario(t); await c.criarPost(corpo({ quando: daqui(DIA) }));
+  for (const [status, code] of [[402, 'COBRANCA'], [403, 'RECUSADO'], [409, 'RECUSADO']]) for (const [rota, fazer] of [['DELETE', () => c.cancelar('post_1')], ['PATCH', () => c.remarcar('post_1', daqui(5 * DIA))]]) {
+    z.falhar(`${rota} /posts/:id`, { status, code: 'invalid_resource_state' }); await assert.rejects(fazer(), e => e.code === code && e.status === status && !/já saiu|publicado/.test(e.message), `${rota} ${status}`);
+  }
+  z.falhar('DELETE /posts/:id', { status: 400, code: 'invalid_resource_state' }); await assert.rejects(c.cancelar('post_1'), /já saiu/); z.falhar('PATCH /posts/:id', { status: 400, code: 'invalid_resource_state' }); await assert.rejects(c.remarcar('post_1', daqui(5 * DIA)), /já está sendo publicado/);
+});
+
+// ---------- held, and removed ----------
+const comPernas = (platforms, mais = {}) => comResposta(200, { id: 'p', status: 'scheduled', scheduledFor: new Date(Date.now() + DIA * MIN).toISOString(), platforms: platforms.map(l => ({ accountId: l.platform, username: '@eu', status: 'pending', scheduledFor: null, ...l })), ...mais });
+test('rede parada porque foi desligada: aparece com o motivo, e não como falha', async () => {
+  const parada = { platform: 'twitter', hold: { reason: 'account_inactive' } }, fora = { platform: 'instagram', status: 'published', platformPostId: 'n1' };
+  const c = comPernas([parada, fora], { status: 'partial' }); assert.deepEqual((await c.lerPost('p')).parada, [{ id: 'twitter', platform: 'x', username: '@eu', motivo: 'account_inactive' }]); assert.deepEqual((await c.resultados('p')).map(r => r.conta), ['instagram']);
+  const so = await comPernas([parada], { scheduledFor: new Date(Date.now() - DIA * MIN).toISOString() }).lerPost('p'); assert.equal(so.status, 'scheduled'); assert.equal(so.parada.length, 1);
+  assert.deepEqual((await comPernas([{ platform: 'instagram' }, { ...parada, status: 'failed' }]).lerPost('p')).parada, []);
+  const yt = { scheduledFor: new Date(Date.now() + 10 * MIN).toISOString() }; assert.equal((await comPernas([{ platform: 'youtube', hold: { reason: 'account_parked' } }], yt).lerPost('p')).status, 'scheduled', 'parada, não sobe pro YouTube'); assert.equal((await comPernas([{ platform: 'youtube' }], yt).lerPost('p')).status, 'processing');
+});
+
+test('post tirado da rede não conta como no ar', async () => {
+  const removido = { status: 'published', platformPostId: 'n1', platformPostUrl: 'https://x/1', removedFromPlatformAt: '2026-12-25T10:00:00.000Z' }, esperado = conta => ({ postId: 'p', conta, ok: false, idNaRede: null, link: null, erro: 'Este post saiu e depois foi tirado da rede. Confira lá antes de mandar de novo.' });
+  assert.deepEqual(await comPernas([{ platform: 'instagram', ...removido }], { status: 'published' }).resultados('p'), [esperado('instagram')]);
+  // Taken out of YouTube before its hour: it will not go out, so it holds nothing.
+  const yt = comPernas([{ platform: 'youtube', ...removido }, { platform: 'instagram' }]); assert.deepEqual(await yt.resultados('p'), [esperado('youtube')]); assert.equal((await yt.lerPost('p')).status, 'scheduled'); await yt.cancelar('p');
 });
 
 // ---------- another date ----------
