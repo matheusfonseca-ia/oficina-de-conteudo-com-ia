@@ -12,7 +12,7 @@ import { baixarTudo, conferirDesce, conferirTrabalho, Gravacoes, ListaVelha, ond
 import { Conexao, lerEndereco, SemOficina } from '../lib/ajudante-conexao.mjs';
 import { limpo, Tela } from '../lib/ajudante-tela.mjs';
 import { ambienteDaEdicao } from '../lib/ajudante-ambiente.mjs';
-import { ARQUIVO, comandoPraAbrir, conteudoDoArquivo } from '../lib/abrir-de-novo.mjs';
+import { ARQUIVO, comandoPraAbrir, conteudoDoArquivo, deixarArquivo } from '../lib/abrir-de-novo.mjs';
 import { DA_PASTA } from '../lib/comando-pra-abrir.mjs';
 import { acabarCom, daEdicao, lerCim, lerPs, MARCA } from '../lib/arvore.mjs';
 import { sha } from './fixtures/computador-falso.mjs';
@@ -259,8 +259,16 @@ test('ela apaga a gravação da pasta no meio, e o vídeo vai até o fim; a já 
 });
 test('o arquivo de dois cliques fica na pasta das gravações, volta quando some ou muda, não é gravação, e abre o programa', { timeout: 60_000, skip: process.platform !== 'darwin' }, async t => {
   const c = await cenario(t), f = path.join(c.ondeGrava, 'Abrir a edicao.command'); await c.ligar(); assert.equal(fs.statSync(f).mode & 0o111, 0o111); assert.match(c.pc.texto, /Pra abrir a edição outro dia, clique duas vezes em "Abrir a edicao", nessa mesma pasta\./); c.gravar(); await ate(async () => (await c.estado()).computador.gravacoes.length, 'a gravação'); assert.equal((await c.estado()).computador.gravacoes.length, 1); await c.matar();
-  const certo = fs.readFileSync(f, 'utf8'); fs.writeFileSync(f, 'de outra pasta'); c.programa(); await ate(() => fs.readFileSync(f, 'utf8') === certo, 'refazer'); await c.matar(); fs.rmSync(f); c.programa(); await ate(() => fs.existsSync(f), 'fazer de novo'); await c.matar();
+  const certo = fs.readFileSync(f, 'utf8'); fs.writeFileSync(f, certo.replace(/^PASTA=.*$/m, "PASTA='/outra'")); c.programa(); await ate(() => fs.readFileSync(f, 'utf8') === certo, 'refazer'); await c.matar(); fs.rmSync(f); c.programa(); await ate(() => fs.existsSync(f), 'fazer de novo'); await c.matar();
   c.pc = c.abrirArquivo(f); await c.le(/Esperando um vídeo pra editar/); assert.ok(!/endereço/.test(c.pc.texto), 'a mesma pasta de dados, já ligado');
+});
+test('sem clone e sem espaço, a gravação muda no meio da exportação: aquele MP4 não sobe, e ela fica sabendo por quê', { timeout: 60_000, skip: process.platform === 'win32' }, async t => {
+  const c = await cenario(t); c.marcar('sem-clone'); const id = await c.exportar(c.segurar); assert.match(c.pc.texto, /este vídeo usa a sua/); assert.equal(fs.statSync(c.g.arquivo).ino, fs.statSync(path.join(c.doComputador(id), 'bruto.mov')).ino); await c.comecou(3); fs.writeFileSync(c.g.arquivo, video()); const n = c.rede.pedidos.length; c.soltar();
+  const v = await ate(async () => { const x = await c.video(id); return x.erro && x; }, 'o motivo'); assert.match(v.erro.mensagem, /A gravação "Minha aula.MOV" mudou na sua pasta depois que este vídeo começou/); await c.le(/Não deu certo: A gravação "Minha aula.MOV" mudou/); assert.deepEqual(c.rede.pedidos.slice(n).filter(p => p.startsWith('PUT')), [], 'nada sobe'); assert.equal(fs.existsSync(c.finalNaOficina(id)), false);
+});
+test('um arquivo dela com o nome do nosso: fica como está, o nosso vai com outro nome, e o Terminal diz', { timeout: 60_000, skip: process.platform !== 'darwin' }, async t => {
+  const c = await cenario(t), dela = escrever(path.join(c.ondeGrava, 'Abrir a edicao.command'), 'o dela'); await c.ligar(); assert.equal(fs.readFileSync(dela, 'utf8'), 'o dela'); assert.ok(fs.statSync(path.join(c.ondeGrava, 'Abrir a edicao 2.command')).mode & 0o111);
+  assert.match(c.pc.texto, /Já existe um arquivo seu chamado "Abrir a edicao" nessa pasta, então o da edição se chama "Abrir a edicao 2"\./); assert.match(c.pc.texto, /outro dia, clique duas vezes em "Abrir a edicao 2"/); c.pc.kill('SIGINT'); await c.pc.saiu; assert.match(c.pc.texto, /Pra abrir de novo, clique duas vezes em "Abrir a edicao 2"/);
 });
 test('enquanto há um vídeo, o computador não dorme; sem nenhum, pode', { timeout: 60_000, skip: process.platform !== 'darwin' }, async t => {
   const c = await cenario(t); await c.ligar(); const acordado = () => spawnSync('ps', ['-axo', 'command='], { encoding: 'utf8' }).stdout.split('\n').includes(`caffeinate -i -w ${c.pc.pid}`); assert.equal(acordado(), false); c.gravar(); c.segurar(); const id = await c.criar(); await c.comecou(1); assert.equal(acordado(), true); c.soltar(); await c.chegou('escolhas-edicao', id); await ate(() => !acordado(), 'deixar dormir'); await c.le(/na tomada e com a tampa aberta/);
@@ -338,6 +346,11 @@ test('o comando de abrir de novo leva a pasta, entre aspas, no Mac e no Windows'
   assert.equal(comandoPraAbrir('/Users/ana/Minha Oficina', false), "node --disable-warning=ExperimentalWarning '/Users/ana/Minha Oficina/ajudante.mjs'"); assert.equal(comandoPraAbrir('C:\\Users\\Ana Lu\\oficina', true), 'node --disable-warning=ExperimentalWarning "C:\\Users\\Ana Lu\\oficina\\ajudante.mjs"');
   for (const ruim of ['C:\\$(calc)\\o', 'C:\\a`b', 'C:\\%TEMP%\\o', 'C:\\a\u201d; calc; \u201c', 'C:\\a\u201eb']) assert.equal(comandoPraAbrir(ruim, true), DA_PASTA, 'o que o Terminal do Windows leria como outra coisa fica de fora');
   const raiz = path.join(pastaNova(t), "a pasta d'Ana $HOME `x` \"y\" !z"); escrever(path.join(raiz, 'ajudante.mjs'), 'console.log("abriu")'); for (const sh of ['/bin/sh', '/bin/zsh', '/bin/bash']) if (fs.existsSync(sh)) assert.equal(spawnSync(sh, ['-c', comandoPraAbrir(raiz, false)], { cwd: '/', encoding: 'utf8' }).stdout, 'abriu\n', sh);
+});
+test('o nome do arquivo de dois cliques: o primeiro que está livre ou já é nosso, sem deixar um velho pra trás', t => {
+  const p = pastaNova(t), em = n => path.join(p, `Abrir a edicao${n}.command`), por = (raiz = '/r') => deixarArquivo(p, { raiz, env: {}, plataforma: 'darwin' }); assert.equal(por(), 'Abrir a edicao'); assert.equal(por('/outra'), 'Abrir a edicao'); assert.match(fs.readFileSync(em(''), 'utf8'), /PASTA='\/outra'/);
+  fs.writeFileSync(em(''), 'dela'); fs.mkdirSync(em(' 2')); assert.equal(por(), 'Abrir a edicao 3'); assert.equal(fs.readFileSync(em(''), 'utf8'), 'dela'); fs.rmSync(em('')); assert.equal(por(), 'Abrir a edicao'); assert.deepEqual(fs.readdirSync(p), ['Abrir a edicao 2.command', 'Abrir a edicao.command']); assert.equal(deixarArquivo(p, { raiz: '/r', env: {}, plataforma: 'linux' }), null);
+  fs.writeFileSync(path.join(p, 'Abrir a edicao.cmd'), 'dela'); assert.equal(deixarArquivo(p, { raiz: 'C:\\r', env: {}, plataforma: 'win32' }), 'Abrir a edicao 2'); assert.equal(deixarArquivo(p, { raiz: 'C:\\s', env: {}, plataforma: 'win32' }), 'Abrir a edicao 2');
 });
 test('o arquivo de dois cliques: no Mac roda de qualquer pasta; no Windows, sem depender de acento no nome da pessoa', { skip: process.platform === 'win32' }, t => {
   assert.deepEqual([ARQUIVO.darwin, ARQUIVO.win32], ['Abrir a edicao.command', 'Abrir a edicao.cmd']); const raiz = path.join(pastaNova(t), "a pasta d'Ana $HOME `x` \"y\" %a% é"), f = path.join(raiz, 'x.command'); escrever(path.join(raiz, 'ajudante.mjs'), 'console.log("abriu", process.execArgv.join(), process.env.OFC_AJUDANTE_GRAVACOES)');
