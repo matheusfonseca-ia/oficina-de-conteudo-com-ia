@@ -71,7 +71,7 @@ export async function criarZernioFalso() {
   // → [status, corpo]
   function responder({ metodo, url, corpo, cabecalhos }) {
     const erro = (status, code, message = code, details) => [status, { error: { code, type: 'invalid_request_error', message, param: null, issues: [], requestId: 'req_1', retryable: status >= 500 || status === 429, docUrl: `https://docs.zernio.com/v2/errors#${code}`, ...(details && { details }) } }];
-    const noLogin = url.pathname.startsWith('/v2') ? null : oauth.responder({ metodo, caminho: url.pathname, corpo, cabecalhos }); if (noLogin) return noLogin;
+    const noLogin = url.pathname.startsWith('/v2') ? null : oauth.responder({ metodo, caminho: url.pathname, corpo }); if (noLogin) return noLogin;
     const rota = rotaDe(metodo, url.pathname), q = url.searchParams, id = decodeURIComponent(url.pathname.split('/').at(rota.endsWith('/complete') ? -2 : -1));
     if (rota === 'PUT /arquivo/:id') { arquivos.set(id, true); return [200, {}]; } // the presigned address takes no credentials
     if (!tokens.has((cabecalhos.authorization || '').replace(/^Bearer /, ''))) return erro(401, 'invalid_credentials', 'The access token expired.');
@@ -79,7 +79,7 @@ export async function criarZernioFalso() {
     const paginar = (lista, limite) => { if (falso.paginaVaziaAntes && !q.get('cursor')) return [200, { data: [], pagination: { nextCursor: '0', hasMore: true } }]; const de = Number(q.get('cursor') ?? 0), n = Math.min(limite, porPagina), ate = de + n; return [200, { data: lista.slice(de, ate), pagination: { nextCursor: ate < lista.length ? String(ate) : null, hasMore: ate < lista.length } }]; };
     const limite = Number(q.get('limit')) || 50;
 
-    if (rota === 'GET /auth/verify') return oauth.verificar(cabecalhos) ?? [200, { valid: true, userId: 'usr_1', authType: 'oauth', workspaceId: 'wsp_1' }];
+    if (rota === 'GET /auth/verify') return oauth.verificar(cabecalhos);
     if (rota === 'GET /accounts') return paginar(contas.filter(c => !q.get('status') || c.status === q.get('status')), limite);
     if (rota === 'POST /media/uploads') {
       if (!cabecalhos['idempotency-key']) return erro(400, 'missing_required_field');

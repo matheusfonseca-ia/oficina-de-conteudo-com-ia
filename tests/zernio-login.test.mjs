@@ -40,7 +40,7 @@ test('entrar: registra esta instalação uma vez, manda o desafio e nunca o segr
 
 test('dois cliques juntos na primeira vez fazem um registro só, e qualquer uma das duas abas serve', async t => {
   const { z, dados, comecar } = await cena(t), [a] = await Promise.all([comecar(), comecar()]);
-  assert.equal(z.oauth.registros.size, 1); assert.equal((await terminarLogin({ dados, url: z.oauth.autorizar(a) })).nome, 'Ana Teste');
+  assert.equal(z.oauth.registros.size, 1); assert.equal((await terminarLogin({ dados, url: z.oauth.autorizar(a) })).nome, 'Ana Teste (Loja da Ana)');
 });
 
 test('registro sem resposta ou recusado não grava nada, e o próximo clique tenta de novo', async t => {
@@ -52,18 +52,30 @@ test('registro sem resposta ou recusado não grava nada, e o próximo clique ten
 
 test('terminar: troca o código, confere de quem é a conta e guarda só no servidor, com permissão 600', async t => {
   const { z, dados, entrar } = await cena(t); fs.writeFileSync(path.join(dados, 'config.json'), JSON.stringify({ porta: 5000 }), { mode: 0o644 });
-  assert.deepEqual(await entrar(), { nome: 'Ana Teste' });
-  const c = lerConfig(dados); assert.equal(c.porta, 5000); assert.equal(c.zernio.conta, 'usr_1:wsp_1'); assert.equal(nomeNoZernio(dados), 'Ana Teste');
+  assert.deepEqual(await entrar(), { nome: 'Ana Teste (Loja da Ana)' });
+  const c = lerConfig(dados); assert.equal(c.porta, 5000); assert.equal(c.zernio.conta, 'usr_1:wsp_1'); assert.equal(nomeNoZernio(dados), 'Ana Teste (Loja da Ana)');
   assert.deepEqual(estadoConexoes(dados), { postForMe: false, zernio: true });
   if (process.platform !== 'win32') assert.equal(fs.statSync(path.join(dados, 'config.json')).mode & 0o777, 0o600);
   assert.deepEqual(fs.readdirSync(dados), ['config.json']); assert.ok(z.tokens.has(await acessoDoZernio(dados)({ renovar: false }))); assert.equal(z.feitos(TOKEN).length, 1);
 });
 
-test('sem o nome da conta o login vale do mesmo jeito; sem saber de quem ela é, não', async t => {
+test('sem saber de quem é a conta não há login', async t => {
   const { z, dados, entrar } = await cena(t);
-  z.falhar('GET /api/oauth/userinfo'); assert.deepEqual(await entrar(), { nome: null }); assert.equal(estadoConexoes(dados).zernio, true); await sairDoZernio(dados);
   z.falhar('GET /auth/verify'); await assert.rejects(entrar(), codigo('SEM_CONEXAO')); assert.equal(estadoConexoes(dados).zernio, false);
-  z.falhar('GET /auth/verify', { status: 200, texto: '{"valid":true}' }); await assert.rejects(entrar(), codigo('RECUSADO')); assert.equal(estadoConexoes(dados).zernio, false);
+  z.falhar('GET /auth/verify', { status: 200, texto: '{}' }); await assert.rejects(entrar(), codigo('RECUSADO')); assert.equal(estadoConexoes(dados).zernio, false);
+  z.oauth.quem.workspace = null; await assert.rejects(entrar(), e => codigo('RECUSADO')(e) && /zernio\.com/.test(e.message) && /Entrar com o Zernio/.test(e.message)); assert.deepEqual(Object.keys(lerConfig(dados).zernio), ['registro'], 'nem pela metade');
+});
+
+test('quem só pode olhar a conta de outra pessoa não entra, e fica sabendo por quê', async t => {
+  const { z, dados, entrar } = await cena(t); z.oauth.quem.readOnly = true;
+  await assert.rejects(entrar(), /só pode ver/); assert.equal(estadoConexoes(dados).zernio, false); z.oauth.quem.readOnly = false; await entrar(); assert.equal(estadoConexoes(dados).zernio, true);
+});
+
+test('o nome diz a pessoa e o espaço que ela escolheu, com o que houver', async t => {
+  const { z, entrar } = await cena(t);
+  for (const [pessoa, espaco, nome] of [['Ana', 'Loja', 'Ana (Loja)'], ['Ana', 'Ana', 'Ana'], [null, 'Loja', 'Loja'], ['Ana', null, 'Ana'], [null, null, null]]) {
+    z.oauth.quem.user.name = pessoa; z.oauth.quem.workspace.name = espaco; assert.deepEqual(await entrar(), { nome });
+  }
 });
 
 test('a volta vale uma vez, e a de um login que ninguém começou não vale', async t => {
@@ -152,7 +164,7 @@ test('login que acabou: diz CHAVE, não pergunta de novo a cada volta e continua
   const { z, dados, entrar } = await cena(t); await assert.rejects(acessoDoZernio(dados)({ renovar: false }), codigo('CHAVE'));
   await entrar(); z.oauth.concessoes[0].revogada = true; const acesso = acessoDoZernio(dados), { registro } = lerConfig(dados).zernio;
   await assert.rejects(acesso({ renovar: true }), codigo('CHAVE')); const n = z.pedidos.length; await assert.rejects(acesso({ renovar: false }), codigo('CHAVE')); assert.equal(z.pedidos.length, n);
-  assert.deepEqual(lerConfig(dados).zernio, { registro, conta: 'usr_1:wsp_1', nome: 'Ana Teste' }); assert.equal(estadoConexoes(dados).zernio, true, 'ligado, esperando entrar de novo: os posts não mudam de serviço sozinhos');
+  assert.deepEqual(lerConfig(dados).zernio, { registro, conta: 'usr_1:wsp_1', nome: 'Ana Teste (Loja da Ana)' }); assert.equal(estadoConexoes(dados).zernio, true, 'ligado, esperando entrar de novo: os posts não mudam de serviço sozinhos');
   await entrar(); assert.ok(z.tokens.has(await acesso({ renovar: false })));
 });
 
@@ -180,7 +192,7 @@ test('entrar de novo no meio de uma renovação, aceita ou recusada: fica o logi
   for (const recusada of [false, true]) {
     const { z, dados, entrar } = await cena(t); await entrar(); if (recusada) z.oauth.concessoes[0].revogada = true;
     const s = segurar(t, z, '/api/oauth/token'), p = acessoDoZernio(dados)({ renovar: true }); await s.pediu;
-    z.oauth.quem.workspaceId = 'wsp_2'; await entrar(); const novo = lerConfig(dados).zernio; s.soltar();
+    z.oauth.quem.workspace.id = 'wsp_2'; await entrar(); const novo = lerConfig(dados).zernio; s.soltar();
     assert.equal(await p, novo.acesso); assert.deepEqual(lerConfig(dados).zernio, novo); assert.equal(novo.conta, 'usr_1:wsp_2');
   }
 });

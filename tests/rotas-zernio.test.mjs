@@ -25,7 +25,7 @@ test('entrar pelo botão: a volta liga a conta, e nem a página nem o estado vee
   const { z, dados, porta, estado, autorizar } = await subir(t), url = await autorizar();
   assert.ok(url.startsWith(`http://127.0.0.1:${porta}/zernio/volta?`)); const p = await pagina(url);
   assert.equal(p.status, 200); assert.match(p.cabecalhos.get('content-type'), /text\/html/); assert.match(p.texto, /Pronto/); assert.match(p.texto, /lang="pt-BR"/);
-  const e = await estado(); assert.deepEqual(e.conexoes, { postForMe: false, zernio: true }); assert.equal(e.contaDoZernio, 'Ana Teste');
+  const e = await estado(); assert.deepEqual(e.conexoes, { postForMe: false, zernio: true }); assert.equal(e.contaDoZernio, 'Ana Teste (Loja da Ana)');
   const { acesso, renovacao, registro } = JSON.parse(fs.readFileSync(path.join(dados, 'config.json'), 'utf8')).zernio;
   for (const segredo of [acesso, renovacao, registro]) assert.ok(!(p.texto + JSON.stringify(e)).includes(segredo)); assert.equal(z.feitos('POST /api/oauth/token').length, 1);
 });
@@ -42,9 +42,9 @@ test('a página da volta não repete nada do endereço, não roda nada, não cab
 test('outro site aberto no mesmo navegador não entra na conta dele aqui, não estraga o login que está aberto nem desliga o que há', async t => {
   const { z, base, porta, estado, autorizar } = await subir(t), minha = await autorizar();
   // It has a real code, of its own account, and guesses the rest: an image pointing here is all it can send.
-  z.oauth.quem = { userId: 'usr_mau', workspaceId: 'wsp_mau', name: 'Outro' }; const dele = new URL(await autorizar()); dele.searchParams.set('state', 'a'.repeat(43));
+  const dela = z.oauth.quem; z.oauth.quem = { user: { id: 'usr_mau', name: 'Outro' }, workspace: { id: 'wsp_mau', name: 'Outro' }, readOnly: false }; const dele = new URL(await autorizar()); dele.searchParams.set('state', 'a'.repeat(43));
   const p = await pagina(dele.href); assert.equal(p.status, 400); assert.match(p.texto, /cole lá/, 'é também o que vê quem usa a Oficina num servidor e tem outra aberta aqui'); await pagina(`${base}/zernio/volta?error=access_denied`); assert.equal((await estado()).conexoes.zernio, false); assert.equal(z.feitos('POST /api/oauth/token').length, 0);
-  z.oauth.quem = { userId: 'usr_1', workspaceId: 'wsp_1', name: 'Ana Teste' }; assert.equal((await pagina(minha)).status, 200); assert.equal((await estado()).contaDoZernio, 'Ana Teste');
+  z.oauth.quem = dela; assert.equal((await pagina(minha)).status, 200); assert.equal((await estado()).contaDoZernio, 'Ana Teste (Loja da Ana)');
   // What changes something needs the header, which a page of another site cannot send without asking first, and nobody answers yes.
   const n = z.pedidos.length;
   for (const rota of ['entrar', 'colar-volta', 'sair']) {
@@ -60,7 +60,7 @@ test('outro site aberto no mesmo navegador não entra na conta dele aqui, não e
 test('num servidor: colar o endereço da volta faz o mesmo; o errado diz o que fazer', async t => {
   const { post, estado, autorizar } = await subir(t), url = await autorizar();
   const errado = await post('/api/zernio/colar-volta', { url: 'https://zernio.com/dashboard' }); assert.equal(errado.status, 400); assert.match(errado.erro, /endereço inteiro/);
-  const r = await post('/api/zernio/colar-volta', { url }); assert.deepEqual([r.status, r.nome, r.conexoes], [200, 'Ana Teste', { postForMe: false, zernio: true }]); assert.ok(!r.texto.includes('late_')); assert.equal((await estado()).conexoes.zernio, true);
+  const r = await post('/api/zernio/colar-volta', { url }); assert.deepEqual([r.status, r.nome, r.conexoes], [200, 'Ana Teste (Loja da Ana)', { postForMe: false, zernio: true }]); assert.ok(!r.texto.includes('late_')); assert.equal((await estado()).conexoes.zernio, true);
   assert.equal((await post('/api/zernio/colar-volta', { url })).status, 400);
 });
 
