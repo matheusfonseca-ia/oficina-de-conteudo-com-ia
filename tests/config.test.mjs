@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { loadConfig } from '../config.mjs';
@@ -28,4 +29,8 @@ test('config.json in the data folder sets modeloEdicao', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'esc-cfg-'));
   fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({ modeloEdicao: 'opus' }));
   assert.equal(loadConfig({ OFC_DATA: dir }).modeloEdicao, 'opus');
+});
+
+test('config.json saved by an editor that puts the invisible mark (BOM) at the start is read', () => {
+  const dados = fs.mkdtempSync(path.join(os.tmpdir(), 'ofc-cfg-')); fs.writeFileSync(path.join(dados, 'config.json'), '\uFEFF{"porta":5123}'); assert.equal(loadConfig({ OFC_DATA: dados }).porta, 5123);
 });

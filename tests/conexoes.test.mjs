@@ -165,3 +165,15 @@ test('config.json que não dá pra ler agora não é gravado por cima como se es
 test('a chave guardada só é lida pelo dono do computador', { skip: process.platform === 'win32' }, async () => {
   const d = pasta(); await conectar(d, 'postForMe', CHAVE_PFM, { testar: ok }); assert.equal(fs.statSync(path.join(d, 'config.json')).mode & 0o777, 0o600);
 });
+
+test('config.json com defeito não é gravado por cima, e a pessoa fica sabendo qual arquivo é', async () => {
+  for (const texto of ['{ "postForMe": "pfm_segredo_muito_grande", }', '["a"]', '"a"']) {
+    const d = pasta(), arq = path.join(d, 'config.json'); fs.writeFileSync(arq, texto); const recusa = e => e.message.includes(arq) && !e.message.includes('segredo');
+    await assert.rejects(conectar(d, 'postForMe', CHAVE_PFM, { testar: ok }), recusa); assert.throws(() => salvarRedes(d, ['a']), recusa); assert.throws(() => desconectar(d, 'postForMe'), recusa); assert.equal(fs.readFileSync(arq, 'utf8'), texto);
+  }
+  for (const vazio of ['', ' \n', 'null']) { const d = pasta(); fs.writeFileSync(path.join(d, 'config.json'), vazio); await conectar(d, 'postForMe', CHAVE_PFM, { testar: ok }); assert.deepEqual(lerConfig(d), { postForMe: CHAVE_PFM }); }
+});
+
+test('config.json com a marca invisível de alguns editores do Windows é lido e mantido', async () => {
+  const d = pasta(); fs.writeFileSync(path.join(d, 'config.json'), '\uFEFF' + JSON.stringify({ porta: 5000, postForMe: CHAVE_PFM })); assert.equal(chaveDe(d, 'postForMe'), CHAVE_PFM); salvarRedes(d, ['a']); assert.deepEqual(lerConfig(d), { porta: 5000, postForMe: CHAVE_PFM, redes: ['a'] });
+});
