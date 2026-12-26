@@ -129,7 +129,7 @@ async function subir(t) {
   const app = criarServidor({ config, checagem: () => ({ ok: true, mensagem: null, itens: [] }), intervaloCaixa: 0, relogio: false, runners: { renderizar: renderFalso(), previa: async ({ pastaVideo }) => fs.writeFileSync(path.join(pastaVideo, 'edit', 'previa.mp4'), 'x') } });
   await new Promise(r => app.server.listen(0, '127.0.0.1', r)); app.iniciar(); t.after(() => app.fechar());
   const base = `http://127.0.0.1:${app.server.address().port}`, post = async (p, c = {}) => { const r = await fetch(base + p, { method: 'POST', headers: { 'x-oficina': '1' }, body: JSON.stringify(c) }), corpo = await r.json(); assert.equal(r.status, 200, `${p}: ${String(corpo.erro).slice(0, 200)}`); return corpo; };
-  const ler = async p => (await fetch(base + p)).json(), pedidos = () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim().split('\n').map(l => JSON.parse(l).entrada ?? '') : []);
+  const ler = async p => (await fetch(base + p)).json(), pedidos = () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').split('\n').slice(0, -1).map(l => JSON.parse(l).entrada ?? '') : []) /* what comes after the last line break is still being written */;
   const ate = async cond => { for (let i = 0; i < 400; i++) { const r = await cond(); if (r) return r; await new Promise(r2 => setTimeout(r2, 25)); } throw new Error('demorou demais'); };
   return { app, base, dados, post, ler, ate, chegou: trecho => ate(() => pedidos().some(p => p.includes(trecho))) };
 }
