@@ -236,7 +236,8 @@ test('lerPost: null só quando o Zernio diz que o post não existe', async t => 
 
 test('resultados: só as redes que terminaram, com o motivo de quem falhou', async t => {
   const { z, c } = await cenario(t); z.falharEm('acc_ig', { message: 'Video too short', category: 'user_content', source: 'user' }); await c.criarPost(corpo());
-  const tt = { postId: 'post_1', conta: 'acc_tt', ok: true, idNaRede: 'rede_acc_tt_post_1', link: 'https://exemplo.com/acc_tt/post_1', erro: null }, ig = { postId: 'post_1', conta: 'acc_ig', ok: false, idNaRede: null, link: null, erro: 'Video too short' };
+  // The TikTok draft has the id of the delivery and no address: it is what a real account answered.
+  const tt = { postId: 'post_1', conta: 'acc_tt', ok: true, idNaRede: 'v_inbox_url~v2.7390000000000000000', link: null, erro: null }, ig = { postId: 'post_1', conta: 'acc_ig', ok: false, idNaRede: null, link: null, erro: 'Video too short' };
   assert.deepEqual(await c.resultados('post_1'), [tt, ig]);
   for (const status of ['pending', 'processing', 'uploading']) { z.posts[0].platforms[0].status = status; assert.deepEqual(await c.resultados('post_1'), [ig], status); }
   Object.assign(z.posts[0].platforms[0], { status: 'cancelled', platformPostId: null, platformPostUrl: null }); assert.deepEqual((await c.resultados('post_1'))[0], { ...tt, ok: false, idNaRede: null, link: null, erro: 'O envio pra esta rede foi cancelado no Zernio.' });

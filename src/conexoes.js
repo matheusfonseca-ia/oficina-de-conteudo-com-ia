@@ -36,7 +36,7 @@ export function cartaoDoZernio({ ligado, acabou, conta, pfm, login, abriu, redes
     <details${abriu === 'sim' ? '' : ' open'}><summary>A página fechou ou não abriu?</summary><div class="acoes"><a class="botao" href="${esc(login.endereco)}" target="_blank" rel="noopener">Abrir a página do Zernio</a></div>
     ${longe ? '' : `<p class="etapa">Já autorizou e esta tela não mudou? Copie o endereço inteiro da página que apareceu no fim, mesmo que ela diga que não abriu, e cole aqui.</p>${COLAR}`}</details>${botao('cancelar-login', 'Cancelar', 'link')}`;
   const recusado = login?.situacao === 'recusado' ? `<div class="falta-rede"><b>Ainda não deu certo</b><p>${esc(login.erro)}</p>${ligado ? `<div class="acoes">${botao('entrar', 'Tentar de novo', 'forte')}${botao('cancelar-login', 'Deixar como está')}</div>` : ''}</div>` : '';
-  if (ligado && acabou) return `${recusado}<div class="falta-rede"><b>Entre de novo no Zernio</b><p>O seu login acabou. Isso acontece quando a Oficina passa 30 dias sem abrir, ou quando você tira a permissão dela por lá. Entre com a mesma conta: ${quem}.</p>${agendados ? `<p>${agendadosEm(agendados, 'nessa conta')}. ${saem(agendados)}, mas a Oficina não consegue mexer ${agendados === 1 ? 'nele' : 'neles'} até você entrar.</p>` : ''}</div>${deOutra}
+  if (ligado && acabou) return `${recusado}<div class="falta-rede"><b>Entre de novo no Zernio</b><p>O seu login no Zernio acabou. Pode ser porque a Oficina ficou 30 dias sem abrir ou sem internet, porque a permissão dela foi tirada por lá, ou por algum motivo do próprio Zernio. Entre com a mesma conta: ${quem}.</p>${agendados ? `<p>${agendadosEm(agendados, 'nessa conta')}. ${saem(agendados)}, mas a Oficina não consegue mexer ${agendados === 1 ? 'nele' : 'neles'} até você entrar.</p>` : ''}</div>${deOutra}
     <div class="acoes">${recusado ? '' : botao('entrar', 'Entrar de novo no Zernio', 'forte')}${botao('sair', 'Sair do Zernio')}</div>`;
   if (ligado) return `${recusado}${semRede(redes) ? '<div class="aviso-rede">Falta ligar uma rede</div>' : redes?.contas ? '<div class="ok">Conectado</div>' : redes ? '' : '<div class="etapa">Conferindo o login…</div>'}<div class="quem-entrou">${conta ? `<span>Conta: ${quem}</span>` : ''}${botao('trocar', 'Não é esta conta?', 'link')}</div>${deOutra}
     <div data-parte="redes">${dasRedes(redes)}</div>${pfm ? '<p class="etapa">Os posts novos saem por aqui. O Post for Me cuida só dos que já foram por ele.</p>' : ''}<div class="acoes">${botao('sair', 'Sair do Zernio')}</div>`;
@@ -90,11 +90,11 @@ async function entrar(naoEsta = null) {
 }
 // Before leaving a service with something still to happen there: which posts, and the way to cancel each one first. The strong button stays. → true when she left
 async function perguntarSaida({ servico, aviso, titulo, sair: sairDeVez, fica, vai, indo, quem }) {
-  const { agendados, semNumeros } = postsNoServico(estado().videos.filter(v => !v.deOutraConta), servico), quais = agendados.length ? [...agendados].sort((a, b) => (Date.parse(a.publicacao.pedido?.quando ?? '') || 0) - (Date.parse(b.publicacao.pedido?.quando ?? '') || 0)) : semNumeros; let saiu = false;
-  const linha = v => `<li>“${esc(comeco(v.tema || v.id, 60))}”${agendados.length && v.publicacao.pedido?.quando ? ` · ${esc(horaTexto(v.publicacao.pedido.quando))}` : ''}</li>`, resto = quais.length - 3;
+  const { agendados, semResposta, semNumeros } = postsNoServico(estado().videos.filter(v => !v.deOutraConta), servico), hora = v => Date.parse(v.publicacao.pedido?.quando ?? '') || 0, comHora = [...agendados].sort((a, b) => hora(a) - hora(b)), quais = agendados.length || semResposta.length ? [...comHora, ...semResposta] : semNumeros; let saiu = false;
+  const linha = v => `<li>“${esc(comeco(v.tema || v.id, 60))}”${semResposta.includes(v) ? ' · sem resposta' : agendados.includes(v) && hora(v) ? ` · ${esc(horaTexto(v.publicacao.pedido.quando))}` : ''}</li>`, resto = quais.length - 3;
   const r = await conferir({ titulo, botao: fica, desiste: vai, indoEmbora: indo, cautela: true, quem, async aoDesistir() { await sairDeVez(); saiu = true; return null; },
     corpo: `<p>${esc(aviso)}</p><ul class="quais-posts">${quais.slice(0, 3).map(linha).join('')}${resto > 0 ? `<li>e mais ${resto}</li>` : ''}</ul>${agendados.length ? '<div class="acoes"><button type="button" data-resposta="agendados">Ver os agendados</button></div>' : ''}` });
-  if (r?.resposta) abrirSala('postagem', { item: quais[0].id }); return saiu;
+  if (r?.resposta) abrirSala('postagem', { item: comHora[0].id }); return saiu;
 }
 async function sair(btn, trocar) {
   const quem = lembrar(btn), conta = estado().contaDoZernio;

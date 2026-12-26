@@ -113,7 +113,7 @@ test('Dúvidas: o calendário, o que publica de verdade e o que passou do dia', 
 test('Dúvidas: ligar as redes, o preço de cada serviço, o login que acaba, a rede parada e o TikTok sem legenda', () => {
   const diz = (p, ...res) => { for (const re of res) assert.match(resposta(p), re, p); };
   diz('Preciso pagar alguma coisa a mais?', /duas primeiras redes são grátis/, /terceira pede cartão/, /No X, ele cobra cada post/, /Post for Me.*US\$ 10 por mês/); diz('Como eu ligo as minhas redes?', /<b>Entrar com o Zernio<\/b>/, /Criador ou Empresa/, /Connections/, /<b>A página fechou ou não abriu\?<\/b>/, /servidor/);
-  diz('Já uso o Post for Me. Preciso trocar?', /^Não\./, /deixe os dois ligados/); diz('A Oficina pediu pra entrar de novo no Zernio. Por quê?', /30 dias/, /mesma conta/); diz('O vídeo chegou no TikTok sem a legenda. É assim mesmo?', /<b>Copiar legenda<\/b>/, /carrossel, confira/);
+  diz('Já uso o Post for Me. Preciso trocar?', /^Não\./, /deixe os dois ligados/); diz('A Oficina pediu pra entrar de novo no Zernio. Por quê?', /30 dias/, /mesma conta/); diz('O vídeo chegou no TikTok sem a legenda. É assim mesmo?', /<b>Copiar legenda<\/b>/, /carrossel chega com a legenda/);
   assert.ok(naTela('Ligar a rede de novo')); assert.equal(MARGEM_YOUTUBE_MS, 20 * 60_000); diz('Marcar um dia publica sozinho?', /até 20 minutos antes/);
 });
 test('o aviso, o guia e as Dúvidas: sem travessão e sem promessa', () => {

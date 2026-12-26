@@ -28,8 +28,7 @@ Se você ligar as suas redes (veja em [Conexões](#conexões)), a Postagem publi
 
 A 0.12.0 foi testada no Mac, com o Chrome. **Windows, Linux, Safari e Firefox: não testados nesta versão.** Se algo sair estranho no Safari ou no Firefox, abra o mesmo endereço no Chrome.
 
-<!-- TESTE COM CONTA DE VERDADE: trocar a frase de baixo pelo que foi testado, e quando. -->
-**Zernio: ainda não testado com uma conta de verdade.** Entrar, agendar, mudar o dia, cancelar, publicar e ler os números foram testados só com um Zernio de mentira, feito a partir da documentação dele. No seu primeiro post, confira em [zernio.com](https://zernio.com) e nas suas redes se saiu tudo certo.
+**Zernio, com uma conta de verdade** (26/12/2026, conta grátis, sem cartão, com um Instagram e um TikTok). Testado: entrar, agendar, mudar o dia, cancelar, fechar a Oficina no meio de um envio, ler números, e mandar um vídeo e um carrossel pro TikTok como rascunho. **Ainda não testado de verdade:** publicar no Instagram, no YouTube e nas outras redes, e uma rede que se desliga. Isso só passou com um Zernio de mentira, feito a partir da documentação dele. No seu primeiro post em cada rede, confira em [zernio.com](https://zernio.com) e na própria rede se saiu tudo certo.
 
 No Post for Me, mudar o dia de um post já agendado também foi testado só com um serviço de mentira: na primeira vez, confira a data em [app.postforme.dev](https://app.postforme.dev).
 
@@ -249,7 +248,7 @@ São os preços que os dois mostravam em dezembro de 2026. Confira no site deles
 
 Se a sua Oficina fica num servidor, a última página do login não abre no seu navegador. É assim mesmo: copie o endereço inteiro dela e cole no campo que a Oficina mostra.
 
-O login acaba se a Oficina passar 30 dias sem abrir. Aí ela pede pra você entrar de novo, com a mesma conta. O que já estava agendado sai na hora marcada do mesmo jeito. Se uma rede se desligar do Zernio (por exemplo, porque você trocou a senha), a Oficina mostra **Ligar a rede de novo**: ligue ela em zernio.com em até 7 dias depois da hora marcada, e o post sai sozinho.
+O login dura enquanto a Oficina fala com o Zernio, e aberta ela faz isso sozinha todo dia. Se ela passar 30 dias sem abrir ou sem internet, ou se a permissão dela for tirada por lá, o login acaba. Aí ela pede pra você entrar de novo, com a mesma conta. O que já estava agendado sai na hora marcada do mesmo jeito. Se uma rede se desligar do Zernio (por exemplo, porque você trocou a senha), a Oficina mostra **Ligar a rede de novo**: ligue ela em zernio.com em até 7 dias depois da hora marcada, e o post sai sozinho.
 
 **Ligar pelo Post for Me:** crie a conta e a chave em [app.postforme.dev](https://app.postforme.dev), conecte lá as suas redes e cole a chave na Oficina. Na hora de conectar cada rede, deixe marcada a permissão de **ler o feed**: sem ela a Análise não consegue ver os números.
 
@@ -257,7 +256,7 @@ O login acaba se a Oficina passar 30 dias sem abrir. Aí ela pede pra você entr
 
 O que muda em cada rede:
 
-- **TikTok:** o vídeo chega como **rascunho** no app do TikTok; você escolhe a música e publica de lá. Pelo Zernio, ele chega nas notificações do app e **sem a legenda**: abra o post na Oficina, clique em **Copiar legenda** e cole no TikTok. No carrossel, confira se a legenda foi junto. Depois de publicar no app, clique em **Já publiquei**: até lá a Oficina mostra que falta você publicar
+- **TikTok:** o vídeo chega como **rascunho** no app do TikTok; você escolhe a música e publica de lá. Pelo Zernio, ele chega nas notificações do app e **sem a legenda**: abra o post na Oficina, clique em **Copiar legenda** e cole no TikTok. O carrossel chega **com a legenda**. Depois de publicar no app, clique em **Já publiquei**: até lá a Oficina mostra que falta você publicar
 - **Instagram:** o Reels sai **sem música**, e sem música ele quase não entra na aba de Reels
 - **YouTube:** o Short sai **público**, não privado, porque um Short privado não deixa a Análise ler os números
 

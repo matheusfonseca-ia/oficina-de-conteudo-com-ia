@@ -123,6 +123,16 @@ await passo('publicar-agora', async () => {
   await p.fill(`${S} [data-campo="quando"]`, '2099-05-05T10:30'); ok(!await p.locator(`${S} [data-passou]`).isVisible() && await texto(forte) === 'Agendar', 'e outra hora resolve'); await p.click(forte); await ate(p.waitForSelector(`${S} .redes-agendadas:has-text("esperando sair")`), 'agendar não pergunta nada'); const mais = praAprovar('Mais um'); await abrirPost(mais); ok(await p.isChecked(`${S} [data-quando="agendar"]`), 'quem agendou o último abre em Agendar');
 });
 
+await passo('clique-duplo-nas-perguntas', async () => {
+  // "Pode sair duas vezes" opens where "Publicar agora" was, a moment after it: the rest of a burst never answers it, however slow each click of it is.
+  await entrar(); const n = z.posts.length;
+  for (const [width, height] of [[1440, 900], [1024, 700]]) for (const ms of [150, 300, 500]) {
+    await p.setViewportSize({ width, height }); const id = praAprovar(`Pressa ${width} ${ms}`, { envioAnterior: { semResposta: true, em: Date.now() - DIA, contas: ['spc_tt'], naHora: false } }); await abrirPost(id); await marcar('YouTube'); await p.click(`${S} [data-quando="agora"]`); await p.waitForTimeout(650); await p.click(forte); await p.waitForSelector('#conferir.aberta:has-text("Publicar agora?")'); await p.waitForTimeout(700);
+    const b = await p.locator('#conferir-sim').boundingBox(), x = b.x + b.width / 2, y = b.y + b.height / 2; for (let i = 0; i < (ms === 500 ? 3 : 2); i++) { if (i) await p.waitForTimeout(ms); await p.mouse.click(x, y); }
+    await p.waitForTimeout(900); ok(z.posts.length === n && store.carregar(id).etapa === 'aprovacao-pacote' && await quantos(PODE) === 1, `${width}: clique repetido a cada ${ms} ms em Publicar agora para na pergunta seguinte, e nada é criado`); if (await quantos('#conferir.aberta')) { await p.click('#conferir-nao'); await p.waitForTimeout(650); }
+  }
+});
+
 await passo('na-mao', async () => {
   // Whoever clicks twice in a hurry on "Postar na mão" does not say that it went out: in each size, no point of the old button is "Já postei" now.
   await entrar(); z.contas.length = 0;
@@ -229,7 +239,7 @@ await passo('tiktok', async () => {
   // Only she knows that she published the draft: until then no list says that it went out.
   await abrirNaSala(p, 'postagem', id); ok(/Falta publicar no TikTok/i.test(await texto(`${S} .lado-lista`)) && /Publicado em .* às .* · No app do TikTok, falta você publicar/.test(await texto(`${S} .lado-lista`)), 'a lista diz o que saiu e o que falta'); await captar('falta-no-tiktok'); await p.click(`${S} [data-acao="publiquei-no-tiktok"]`); await ate(p.waitForFunction(q => !/falta você publicar/i.test(document.querySelector(q).textContent), S), 'Já publiquei tira o que faltava'); ok(store.carregar(id).publicacao.contas.acc_tt.publicou === true, 'e fica na ficha');
   await p.click('#aviso button:text-is("Desfazer")'); await ate(p.waitForSelector(`${S} [data-acao="publiquei-no-tiktok"]`), 'com Desfazer');
-  const { id: c } = store.salvar({ ...store.carregar(por('Carrossel do TikTok', 'aguardando-numeros', { tipo: 'carrossel', bruto: null, postagem, publicacao: publicacao({ acc_tt: conta('publicado', { plataforma: 'tiktok', usuario: '@teste' }) }, { servico: 'zernio', publicadoEm: daqui(-1000) }) })) }); await lerDeNovo(); await abrirNaSala(p, 'postagem', c); const doCarrossel = await texto(`${S} .entregue`); ok(!/não vai junto/.test(doCarrossel) && /Confira se a legenda foi junto/.test(doCarrossel), 'do carrossel, só o que se sabe');
+  const { id: c } = store.salvar({ ...store.carregar(por('Carrossel do TikTok', 'aguardando-numeros', { tipo: 'carrossel', bruto: null, postagem, publicacao: publicacao({ acc_tt: conta('publicado', { plataforma: 'tiktok', usuario: '@teste' }) }, { servico: 'zernio', publicadoEm: daqui(-1000) }) })) }); await lerDeNovo(); await abrirNaSala(p, 'postagem', c); const doCarrossel = await texto(`${S} .entregue`); ok(!/não vai junto/.test(doCarrossel) && /nas notificações do app, com a legenda\./.test(doCarrossel) && await quantos(`${S} .entregue [data-acao="copiar"]`) === 1, 'o carrossel chega com a legenda, e dá pra copiar se precisar');
 });
 
 await passo('so-post-for-me', async () => {

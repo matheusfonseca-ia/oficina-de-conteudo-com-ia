@@ -7,7 +7,10 @@
 // `falharEm(accountId, erro)`: that network refuses what comes. `tokens`: the ones it takes.
 // `falhar(rota, { status, code, message, details, depoisDeGravar, vezes = 1 })`: rota is 'POST /posts', 'GET /posts/:id', 'PUT /arquivo/:id'... Without `status`
 // the connection falls; with `depoisDeGravar` it is done first, and only the answer is lost.
-// `rascunhoSemId`: a TikTok that was sent as a draft is `published` with no id nor address, until `publicarRascunho(id)`, what the person does in the app (`quem`: also with an id or not).
+// A TikTok sent as a draft, as a real account showed on 26/12/2026: `published` in seconds, with no address and an id that is of the delivery and not of the video (`v_inbox_url~v2.…`,
+// `p_inbox_url~v2.…` for photos). By `postId` its row comes `pending`, all null; by that id, only in `meta.missingIds`. `publicarRascunho(id, como)` is what the person does in the
+// app. What Zernio tells of it then nobody has seen: 'mesmo' (our post gets the id of the video), 'sem-id' (our post gets the numbers) or 'fora' (a post of the account that is not ours,
+// with the caption `legenda`).
 // `prefixo`: how the ids of the posts begin, and `contas`, the networks connected. More than one account of the service: `donos` (token → whose it is; without it, everybody is
 // the same) and `contas[].dono`; each one only sees its own posts and networks.
 // The vocabulary of postforme-falso.mjs, for the tests that run against both (dois-servicos.mjs): `defeito`, `segurar` / `soltar`, `recusarEm(id, conta, texto)`, `chegar`,
@@ -40,14 +43,14 @@ function desconhecido(corpo) {
 
 export async function criarZernioFalso({ prefixo = 'post_', contas = [conta('acc_tt', 'tiktok', '@teste'), conta('acc_yt', 'youtube', 'Teste'), conta('acc_ig', 'instagram', '@teste')] } = {}) {
   const posts = [], pedidos = [], falhas = [], recusas = new Map(), chaves = new Map(), arquivos = new Map(), tokens = new Set([TOKEN_ZERNIO]);
-  const donos = new Map(), seguras = new Set(), atrasadas = []; // `seguras` and `recusas` also take "post conta"
+  const fora = [], donos = new Map(), seguras = new Set(), atrasadas = []; // `seguras` and `recusas` also take "post conta"
   let adiantado = 0, de = null, base, porPagina = 100;
   const agora = () => Date.now() + adiantado, iso = ms => new Date(ms).toISOString(), vivos = () => posts.filter(p => !p.apagado);
 
   function sair(p, l) {
     const error = recusas.get(`${p.id} ${l.accountId}`) ?? recusas.get(l.accountId) ?? null;
     Object.assign(l, error ? { status: 'failed', error } : { status: 'published', error: null, publishedAt: iso(agora()), platformPostId: `rede_${l.accountId}_${p.id}`, platformPostUrl: `https://exemplo.com/${l.accountId}/${p.id}` });
-    if (!error && falso.rascunhoSemId && l.platformOptions?.draft) Object.assign(l, { platformPostId: null, platformPostUrl: null, noRascunho: true });
+    if (!error && l.platform === 'tiktok' && l.platformOptions?.draft) Object.assign(l, { platformPostId: `${p.mediaItems[0]?.type === 'image' ? 'p' : 'v'}_inbox_url~v2.${7390000000000000000n + BigInt(posts.indexOf(p))}`, platformPostUrl: null, noRascunho: true });
   }
   // What happened by itself until now.
   function andar() {
@@ -68,8 +71,10 @@ export async function criarZernioFalso({ prefixo = 'post_', contas = [conta('acc
 
   const falso = { posts, contas, pedidos, tokens, agora, vivos,
     falhar(rota, falha = {}) { falhas.push({ rota, vezes: 1, ...falha }); }, consertar() { falhas.length = 0; }, falharEm(accountId, error) { recusas.set(accountId, error); },
-    adiantar(ms) { adiantado += ms; }, mudarPost(id, campos) { Object.assign(posts.find(p => p.id === id), campos); }, paginasDe(n) { porPagina = n; }, paginaVaziaAntes: false, rascunhoSemId: false,
-    publicarRascunho(id, { comId = true } = {}) { for (const l of posts.find(p => p.id === id).platforms) if (l.noRascunho) { l.noRascunho = false; l.publishedAt = iso(agora()); if (comId) l.platformPostId = `rede_${l.accountId}_${id}`; } },
+    adiantar(ms) { adiantado += ms; }, mudarPost(id, campos) { Object.assign(posts.find(p => p.id === id), campos); }, paginasDe(n) { porPagina = n; }, paginaVaziaAntes: false,
+    publicarRascunho(id, como = 'mesmo', { legenda, em = agora() } = {}) { const p = posts.find(x => x.id === id); for (const l of p.platforms) if (l.noRascunho) {
+      if (como === 'fora') { fora.push({ dono: p.dono, postId: null, externalPostId: `ext_${fora.length + 1}`, accountId: l.accountId, platform: l.platform, platformPostId: `739${fora.length + 1}`, platformPostUrl: `https://www.tiktok.com/@teste/video/739${fora.length + 1}`, publishedAt: iso(em), syncStatus: 'synced', metrics: METRICAS.tiktok, content: legenda ?? p.content }); continue; }
+      l.noRascunho = false; l.publishedAt = iso(em); if (como === 'mesmo') l.platformPostId = `rede_${l.accountId}_${id}`; } },
     // The requests of one route, as 'METODO caminho' without the query, or all of them.
     donos, defeito: null, segurar(id, conta) { seguras.add(`${id} ${conta}`); }, soltar(id, conta) { seguras.delete(`${id} ${conta}`); }, recusarEm(id, conta, message) { recusas.set(`${id} ${conta}`, { message }); },
     chegar() { for (const [corpo, quem] of atrasadas.splice(0)) { de = quem; criar(corpo); } },
@@ -122,9 +127,10 @@ export async function criarZernioFalso({ prefixo = 'post_', contas = [conta('acc
       }
     }
     if (rota === 'GET /metrics/posts') {
-      const linhas = vivos().filter(dela).flatMap(p => p.platforms.filter(l => l.status === 'published' && !l.noRascunho).map(l => ({ postId: p.id, externalPostId: null, accountId: l.accountId, platform: l.platform, platformPostId: l.platformPostId, platformPostUrl: l.platformPostUrl, publishedAt: l.publishedAt, syncStatus: p.syncStatus ?? 'synced',
-        metrics: p.syncStatus === 'pending' ? { views: null, likes: null, comments: null, shares: null, saves: null } : METRICAS[l.platform], ...(q.get('include') === 'post' && { post: { content: p.content, mediaItems: [] } }) }))).reverse();
-      return paginar(linhas.filter(l => (!q.get('postId') || l.postId === q.get('postId')) && (!q.get('platformPostId') || l.platformPostId === q.get('platformPostId')) && (!q.get('accountId') || l.accountId === q.get('accountId'))), limite);
+      const NADA = { views: null, likes: null, comments: null, shares: null, saves: null }, comPost = (linha, content) => ({ ...linha, ...(q.get('include') === 'post' && { post: { content, mediaItems: [] } }) });
+      const linhas = [...fora.filter(dela).map(({ dono, content, ...x }) => comPost(x, content)), ...vivos().filter(dela).flatMap(p => p.platforms.filter(l => l.status === 'published').map(l => { const espera = l.noRascunho || p.syncStatus === 'pending'; return comPost({ postId: p.id, externalPostId: null, accountId: l.accountId, platform: l.platform, platformPostId: l.noRascunho ? null : l.platformPostId, platformPostUrl: l.platformPostUrl, publishedAt: l.noRascunho ? null : l.publishedAt, syncStatus: espera ? 'pending' : p.syncStatus ?? 'synced', metrics: espera ? NADA : METRICAS[l.platform] }, p.content); })).reverse()];
+      const acham = linhas.filter(l => (!q.get('postId') || l.postId === q.get('postId')) && (!q.get('platformPostId') || l.platformPostId === q.get('platformPostId')) && (!q.get('accountId') || l.accountId === q.get('accountId'))), [status, corpo] = paginar(acham, limite), pediu = q.get('platformPostId') ?? q.get('postId');
+      return [status, { ...corpo, meta: { entity: 'post', granularity: 'total', fromDate: null, toDate: null, missingIds: pediu && !acham.length ? [pediu] : [], stale: false, staleSince: null } }];
     }
     return erro(404, 'endpoint_not_found');
   }

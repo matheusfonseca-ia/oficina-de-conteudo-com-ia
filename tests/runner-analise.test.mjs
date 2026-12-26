@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { faltaNoTikTok, quandoFoi } from '../src/publicar.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -330,13 +331,20 @@ test('sem números depois de um dia inteiro: a de 48 horas termina assim, e a de
 });
 
 // ---- TikTok drafts by Zernio ----
-const comRascunho = async (t, contas) => { const s = await subirOficina(t, { servico: 'zernio' }); s.pfm.z.rascunhoSemId = true; s.por(); await s.aprovar(null, contas); await s.volta(); s.passar(49 * H); return s; }, TIKTOK = rede('tt', 'tiktok', '@teste');
+const comRascunho = async (t, contas) => { const s = await subirOficina(t, { servico: 'zernio' }); s.por(); await s.aprovar(null, contas); await s.volta(); s.passar(49 * H); return s; }, TIKTOK = rede('tt', 'tiktok', '@teste');
 test('rascunho do TikTok que ela ainda não publicou: diz isso, não que foi apagado, e olha de novo aos 7 dias', { timeout: 30000 }, async t => {
-  const s = await comRascunho(t, [TIKTOK]); assert.equal(s.ficha().publicacao.contas.spc_tt.idNaRede, null); await s.volta(); let f = s.ficha(), [l] = f.analise.leituras; assert.deepEqual([f.etapa, l.marco, l.semNumeros, l.numeros], ['aguardando-numeros', '48h', true, null]); assert.match(l.resumo, /rascunho pro TikTok/); assert.match(l.resumo, /7 dias/); assert.doesNotMatch(l.resumo, /apagado/);
+  const s = await comRascunho(t, [TIKTOK]); assert.match(s.ficha().publicacao.contas.spc_tt.idNaRede, /^v_inbox_url~v2\./, 'o da entrega, não o do vídeo'); await s.volta(); let f = s.ficha(), [l] = f.analise.leituras; assert.deepEqual([f.etapa, l.marco, l.semNumeros, l.numeros], ['aguardando-numeros', '48h', true, null]); assert.match(l.resumo, /rascunho pro TikTok/); assert.match(l.resumo, /7 dias/); assert.doesNotMatch(l.resumo, /apagado/);
   s.passar(5 * 24 * H); await s.volta(); f = s.ficha(); l = f.analise.leituras.at(-1); assert.deepEqual([f.etapa, l.marco, f.analise.leituras.length], ['concluido', '7d', 2]); assert.match(l.resumo, /não deu pra ler os números/); assert.doesNotMatch(l.resumo, /apagado|olha de novo/);
 });
-test('rascunho do TikTok publicado depois no aplicativo: acha pelo post do Zernio, com ou sem o código dele', { timeout: 30000 }, async t => {
-  for (const comId of [true, false]) await t.test(comId ? 'com o código' : 'só pelo post', async t => { const s = await comRascunho(t, [TIKTOK]); s.pfm.z.publicarRascunho('sp_1', { comId }); await s.volta(); const [l] = s.ficha().analise.leituras; assert.equal(l.numeros?.total.visualizacoes, 1000, l.resumo); assert.equal(s.pfm.chamadas.some(c => c.caminho.includes('postId=sp_1')), !comId); });
+test('rascunho do TikTok publicado depois no aplicativo: lê os números, venham como vierem', { timeout: 30000 }, async t => {
+  for (const como of ['mesmo', 'sem-id', 'fora']) await t.test(como, async t => { const s = await comRascunho(t, [TIKTOK]); s.pfm.z.publicarRascunho('sp_1', como); await s.volta(); const f = s.ficha(), [l] = f.analise.leituras; assert.equal(l.numeros?.total.visualizacoes, 1000, l.resumo); assert.equal(faltaNoTikTok(f), false, 'e a tela para de dizer que falta publicar'); assert.match(quandoFoi(f), /^Publicado em/); });
+});
+test('rascunho publicado com outra legenda, ou post antigo com a mesma: não pega o número de outro', { timeout: 30000 }, async t => {
+  for (const mais of [{ legenda: 'Outra coisa' }, { em: Date.now() - 90 * 24 * H }]) { const s = await comRascunho(t, [TIKTOK]); s.pfm.z.publicarRascunho('sp_1', 'fora', mais); await s.volta(); const f = s.ficha(), [l] = f.analise.leituras; assert.deepEqual([l.numeros, l.semNumeros], [null, true]); assert.equal(faltaNoTikTok(f), true); }
+});
+test('ela disse que publicou e os números não chegaram: o relatório não diz que falta publicar', { timeout: 30000 }, async t => {
+  const s = await comRascunho(t, [TIKTOK]); await s.ev('publicou-no-tiktok', { conta: 'spc_tt' }); await s.volta(); let [l] = s.ficha().analise.leituras; assert.match(l.resumo, /ainda não chegaram.*7 dias/); assert.doesNotMatch(l.resumo, /depois que você publica/);
+  s.passar(5 * 24 * H); await s.volta(); l = s.ficha().analise.leituras.at(-1); assert.equal(l.marco, '7d'); assert.match(l.resumo, /não deu pra ler os números.*Veja no aplicativo do TikTok/); assert.doesNotMatch(l.resumo, /Se você já publicou/);
 });
 test('rascunho do TikTok ao lado de outra rede: ela é lida na hora, e o TikTok aparece como por chegar', { timeout: 30000 }, async t => {
   const s = await comRascunho(t, [TIKTOK, INSTA]); await s.volta(); const f = s.ficha(), [l] = f.analise.leituras; assert.deepEqual([f.etapa, l.numeros.total.visualizacoes, Object.keys(l.numeros.aindaNao), f.analise.tentarEm], ['aguardando-numeros', 800, ['tiktok'], undefined]);

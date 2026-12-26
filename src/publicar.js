@@ -2,7 +2,7 @@
 // Me); what is said of one that was sent is about the service it went by (`publicacao.servico`).
 import { api } from './api.js';
 import { motivoDaRede } from '../lib/carrossel.mjs';
-import { ehTikTok, noutraConta, soRascunho } from '../lib/calendario.mjs';
+import { aindaPede, ehTikTok, noutraConta, soRascunho } from '../lib/calendario.mjs';
 import { ehCarrossel, jaNoYoutube, jaSaiu, nomeDoServico, podeCancelar, podeDizerQueNaoPostou, podeMudarData, semConfirmacao, servicoDe, siteDoServico } from '../lib/ficha.mjs';
 import { loginAcabou } from '../lib/esperando.mjs';
 import { comQuemRecusou } from '../lib/mensagens-erro.mjs';
@@ -15,14 +15,14 @@ const AVISOS_REDE = {
 };
 AVISOS_REDE.tiktok_business = AVISOS_REDE.tiktok;
 const AVISOS_CARROSSEL = { ...AVISOS_REDE, instagram: 'Pela API o carrossel sai sem música. Se quiser música, baixe os slides e poste pelo aplicativo.' };
-// Zernio delivers the video of TikTok without its caption. Of a carousel its documentation does not say, so neither do we.
-const NO_CELULAR = 'Chega nas notificações do app do TikTok, como rascunho: você escolhe a música e publica de lá.';
+// Zernio delivers the video of TikTok without its caption, and a carousel with it (seen in a real account, 26/12/2026).
+const noCelular = (mais = '') => `Chega nas notificações do app do TikTok, como rascunho${mais}: você escolhe a música e publica de lá.`;
 const AVISOS_NO_ZERNIO = {
   instagram: 'Por aqui o Reels sai sem música, e sem música ele quase não entra na aba de Reels.',
-  tiktok: `${NO_CELULAR} A legenda não vai junto: a Oficina mostra um botão pra copiar.`,
+  tiktok: `${noCelular()} A legenda não vai junto: a Oficina mostra um botão pra copiar.`,
   x: 'O Zernio cobra cada post no X.',
 };
-const CARROSSEL_NO_ZERNIO = { ...AVISOS_NO_ZERNIO, instagram: 'Por aqui o carrossel sai sem música. Se quiser música, baixe os slides e poste pelo aplicativo.', tiktok: NO_CELULAR };
+const CARROSSEL_NO_ZERNIO = { ...AVISOS_NO_ZERNIO, instagram: 'Por aqui o carrossel sai sem música. Se quiser música, baixe os slides e poste pelo aplicativo.', tiktok: noCelular(', com a legenda') };
 export const avisoDaRede = ({ plataforma }, { servico, carrossel }) => (servico === 'zernio' ? (carrossel ? CARROSSEL_NO_ZERNIO : AVISOS_NO_ZERNIO) : carrossel ? AVISOS_CARROSSEL : AVISOS_REDE)[plataforma];
 export const linkDoZernio = (texto, classe = '') => `<a${classe && ` class="${classe}"`} href="https://zernio.com" target="_blank" rel="noopener">${texto}</a>`;
 // Where to click over there, and what the Instagram asks for.
@@ -189,16 +189,17 @@ const FALTA_NO_TIKTOK = 'No app do TikTok, falta você publicar';
 // Delivered there: where it is on the phone, what is left to do, and the button for when she did it. `copiar`: with the caption (Prontos has its own, next to it).
 const peloZernio = v => servicoDe(v.publicacao) === 'zernio';
 const publiquei = id => `<button data-acao="publiquei-no-tiktok" data-conta="${esc(id)}" data-foco="publiquei-${esc(id)}">Já publiquei</button>`;
-const entregueNoTikTok = (v, id, copiar = true) => `<div class="entregue"><b>Chegou no seu TikTok, nas notificações do app.</b> ${ehCarrossel(v) ? 'Confira se a legenda foi junto.' : 'A legenda não vai junto.'} ${copiar ? 'Copie aqui, cole lá e publique.' : 'Copie a legenda daqui, cole lá e publique.'}<div class="acoes">${copiar ? `<button data-acao="copiar" data-foco="copiar-${esc(id)}">Copiar legenda</button>` : ''}${publiquei(id)}</div></div>`;
+const entregueNoTikTok = (v, id, copiar = true) => `<div class="entregue"><b>Chegou no seu TikTok, nas notificações do app${ehCarrossel(v) ? ', com a legenda' : ''}.</b> ${ehCarrossel(v) ? 'Abra lá, escolha a música e publique.' : `A legenda não vai junto. ${copiar ? 'Copie aqui, cole lá e publique.' : 'Copie a legenda daqui, cole lá e publique.'}`}<div class="acoes">${copiar ? `<button data-acao="copiar" data-foco="copiar-${esc(id)}">Copiar legenda</button>` : ''}${publiquei(id)}</div></div>`;
 const rascunhoNoTikTok = (id, nome) => `${esc(nome)} · chegou como rascunho: no app do TikTok, falta você publicar<div class="acoes">${publiquei(id)}</div>`;
 // What became of a post that went out: when, and what is still for her to do. "" when nothing went by a service.
 export function quandoFoi(v) {
   const { publicadoEm, contas = {} } = v.publicacao || {}, foram = Object.values(contas).filter(c => ['publicado', 'manual'].includes(c.status)), rascunhos = foram.filter(c => soRascunho(c, v)).length; if (!publicadoEm) return '';
-  const quando = `Publicado em ${diaTexto(publicadoEm)} às ${new Date(publicadoEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`; return !rascunhos ? quando : rascunhos === foram.length ? FALTA_NO_TIKTOK : `${quando} · ${FALTA_NO_TIKTOK}`;
+  const quando = `Publicado em ${diaTexto(publicadoEm)} às ${new Date(publicadoEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`; const pede = aindaPede(v);
+  return !rascunhos ? quando : rascunhos === foram.length ? (pede ? FALTA_NO_TIKTOK : `Enviado pro TikTok em ${diaTexto(publicadoEm)}`) : pede ? `${quando} · ${FALTA_NO_TIKTOK}` : quando;
 }
 // In Prontos and in the post: said by hand that it went out, and it did not.
 export const naoPostei = v => (podeDizerQueNaoPostou(v) ? '<div class="etapa nao-postou">Marcado como postado na mão. Não postou?</div><div class="acoes"><button data-acao="nao-postei">Voltar pra aprovação</button></div>' : '');
-export const faltaNoTikTok = v => jaSaiu(v) && Object.values(v.publicacao?.contas || {}).some(c => soRascunho(c, v));
+export const faltaNoTikTok = v => jaSaiu(v) && aindaPede(v) && Object.values(v.publicacao?.contas || {}).some(c => soRascunho(c, v));
 // A network that Zernio holds, with what to do over there. The clock sees by itself that it is back.
 const paradaNoZernio = c => { const rede = `o ${nomesDasRedes([c])}`; return `<div class="aviso-rede">${esc(c.parada === 'account_parked' ? `Tire ${rede} da pausa` : `Ligue de novo ${rede}`)} no Zernio, senão este post não sai lá. ${linkDoZernio('Abrir o Zernio')}</div>`; };
 const RELIGUE = 'Esperando você ligar a rede de novo', soEsperaReligar = v => { const l = Object.values(v.publicacao?.contas || {}).filter(c => c.status === 'esperando'); return !!l.length && l.every(c => c.parada); };
