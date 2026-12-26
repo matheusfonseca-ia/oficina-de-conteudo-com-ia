@@ -197,7 +197,7 @@ export function quandoFoi(v) {
   const quando = `Publicado em ${diaTexto(publicadoEm)} às ${new Date(publicadoEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`; return !rascunhos ? quando : rascunhos === foram.length ? FALTA_NO_TIKTOK : `${quando} · ${FALTA_NO_TIKTOK}`;
 }
 // In Prontos and in the post: said by hand that it went out, and it did not.
-export const naoPostei = v => (podeDizerQueNaoPostou(v) ? '<div class="etapa">Marcado como postado na mão. Não postou?</div><div class="acoes"><button data-acao="nao-postei">Voltar pra aprovação</button></div>' : '');
+export const naoPostei = v => (podeDizerQueNaoPostou(v) ? '<div class="etapa nao-postou">Marcado como postado na mão. Não postou?</div><div class="acoes"><button data-acao="nao-postei">Voltar pra aprovação</button></div>' : '');
 export const faltaNoTikTok = v => jaSaiu(v) && Object.values(v.publicacao?.contas || {}).some(c => soRascunho(c, v));
 // A network that Zernio holds, with what to do over there. The clock sees by itself that it is back.
 const paradaNoZernio = c => { const rede = `o ${nomesDasRedes([c])}`; return `<div class="aviso-rede">${esc(c.parada === 'account_parked' ? `Tire ${rede} da pausa` : `Ligue de novo ${rede}`)} no Zernio, senão este post não sai lá. ${linkDoZernio('Abrir o Zernio')}</div>`; };
