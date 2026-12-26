@@ -131,7 +131,7 @@ test('mensagemAmigavel mostra o erro do serviço como ele é, sem achar que é d
 
 test('porta fechada, tempo esgotado e resposta que não dá pra ler são SEM_CONEXAO; parar não é', async () => {
   const s = http.createServer(); await new Promise(r => s.listen(0, '127.0.0.1', r)); const { port } = s.address(); await new Promise(r => s.close(r));
-  await assert.rejects(criarZernio({ acesso: async () => 't', conta: 'u:w', base: `http://127.0.0.1:${port}` }).testar(), { code: 'SEM_CONEXAO', message: 'Não consegui falar com o Zernio.' });
+  await assert.rejects(criarZernio({ acesso: async () => 't', conta: 'u:w', base: `http://127.0.0.1:${port}` }).testar(), { code: 'SEM_CONEXAO', message: 'Não consegui falar com o Zernio. Confira a internet.' });
   const lento = async (url, init) => new Promise((_, no) => init.signal.aborted ? no(init.signal.reason) : init.signal.addEventListener('abort', () => no(init.signal.reason))), c = criarZernio({ acesso: async () => 't', conta: 'u:w', base: 'http://x', fetch: lento, tempoTesteMs: 20, tempoChamadaMs: 20 });
   await assert.rejects(c.testar(), { code: 'SEM_CONEXAO' }); await assert.rejects(c.lerPost('p'), { code: 'SEM_CONEXAO' });
   const ac = new AbortController(), p = c.criarPost(corpo(), ac.signal); ac.abort(new Error('Parado.')); await assert.rejects(p, e => !(e instanceof ErroDoServico) && e.message === 'Parado.');

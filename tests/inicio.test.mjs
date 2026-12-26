@@ -108,11 +108,11 @@ test('Dúvidas: o calendário, o que publica de verdade e o que passou do dia', 
   assert.equal(ATRASO_MAXIMO_MS, 10 * 60_000); diz('Passou do dia e o post não saiu. O que eu faço?', /^Nada é remarcado nem publicado sozinho/, /<b>Passou do dia<\/b>/, /<b>Mudar data<\/b>/, /<b>Remarcar<\/b>/, /mais de 10 minutos.*<b>Voltar pra aprovação<\/b>/);
   diz('O que é Sem confirmação?', /mais de uma hora/, /<b>Já saiu<\/b>/, /<b>Voltar pra aprovação<\/b>/, /<b>Não saiu<\/b>.*continua lá/, /um dia depois.*pergunta antes de voltar/); assert.ok(naTela('Sem confirmação'));
   diz('O que é No ar (envio anterior)?', /<b>Já saiu<\/b>.*números/, /<b>Publicar mesmo assim<\/b>.*duas vezes/); diz('Marcar um dia publica sozinho?', /<b>Deixar como está<\/b>: ela não cancela mais/); diz('As minhas redes não carregaram. O que eu faço?', /de novo sozinha/, /<b>Voltar e mudar<\/b>/); diz('Posso mudar o carrossel depois de aprovar?', /Num vídeo também/);
-  diz('Posso fechar a Oficina no meio do trabalho?', /mais de 10 minutos/); assert.match(PASSOS.find(p => p.sala === 'postagem').voce, /calendário/);
+  diz('Posso fechar a Oficina no meio do trabalho?', /uns 3 minutos e clicar em <b>Tentar de novo<\/b>.*mais de 10/); assert.match(PASSOS.find(p => p.sala === 'postagem').voce, /calendário/);
 });
 test('Dúvidas: ligar as redes, o preço de cada serviço, o login que acaba, a rede parada e o TikTok sem legenda', () => {
   const diz = (p, ...res) => { for (const re of res) assert.match(resposta(p), re, p); };
-  diz('Preciso pagar alguma coisa a mais?', /duas primeiras redes são grátis/, /terceira pede cartão/, /No X, ele cobra cada post/, /Post for Me.*US\$ 10 por mês/); diz('Como eu ligo as minhas redes?', /<b>Entrar com o Zernio<\/b>/, /Criador ou Empresa/, /<b>A página não abriu\?<\/b>/);
+  diz('Preciso pagar alguma coisa a mais?', /duas primeiras redes são grátis/, /terceira pede cartão/, /No X, ele cobra cada post/, /Post for Me.*US\$ 10 por mês/); diz('Como eu ligo as minhas redes?', /<b>Entrar com o Zernio<\/b>/, /Criador ou Empresa/, /Connections/, /<b>A página fechou ou não abriu\?<\/b>/, /servidor/);
   diz('Já uso o Post for Me. Preciso trocar?', /^Não\./, /deixe os dois ligados/); diz('A Oficina pediu pra entrar de novo no Zernio. Por quê?', /30 dias/, /mesma conta/); diz('O vídeo chegou no TikTok sem a legenda. É assim mesmo?', /<b>Copiar legenda<\/b>/, /carrossel, confira/);
   assert.ok(naTela('Ligar a rede de novo')); assert.equal(MARGEM_YOUTUBE_MS, 20 * 60_000); diz('Marcar um dia publica sozinho?', /até 20 minutos antes/);
 });

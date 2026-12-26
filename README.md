@@ -50,7 +50,7 @@ O instalador confere tudo, prepara a Oficina e instala no seu Claude Code o coma
 4. Escolha como começar: **Tenho uma ideia** (a Pesquisa traz ideias e o Roteiro escreve três jeitos de gravar a que você escolher), **Novo carrossel** (veja "Carrosséis", mais abaixo) ou **Já gravei** / solte o vídeo bruto na tela (ele vai direto pra Edição).
 5. Quando a Oficina pedir, abra o vídeo na sala **Edição** e escolha o estilo: o de um vídeo que você já fez, ou **Escolher do zero**, pra decidir o formato, o visual, a música e os efeitos.
 6. Quando a edição terminar, assista ali mesmo, na sala **Edição** (**Ver maior** abre em tamanho grande). Se gostou, clique em **Aprovar e exportar**, e a Oficina gera o vídeo final na qualidade que você escolheu. Se não, clique em **Modificar** e escreva o que mudar. Desistiu no meio? Clique em **Cancelar a edição**: a sala para na hora e o vídeo fica em **Cancelados**, no fim da coluna da direita. Pra continuar, clique em **Voltar pra edição**. Se ele ainda está na sala **Roteiro**, o botão é **Não quero mais este vídeo**: ele também vai pra **Cancelados** e volta com **Voltar pro roteiro**.
-7. Escolha uma das três legendas e aprove. Com as suas redes ligadas, marque onde postar e clique em **Publicar** (agora) ou em **Agendar**. Sem elas, copie o texto, baixe o vídeo e poste na mão.
+7. Escolha uma das três legendas e aprove. Com as suas redes ligadas, marque onde postar e clique em **Publicar** (agora) ou em **Agendar**. Antes de publicar agora, a Oficina mostra o que vai sair e onde, e pergunta. Sem elas, copie o texto, baixe o vídeo e poste na mão.
 8. O vídeo fica guardado em **Prontos**, na coluna da direita, com a legenda, pra você assistir, copiar ou editar de novo quando quiser.
 
 Se preferir, também dá pra abrir sem o Claude Code: `npm start` dentro da pasta.
@@ -116,10 +116,11 @@ Na sala **Postagem**, clique em **Calendário**, no topo da janela. Ele mostra a
 - **Dar um dia:** arraste o cartão com o mouse, ou clique em **Marcar data** (**Mudar data**, se ele já tem um)
 - **Encher um dia vazio:** clique nele ou em **Programar conteúdo**, e escolha algo sem data, uma ideia da Pesquisa ou comece um novo. Uma ideia escolhida ali já vai pro Roteiro
 - **Errou o dia?** Clique em **Desfazer**, no aviso que aparece
+- **Mudar um post agendado:** arraste o cartão, ou abra o post e clique em **Mudar a data**
 - **No YouTube, pelo Zernio:** só dá pra cancelar ou mudar a data até 20 minutos antes da hora, porque o YouTube recebe o vídeo um pouco antes
-- **Desistir de um agendamento:** abra o post e clique em **Cancelar agendamento**. O dia continua marcado, e você pode tirar. Se a Oficina não conseguir confirmar e você mudar de ideia, **Deixar como está** esquece o cancelamento
+- **Desistir de um agendamento:** abra o post e clique em **Cancelar agendamento**. Ele não sai mais sozinho, e o dia marcado fica só como plano, que você pode tirar. Se a Oficina não conseguir confirmar e você mudar de ideia, **Deixar como está** esquece o cancelamento
 
-**O dia é só um plano: nada sai sem você aprovar.** Com as suas redes ligadas, a aprovação já abre em **Agendar**, no dia marcado, e depois de agendado o post sai mesmo com a Oficina fechada. Se você mudar o dia no calendário, ele muda também no serviço que vai publicar. Na mão, a Oficina avisa quando chega a hora, se estiver aberta.
+**O dia é só um plano: nada sai sem você aprovar.** O que já está agendado sai sozinho. Com as suas redes ligadas, a aprovação já abre em **Agendar**, no dia marcado, e depois de agendado o post sai mesmo com a Oficina fechada. Se você mudar o dia no calendário, ele muda também no serviço que vai publicar. Na mão, a Oficina avisa quando chega a hora, se estiver aberta.
 
 O que passou do dia fica marcado com **Passou do dia**, e você escolhe outro: nada é remarcado sozinho. Um post agendado que passou mais de uma hora do horário sem o serviço dizer se saiu fica **Sem confirmação**: veja nas suas redes e clique em **Já saiu** ou em **Voltar pra aprovação** (**Não saiu**, quando só uma rede não confirmou). Se o envio de um post parou no meio (a Oficina fechou, por exemplo) e já faz mais de 10 minutos, ou a hora marcada passou, ele não sai atrasado: a Oficina pede pra você aprovar de novo ou escolher outra hora.
 
@@ -132,6 +133,7 @@ Todo vídeo exportado e todo carrossel aprovado ficam em **Prontos**, no fim da 
 - assiste o vídeo ou passa os slides, e baixa o arquivo
 - copia a legenda, mesmo depois de postar
 - vê os links do post e os números, se ele saiu pela Oficina
+- clica em **Voltar pra aprovação**, se marcou **Já postei** num post que não saiu
 - guarda o estilo de edição de um vídeo
 - clica em **Editar de novo** ou em **Fazer carrossel**, nos vídeos
 
@@ -241,19 +243,21 @@ São os preços que os dois mostravam em dezembro de 2026. Confira no site deles
 
 **Ligar pelo Zernio:**
 
-1. Crie a sua conta em [zernio.com](https://zernio.com) e ligue lá as suas redes. A do Instagram precisa ser do tipo **Criador** ou **Empresa**: com conta pessoal, ele não publica
+1. Crie a sua conta em [zernio.com](https://zernio.com) e ligue lá as suas redes, em **Connections**. A do Instagram precisa ser do tipo **Criador** ou **Empresa**: com conta pessoal, ele não publica. O tipo se muda no app do Instagram, nas Configurações
 2. Na Oficina, clique em **Entrar com o Zernio**. A página dele abre em outra aba: entre na sua conta e autorize a Oficina, com tudo marcado
-3. Volte pra Oficina. Ela percebe sozinha que você entrou e mostra a conta e as redes. Se não perceber, clique em **A página não abriu?** e cole o endereço da página que apareceu no fim
+3. Volte pra Oficina. Ela percebe sozinha que você entrou e mostra a conta e as redes. Se não perceber, clique em **A página fechou ou não abriu?** e cole o endereço da página que apareceu no fim
+
+Se a sua Oficina fica num servidor, a última página do login não abre no seu navegador. É assim mesmo: copie o endereço inteiro dela e cole no campo que a Oficina mostra.
 
 O login acaba se a Oficina passar 30 dias sem abrir. Aí ela pede pra você entrar de novo, com a mesma conta. O que já estava agendado sai na hora marcada do mesmo jeito. Se uma rede se desligar do Zernio (por exemplo, porque você trocou a senha), a Oficina mostra **Ligar a rede de novo**: ligue ela em zernio.com em até 7 dias depois da hora marcada, e o post sai sozinho.
 
 **Ligar pelo Post for Me:** crie a conta e a chave em [app.postforme.dev](https://app.postforme.dev), conecte lá as suas redes e cole a chave na Oficina. Na hora de conectar cada rede, deixe marcada a permissão de **ler o feed**: sem ela a Análise não consegue ver os números.
 
-**Já usa o Post for Me?** Não precisa trocar. Se você entrar no Zernio, os posts novos passam a sair por ele, e os que já foram pelo Post for Me continuam lá: deixe os dois ligados até o último sair e a Análise ler os números. Pra voltar a publicar pelo Post for Me, clique em **Sair do Zernio**.
+**Já usa o Post for Me?** Não precisa trocar. Se você entrar no Zernio, os posts novos passam a sair por ele, e os que já foram pelo Post for Me continuam lá: deixe os dois ligados até o último sair e a Análise ler os números. Pra voltar a publicar pelo Post for Me, clique em **Sair do Zernio**. Se ainda houver posts agendados, a Oficina diz quais são antes de você sair do Zernio ou desconectar o Post for Me: eles saem na hora marcada, mas daqui não dá mais pra mexer neles.
 
 O que muda em cada rede:
 
-- **TikTok:** o vídeo chega como **rascunho** no app do TikTok; você escolhe a música e publica de lá. Pelo Zernio, ele chega nas notificações do app e **sem a legenda**: abra o post na Oficina, clique em **Copiar legenda** e cole no TikTok. No carrossel, confira se a legenda foi junto
+- **TikTok:** o vídeo chega como **rascunho** no app do TikTok; você escolhe a música e publica de lá. Pelo Zernio, ele chega nas notificações do app e **sem a legenda**: abra o post na Oficina, clique em **Copiar legenda** e cole no TikTok. No carrossel, confira se a legenda foi junto. Depois de publicar no app, clique em **Já publiquei**: até lá a Oficina mostra que falta você publicar
 - **Instagram:** o Reels sai **sem música**, e sem música ele quase não entra na aba de Reels
 - **YouTube:** o Short sai **público**, não privado, porque um Short privado não deixa a Análise ler os números
 

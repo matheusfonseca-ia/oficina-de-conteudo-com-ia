@@ -89,7 +89,7 @@ async function aprovarPraPublicar(aprovou, evento, quem, id) {
 }
 // `tentou`: a cancelling was asked for, and nobody may have confirmed it. Then "Deixar como está" is a request too: it forgets the cancelling and asks if the
 // post is still there. The clock may finish it with this window open, so what is said is what the ficha has.
-const CANCELADO = 'O dia continua marcado.';
+const CANCELADO = 'Ele não sai mais sozinho: o dia marcado é só o plano.';
 const cancelarAgendamento = (v, base, quem, tentou = !!v.publicacao.cancelando) => conferir({ titulo: 'Cancelar este agendamento?', quem, botao: 'Cancelar agendamento', indo: 'Cancelando…', desiste: 'Deixar como está',
   corpo: `<p><b>${esc(comeco(v.tema || v.id))}</b> está agendado pra ${esc(horaTexto(v.publicacao.pedido.quando))}.</p><p>Cancelado, ele não sai mais nesse dia e volta pra aprovação.</p>`,
   async aoDesistir() {

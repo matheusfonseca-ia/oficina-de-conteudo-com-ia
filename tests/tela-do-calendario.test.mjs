@@ -79,6 +79,7 @@ test('sem data: embaixo, com o que é só um plano escrito sempre', () => {
   const v = video('Solto', 'editando'), html = tela([v]), baixo = html.slice(html.indexOf('data-parte="sem-data"'));
   assert.match(baixo, /Sem data \(1\)/); assert.match(cartao(baixo, v), /data-move/); assert.match(cartao(baixo, v), /Marcar data/);
   const semNenhum = tela([video('Com', 'editando', { dataPlanejada: em(2026, 12, 24) })]); assert.doesNotMatch(semNenhum, /Sem data/); for (const h of [html, semNenhum]) assert.match(h, /só um plano: nada sai sem você aprovar/);
+  const comAgendado = tela([v, agendado('Vai', em(2026, 12, 24))]); assert.doesNotMatch(comAgendado, /nada sai sem você aprovar/); assert.match(comAgendado, /só um plano, menos no que está <b>Agendado<\/b>: esse sai sozinho/);
   assert.doesNotMatch(tela([video('Foi', 'cancelado')]), /Foi/);
 });
 

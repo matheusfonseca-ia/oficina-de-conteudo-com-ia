@@ -4,7 +4,7 @@ import { api } from './api.js';
 import { avisosDosSlides, cliqueNoCarrossel, doCarrossel, enviarNoCarrossel, guardarDigitado, imagensFalharam, iniciarCarrossel, oQueAnda, pintarCarrossel } from './carrossel.js';
 import { dataDe } from '../lib/calendario.mjs';
 import { CHAMADAS, esperaNaPostagem, horaDePostar, loginAcabou, mudandoSlides, naHora, naoSaiu, redeParada, temFalha } from '../lib/esperando.mjs';
-import { comoEditarDeNovo, ehCarrossel, envioQueSaiu, nomeDoServico, podeCancelar, podeVoltarEMudar, salaDaEtapa, textoDaEspera } from '../lib/ficha.mjs';
+import { comoEditarDeNovo, ehCarrossel, envioQueSaiu, nomeDoServico, podeCancelar, podeVoltarEMudar, salaDaEtapa, servicoDe, textoDaEspera } from '../lib/ficha.mjs';
 import { escolhidaDaPostagem, opcoesDaPostagem } from '../lib/postagem.mjs';
 import { agir } from './acoes.js';
 import { cliqueNoCalendario, htmlDoCalendario, iniciarCalendario, mudarModo, noCalendario, umaFila } from './calendario.js';
@@ -47,8 +47,8 @@ function cartoesDe(s, v, mexer) {
   return opcoesDaPostagem(v.postagem).map((o, i) => ({ o, i })).filter(({ o }) => !o.recusada).map(({ o, i }) => {
     const chave = `${v.id}/${i}`, copiar = '<button data-acao="copiar">Copiar legenda</button>', refazendo = v.etapa === 'postagem' && v.refazerOpcao === i;
     const acoes = refazendo ? '<div class="trabalho">Refazendo com o que você pediu…</div>' : !mexer ? `<div class="acoes">${copiar}</div>`
-      : s.modificando.has(chave) ? `<div class="mudanca"><textarea data-rascunho="legenda-${esc(chave)}" rows="3" placeholder="O que mudar nesta legenda? Ex.: mais curta, sem emoji" aria-label="O que mudar nesta legenda"></textarea><div class="acoes"><button data-desistir="${esc(chave)}">Cancelar</button><button class="forte" data-post="modificar" data-opcao="${i}">Pedir a mudança</button></div></div>`
-        : `<div class="acoes">${copiar}</div>${decisao([`<button data-modificar="${esc(chave)}">Modificar</button>`, `<button data-post="recusar" data-opcao="${i}">Recusar</button>`])}`;
+      : s.modificando.has(chave) ? `<div class="mudanca"><textarea data-rascunho="legenda-${esc(chave)}" rows="3" placeholder="O que mudar nesta legenda? Ex.: mais curta, sem emoji" aria-label="O que mudar nesta legenda"></textarea><div class="etapa">A Oficina escreve esta legenda de novo com o que você pedir. Pra usar um texto seu, por enquanto, só postando na mão.</div><div class="acoes"><button data-desistir="${esc(chave)}">Cancelar</button><button class="forte" data-post="modificar" data-opcao="${i}">Pedir a mudança</button></div></div>`
+        : `<div class="acoes">${copiar}</div>${decisao([`<button data-modificar="${esc(chave)}">Pedir mudança</button>`, `<button data-post="recusar" data-opcao="${i}">Recusar</button>`])}`;
     return { id: String(i), numero: o.numero, nome: `Legenda ${dois(o.numero)}`, curto: `Legenda ${o.numero}`, acoes,
       corpo: `<dl>${campo('Jeito', esc(o.angulo))}${campo('Título', o.titulo ? `<b>${esc(o.titulo)}</b>` : '')}${campo('Legenda', `<div class="texto-post">${paragrafos(o.legenda)}</div>`)}${campo('Hashtags', esc((o.hashtags || []).join(' ')))}</dl>` };
   });
@@ -88,8 +88,9 @@ function jaPosteiEOResto(v, semLegenda) {
   const proximo = ehCarrossel(v) ? '<button class="forte" data-acao="baixar-slides">Baixar os slides</button>' : v.exportadoEm ? '<button class="forte" data-acao="baixar-video">Baixar o vídeo</button>' : semLegenda ? '' : '<button class="forte" data-acao="copiar">Copiar legenda</button>';
   return `<button class="${proximo ? 'ja-postei' : 'forte'}" data-acao="postado">Já postei</button>${proximo}`;
 }
-// `servico`: the one new posts go through, or null. `acabou`: its login is over.
-function doPost(s, v, { servico, acabou, conexoes }) {
+// `servico`: the one new posts go through, or null. `acabou`: its login is over. `qual`: the posts did not all go by the same one.
+function doPost(s, v, { servico, acabou, conexoes, qual }) {
+  const alcance = foraDoAlcance(v, { servicoAtivo: servico, conexoes });
   const osDois = servico === 'zernio' && conexoes.postForMe;
   const carrossel = ehCarrossel(v), mudando = mudandoSlides(v), velho = envioQueSaiu(v), mexer = v.etapa === 'aprovacao-pacote' && parado(v) && !velho, todas = opcoesDaPostagem(v.postagem), escolhida = escolhidaDaPostagem(v.postagem);
   // Out of the approval only the chosen one matters (the others stay in the ficha).
@@ -108,8 +109,8 @@ function doPost(s, v, { servico, acabou, conexoes }) {
   else if (v.etapa === 'publicando') extra = `<div class="trabalho">${enviando(v)}</div>`;
   else if (velho) extra = '';
   else if (v.etapa === 'pronto-pra-postar') extra = podeVoltarEMudar(v) ? `<div class="etapa">${carrossel ? 'Quer mudar algum slide ou a legenda antes de postar?' : 'Quer trocar a legenda, ou publicar por aqui?'}</div><div class="acoes"><button data-acao="voltar-pra-aprovacao">Voltar e mudar</button></div>` : semLegenda ? '<div class="etapa">Você pulou a legenda deste vídeo.</div>' : '';
-  else if (v.etapa === 'agendado') extra = agendado(v);
-  else if (v.etapa === 'aguardando-numeros') extra = redesDaPublicacao(v);
+  else if (v.etapa === 'agendado') extra = agendado(v, { fora: !!alcance, qual });
+  else if (v.etapa === 'aguardando-numeros') extra = `${redesDaPublicacao(v)}${qual ? `<p class="etapa explica">Foi pelo ${nomeDoServico(v.publicacao)}.</p>` : ''}`;
   else if (v.etapa === 'concluido') extra = linksDosPosts(v) + naoPostei(v);
   if (extra) extra = `<div class="ficha">${extra}</div>`;
   // The Edição is making the slides again, or stopped halfway: this is where the carousel is, so this is where it is cancelled.
@@ -128,10 +129,11 @@ function doPost(s, v, { servico, acabou, conexoes }) {
     : !mexer || mudandoAqui || (carrossel && imagensFalharam(v)) ? '' : !cartoes.length ? daBarra('Falta uma legenda pra aprovar.', '<button class="forte" data-post="ir-pras-outras">Pedir outras legendas</button>')
     : daBarra(servico && acabou ? 'O seu login no Zernio acabou.' : servico && semAsRedes(v) ? 'As suas redes não carregaram.' : `${carrossel ? `Os slides e a ${legenda}` : `Vai com a ${legenda}`}${servico ? '<span class="pra-onde" data-pra-onde></span>' : ''}`, servico ? barraPublicar(v, acabou) : `<button class="forte" data-acao="aprovar"${carrossel ? ' data-trava' : ''}>Aprovar</button>`);
   // Pieces, each redrawn on its own: a new caption does not touch the video. data-opcao: which caption the approval is about.
-  return comBarra(v.id, `<div data-parte="topo">${voltar(v.tema || v.id, resumoDoPost(v))}</div><div data-parte="o-que-houve">${naoSaiu(v) ? porQueNaoSaiu(v) : ''}${doEnvioAnterior(v, x => !servico || !!conexoes[x])}${foraDoAlcance(v, { servicoAtivo: servico, conexoes })}</div><div data-parte="geral">${geral}</div><div class="post-lados${carrossel ? ' de-slides' : ''}"><div class="post-midia" data-parte="midia">${slides}</div>
+  return comBarra(v.id, `<div data-parte="topo">${voltar(v.tema || v.id, resumoDoPost(v))}</div><div data-parte="o-que-houve">${naoSaiu(v) ? porQueNaoSaiu(v) : ''}${doEnvioAnterior(v, x => !servico || !!conexoes[x])}${alcance}</div><div data-parte="geral">${geral}</div><div class="post-lados${carrossel ? ' de-slides' : ''}"><div class="post-midia" data-parte="midia">${slides}</div>
     <div data-parte="texto"><div${cartoes.length ? ` data-opcao="${esc(vista)}"` : ''}>${extra}${textos}<div data-parte="velhas">${velhas}</div>${carrossel && cartoes.length ? grupo('Legendas', leitor(cartoes, vista)) : leitor(cartoes, vista)}${marcado}${marcado && !passou ? '' : sugestao}${aprovar}</div></div></div>`, barra && `<div${cartoes.length ? ` data-opcao="${esc(vista)}"` : ''}>${barra}</div>`);
 }
 
+const saindoAgora = v => v.etapa === 'agendado' && !(Date.parse(v.publicacao?.pedido?.quando ?? '') > Date.now());
 // The posts that already went out stay here too.
 const temPost = v => DA_SALA.includes(v.etapa) || mudandoSlides(v) || (['aguardando-numeros', 'analise', 'concluido'].includes(v.etapa) && !!(v.postagem || v.publicacao));
 function html(s, e, foi) {
@@ -143,8 +145,8 @@ function html(s, e, foi) {
   const nada = () => (espera.length ? nadaAberto(espera.length === 1 ? 'Um post espera você' : `${espera.length} posts esperam você`, 'Assista, escolha a legenda e aprove. Os outros continuam na lista.', comecarPor(espera))
     : posts.length ? nadaAberto('Nada esperando você', 'Clique num post da lista pra ver o vídeo e a legenda dele.')
     : nadaAberto('Nenhum post ainda', 'Quando você aprova um vídeo ou um carrossel fica montado, a Postagem escreve três legendas e tudo aparece aqui pra você aprovar.'));
-  return duas({ aberto: !s.naLista && !!s.aberta, detalhe: foi || (v ? doPost(s, v, { servico, acabou: loginAcabou(e), conexoes: e.conexoes || {} }) : nada()),
-    lista: grupo('Esperando você', pastas(espera.map(x => cartao(x, true)))) + grupo('Trabalhando', de('roteiro', 'montando-carrossel', 'postagem', 'aprovacao-pacote', 'pronto-pra-postar', 'publicando')) + grupo('Agendados', de('agendado')) + grupo('Falta publicar no TikTok', pastas(resto.filter(faltaNoTikTok).map(x => cartao(x)))) + grupo('Já saíram', pastas(resto.filter(x => ['aguardando-numeros', 'analise', 'concluido'].includes(x.etapa) && !faltaNoTikTok(x)).map(x => cartao(x)))) });
+  return duas({ aberto: !s.naLista && !!s.aberta, detalhe: foi || (v ? doPost(s, v, { servico, acabou: loginAcabou(e), conexoes: e.conexoes || {}, qual: new Set(e.videos.filter(x => x.publicacao?.pedido).map(x => servicoDe(x.publicacao))).size > 1 }) : nada()),
+    lista: grupo('Esperando você', pastas(espera.map(x => cartao(x, true)))) + grupo('Trabalhando', de('roteiro', 'montando-carrossel', 'postagem', 'aprovacao-pacote', 'pronto-pra-postar', 'publicando')) + grupo('Saindo agora', pastas(resto.filter(saindoAgora).map(x => cartao(x)))) + grupo('Agendados', pastas(resto.filter(x => x.etapa === 'agendado' && !saindoAgora(x)).map(x => cartao(x)))) + grupo('Falta publicar no TikTok', pastas(resto.filter(faltaNoTikTok).map(x => cartao(x)))) + grupo('Já saíram', pastas(resto.filter(x => ['aguardando-numeros', 'analise', 'concluido'].includes(x.etapa) && !faltaNoTikTok(x)).map(x => cartao(x)))) });
 }
 
 export function iniciarPosts() {
@@ -158,6 +160,7 @@ export function iniciarPosts() {
       if (noCalendario()) return d.acao ? void agir(b) : cliqueNoCalendario(d);
       if (cliqueNoCarrossel(d, b)) return;
       const v = oPost(); if (d.acao === 'publicar' && levarAoQueFalta(s.el, v)) return;
+      if (d.acao === 'mudar-data') return abrirMudarData(v);
       if (d.acao) return void agir(b);
       if (d.post === 'ir-pras-outras') return s.el.querySelector('[data-outras] textarea').focus();
       if (d.fecharMudanca) return void esquecer(d.fecharMudanca.includes('/') ? `legenda-${d.fecharMudanca}` : d.fecharMudanca.replace('slides-', 'pedido-'));

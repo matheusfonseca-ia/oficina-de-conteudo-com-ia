@@ -536,6 +536,7 @@
   #conexoes .conexao a { color: var(--ink); font-size: 13px; }
   #conexoes .ja-usa { margin: 22px 0 0; font-size: 15px; color: var(--grey); } .ja-usa + .conexao { margin-top: 8px !important; } #conexoes p { margin: 6px 0 0; } #con-zernio :is(p, .aviso-sala) { font-size: 14px; line-height: 1.45; } #conexoes #con-zernio p a { font-size: inherit; } #con-zernio-erro { margin-top: 10px; } #con-zernio-erro:empty { display: none; }
   .quem-entrou { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; margin-top: 4px; font-size: 14px; overflow-wrap: anywhere; } .quem-entrou .link { margin: 0; } .redes-ligadas { margin: 6px 0 0; padding: 0; list-style: none; font-size: 14px; line-height: 1.45; } .redes-ligadas li { padding: 3px 0; overflow-wrap: anywhere; } .aviso-rede { font-size: 14px; line-height: 1.4; color: var(--aviso-texto); } .aviso-rede a, .redes-agendadas .aviso-rede a { color: inherit; }
+  .quais-posts { margin: 8px 0 0; padding-left: 20px; } .quais-posts li { overflow-wrap: anywhere; } #con-zernio > .aviso-rede { font-size: 14px; font-weight: 600; color: var(--aviso-texto); } .falta-rede input { margin-top: 8px; }
   .falta-rede { margin-top: 12px; padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--ambar) 55%, transparent); border-radius: 10px; background: var(--ambar-fundo); font-size: 14px; line-height: 1.45; } .falta-rede b { overflow-wrap: anywhere; } #conexoes details { margin-top: 12px; } #conexoes details summary { font-size: 14px; font-weight: 600; cursor: pointer; } #conexoes details input { margin-top: 8px; }
   .entregue { margin-top: 3px; line-height: 1.45; color: var(--ink-suave); } .entregue .acoes { margin-top: 6px; } .links-posts + .entregue { margin-top: 8px; font-size: 14px; }
   #conexoes .conexao .ok { color: var(--verde); font-size: 13px; font-weight: 700; margin-top: 8px; }
@@ -708,7 +709,7 @@
   </form>
   <div id="conexoes" data-painel="conexoes" role="group" aria-label="Conexões" hidden>
     <h2>Conexões</h2>
-    <div class="etapa">Ligue as suas redes pra Oficina publicar, agendar e ler os números. O seu login fica só neste computador.</div>
+    <div class="etapa">Ligue as suas redes pra Oficina publicar, agendar e ler os números. O seu login fica só no computador onde a Oficina está.</div>
     <div class="conexao" data-servico="zernio"><h3>Zernio</h3><div id="con-zernio"></div><div class="erro" id="con-zernio-erro" role="alert"></div></div>
     <h3 class="ja-usa">Já usa o Post for Me?</h3>
     <div class="conexao" data-servico="postForMe">
@@ -799,7 +800,7 @@
 <div id="envio" hidden></div>
 <div id="aviso" role="status" hidden></div>
 <div id="soltar">Solte o vídeo bruto aqui</div>
-<div id="fechado" role="alert" hidden>A Oficina foi fechada. Abra o Claude Code e chame /oficina-de-conteudo de novo.</div>
+<div id="fechado" role="alert" hidden>A Oficina foi fechada. Abra ela de novo, do mesmo jeito que você abriu antes. No Claude Code, o comando é /oficina-de-conteudo.</div>
 <div id="desatualizada" role="alert" hidden>Feche a Oficina e abra de novo pra terminar a atualização. Ela fecha junto com a janela do Claude Code ou do Terminal em que foi aberta.</div>
 <!--APP-->
 </body>

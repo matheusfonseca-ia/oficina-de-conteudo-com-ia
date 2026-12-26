@@ -544,3 +544,7 @@ test('marcado como postado na mão: volta pra aprovação a qualquer hora, tamb�
   f = await feito({ pular: ['postagem'] }); assert.equal((await s.ev('nao-postei')).etapa, 'pronto-pra-postar', 'sem legenda não tem aprovação');
   for (const nao of [{ versaoDe: 'v0', historico: [...f.historico, { em: 1, etapa: 'concluido', nota: 'versão guardada' }] }, { publicacao: { contas: { a: { status: 'manual' } } } }, { etapa: 'aguardando-numeros' }]) assert.equal(podeDizerQueNaoPostou({ ...f, ...nao }), false);
 });
+test('sem internet na hora de publicar: diz se o post foi', async t => {
+  const s = await subir(t); s.por(); s.semRede(); let f = await s.aprovar(emDias(2)); assert.match(f.erro.mensagem, /^Não consegui falar com o (Zernio|Post for Me), e o post não foi\. Confira a internet e tente de novo\.$/);
+  s.por(); s.pfm.defeito = x => (CRIAR(x) ? 'faz-e-cai' : undefined); f = await s.aprovar(emDias(2)); assert.match(f.erro.mensagem, /ainda não dá pra saber se o post foi/); s.semRede(); f = await s.ev('tentar-de-novo'); assert.match(f.erro.mensagem, /ainda não dá pra saber se o post foi/, 'o de antes pode ter ido'); s.comRede();
+});

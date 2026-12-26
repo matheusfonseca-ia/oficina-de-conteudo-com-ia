@@ -3,7 +3,7 @@
 import { api } from './api.js';
 import { motivoDaRede } from '../lib/carrossel.mjs';
 import { ehTikTok, noutraConta, soRascunho } from '../lib/calendario.mjs';
-import { ehCarrossel, jaNoYoutube, jaSaiu, nomeDoServico, podeCancelar, podeDizerQueNaoPostou, semConfirmacao, servicoDe, siteDoServico } from '../lib/ficha.mjs';
+import { ehCarrossel, jaNoYoutube, jaSaiu, nomeDoServico, podeCancelar, podeDizerQueNaoPostou, podeMudarData, semConfirmacao, servicoDe, siteDoServico } from '../lib/ficha.mjs';
 import { loginAcabou } from '../lib/esperando.mjs';
 import { comQuemRecusou } from '../lib/mensagens-erro.mjs';
 import { NOMES_REDE } from '../lib/redes.mjs';
@@ -25,6 +25,8 @@ const AVISOS_NO_ZERNIO = {
 const CARROSSEL_NO_ZERNIO = { ...AVISOS_NO_ZERNIO, instagram: 'Por aqui o carrossel sai sem música. Se quiser música, baixe os slides e poste pelo aplicativo.', tiktok: NO_CELULAR };
 export const avisoDaRede = ({ plataforma }, { servico, carrossel }) => (servico === 'zernio' ? (carrossel ? CARROSSEL_NO_ZERNIO : AVISOS_NO_ZERNIO) : carrossel ? AVISOS_CARROSSEL : AVISOS_REDE)[plataforma];
 export const linkDoZernio = (texto, classe = '') => `<a${classe && ` class="${classe}"`} href="https://zernio.com" target="_blank" rel="noopener">${texto}</a>`;
+// Where to click over there, and what the Instagram asks for.
+export const COMO_LIGAR = 'No Zernio, clique em <b>Connections</b> e escolha o Instagram. A sua conta do Instagram precisa ser do tipo Criador ou Empresa. Pra mudar o tipo, abra o app do Instagram em Configurações e procure <b>Tipo de conta</b>.';
 export const rotuloConta = c => [NOMES_REDE[c.plataforma] || String(c.plataforma ?? ''), c.usuario].filter(Boolean).join(' · ');
 const linkDaConta = (c, texto) => { const u = urlSegura(c.link); return u ? `<a href="${u}" target="_blank" rel="noopener">${esc(texto)}</a>` : esc(texto); };
 // ISO → "AAAA-MM-DDTHH:mm" in the hour of the computer, for <input type="datetime-local">
@@ -90,7 +92,7 @@ export function blocoPublicar(v, osDois = false) {
   if (!info || info.carregando) return `<div class="publicar">${titulo}<div class="etapa">Carregando suas redes…</div><div class="acoes">${cancelar}</div></div>`;
   if (info.erro) return `<div class="publicar">${titulo}<div class="erro">${esc(info.erro)}</div><div class="acoes">${cancelar}</div></div>`;
   const { servico } = info, sai = osDois ? '<div class="etapa explica">Este post sai pelo Zernio. O Post for Me cuida só dos que já foram por ele.</div>' : '';
-  if (!info.contas.length && servico === 'zernio') return `<div class="publicar">${titulo}<div class="etapa">Você ainda não ligou nenhuma rede no Zernio. Ligue o seu Instagram em ${linkDoZernio('zernio.com')} e volte aqui: ele aparece sozinho. A conta precisa ser do tipo Criador ou Empresa. Se preferir, poste na mão.</div></div>`;
+  if (!info.contas.length && servico === 'zernio') return `<div class="publicar">${titulo}<div class="etapa">Você ainda não ligou nenhuma rede no Zernio. ${COMO_LIGAR} Depois volte aqui: a rede aparece sozinha. ${linkDoZernio('Abrir o Zernio')}</div><div class="etapa">Se preferir, poste na mão.</div></div>`;
   if (!info.contas.length) return `<div class="publicar">${titulo}<div class="etapa">O Post for Me ainda não tem nenhuma rede conectada. Conecte as suas em <a href="https://app.postforme.dev" target="_blank" rel="noopener">app.postforme.dev</a> ou poste na mão.</div></div>`;
   // A network that does not take this carousel is off, with the reason.
   const redes = info.contas.map(c => { const nao = recusaDe(v, c), aviso = nao || (naMao(v, c.id) ? 'Você já postou essa na mão.' : avisoDaRede(c, { servico, carrossel })); return `<label class="rede${nao ? ' desligada' : ''}"><input type="checkbox" data-conta="${esc(c.id)}" data-foco="conta-${esc(c.id)}"${nao ? ' disabled' : ''}><span>${esc(rotuloConta(c))}</span></label>`
@@ -221,9 +223,10 @@ export function quandoSai(v) {
   if (semConfirmacao(v)) return `${soEsperaReligar(v) ? RELIGUE : 'Sem confirmação'}${quando ? ` · era pra ${horaTexto(quando)}` : ''}`; if (cancelando) return `Cancelando no ${nomeDoServico(v.publicacao)}…`; if (conferindoODeixado(v)) return 'Conferindo o agendamento';
   return quando && new Date(quando) > new Date() ? `Agendado pra ${horaTexto(quando)}${conferirData ? ' · conferindo a data' : ''}` : soEsperaReligar(v) ? RELIGUE : 'Publicando agora…';
 }
-export function agendado(v) {
+// `fora`: from here nothing can be done with it (foraDoAlcance). `qual`: more than one service was used, so it says which.
+export function agendado(v, { fora = false, qual = false } = {}) {
   const p = v.publicacao; if (!p) return '';
-  const saiu = Object.values(p.contas || {}).some(c => c.status === 'publicado');
+  const saiu = Object.values(p.contas || {}).some(c => c.status === 'publicado'), vem = Date.parse(p.pedido?.quando ?? '') > Date.now();
   // Same rule as the cancel route: only a schedule still more than 2 minutes away (never a "Publicar agora").
   // Nobody said if it went out, and only she can look: the two ways out, each with what it is for.
   // With some network settled, only the others are in question; with one on the air there is no approval to go back to (lib/ficha.mjs, resolverAgendado).
@@ -235,7 +238,8 @@ export function agendado(v) {
       <div class="acoes"><button data-acao="ja-saiu">Já saiu</button>${voltar}</div>`;
   }
   return `<div class="etapa"><b>${esc(quandoSai({ publicacao: { ...p, conferirData: null, desistiu: null }, etapa: v.etapa }))}</b></div>${conferindoODeixado(v) ? '<div class="etapa conferindo">Conferindo o agendamento</div>' : ''}${p.conferirData && !p.cancelando ? '<div class="etapa conferindo">Conferindo a data</div>' : ''}${redesDaPublicacao(v)}`
-    + (saiu || v.deOutraConta ? '' : podeCancelar(p) ? '<div class="acoes"><button data-acao="cancelar-agendamento">Cancelar agendamento</button></div>' : jaNoYoutube(p) ? `<p class="etapa explica">${esc(jaNoYoutube(p))}</p>` : '');
+    + (vem && !p.cancelando ? `<p class="etapa explica">Sai ${qual ? `pelo ${nomeDoServico(p)}, ` : ''}sozinho, na hora marcada, mesmo com a Oficina fechada.</p>` : qual ? `<p class="etapa explica">Vai pelo ${nomeDoServico(p)}.</p>` : '')
+    + (saiu || fora || v.deOutraConta ? '' : podeCancelar(p) ? `<div class="acoes">${vem && !podeMudarData(v) ? '<button data-acao="mudar-data">Mudar a data</button>' : ''}<button data-acao="cancelar-agendamento">Cancelar agendamento</button></div>` : jaNoYoutube(p) ? `<p class="etapa explica">${esc(jaNoYoutube(p))}</p>` : '');
 }
 // Links of the posts that are live (a post made by hand has none); a TikTok draft says where it is instead.
 export function linksDosPosts(v, { copiar = true } = {}) {
@@ -256,7 +260,7 @@ export function foraDoAlcance(v, { servicoAtivo, conexoes = {} }) {
       : ['agendado', 'publicando'].includes(v.etapa) ? 'Este post está em outra conta do Zernio. Ele sai na hora marcada. Pra cancelar ou mudar a data, entre naquela conta.' : 'Este post saiu por outra conta do Zernio. A Análise só lê os números dele depois que você entrar naquela conta.';
     return `<div class="aviso-sala">${diz}<div class="acoes"><button data-acao="abrir-conexoes" data-servico="zernio">Abrir Conexões</button></div></div>`;
   }
-  const servico = servicoDe(v.publicacao); if (conexoes[servico] || (!servicoAtivo && servico === 'postForMe') || !['agendado', 'aguardando-numeros'].includes(v.etapa)) return '';
+  const servico = servicoDe(v.publicacao); if (conexoes[servico] || (!servicoAtivo && servico === 'postForMe' && v.etapa !== 'agendado') || !['agendado', 'aguardando-numeros'].includes(v.etapa)) return '';
   const nome = nomeDoServico({ servico }), falta = v.etapa === 'agendado' ? 'cancelar, mudar a data ou ler os números' : 'ler os números dele';
   return `<div class="aviso-sala">Este post foi pelo ${nome}, que não está ligado aqui. Pra ${falta}, ligue ele de novo.<div class="acoes"><button data-acao="abrir-conexoes" data-servico="${servico}">Ligar o ${nome}</button></div></div>`;
 }

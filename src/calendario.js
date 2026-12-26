@@ -9,7 +9,7 @@ import { registrarCamada } from './camadas.js';
 import { imagem } from './cartoes.js';
 import { abrirSala, aoMudarSala, salaAberta } from './janela.js';
 import { comoSaiu, conferindoODeixado } from './publicar.js';
-import { $, avisar, comeco, esc, horaTexto, plural, tirarAviso } from './util.js';
+import { $, avisar, comeco, esc, horaTexto, plural, tirarAviso, tirarAvisoDe } from './util.js';
 
 // ---- the names of the days ----
 const SEMANA = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'], NO_MES = 3; // how many cards a day shows in the month
@@ -65,7 +65,7 @@ export function telaDoCalendario(estado, o) {
   const grade = `<div class="rolagem" data-parte="dias"><div class="nomes-dos-dias" aria-hidden="true">${nomes}</div><div class="semanas${mes ? ' mes' : ''}">${semanas.map(l => `<div class="semana">${l.map(d => celula(d, dias.get(d) || [], { ...o, mes: dia.slice(0, 7) })).join('')}</div>`).join('')}</div>`
     + `${vazio ? `<div class="vazio-de-tudo"><h3>Veja a sua semana inteira aqui</h3><p>Dê um dia pra cada conteúdo e saiba, numa olhada, o que sai, o que falta e que dia está vazio.</p>${programar(' class="forte"')}</div>` : ''}</div>`;
   const soltos = semData.length ? `<div class="soltos${o.todosSoltos ? ' todos' : ''}">${semData.map(v => cartao(v, o)).join('')}<button class="mais-soltos" data-soltos data-foco="cal-soltos" aria-expanded="${!!o.todosSoltos}" hidden></button></div>` : '';
-  return `<div class="calendario">${barra}${atraso}${grade}<div class="sem-data" data-parte="sem-data" data-sem-data><div class="sobre-sem-data">${semData.length ? `<h3>Sem data (${semData.length})</h3>` : ''}<p>${semData.length ? '<span class="de-arrastar">Arraste pra um dia, ou clique em Marcar data. </span>' : ''}O dia é só um plano: nada sai sem você aprovar.</p></div>${soltos}</div></div>`;
+  return `<div class="calendario">${barra}${atraso}${grade}<div class="sem-data" data-parte="sem-data" data-sem-data><div class="sobre-sem-data">${semData.length ? `<h3>Sem data (${semData.length})</h3>` : ''}<p>${semData.length ? '<span class="de-arrastar">Arraste pra um dia, ou clique em Marcar data. </span>' : ''}${videos.some(v => ['publicando', 'agendado'].includes(v.etapa)) ? 'O dia é só um plano, menos no que está <b>Agendado</b>: esse sai sozinho, na hora marcada.' : 'O dia é só um plano: nada sai sem você aprovar.'}</p></div>${soltos}</div></div>`;
 }
 export const htmlDoCalendario = estado => (arrasto ? ultimo : ultimo = telaDoCalendario(estado, agoraNaTela()));
 
@@ -88,7 +88,7 @@ export function diaPraProgramar({ videos }, o = agoraNaTela()) {
 }
 // Another period begins from the top. `mostrar`: the day to bring into view; without one, today, when the month on the screen is this one.
 export function irParaDia(dia, mostrar = null) {
-  onde = dia; s.desenhar(); const rola = s.el.querySelector('.calendario .rolagem'), hoje = diaLocal(); if (!rola) return;
+  onde = dia; s.desenhar(); for (const d of semanasDe(agoraNaTela()).flat()) tirarAvisoDe(`dia-${d}`); const rola = s.el.querySelector('.calendario .rolagem'), hoje = diaLocal(); if (!rola) return;
   rola.scrollTop = $('#sala-corpo').scrollTop = 0; mostrar ??= visao === 'mes' && (dia ?? hoje).slice(0, 7) === hoje.slice(0, 7) ? hoje : null;
   if (mostrar) s.el.querySelector(`[data-dia="${mostrar}"]`).scrollIntoView({ block: 'nearest' });
 }
@@ -107,7 +107,7 @@ export function avisarMarcado(texto, em, desfazer = null) {
   if (!em) return avisar(texto.replace(/,? marcad[oa] pra$/, ', sem data.')); // it did not keep the day
   const dia = diaLocal(new Date(em)), aVista = salaAberta() === 'postagem' && noCalendario() && semanasDe(agoraNaTela()).flat().includes(dia);
   const ver = () => { if (!noCalendario()) mudarModo('calendario'); abrirSala('postagem', { chave: 'lista' }); irParaDia(dia, dia); };
-  avisar(`${texto} ${horaTexto(em)}.`, [...(aVista ? [] : [['Ver no calendário', ver]]), ...(desfazer ? [['Desfazer', desfazer]] : [])]);
+  avisar(`${texto} ${horaTexto(em)}.`, [...(aVista ? [] : [['Ver no calendário', ver]]), ...(desfazer ? [['Desfazer', desfazer]] : [])], null, `dia-${dia}`, !aVista && salaAberta() === 'postagem' && noCalendario()); // the card has just left the screen: the notice is all there is of it
 }
 // `em`: ISO or null (no date). → what went wrong, or null. Until it is confirmed the card stays where it was. `voltando`: it is the undoing of another change,
 // by the same way (a scheduled post changes at its service again).
