@@ -60,9 +60,9 @@ test('sem a credencial nada responde: nem trabalho, nem arquivo, nem lista; e el
   // Turned off with a long wait open and with a part on its way.
   const espera = c.trabalho(20), t0 = Date.now(); await new Promise(r => setTimeout(r, 50)); await s.post('/api/computador/desligar'); assert.ok([401, 200].includes((await espera).status)); assert.ok(Date.now() - t0 < 3000); assert.equal((await c.andar(j.id)).status, 401);
 });
-test('código errado: 403 igual com e sem código aberto, e depois de 10 o certo também não vale', async t => {
+test('código errado: 403 igual com e sem código aberto; o seguinte em menos de 1 s manda esperar', async t => {
   const s = await subir(t), c = new ComputadorFalso({ url: s.url }), sem = await c.ligar('AAAAAAAA'); assert.equal(sem.status, 403);
-  const { corpo } = await s.post('/api/computador/codigo'); assert.ok(corpo.venceEm > Date.now()); for (let i = 0; i < 10; i++) assert.deepEqual(await c.ligar('AAAAAAAA'), sem); assert.deepEqual(await c.ligar(corpo.codigo), sem); assert.equal((await s.estado()).computador.ligado, false);
+  const { corpo } = await s.post('/api/computador/codigo'); assert.ok(corpo.venceEm > Date.now()); const r = await c.ligar('AAAAAAAA'); assert.deepEqual([r.status, r.corpo.codigo], [429, 'espere']); assert.ok(r.corpo.esperar > 0 && r.corpo.esperar <= 1000); await new Promise(x => setTimeout(x, 1010)); assert.deepEqual(await c.ligar('AAAAAAAA'), sem); await new Promise(x => setTimeout(x, 1010)); assert.equal((await c.ligar(corpo.codigo)).status, 200);
   for (const corpo of ['', '[]', 'null', '{"codigo":{}}', '{"codigo":["A"]}']) assert.ok([400, 403].includes((await s.post('/api/computador/ligar', new TextEncoder().encode(corpo))).status), corpo);
   assert.equal((await s.post('/api/computador/ligar', { codigo: 'x'.repeat(5000) })).status, 413, 'ninguém enche a memória sem credencial');
 });
@@ -119,8 +119,24 @@ test('com o modo desligado, nada disso existe', async t => {
     assert.equal((await s.post('/api/upload', new Uint8Array([1]), { 'x-nome-arquivo': 'a.mp4' })).status, 200); const e = await s.ate(x => x.videos[0]?.etapa === 'escolhas-edicao'), f = JSON.parse(fs.readFileSync(path.join(s.store.pasta(e.videos[0].id), 'ficha.json'), 'utf8')); assert.equal('brutoNoComputador' in f, false); assert.equal(f.edicao.sessao.length, 36);
   }
 });
-test('vídeo que ficou no computador e o modo desligado depois: diz o que é, sem tentar editar aqui', async t => {
-  const s = await subir(t, { modo: null, runners: { edicao: async () => assert.fail('não é aqui') } }); fs.mkdirSync(s.store.pasta('v')); s.store.salvar(criarFicha({ id: 'v', porta: 'bruto', bruto: 'bruto.mov', noComputador: GRAVACAO })); s.app.orquestrador.acordar(); assert.match((await s.ate(e => e.videos[0].erro)).videos[0].erro.mensagem, /está no seu computador/);
+test('o modo desligado e ligado de novo com o servidor: o vídeo espera e diz por quê, e o trabalho pronto entra', async t => {
+  const s = await subir(t), c = await ligar(s); await s.post('/api/videos/de-gravacao', { gravacao: 'g1' }); const { corpo: j } = await c.trabalho(5); await c.enviar(j.id, 'painel-contexto.json', JSON.stringify(c.contexto)); await s.fechar(); const modo = x => fs.writeFileSync(path.join(s.dados, 'config.json'), JSON.stringify(x ? { edicao: x } : {}));
+  modo(null); const d = await subir(t, { dados: s.dados, runners: { edicao: async () => assert.fail('não é aqui') } }), [v] = (await d.estado()).videos; assert.deepEqual([v.erro, v.etapa, v.esperandoComputador, v.modoDesligado], [null, 'bruto-recebido', true, true]); assert.equal((await d.estado()).salas.find(x => x.chave === 'edicao').fazendo.texto, 'Esperando a edição no seu computador ser ligada de novo'); assert.equal('computador' in await d.estado(), false);
+  c.url = d.url; const r = await c.andar(j.id); assert.deepEqual([r.status, r.corpo.codigo], [404, undefined], 'o programa espera');
+  const outro = await d.post('/api/upload', new Uint8Array([1]), { 'x-nome-arquivo': 'daqui.mp4' }); assert.equal(outro.status, 200); await d.fechar();
+  modo('no-computador'); const e = await subir(t, { dados: s.dados }); c.url = e.url; assert.equal((await c.fim(j.id, c.resposta(j))).status, 200); await e.ate(x => x.videos.find(y => y.id === v.id).etapa === 'escolhas-edicao'); assert.equal((await e.estado()).videos.length, 2);
+});
+test('arquivo que ficou na caixa de entrada quando o modo foi ligado: a página sabe', async t => {
+  const s = await subir(t); fs.writeFileSync(path.join(s.store.caixaDir, 'aula.mp4'), 'x'); fs.writeFileSync(path.join(s.store.caixaDir, '.parcial-x.mp4'), 'x'); assert.deepEqual((await s.estado()).computador.naCaixa, ['aula.mp4']);
+});
+test('vídeo e imagem que subiram: com o tipo deles e nosniff, digam o que disserem por dentro', async t => {
+  const s = await subir(t), c = await ligar(s, { mp4: Buffer.from('<html><script>alert(1)</script>') }), edit = path.join(s.store.pasta('v'), 'edit'); fs.mkdirSync(edit, { recursive: true }); s.store.salvar({ ...criarFicha({ id: 'v', porta: 'bruto', bruto: 'bruto.mov', noComputador: GRAVACAO }), etapa: 'exportando' }); s.app.orquestrador.acordar();
+  const { corpo: j } = await c.trabalho(5); assert.equal((await c.enviar(j.id, 'miniatura.jpg', '<svg onload=alert(1)>')).corpo.codigo, 'conteudo'); assert.equal((await c.enviar(j.id, 'miniatura.jpg', Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.from('<svg>')]))).status, 200); await c.fazer(j); await s.ate(e => e.videos[0].exportadoEm); fs.writeFileSync(path.join(edit, 'previa.mp4'), '<html>');
+  for (const [n, tipo] of [['assistir.mp4', 'video/mp4'], ['final.mp4', 'video/mp4'], ['previa.mp4', 'video/mp4'], ['miniatura.jpg', 'image/jpeg']]) { const r = await fetch(`${s.url}/api/videos/v/${n}`); assert.deepEqual([r.status, r.headers.get('content-type'), r.headers.get('x-content-type-options')], [200, tipo, 'nosniff'], n); await r.arrayBuffer(); }
+});
+test('desligar corta também o que já estava descendo', async t => {
+  const s = await subir(t), c = await ligar(s), pasta = path.join(s.store.pasta('v'), 'broll'); fs.mkdirSync(pasta, { recursive: true }); const f = fs.openSync(path.join(pasta, 'a.mp4'), 'w'); fs.ftruncateSync(f, 200e6); fs.closeSync(f); s.store.salvar(criarFicha({ id: 'v', porta: 'bruto', bruto: 'bruto.mov', noComputador: GRAVACAO })); s.app.orquestrador.acordar();
+  const { corpo: j } = await c.trabalho(5), u = new URL(s.url); const veio = await new Promise(ok => { let n = 0; http.get({ hostname: u.hostname, port: u.port, path: `/api/computador/trabalhos/${j.id}/arquivos/${j.desce[0].nome}`, headers: c.cabecalhos() }, r => { r.once('data', () => { r.pause(); s.post('/api/computador/desligar').then(() => r.resume()); }); r.on('data', d => { n += d.length; }); r.on('error', () => {}); r.on('close', () => ok(n)); }); }); assert.ok(veio < 50e6, String(veio));
 });
 test('e vídeo de antes, com a gravação aqui, continua sendo editado aqui', async t => {
   const s = await subir(t); fs.mkdirSync(s.store.pasta('v')); fs.writeFileSync(path.join(s.store.pasta('v'), 'bruto.mp4'), 'x'); s.store.salvar(criarFicha({ id: 'v', porta: 'bruto', bruto: 'bruto.mp4' })); s.app.orquestrador.acordar(); await s.ate(e => e.videos[0].etapa === 'escolhas-edicao');

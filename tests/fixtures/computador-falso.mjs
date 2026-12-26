@@ -27,7 +27,8 @@ export class ComputadorFalso {
     const texto = await r.text(); let lido = null; try { lido = texto ? JSON.parse(texto) : null; } catch { lido = texto; }
     return { status: r.status, corpo: lido };
   }
-  async ligar(codigo) { const r = await this.chamar('POST', 'ligar', { corpo: { codigo, nome: this.nome } }); if (r.status === 200) this.credencial = r.corpo.credencial; return r; }
+  // One guess per second for everybody: asked to wait, it tries again by itself.
+  async ligar(codigo, vezes = 1) { const r = await this.chamar('POST', 'ligar', { corpo: { codigo, nome: this.nome } }); if (r.corpo?.codigo === 'espere' && vezes > 1) { await dormir(r.corpo.esperar + 20); return this.ligar(codigo, vezes - 1); } if (r.status === 200) this.credencial = r.corpo.credencial; return r; }
   gravacoes(lista = [GRAVACAO]) { return this.chamar('POST', 'gravacoes', { corpo: { gravacoes: lista } }); }
   trabalho(espera = 0) { return this.chamar('GET', `trabalho?espera=${espera}`); }
   andar(id, corpo = {}) { return this.chamar('POST', `trabalhos/${id}/andamento`, { corpo }); }
@@ -76,7 +77,7 @@ export class ComputadorFalso {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
-  const [, , url, codigo, mp4] = process.argv, c = new ComputadorFalso({ url, ...(mp4 && { mp4: fs.readFileSync(path.resolve(mp4)) }) }), r = await c.ligar(codigo);
+  const [, , url, codigo, mp4] = process.argv, c = new ComputadorFalso({ url, ...(mp4 && { mp4: fs.readFileSync(path.resolve(mp4)) }) }), r = await c.ligar(codigo, 20);
   if (r.status !== 200) { console.error(r.corpo?.erro ?? r.status); process.exit(1); }
   await c.gravacoes(); console.log('LIGADO'); c.rodar();
 }

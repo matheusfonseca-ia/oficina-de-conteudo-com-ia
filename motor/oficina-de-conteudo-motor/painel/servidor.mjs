@@ -103,7 +103,7 @@ const permitidos = new Map();
 function liberar(chave, caminho) {
   if (!caminho) return null;
   const abs = path.isAbsolute(caminho) ? caminho : path.join(pastaVideo, caminho);
-  if (!fs.existsSync(abs)) return null;
+  if (!fs.statSync(abs, { throwIfNoEntry: false })?.isFile()) return null; // uma pasta derrubaria o painel
   permitidos.set(chave, abs);
   return `/arquivo/${encodeURIComponent(chave)}`;
 }

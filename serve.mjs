@@ -42,7 +42,7 @@ import { temMaterial } from './lib/material-do-video.mjs';
 import { criarRotasCarrossel } from './lib/rotas-carrossel.mjs';
 import { comOpcoes, opcoesDaPostagem } from './lib/postagem.mjs';
 import { Miniaturas, enviarVideo } from './lib/video.mjs';
-import { Computador } from './lib/computador.mjs';
+import { Computador, esperarOModo } from './lib/computador.mjs';
 import { criarRotasComputador, ehDoPrograma, GRAVACAO_FICA_LA, SEM_SENHA } from './lib/rotas-computador.mjs';
 import { estadoConexoes, conectar, desconectar, esquecerApify, nomeNoZernio, redesPreferidas, salvarRedes, SERVICOS } from './lib/conexoes.mjs';
 import { criarPostForMe } from './lib/postforme.mjs';
@@ -76,7 +76,6 @@ const TEMPO_CHAMADA_MS = 30_000, TEMPO_DE_DEIXAR_MS = 10_000; // the second: she
 const SEM_QUADRO = { 'x-frame-options': 'DENY', 'content-security-policy': "frame-ancestors 'none'" };
 // The page of the way back from Zernio: its address has the code of the login, so it runs nothing, fits in no other page and is told to nobody.
 const PAGINA_DA_VOLTA = { ...SEM_QUADRO, 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'" };
-const SO_LA = 'A gravação deste vídeo está no seu computador, e a edição nele está desligada na Oficina.';
 const MAIOR_IMAGEM = 20 * 1024 * 1024; // each kind of file has its own limit; this one only stops the absurd before it fills the disk
 const versao = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
 
@@ -91,7 +90,7 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
   // Editing on the student's computer: there goes each video whose recording is there. One from before that, with the recording here, goes on here.
   const computador = config.edicaoNoComputador ? new Computador({ dados: config.dados, versao, maquinaDir: config.maquinaDir }) : null;
   const ondeEsta = (tipo, daqui) => a => {
-    if (!a.ficha.brutoNoComputador) return daqui(a); if (!computador) throw new Error(SO_LA);
+    if (!a.ficha.brutoNoComputador) return daqui(a); if (!computador) return esperarOModo(a);
     return computador.pedir({ fichaId: a.ficha.id, tipo, comando: a.comando, sessao: a.ficha.edicao?.sessao ?? null, pastaVideo: a.pastaVideo, signal: a.signal, aoAndar: a.aoAndar, aoEsperar: a.aoEsperar });
   };
   const orquestrador = new Orquestrador({ store, config, cerebroDir: store.cerebroDir, runners: { ...runners, edicao: ondeEsta('edicao', runners?.edicao || rodarEdicao), previa: ondeEsta('previa', runners?.previa || fazerPrevia) }, modelos: () => banco.modelos(), aoAdiar: (motivo, servico) => { if (motivo === 'CHAVE') relogio.sinalizarChaveRecusada(servico); } });
@@ -247,7 +246,7 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
       }
       if (req.method === 'GET' && url.pathname === '/api/estado') {
         // Never saved: how the wait of this video is, for the student's computer (`fila`: it is on, with something else) and whether she can already decide, without the preview.
-        const espera = f => { const s = orquestrador.naFila(f.id) ? 'fila' : computador?.situacao(f.id); return { ...f, ...(s && (s === 'fila' ? { naFila: true } : { esperandoComputador: true })), ...(orquestrador.previaParada(f.id) && { previaParada: true }) }; };
+        const espera = f => { const s = orquestrador.naFila(f.id) ? 'fila' : computador ? computador.situacao(f.id) : orquestrador.semComputador.has(f.id) && 'modo'; return { ...f, ...(s && (s === 'fila' ? { naFila: true } : { esperandoComputador: true })), ...(s === 'modo' && { modoDesligado: true }), ...(orquestrador.previaParada(f.id) && { previaParada: true }) }; };
         const fichas = store.listar().map(espera), cerebro = lerCerebro(store.cerebroDir), ideias = pesquisador.resumo(), religar = praReligar(), deOutra = deOutraConta(config.dados), dosEstilos = estilista.resumo(), deCarrossel = desenhista.resumo(), estilosDeCarrossel = desenhista.banco.ler().estilos.filter(e => e.rascunho?.estado !== 'juntando'), semanas = semanasComResumo(store.cerebroDir);
         ideias.trabalhos.edicao = deCarrossel.trabalho ? 'Desenhando o seu estilo de carrossel' : dosEstilos.trabalho;
         // notaEdicao: o recado da Edição pro dono (ex.: "a gravação não segue o roteiro"), mostrado enquanto ele assiste.
@@ -327,7 +326,7 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
       const me = url.pathname.match(/^\/api\/estilos\/([a-z0-9-]+)\/miniatura\.jpg$/);
       if (me && req.method === 'GET') {
         const arq = estilos.idValido(me[1]) && path.join(estilos.pasta(me[1]), 'miniatura.jpg');
-        return arq && fs.existsSync(arq) ? enviar(res, arq, { 'content-type': 'image/jpeg', 'cache-control': 'private, max-age=604800' }) : json(res, 404, { erro: 'Esse estilo não tem imagem.' });
+        return arq && fs.existsSync(arq) ? enviar(res, arq, { 'content-type': 'image/jpeg', 'x-content-type-options': 'nosniff', 'cache-control': 'private, max-age=604800' }) : json(res, 404, { erro: 'Esse estilo não tem imagem.' });
       }
       const m = url.pathname.match(/^\/api\/videos\/([^/]+)\/(fechar-painel|painel|evento|previa|previa\.mp4|bruto|cancelar|deixar-agendado|nao-saiu|data|salvar-estilo|editar-de-novo|gravar-tambem|final\.mp4|assistir\.mp4|miniatura\.jpg)$/);
       if (m) {
@@ -339,7 +338,7 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
           if (req.method !== 'GET') return json(res, 405, { erro: 'Método não permitido.' });
           const arq = path.join(pasta, 'edit', 'final.mp4');
           if (!fs.existsSync(arq)) return json(res, 404, { erro: 'O MP4 ainda não foi exportado.' });
-          return enviar(res, arq, { 'content-type': 'video/mp4', 'content-disposition': `attachment; filename="${id}.mp4"` });
+          return enviar(res, arq, { 'content-type': 'video/mp4', 'x-content-type-options': 'nosniff', 'content-disposition': `attachment; filename="${id}.mp4"` });
         }
         // The same video, to watch on the page (final.mp4 is the download).
         if (m[2] === 'assistir.mp4' || m[2] === 'miniatura.jpg') {
@@ -347,12 +346,12 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
           if (exportadoEm(id) === null) {
             // The student may have deleted the MP4: the picture taken while it was there still shows how the video looked.
             const antiga = path.join(pasta, 'edit', 'miniatura.jpg');
-            if (m[2] === 'miniatura.jpg' && fs.existsSync(antiga)) return enviar(res, antiga, { 'content-type': 'image/jpeg', 'cache-control': 'private, max-age=604800' });
+            if (m[2] === 'miniatura.jpg' && fs.existsSync(antiga)) return enviar(res, antiga, { 'content-type': 'image/jpeg', 'x-content-type-options': 'nosniff', 'cache-control': 'private, max-age=604800' });
             return json(res, 404, { erro: 'O MP4 ainda não foi exportado.' });
           }
           if (m[2] === 'assistir.mp4') return enviarVideo(req, res, mp4Final(id));
           const imagem = await miniaturas.de(mp4Final(id));
-          return imagem ? enviar(res, imagem, { 'content-type': 'image/jpeg', 'cache-control': 'private, max-age=604800' }) : json(res, 404, { erro: 'Não consegui tirar a imagem desse vídeo.' });
+          return imagem ? enviar(res, imagem, { 'content-type': 'image/jpeg', 'x-content-type-options': 'nosniff', 'cache-control': 'private, max-age=604800' }) : json(res, 404, { erro: 'Não consegui tirar a imagem desse vídeo.' });
         }
         if (m[2] === 'previa.mp4') {
           if (req.method !== 'GET') return json(res, 405, { erro: 'Método não permitido.' });

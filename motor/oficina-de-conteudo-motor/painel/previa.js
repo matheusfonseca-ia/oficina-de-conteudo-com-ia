@@ -104,6 +104,9 @@ const BASES = {
 };
 
 // Junta formato + estilo visual + cor de marca num conjunto de valores.
+// Tudo que sai daqui vai pro HTML da prévia como está: cor que não é #RRGGBB conta como se não tivesse vindo.
+const soCor = (v) => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v : null);
+const semHtml = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 export function resolverVisual(cfg) {
   let base, legOriginal = null, id;
   const est = cfg.estilo || 'original';
@@ -118,9 +121,9 @@ export function resolverVisual(cfg) {
   if (id === 'marca') {
     const m = cfg.marca || {};
     base = { ...BASES[m.fundo === 'escuro' ? 'escuro' : 'claro'] };
-    if (m.fonte) { base.fTit = `'${m.fonte.replace(/['"<>;]/g, '')}', ${base.fTit}`; base.fNum = base.fTit; }
+    if (m.fonte) { base.fTit = `'${String(m.fonte).replace(/['"<>;&]/g, '')}', ${base.fTit}`; base.fNum = base.fTit; }
   } else if (id === 'custom') {
-    const c = cfg.cores || {};
+    const c = Object.fromEntries(['fundo', 'destaque', 'texto', 'card'].map((k) => [k, soCor(cfg.cores?.[k])]));
     const fundo = c.fundo || '#101014';
     const escuro = luminancia(fundo) < 0.4;
     base = { ...BASES[escuro ? 'noite' : 'claro'], fundo, manchas: false };
@@ -148,8 +151,8 @@ export function resolverVisual(cfg) {
   T.original = cfg.tipo === 'formato' && est === 'original';
 
   // Cor da marca troca só o destaque.
-  const cor = cfg.cor || (id === 'marca' ? cfg.marca?.hex : null);
-  if (cor && /^#[0-9a-f]{6}$/i.test(cor)) { T.acc = cor; T.accTxt = cor; T.marca = cor; }
+  const cor = soCor(cfg.cor || (id === 'marca' ? cfg.marca?.hex : null));
+  if (cor) { T.acc = cor; T.accTxt = cor; T.marca = cor; }
 
   // Legendas do caminho do zero: a pergunta de legenda manda, a não ser que o
   // estilo visual seja um arquivo (Pixelado, Noite Laranja), que traz a legenda dele.
@@ -157,7 +160,7 @@ export function resolverVisual(cfg) {
     const leg = cfg.legendas || 'padrao';
     if (leg === 'sem') T.leg = null;
     else if (!(est === 'pixelado' || est === 'noite-laranja')) T.leg = leg === 'brancas' ? 'brancas' : 'claro';
-    if (leg === 'marca' && cfg.marca?.hex) T.legCor = cfg.marca.hex;
+    if (leg === 'marca' && soCor(cfg.marca?.hex)) T.legCor = cfg.marca.hex;
   }
   return T;
 }
@@ -1737,7 +1740,7 @@ function demoZero(cfg) {
 }
 
 function tituloCapa(cfg, padrao) {
-  const t = (cfg.capaTitulo || '').trim();
+  const t = semHtml(cfg.capaTitulo).trim();
   if (!t) return padrao;
   const p = t.split(/\s+/);
   if (p.length < 3) return [t, ''];
