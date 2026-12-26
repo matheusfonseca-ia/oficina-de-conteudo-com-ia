@@ -1,47 +1,20 @@
-// What happens to a post after the click, through the real server and a Post for Me that takes its time, loses answers and forgets nothing: old results,
+// What happens to a post after the click, through the real server and a service that takes its time, loses answers and forgets nothing: old results,
 // a send that got no answer, a schedule that is gone, and what was posted by hand. Never two living posts of one content on one account, at any request.
-import test from 'node:test';
+// Every test runs twice, once for each service (`S`), against its own fake one. The ones about changing from one to the other are in entre-servicos.test.mjs.
+import registrar from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
-import { criarServidor } from '../serve.mjs';
-import { loadConfig } from '../config.mjs';
 import { aplicar, criarCarrossel, criarFicha, envioQueSaiu, horaDoEnvio, podeDesfazerPostado, podeMudarData, semConfirmacao } from '../lib/ficha.mjs';
 import { comoEsta, dataDe } from '../lib/calendario.mjs';
-import { CHAVE_DE_OUTRA_CONTA, CHAVE_PFM, CHAVE_RENOVADA, iniciarPostForMeFalso } from './fixtures/postforme-falso.mjs';
+import { SERVICOS } from './fixtures/dois-servicos.mjs';
+import { CRIAR, daqui, emDias, H, MIN, POSTAGEM, subirOficina, TT, YT } from './fixtures/oficina-que-envia.mjs';
 
-const MIN = 60_000, H = 60 * MIN, TT = { id: 'spc_tt', plataforma: 'tiktok', usuario: '@teste' }, YT = { id: 'spc_yt', plataforma: 'youtube', usuario: 'Teste' };
-const emDias = (d, h = 18) => { const x = new Date(); return new Date(x.getFullYear(), x.getMonth(), x.getDate() + d, h).toISOString(); }, daqui = ms => new Date(Date.now() + ms).toISOString();
-const POSTAGEM = { opcoes: [{ numero: 1, angulo: '', titulo: 'T', legenda: 'Oi', hashtags: [], recusada: false }], escolhida: 0, titulo: 'T', legenda: 'Oi', hashtags: [], horario: emDias(1), motivoHorario: '' };
-const SUMIU = 'Esse agendamento não existe mais no Post for Me.', CRIAR = ({ metodo, caminho }) => metodo === 'POST' && caminho === '/v1/social-posts';
+let S, SUMIU, OUTRA;
+const usar = servico => { S = { servico, ...SERVICOS[servico] }; SUMIU = `Esse agendamento não existe mais no ${S.nome}.`; OUTRA = `Esse agendamento é de outra conta do ${S.nome}.`; };
+function test(nome, opcoes, fn = opcoes) { for (const servico of Object.keys(SERVICOS)) registrar(`${nome} [${SERVICOS[servico].nome}]`, fn === opcoes ? {} : opcoes, t => { usar(servico); return fn(t); }); }
 
-async function subir(t, { modo, fim = true, relogio = false } = {}) {
-  const pfm = await iniciarPostForMeFalso({ modo }), antes = process.env.OFC_POSTFORME_URL; process.env.OFC_POSTFORME_URL = pfm.base;
-  const dados = fs.mkdtempSync(path.join(os.tmpdir(), 'ofc-envios-')), config = loadConfig({ OFC_DATA: dados, PORT: '0', OFC_CLAUDE_COMMAND: process.execPath, OFC_CLAUDE_PREFIX_ARGS: JSON.stringify([path.resolve('tests/fixtures/claude-falso.mjs')]), OFC_SKILLS: path.join(dados, 'skills'), OFC_MAQUINA: path.join(dados, 'maquina') });
-  fs.writeFileSync(path.join(dados, 'config.json'), JSON.stringify({ postForMe: CHAVE_PFM }));
-  const app = criarServidor({ config, checagem: () => ({ ok: true, mensagem: null, itens: [] }), intervaloCaixa: 0, relogio }), { store } = app.orquestrador;
-  await new Promise(r => app.server.listen(0, '127.0.0.1', r)); app.iniciar();
-  t.after(async () => { await app.fechar(); await pfm.fechar(); if (antes === undefined) delete process.env.OFC_POSTFORME_URL; else process.env.OFC_POSTFORME_URL = antes; fs.rmSync(dados, { recursive: true, force: true }); if (fim) assert.deepEqual(pfm.dobras, [], 'dois vivos ao mesmo tempo'); });
-  const base = `http://127.0.0.1:${app.server.address().port}`, id = 'post', ficha = (qual = id) => store.carregar(qual);
-  const pedir = async (acao, corpo = {}, qual = id) => { const r = await fetch(`${base}/api/videos/${qual}/${acao}`, { method: 'POST', headers: { 'x-oficina': '1' }, body: JSON.stringify(corpo) }); return { status: r.status, ...(await r.json()) }; };
-  const quieto = async () => { await app.orquestrador.esperarOcioso(); await app.relogio.ocioso(); }, volta = async () => { await app.relogio.volta(); await quieto(); return ficha(); };
-  const ev = async (tipo, mais = {}) => { const r = await pedir('evento', { tipo, ...mais }); assert.equal(r.status, 200, r.erro); await quieto(); return ficha(); };
-  const por = (extra = {}, qual = id) => { fs.mkdirSync(path.join(store.pasta(qual), 'edit'), { recursive: true }); fs.writeFileSync(path.join(store.pasta(qual), 'edit', 'final.mp4'), 'mp4'); fs.writeFileSync(path.join(store.pasta(qual), 'bruto.mp4'), 'x'); return store.salvar({ ...criarFicha({ id: qual, porta: 'bruto', bruto: 'bruto.mp4', tema: 'T' }), etapa: 'aprovacao-pacote', postagem: POSTAGEM, ...extra }); };
-  // Time goes by for everybody: what is written on the ficha and what the service has are that much older.
-  const passar = ms => {
-    const f = ficha(), p = f.publicacao, antes = iso => (iso ? new Date(Date.parse(iso) - ms).toISOString() : iso);
-    for (const h of f.historico) h.em -= ms; f.dataPlanejada = antes(f.dataPlanejada); if (f.erro) f.erro.em -= ms; if (f.envioAnterior?.em) f.envioAnterior.em -= ms; for (const x of f.tardios || []) x.em -= ms; if (p?.desistiu) p.desistiu.em -= ms;
-    if (p) { p.pedido.quando = antes(p.pedido.quando); for (const k of ['cancelando', 'conferirData']) if (p[k]) p[k] -= ms; if (p.perdido) p.perdido.em -= ms; }
-    store.salvar(f); for (const x of pfm.vivos()) if (x.scheduled_at) pfm.mudarPost(x.id, { scheduled_at: antes(x.scheduled_at) }); return f;
-  };
-  const aprovar = (quando, contas = [TT]) => ev('aprovou', { publicar: { contas, quando } }), status = (f = ficha()) => Object.fromEntries(Object.entries(f.publicacao.contas).map(([k, c]) => [k, c.status])), apagou = () => pfm.chamadas.filter(c => c.metodo === 'DELETE').length;
-  // The send that was done and whose answer never came.
-  const perder = async (quando = emDias(2), contas = [TT]) => { pfm.defeito = x => (CRIAR(x) ? 'faz-e-cai' : undefined); const f = await aprovar(quando, contas); assert.ok(f.erro); pfm.defeito = null; return f; };
-  const semRede = () => { pfm.defeito = () => 'cai'; }, comRede = () => { pfm.defeito = null; };
-  const comChave = postForMe => fs.writeFileSync(path.join(dados, 'config.json'), JSON.stringify({ postForMe }));
-  return { comChave, app, pfm, store, id, ficha, pedir, ev, por, passar, aprovar, perder, semRede, comRede, status, apagou, quieto, volta };
-}
+const subir = (t, opcoes) => subirOficina(t, { servico: S.servico, ...opcoes });
 
 // ---- 1: old results ----
 test('resultado velho de um post não derruba a rede que já está em outro, e nada sai três vezes', async t => {
@@ -111,7 +84,7 @@ test('cancelar com a resposta perdida: lê de novo antes de responder', async t 
 });
 test('cancelar sem resposta nenhuma: diz que não sabe, fica escrito, e o relógio termina', async t => {
   for (const [nome, feito] of [['foi apagado lá', 'faz-e-cai'], ['não foi', 'cai']]) await t.test(nome, async t => {
-    const s = await subir(t), quando = emDias(2); s.por(); await s.aprovar(quando); s.pfm.defeito = ({ metodo }) => (metodo === 'DELETE' ? feito : 'cai'); const r = await s.pedir('cancelar'); assert.equal(r.status, 502); assert.equal(r.erro, 'Não consegui confirmar o cancelamento no Post for Me. A Oficina vai conferir de novo sozinha.');
+    const s = await subir(t), quando = emDias(2); s.por(); await s.aprovar(quando); s.pfm.defeito = ({ metodo }) => (metodo === 'DELETE' ? feito : 'cai'); const r = await s.pedir('cancelar'); assert.equal(r.status, 502); assert.equal(r.erro, `Não consegui confirmar o cancelamento no ${S.nome}. A Oficina vai conferir de novo sozinha.`);
     let f = s.ficha(); assert.equal(f.etapa, 'agendado'); assert.ok(f.publicacao.cancelando); assert.match(podeMudarData(f), /ainda está sendo conferido/); assert.equal((await s.pedir('data', { em: emDias(5) })).status, 409);
     s.semRede(); assert.equal((await s.volta()).etapa, 'agendado'); s.comRede(); f = await s.volta(); assert.deepEqual([f.etapa, f.dataPlanejada, f.publicacao, s.pfm.vivos().length], ['aprovacao-pacote', quando, null, 0]);
   });
@@ -211,43 +184,43 @@ test('Já postei: fica no dia marcado até 24 horas depois da hora, senão na ho
 
 // ---- 24: waiting in line ----
 test('"Publicar agora" que esperou na fila com a Oficina aberta sai; com a Oficina fechada no meio, não', async t => {
-  const naFila = async (t, abertaHa) => { const s = await subir(t); s.app.orquestrador.abertaEm = Date.now() - abertaHa; const f = aplicar(s.por(), { tipo: 'aprovou', publicar: { contas: [TT], quando: null } }, Date.now() - 30 * MIN); s.store.salvar(f); s.app.orquestrador.acordar(); await s.quieto(); return s; };
+  const naFila = async (t, abertaHa) => { const s = await subir(t); s.app.orquestrador.abertaEm = Date.now() - abertaHa; const f = aplicar(s.por(), { tipo: 'aprovou', publicar: { contas: [TT], quando: null, servico: S.servico } }, Date.now() - 30 * MIN); s.store.salvar(f); s.app.orquestrador.acordar(); await s.quieto(); return s; };
   const aberta = await naFila(t, H); assert.equal(aberta.ficha().etapa, 'agendado', aberta.ficha().erro?.mensagem); const fechada = await naFila(t, MIN); assert.match(fechada.ficha().erro.mensagem, /foi interrompido/); assert.equal(fechada.pfm.posts.length, 0);
 });
 
 // ---------- Terceira revisão ----------
-const OUTRA = 'Esse agendamento é de outra conta do Post for Me.', ESPERE = 'O envio anterior ficou sem resposta. Espere uns 3 minutos antes de tentar de novo, pra não sair duas vezes.';
+const ESPERE = 'O envio anterior ficou sem resposta. Espere uns 3 minutos antes de tentar de novo, pra não sair duas vezes.';
 const so = (metodo, fim, r) => x => (x.metodo === metodo && x.caminho.split('?')[0].endsWith(fim) ? r : undefined);
 
 test('o relógio com um conteúdo que dá erro sempre: os outros não perdem o resultado, a leitura nem a procura', { timeout: 40000 }, async t => {
   for (const [nome, defeito] of [['DELETE com 500', so('DELETE', '/sp_1', { status: 500 })], ['DELETE sem resposta', so('DELETE', '/sp_1', 'cai')], ['leitura sem resposta', so('GET', '/sp_1', 'cai')], ['leitura proibida', so('GET', '/sp_1', { status: 403 })]]) await t.test(nome, async t => {
     const s = await subir(t); s.por(); await s.aprovar(emDias(9)); s.pfm.defeito = so('DELETE', '/sp_1', 'cai'); await s.pedir('cancelar'); assert.ok(s.ficha().publicacao.cancelando); s.pfm.defeito = null;
     s.por({ criadaEm: 1 }, 'outro'); await s.pedir('evento', { tipo: 'aprovou', publicar: { contas: [TT], quando: null } }, 'outro'); await s.quieto();
-    s.por({ criadaEm: 0, etapa: 'aguardando-numeros', publicacao: { pedido: { contas: [], quando: null }, contas: {}, postIds: [], publicadoEm: daqui(-49 * H) }, analise: { proxima: null, leituras: [] } }, 'numeros');
-    s.pfm.defeito = defeito; await s.app.relogio.volta(); assert.equal(s.ficha('outro').etapa, 'aguardando-numeros'); assert.equal(s.ficha('numeros').historico.some(h => h.nota === 'ler 48h'), true); assert.equal(s.ficha().etapa, 'agendado'); assert.equal(s.app.relogio.avisos().postForMe, null);
+    s.por({ criadaEm: 0, etapa: 'aguardando-numeros', publicacao: { servico: S.servico, pedido: { contas: [], quando: null }, contas: {}, postIds: [], publicadoEm: daqui(-49 * H) }, analise: { proxima: null, leituras: [] } }, 'numeros');
+    s.pfm.defeito = defeito; await s.app.relogio.volta(); assert.equal(s.ficha('outro').etapa, 'aguardando-numeros'); assert.equal(s.ficha('numeros').historico.some(h => h.nota === 'ler 48h'), true); assert.equal(s.ficha().etapa, 'agendado'); assert.equal(s.app.relogio.avisos()[S.servico], null);
     s.pfm.defeito = null; await s.quieto(); assert.equal((await s.volta()).etapa, 'aprovacao-pacote');
   });
-  const s = await subir(t); s.por(); await s.aprovar(emDias(9)); s.comChave('pfm_chave_recusada_000'); await s.volta(); assert.equal(s.app.relogio.avisos().postForMe, 'reconectar', 'a chave recusada de verdade continua avisando');
+  const s = await subir(t); s.por(); await s.aprovar(emDias(9)); s.comChave('recusada'); await s.volta(); assert.equal(s.app.relogio.avisos()[S.servico], 'reconectar', 'a chave recusada de verdade continua avisando');
 });
 
 test('outra conta do Post for Me: cancelar não diz que cancelou, e o relógio não conclui nada', async t => {
   const s = await subir(t), quando = emDias(2); s.por(); await s.aprovar(quando); assert.ok(s.ficha().publicacao.chave); assert.doesNotMatch(JSON.stringify(s.ficha()), /pfm_/, 'a chave nunca fica na ficha');
-  s.comChave(CHAVE_DE_OUTRA_CONTA); const r = await s.pedir('cancelar'); assert.deepEqual([r.status, r.erro], [409, `${OUTRA} Cancele por lá: app.postforme.dev.`]); assert.equal(s.ficha().etapa, 'agendado'); assert.equal('cancelando' in s.ficha().publicacao, false);
+  s.comChave('b'); const r = await s.pedir('cancelar'); assert.deepEqual([r.status, r.erro], [409, `${OUTRA} Cancele por lá: ${S.site}.`]); assert.equal(s.ficha().etapa, 'agendado'); assert.equal('cancelando' in s.ficha().publicacao, false);
   s.passar(Date.parse(quando) - Date.now() + 2 * H); assert.equal((await s.volta()).etapa, 'agendado', 'pode ter saído por lá');
   const n = await s.pedir('nao-saiu'); assert.deepEqual([n.status, n.etapa, n.publicacao.erro], [200, 'aprovacao-pacote', `${OUTRA} Confira na rede antes de aprovar de novo.`]); assert.ok(n.dataPlanejada);
 });
 test('chave nova da mesma conta, ou conteúdo de antes sem o registro da chave: vale pela conta da rede', async t => {
-  for (const [nome, chave, semRegistro, vale] of [['chave nova', CHAVE_RENOVADA, false, true], ['sem registro, mesma conta', CHAVE_PFM, true, true], ['sem registro, outra conta', CHAVE_DE_OUTRA_CONTA, true, false]]) await t.test(nome, async t => {
+  for (const [nome, chave, semRegistro, vale] of [['chave nova', 'renovada', false, true], ['sem registro, mesma conta', 'a', true, true], ['sem registro, outra conta', 'b', true, false]]) await t.test(nome, async t => {
     const s = await subir(t); s.por(); await s.aprovar(emDias(2)); s.pfm.apagar('sp_1'); if (semRegistro) { const f = s.ficha(); delete f.publicacao.chave; s.store.salvar(f); } s.comChave(chave); assert.equal((await s.pedir('cancelar')).status, vale ? 200 : 409);
   });
 });
 test('outra conta: o cancelamento sem resposta e o envio perdido continuam em aberto, e se resolvem quando a conta volta', async t => {
-  const s = await subir(t); s.por(); await s.aprovar(emDias(2)); s.pfm.defeito = so('DELETE', '/sp_1', 'cai'); await s.pedir('cancelar'); s.pfm.defeito = null; s.comChave(CHAVE_DE_OUTRA_CONTA); let f = await s.volta(); assert.equal(f.etapa, 'agendado'); assert.ok(f.publicacao.cancelando); s.comChave(CHAVE_PFM); assert.equal((await s.volta()).etapa, 'aprovacao-pacote');
-  const o = await subir(t); o.por(); await o.perder(); o.comChave(CHAVE_DE_OUTRA_CONTA); await o.ev('voltar-pra-aprovacao'); o.passar(10 * MIN); f = await o.volta(); assert.equal(f.envioAnterior.semResposta, true); assert.equal(o.pfm.vivos().length, 1); o.comChave(CHAVE_PFM); f = await o.volta(); assert.equal(f.envioAnterior.semResposta, false); assert.equal(o.pfm.vivos().length, 0);
+  const s = await subir(t); s.por(); await s.aprovar(emDias(2)); s.pfm.defeito = so('DELETE', '/sp_1', 'cai'); await s.pedir('cancelar'); s.pfm.defeito = null; s.comChave('b'); let f = await s.volta(); assert.equal(f.etapa, 'agendado'); assert.ok(f.publicacao.cancelando); s.comChave('a'); assert.equal((await s.volta()).etapa, 'aprovacao-pacote');
+  const o = await subir(t); o.por(); await o.perder(); o.comChave('b'); await o.ev('voltar-pra-aprovacao'); o.passar(10 * MIN); f = await o.volta(); assert.equal(f.envioAnterior.semResposta, true); assert.equal(o.pfm.vivos().length, 1); o.comChave('a'); f = await o.volta(); assert.equal(f.envioAnterior.semResposta, false); assert.equal(o.pfm.vivos().length, 0);
 });
 test('outra conta: aprovar nela não esquece o envio perdido na de antes', async t => {
-  const s = await subir(t); s.por(); await s.perder(); s.comChave(CHAVE_DE_OUTRA_CONTA); await s.ev('voltar-pra-aprovacao'); s.passar(10 * MIN); await s.aprovar(emDias(6), [{ id: 'spc_b_tt', plataforma: 'tiktok', usuario: '@outra' }]); let f = await s.volta(); assert.equal(f.etapa, 'agendado'); assert.equal(f.tardios.length, 1); assert.equal(f.tardios[0].outraConta, true); assert.equal(s.pfm.vivos().length, 2);
-  s.comChave(CHAVE_PFM); f = await s.volta(); assert.equal('tardios' in f, false); assert.deepEqual(s.pfm.vivos().map(p => p.id), ['sp_2']); assert.equal(f.etapa, 'agendado', 'o da outra conta continua valendo');
+  const s = await subir(t); s.por(); await s.perder(); s.comChave('b'); await s.ev('voltar-pra-aprovacao'); s.passar(10 * MIN); await s.aprovar(emDias(6), [{ id: 'spc_b_tt', plataforma: 'tiktok', usuario: '@outra' }]); let f = await s.volta(); assert.equal(f.etapa, 'agendado'); assert.equal(f.tardios.length, 1); assert.equal(f.tardios[0].outraConta, true); assert.equal(s.pfm.vivos().length, 2);
+  s.comChave('a'); f = await s.volta(); assert.equal('tardios' in f, false); assert.deepEqual(s.pfm.vivos().map(p => p.id), ['sp_2']); assert.equal(f.etapa, 'agendado', 'o da outra conta continua valendo');
 });
 
 const ATRASA = x => (CRIAR(x) ? 'chega-depois' : undefined);
@@ -296,7 +269,7 @@ test('Voltar pra aprovação com a data por conferir: pergunta a data antes', as
 });
 
 test('o computador dormiu: conta como fechado pro "Publicar agora" que ficou esperando', async t => {
-  const s = await subir(t), o = s.app.orquestrador, esperando = () => { s.store.salvar(aplicar(s.por(), { tipo: 'aprovou', publicar: { contas: [TT], quando: null } }, Date.now() - 30 * MIN)); };
+  const s = await subir(t), o = s.app.orquestrador, esperando = () => { s.store.salvar(aplicar(s.por(), { tipo: 'aprovou', publicar: { contas: [TT], quando: null, servico: S.servico } }, Date.now() - 30 * MIN)); };
   o.abertaEm = Date.now() - 2 * H; o.ultimaBatida = Date.now() - 29 * MIN; esperando(); o.acordar(); await s.quieto(); assert.match(s.ficha().erro.mensagem, /foi interrompido/); assert.equal(s.pfm.posts.length, 0);
   o.abertaEm = Date.now() - 2 * H; o.ultimaBatida = Date.now() - 40_000; esperando(); o.acordar(); await s.quieto(); assert.equal(s.ficha().etapa, 'agendado', 'acordado o tempo todo: era só fila');
 });
@@ -311,7 +284,7 @@ const ate = async (fn, msg) => { for (let i = 0; i < 200; i++) { if (fn()) retur
 
 // ---- 1: "Deixar como está" ----
 async function cancelouSemResposta(t, { feito = 'cai', leitura = undefined, contas } = {}) {
-  const s = await subir(t), quando = emDias(2); s.por(); await s.aprovar(quando, contas); s.pfm.defeito = ({ metodo }) => (metodo === 'DELETE' ? feito : leitura); assert.equal((await s.pedir('cancelar')).status, 502); assert.ok(s.ficha().publicacao.cancelando); return { ...s, quando };
+  const s = await subir(t), quando = emDias(2); s.por(); await s.aprovar(quando, contas); let apagando = false; s.pfm.defeito = ({ metodo }) => { if (metodo !== 'DELETE') return apagando ? leitura : undefined; apagando = true; return feito; }; assert.equal((await s.pedir('cancelar')).status, 502); assert.ok(s.ficha().publicacao.cancelando); return { ...s, quando };
 }
 test('Deixar como está, com o post lá: o cancelamento é esquecido, e o relógio nunca o apaga', async t => {
   const s = await cancelouSemResposta(t); s.comRede(); const tentou = s.apagou(), r = await s.pedir('deixar-agendado'); assert.deepEqual([r.status, r.etapa, 'cancelando' in r.publicacao, r.publicacao.desistiu.visto], [200, 'agendado', false, true]);
@@ -339,7 +312,7 @@ test('Deixar como está com o relógio terminando o cancelamento no meio', { tim
 });
 test('Deixar como está: nada por conferir não pergunta nada, outra conta não conclui, e cancelar de novo cancela', async t => {
   const s = await subir(t); s.por(); await s.aprovar(emDias(2)); const antes = s.pfm.chamadas.length, r = await s.pedir('deixar-agendado'); assert.deepEqual([r.status, r.etapa, s.pfm.chamadas.length], [200, 'agendado', antes]);
-  const o = await cancelouSemResposta(t); o.comRede(); o.comChave(CHAVE_DE_OUTRA_CONTA); assert.equal((await o.pedir('deixar-agendado')).publicacao.desistiu.visto, false); assert.equal((await o.volta()).etapa, 'agendado');
+  const o = await cancelouSemResposta(t); o.comRede(); o.comChave('b'); assert.equal((await o.pedir('deixar-agendado')).publicacao.desistiu.visto, false); assert.equal((await o.volta()).etapa, 'agendado');
   const d = await cancelouSemResposta(t); d.comRede(); await d.pedir('deixar-agendado'); assert.equal((await d.pedir('cancelar')).etapa, 'aprovacao-pacote'); assert.equal(d.pfm.vivos().length, 0);
 });
 
@@ -368,7 +341,7 @@ test('a conferência no meio das voltas tenta uma vez só: sem internet, espera 
   const s = await subir(t, { fim: false, relogio: LIGADO }); await s.quieto(); s.por(); await atrasar(s); s.pfm.chegar(); s.semRede(); const antes = s.pfm.chamadas.length; s.passar(3 * MIN); await new Promise(r => setTimeout(r, 500)); const foram = s.pfm.chamadas.length - antes; assert.ok(foram >= 1 && foram <= 2, `${foram}`); s.comRede(); await s.volta(); assert.equal(s.pfm.vivos().length, 1);
 });
 test('ao abrir a Oficina, o que pode ter chegado tarde é visto antes de tudo', async t => {
-  const s = await subir(t, { fim: false }); s.por(); await atrasar(s); s.pfm.chegar(); s.passar(3 * MIN); const antes = s.pfm.chamadas.length; await s.volta(); const [primeira] = s.pfm.chamadas.slice(antes); assert.match(primeira.caminho, /external_id=/); assert.equal(s.pfm.vivos().length, 1);
+  const s = await subir(t, { fim: false }); s.por(); await atrasar(s); s.pfm.chegar(); s.passar(3 * MIN); const antes = s.pfm.chamadas.length; await s.volta(); const [primeira] = s.pfm.chamadas.slice(antes); assert.match(primeira.caminho, /external_?id=/i); assert.equal(s.pfm.vivos().length, 1);
 });
 test('o que chegou tarde já saiu: fica escrito e dito, com as redes, e se depois a rede recusa, some', async t => {
   const s = await subir(t, { fim: false }); s.por(); await atrasar(s, emDias(4)); s.pfm.chegar(); s.pfm.mudarPost('sp_2', { scheduled_at: daqui(-MIN) }); s.pfm.segurar('sp_2', 'spc_tt'); s.passar(3 * MIN); let f = await s.volta();
@@ -410,18 +383,19 @@ test('o relógio descobre, entre os dois cliques, que a rede recusou: Já saiu d
 
 // ---- 5: Post for Me with a 500, or in English ----
 test('erro 500 do Post for Me: diz que é ele, em enviar, Mudar data e Onde postar', async t => {
-  const INSTAVEL = 'O Post for Me está instável agora. Tente de novo daqui a pouco.', s = await subir(t), base = `http://127.0.0.1:${s.app.server.address().port}`; s.por(); s.pfm.defeito = () => ({ status: 500, corpo: { message: 'Internal server error' } }); let f = await s.aprovar(emDias(2)); assert.equal(f.erro.mensagem, INSTAVEL);
-  const onde = await fetch(`${base}/api/postforme/contas`); assert.deepEqual([onde.status, (await onde.json()).erro], [502, INSTAVEL]); s.comRede(); f = await s.ev('tentar-de-novo'); assert.equal(f.etapa, 'agendado', f.erro?.mensagem); s.pfm.defeito = () => ({ status: 503, corpo: { message: 'overloaded' } }); assert.equal((await s.pedir('data', { em: emDias(5) })).erro, INSTAVEL);
+  const INSTAVEL = `O ${S.nome} está instável agora. Tente de novo daqui a pouco.`, s = await subir(t), { base } = s; s.por(); s.pfm.defeito = () => ({ status: 500, corpo: { message: 'Internal server error' } }); let f = await s.aprovar(emDias(2)); assert.equal(f.erro.mensagem, INSTAVEL);
+  const onde = await fetch(`${base}/api/redes`); assert.deepEqual([onde.status, (await onde.json()).erro], [502, INSTAVEL]); s.comRede(); f = await s.ev('tentar-de-novo'); assert.equal(f.etapa, 'agendado', f.erro?.mensagem); s.pfm.defeito = () => ({ status: 503, corpo: { message: 'overloaded' } }); assert.equal((await s.pedir('data', { em: emDias(5) })).erro, INSTAVEL);
 });
 test('recusa em inglês chega dizendo quem falou, e nunca como erro da IA', async t => {
   const s = await subir(t); s.por(); for (const m of ['Rate limit exceeded', 'Invalid api key format', 'The caption is not valid']) { s.pfm.defeito = x => (CRIAR(x) ? { status: 422, corpo: { message: m } } : undefined); const f = await s.aprovar(emDias(2)); assert.equal(f.erro.mensagem, `A rede recusou: ${m}`); await s.ev('voltar-pra-aprovacao'); }
-  s.comRede(); await s.aprovar(emDias(2)); s.pfm.defeito = ({ metodo }) => (metodo === 'PUT' ? { status: 400, corpo: { error: ['Bad Request'] } } : undefined); assert.equal((await s.pedir('data', { em: emDias(5) })).erro, 'A rede recusou: Bad Request');
+  s.comRede(); await s.aprovar(emDias(2)); s.pfm.defeito = ({ metodo }) => (['PUT', 'PATCH'].includes(metodo) ? { status: 400, corpo: { error: ['Bad Request'] } } : undefined); assert.equal((await s.pedir('data', { em: emDias(5) })).erro, 'A rede recusou: Bad Request');
 });
 
 // ---- 7: held by the service for good ----
 test('post que o serviço segura há mais de 24 horas: volta pra aprovação só depois da pergunta', async t => {
   const cedo = await semResposta(t, { depois: 23 * H }); let r = await cedo.pedir('nao-saiu', { mesmoAssim: true }); assert.deepEqual([r.status, r.codigo], [409, undefined]); assert.match(r.erro, /ainda está saindo/); assert.equal(cedo.ficha().etapa, 'agendado');
-  for (const [nome, defeito, vivos] of [['sai do caminho', null, 1], ['nem isso deixa', { status: 409 }, 2]]) await t.test(nome, async t => {
+  const vivosDepois = S.servico === 'zernio' ? 2 : 1; // Zernio never takes back one that is already going out
+  for (const [nome, defeito, vivos] of [['sai do caminho', null, vivosDepois], ['nem isso deixa', { status: 409 }, 2]]) await t.test(nome, async t => {
     const s = await semResposta(t, { depois: 25 * H }); const era = s.pfm.dobras.length; void era; r = await s.pedir('nao-saiu'); assert.deepEqual([r.status, r.codigo, s.ficha().etapa, s.apagou()], [409, 'ainda-guarda', 'agendado', 0]);
     if (defeito) s.pfm.defeito = ({ metodo }) => (metodo === 'DELETE' ? defeito : undefined); r = await s.pedir('nao-saiu', { mesmoAssim: true }); assert.deepEqual([r.status, r.etapa], [200, 'aprovacao-pacote']); assert.ok(r.publicacao.erro); assert.ok(r.dataPlanejada); s.comRede();
     await s.aprovar(emDias(4)); assert.equal(s.ficha().etapa, 'agendado'); assert.equal(s.pfm.vivos().length, vivos); if (vivos === 2) { assert.ok(s.pfm.dobras.length, 'foi ela quem quis'); s.pfm.dobras.length = 0; }
@@ -433,4 +407,12 @@ test('o resultado chega entre a pergunta e a resposta dela: vale o que o serviç
 });
 test('Não saiu com outra rede no ar: ela continua no ar, e só a que faltava pode ser tentada', async t => {
   const s = await semResposta(t, { contas: [TT, YT] }); s.pfm.soltar('sp_1', 'spc_yt'); await s.volta(); s.pfm.soltar('sp_1', 'spc_tt'); s.pfm.falharEm('sp_1', 'spc_tt', 'x'); const r = await s.pedir('nao-saiu'); assert.deepEqual([r.status, r.etapa, s.status()], [200, 'aguardando-numeros', { spc_tt: 'falhou', spc_yt: 'publicado' }]);
+});
+
+// ---- another account, in the middle of a change of date ----
+test('data nova mandada sem resposta, e ela entra em outra conta: a data de antes não é confirmada, e a certa aparece quando a conta volta', async t => {
+  const s = await subir(t), quando = emDias(2), nova = emDias(5), MUDAR = ({ metodo }) => ['PUT', 'PATCH'].includes(metodo); s.por(); await s.aprovar(quando); let mandou = false; s.pfm.defeito = x => { if (MUDAR(x)) { mandou = true; return 'faz-e-cai'; } return mandou ? 'cai' : undefined; };
+  assert.equal((await s.pedir('data', { em: nova })).status, 502); s.comRede(); assert.equal(s.pfm.vivos()[0].scheduled_at, nova); s.comChave('b'); const f = s.ficha(); f.publicacao.conferirData -= 10 * MIN; s.store.salvar(f); await s.volta(); assert.ok(s.ficha().publicacao.conferirData, 'ninguém sabe'); assert.equal(s.ficha().publicacao.pedido.quando, quando);
+  const r = await s.pedir('data', { em: emDias(7) }); assert.equal(r.status, 409); assert.ok(r.erro.startsWith(OUTRA), r.erro); s.passar(3 * 24 * H - 2 * H); s.passar(3 * H + 20 * MIN); if (semConfirmacao(s.ficha())) { const n = await s.pedir('nao-saiu'); assert.equal(n.status, 409); assert.ok(n.erro.startsWith(OUTRA), n.erro); assert.equal(s.ficha().etapa, 'agendado', 'lá ele ainda está marcado pra outro dia'); } else assert.fail('era pra estar sem confirmação');
+  s.comChave('a'); const g = await s.volta(); assert.equal('conferirData' in g.publicacao, false); assert.equal(g.publicacao.pedido.quando, s.pfm.vivos()[0].scheduled_at); assert.equal(g.etapa, 'agendado');
 });

@@ -60,7 +60,7 @@ export async function iniciarPostForMeFalso({ modo = 'ok' } = {}) {
   function criar(dados, dono) {
     posts.push(dados); donos.push(dono); const id = idDoPost(posts.length - 1); criados.set(id, new Date(Date.now() + adiantado).toISOString()); if (!dados.scheduled_at) publicadosNaHora.push(id); return id;
   }
-  const falso = { chegar() { for (const [dados, dono] of atrasadas.splice(0)) criar(dados, dono); }, chamadas, posts, publicadosNaHora, dobras, defeito: null, adiantar(ms) { adiantado += ms; }, segurar(id, conta) { seguras.add(`${id} ${conta}`); }, soltar(id, conta) { seguras.delete(`${id} ${conta}`); }, falharEm(id, conta, texto) { falhas.set(`${id} ${conta}`, texto); }, apagar(id) { apagados.add(id); },
+  const falso = { recusou, chegar() { for (const [dados, dono] of atrasadas.splice(0)) criar(dados, dono); }, chamadas, posts, publicadosNaHora, dobras, defeito: null, adiantar(ms) { adiantado += ms; }, segurar(id, conta) { seguras.add(`${id} ${conta}`); }, soltar(id, conta) { seguras.delete(`${id} ${conta}`); }, falharEm(id, conta, texto) { falhas.set(`${id} ${conta}`, texto); }, apagar(id) { apagados.add(id); },
     vivos: () => posts.map((dados, i) => ({ ...dados, id: idDoPost(i), status: statusDe(idDoPost(i), dados) })).filter(p => !apagados.has(p.id)), mudarPost(id, { status, ...campos }) { Object.assign(posts[posts.findIndex((_, i) => idDoPost(i) === id)], campos); if (status) situacao.set(id, status); } };
   const server = http.createServer((req, res) => {
     let corpo = '';

@@ -112,7 +112,8 @@ function montar(t, { modo, chave = CHAVE_PFM, semCliente = false, prazos = PRAZO
     const estado = { chave, ocupadas: new Set(ocupadas), clientes: 0, resultados: [] };
     // Minimal stand-in for the orchestrator; it stamps events with the injected clock, so `publicadoEm` and the marks agree.
     const orquestrador = { ocupado: id => estado.ocupadas.has(id), evento: (id, ev) => store.salvar(aplicar(store.carregar(id), ev, new Date(agora()).getTime())) };
-    const cliente = () => {
+    const cliente = servico => {
+      if (servico !== 'postForMe') return null;
       estado.clientes++;
       if (semCliente) return null;
       const c = criarPostForMe({ chave: estado.chave, base: base ?? pfm.base });
@@ -406,7 +407,7 @@ test('iniciar roda uma volta já e depois a cada intervalo; parar encerra', asyn
   const store = new FichasStore(dados); store.garantirPastas();
   let voltas = 0;
   const relogio = criarRelogio({ store, orquestrador: { ocupado: () => false, evento: () => {} }, config: { dados }, cerebroDir: store.cerebroDir,
-    cliente: () => { voltas++; return null; }, intervaloMs: 10 });
+    cliente: servico => { if (servico === 'postForMe') voltas++; return null; }, intervaloMs: 10 });
   t.after(() => relogio.parar());
   relogio.iniciar();
   assert.equal(voltas, 1); // a primeira volta começa na hora, sem esperar o intervalo
@@ -425,7 +426,7 @@ test('iniciar duas vezes não empilha relógios', async t => {
   const store = new FichasStore(dados); store.garantirPastas();
   let voltas = 0;
   const relogio = criarRelogio({ store, orquestrador: { ocupado: () => false, evento: () => {} }, config: { dados }, cerebroDir: store.cerebroDir,
-    cliente: () => { voltas++; return null; }, intervaloMs: 40 });
+    cliente: servico => { if (servico === 'postForMe') voltas++; return null; }, intervaloMs: 40 });
   t.after(() => relogio.parar());
   relogio.iniciar(); relogio.iniciar();
   relogio.parar();

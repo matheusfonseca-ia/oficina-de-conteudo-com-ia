@@ -18,7 +18,7 @@ import { numerosDaEdicao } from './lib/estimativa.mjs';
 import { PaineisMaquina } from './lib/painel-maquina.mjs';
 import { checarFerramentas } from './lib/checagem.mjs';
 import { agenteDaChecagem } from './lib/agente-runner.mjs';
-import { criarFicha, aplicar, ehCarrossel, lerData, podeCancelar, semConfirmacao, jaSaiu, jaEditado, salaDaEtapa, porQueNaoVira } from './lib/ficha.mjs';
+import { criarFicha, aplicar, ehCarrossel, jaNoYoutube, lerData, nomeDoServico, outraConta, podeCancelar, presoDeVez, semConfirmacao, semServico, servicoDe, servicosDaFicha, siteDoServico, jaSaiu, jaEditado, salaDaEtapa, porQueNaoVira } from './lib/ficha.mjs';
 import { conferirLimites, conferirMidia, legendaDoPost } from './lib/publicar.mjs';
 import { lerCerebro, salvarPerfil } from './lib/cerebro.mjs';
 import { perfilParaFormulario } from './lib/perfil.mjs';
@@ -42,28 +42,32 @@ import { temMaterial } from './lib/material-do-video.mjs';
 import { criarRotasCarrossel } from './lib/rotas-carrossel.mjs';
 import { comOpcoes, opcoesDaPostagem } from './lib/postagem.mjs';
 import { Miniaturas, enviarVideo } from './lib/video.mjs';
-import { estadoConexoes, conectar, desconectar, chaveDe, esquecerApify, nomeNoZernio, redesPreferidas, salvarRedes, SERVICOS } from './lib/conexoes.mjs';
-import { criarPostForMe, ErroPostForMe } from './lib/postforme.mjs';
+import { estadoConexoes, conectar, desconectar, esquecerApify, nomeNoZernio, redesPreferidas, salvarRedes, SERVICOS } from './lib/conexoes.mjs';
+import { criarPostForMe } from './lib/postforme.mjs';
+import { ErroDoServico } from './lib/erro-do-servico.mjs';
+import { clienteDaFicha, clienteDe, servicoAtivo } from './lib/servicos.mjs';
 import { acessoDoZernio } from './lib/zernio-login.mjs';
 import { criarRotasZernio } from './lib/rotas-zernio.mjs';
 import { criarRelogio } from './lib/relogio.mjs';
-import { acertarData, remarcar } from './lib/remarcar.mjs';
-import { cancelarAgendamento, conferirDesistencia, voltarSemConfirmacao } from './lib/envios.mjs';
+import { acertarData, postsQueEsperam, remarcar } from './lib/remarcar.mjs';
+import { AINDA_GUARDA, cancelarAgendamento, conferirDesistencia, conferirOutroServico, voltarSemConfirmacao } from './lib/envios.mjs';
 import { ajustarPronto, gravarTambem, refazerVideo } from './lib/nova-versao.mjs';
 import { registrarAprendizado } from './lib/aprendizados.mjs';
 import { escreverResumo, ultimoResumo, semanasComResumo, resumoDa } from './lib/resumo-da-semana.mjs';
 import { lerEstado } from './lib/runner-edicao.mjs';
 import { guardarUltimas } from './lib/mesmas-escolhas.mjs';
 
-// What the page may ask for. The system events (`publicou`, `ler-numeros`, `cancelou-agendamento`, `remarcou`, `sumiu`, `cancelando`, `desistiu-de-cancelar`, `varreu`, `conferiu-tardios`) are NOT here:
-// only the clock and the routes that talk to Post for Me send them. Cancelling is the route POST /api/videos/:id/cancelar, and the day of
-// a content (`mudou-data`) is POST /api/videos/:id/data, which knows when Post for Me has to hear it first.
+// What the page may ask for. The system events (`publicou`, `ler-numeros`, `cancelou-agendamento`, `remarcou`, `sumiu`, `cancelando`, `desistiu-de-cancelar`, `varreu`, `conferiu-tardios`, `viu-paradas`, `achou-sem-marca`) are NOT here:
+// only the clock and the routes that talk to the service of the post send them. Cancelling is the route POST /api/videos/:id/cancelar, and the day of
+// a content (`mudou-data`) is POST /api/videos/:id/data, which knows when the service has to hear it first.
 const EVENTOS_DO_DONO = new Set(['aprovou', 'revisar', 'tentar-de-novo', 'postado', 'desfazer-postado', 'ja-saiu', 'publicar-mesmo-assim', 'pular', 'escolheu-referencia', 'republicar', 'postar-na-mao', 'voltar-pra-aprovacao', 'cancelou-edicao', 'voltar-pra-edicao',
   'escolheu-legenda', 'recusou-legenda', 'recuperou-legenda', 'decidiu-aprendizado', 'recusou-carrossel', 'trocou-angulo', 'mais-angulos', 'desistiu-dos-angulos']);
 // How each connection checks a key before saving it.
 const TESTAR_CHAVE = { postForMe: chave => criarPostForMe({ chave }).testar() };
-const SEM_CHAVE_POSTFORME = 'Conecte o Post for Me primeiro.', AINDA_PODE_SAIR = 'Esse post ainda pode sair sozinho. Espere mais um pouco.';
-// A Post for Me call that hangs must not hold a page request forever (the client reads a timeout as "no connection").
+// The post is of a service that is not connected, and another one may be on: which one to turn on again.
+const semLigacao = (servico, ativo) => (ativo && ativo !== servico ? `Este post foi agendado pelo ${nomeDoServico({ servico })}. Ligue o ${nomeDoServico({ servico })} de novo em Conexões pra mexer nele por aqui, ou entre em ${siteDoServico({ servico })}.` : servico === 'zernio' ? 'Entre no Zernio primeiro.' : 'Conecte o Post for Me primeiro.');
+const AINDA_PODE_SAIR = 'Esse post ainda pode sair sozinho. Espere mais um pouco.';
+// A call to the service that hangs must not hold a page request forever (the client reads a timeout as "no connection").
 const TEMPO_CHAMADA_MS = 30_000, TEMPO_DE_DEIXAR_MS = 10_000; // the second: she is waiting to close a window, and the clock goes on with it
 // The page of the way back from Zernio: its address has the code of the login, so it runs nothing, fits in no other page and is told to nobody.
 const PAGINA_DA_VOLTA = { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'" };
@@ -76,9 +80,9 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
   const store = new FichasStore(config.dados); store.garantirPastas();
   const checar = checagem || (() => checarFerramentas({ skillsDir: config.skillsDir, maquinaDir: config.maquinaDir, claude: config.claude, agente: agenteDaChecagem(config) }));
   let ultimaChecagem = { ok: true, mensagem: null, itens: [], conferindo: true };
-  // A reading postponed because Post for Me refused the key raises the "reconnect" notice (the relógio clears it after a good lap).
+  // A reading postponed because the service refused the key raises the "reconnect" notice (the relógio clears it after a good lap).
   const banco = new BancoDeIdeias(config.dados);
-  const orquestrador = new Orquestrador({ store, config, cerebroDir: store.cerebroDir, runners, modelos: () => banco.modelos(), aoAdiar: motivo => { if (motivo === 'CHAVE') relogio.sinalizarChaveRecusada(); } });
+  const orquestrador = new Orquestrador({ store, config, cerebroDir: store.cerebroDir, runners, modelos: () => banco.modelos(), aoAdiar: (motivo, servico) => { if (motivo === 'CHAVE') relogio.sinalizarChaveRecusada(servico); } });
   // The idea bank works on the queues of the Pesquisa and the Roteiro, side by side with the videos.
   const pesquisador = new Pesquisador({ banco, store, config, cerebroDir: store.cerebroDir, limites: orquestrador.limites, runners: runners?.bancoDeIdeias, pular: salasInativas(salas), aoCriarFicha: () => orquestrador.acordar() });
   const rotasIdeias = criarRotasIdeias({ pesquisador, banco, config });
@@ -102,6 +106,8 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
       return { capa: capa ? c.slides[0].id : null, capaEm: capa?.digital || null, imagens: f.etapa === 'aprovacao-pacote' ? { pendente: carrosseis.pendente(f.id, c), erro: carrosseis.erroDasImagens(f.id) } : null };
     } catch (e) { console.error(`carrossel ${f.id}:`, e.message); return { capa: null, capaEm: null, imagens: null }; }
   };
+  // The service that this content needs and that does not answer for it (not connected, or with the login refused), or null.
+  const praReligar = () => { const ligados = estadoConexoes(config.dados), avisos = relogio.avisos(); return f => servicosDaFicha(f).find(s => !ligados[s] || avisos[s] === 'reconectar') ?? null; };
   const miniaturas = new Miniaturas();
   const mp4Final = id => path.join(store.pasta(id), 'edit', 'final.mp4');
   // When the video of this ficha was exported (null: there is none yet). The page uses it to ask for the right version of the picture.
@@ -133,7 +139,7 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
     ultimaChecagem = checar();
     batida = setInterval(() => orquestrador.bater(), BATIDA_MS); batida.unref();
     if (intervaloCaixa) caixa.iniciar(intervaloCaixa);
-    if (relogioOpcoes !== false) relogio.iniciar(); // before the sendings go on: what may have arrived late at Post for Me is looked for first
+    if (relogioOpcoes !== false) relogio.iniciar(); // before the sendings go on: what may have arrived late at the service is looked for first
     orquestrador.retomar();
     pesquisador.retomar();
     estilista.retomar();
@@ -225,10 +231,10 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
         return res.end(claro ? html.replace('<body class="', '<body class="claro ') : html);
       }
       if (req.method === 'GET' && url.pathname === '/api/estado') {
-        const fichas = store.listar().map(f => (orquestrador.naFila(f.id) ? { ...f, naFila: true } : f)), cerebro = lerCerebro(store.cerebroDir), ideias = pesquisador.resumo(), dosEstilos = estilista.resumo(), deCarrossel = desenhista.resumo(), estilosDeCarrossel = desenhista.banco.ler().estilos.filter(e => e.rascunho?.estado !== 'juntando'), semanas = semanasComResumo(store.cerebroDir);
+        const fichas = store.listar().map(f => (orquestrador.naFila(f.id) ? { ...f, naFila: true } : f)), cerebro = lerCerebro(store.cerebroDir), ideias = pesquisador.resumo(), religar = praReligar(), dosEstilos = estilista.resumo(), deCarrossel = desenhista.resumo(), estilosDeCarrossel = desenhista.banco.ler().estilos.filter(e => e.rascunho?.estado !== 'juntando'), semanas = semanasComResumo(store.cerebroDir);
         ideias.trabalhos.edicao = deCarrossel.trabalho ? 'Desenhando o seu estilo de carrossel' : dosEstilos.trabalho;
         // notaEdicao: o recado da Edição pro dono (ex.: "a gravação não segue o roteiro"), mostrado enquanto ele assiste.
-        const videos = fichas.map(f => [f, exportadoEm(f.id)]).map(([f, em]) => ({ ...f, andamento: orquestrador.andamento(f.id), tempo: orquestrador.tempo(f.id), primeiraMedida: orquestrador.primeiraMedida(f.id), painelUrl: paineis.aberto(f.id), trabalhando: orquestrador.ocupado(f.id), exportadoEm: em, estiloSalvo: estilos.doVideo(f.id)?.id || null, ...doCarrossel(f), podeVirarCarrossel: !porQueNaoVira(f, em) && temMaterial({ pastaVideo: store.pasta(f.id), ficha: f }),
+        const videos = fichas.map(f => [f, exportadoEm(f.id)]).map(([f, em]) => ({ ...f, andamento: orquestrador.andamento(f.id), tempo: orquestrador.tempo(f.id), primeiraMedida: orquestrador.primeiraMedida(f.id), painelUrl: paineis.aberto(f.id), trabalhando: orquestrador.ocupado(f.id), exportadoEm: em, religar: religar(f), estiloSalvo: estilos.doVideo(f.id)?.id || null, ...doCarrossel(f), podeVirarCarrossel: !porQueNaoVira(f, em) && temMaterial({ pastaVideo: store.pasta(f.id), ficha: f }),
           previaEm: f.etapa === 'aprovacao-video' ? previaEm(store.pasta(f.id)) : null,
           notaEdicao: f.etapa === 'aprovacao-video' ? (lerEstado(store.pasta(f.id))?.mensagem || null) : null }));
         galeria.ver(videos);
@@ -237,14 +243,15 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
         return json(res, 200, { versao, edicao, salas: resumoDasSalas(salas, fichas.map(f => (orquestrador.previas.has(f.id) ? { ...f, etapa: 'editando' } : f)), ultimaChecagem, { resumos: semanas.length, ideias }), videos, checagem: ultimaChecagem,
           cerebro: { preenchido: cerebro.preenchido, completo: cerebro.completo }, inicio: inicio(cerebro),
           ideias: { rev: pesquisador.rev, novas: ideias.novas, erros: ideias.pedidosComErro, ideiasComErro: ideias.ideiasComErro }, estilos: { rev: estilista.rev, total: dosEstilos.total, comErro: dosEstilos.comErro }, galeria: { rev: galeria.rev },
-          estilosDeCarrossel: { rev: desenhista.rev, total: estilosDeCarrossel.length, aprovados: estilosDeCarrossel.filter(e => e.versao).length, desenhando: deCarrossel.desenhando, praVer: deCarrossel.novas, comErro: deCarrossel.comErro }, fotos: { rev: fotos.rev }, estrategia: estrategista.resumo(), conexoes: estadoConexoes(config.dados), contaDoZernio: nomeNoZernio(config.dados),
+          estilosDeCarrossel: { rev: desenhista.rev, total: estilosDeCarrossel.length, aprovados: estilosDeCarrossel.filter(e => e.versao).length, desenhando: deCarrossel.desenhando, praVer: deCarrossel.novas, comErro: deCarrossel.comErro }, fotos: { rev: fotos.rev }, estrategia: estrategista.resumo(), conexoes: estadoConexoes(config.dados), servicoAtivo: servicoAtivo(config.dados), contaDoZernio: nomeNoZernio(config.dados),
           avisos: relogio.avisos(), resumo: ultimoResumo(store.cerebroDir)?.semana || null, semanas });
       }
-      // The student's connected accounts (and the networks ticked last time). The key never leaves the server.
-      if (req.method === 'GET' && url.pathname === '/api/postforme/contas') {
-        const chave = chaveDe(config.dados, 'postForMe');
-        if (!chave) return json(res, 400, { erro: SEM_CHAVE_POSTFORME });
-        try { return json(res, 200, { contas: await criarPostForMe({ chave }).contas(AbortSignal.timeout(TEMPO_CHAMADA_MS)), redes: redesPreferidas(config.dados) }); }
+      // The networks connected to a service (and the ones ticked last time): of the one new posts go through or, in the older address, of Post for Me. Their ids only
+      // exist in that service, so its name goes back with the approval. The key never leaves the server.
+      if (req.method === 'GET' && ['/api/redes', '/api/postforme/contas'].includes(url.pathname)) {
+        const servico = url.pathname === '/api/redes' ? servicoAtivo(config.dados) : 'postForMe', cliente = servico && clienteDe(config.dados, servico);
+        if (!cliente) return json(res, 400, { erro: servico ? semLigacao(servico) : 'Ligue o Zernio ou o Post for Me primeiro.' });
+        try { return json(res, 200, { servico, contas: await cliente.contas(AbortSignal.timeout(TEMPO_CHAMADA_MS)), redes: redesPreferidas(config.dados, servico) }); }
         catch (e) { return json(res, 502, { erro: e.message }); }
       }
       const ms = url.pathname.match(/^\/api\/resumos\/(\d{4}-\d{2}-\d{2})$/);
@@ -333,6 +340,8 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
           return previaEm(pasta) === null ? json(res, 404, { erro: 'A prévia ainda não está pronta.' }) : enviarVideo(req, res, arqPrevia(pasta));
         }
         if (req.method !== 'POST') return json(res, 405, { erro: 'Método não permitido.' });
+        // The service this post went by, made for this request; without it, what to say.
+        const daFicha = f => clienteDaFicha(config.dados, f), desligado = f => json(res, 400, { erro: semLigacao(servicoDe(f.publicacao), servicoAtivo(config.dados)) });
         if (m[2] === 'bruto') {
           if (ficha.etapa !== 'aguardando-gravacao' || orquestrador.ocupado(id)) return json(res, 409, { erro: 'Este vídeo não está esperando a gravação.' });
           const nome = nomeDoVideo(req, res); if (!nome) return;
@@ -388,30 +397,33 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
           if (ficha.etapa !== 'aprovacao-video') return json(res, 409, { erro: 'Este vídeo não está esperando revisão.' });
           orquestrador.refazerPrevia(id); return json(res, 200, { ok: true });
         }
-        // The day of this content; `em: null` takes it out. A scheduled post changes at Post for Me first (lib/remarcar.mjs).
+        // The day of this content; `em: null` takes it out. A scheduled post changes at its service first (lib/remarcar.mjs).
         if (m[2] === 'data') {
           let em, desfazer; try { ({ em, desfazer } = await corpo(req)); desfazer = desfazer === true; em = lerData(em, Date.now(), desfazer); } catch (e) { return json(res, e.status || 400, { erro: e.message }); }
           try {
-            if (em === null || store.carregar(id).etapa !== 'agendado') return json(res, 200, orquestrador.evento(id, { tipo: 'mudou-data', em, desfazer }));
-            const chave = chaveDe(config.dados, 'postForMe'); if (!chave) return json(res, 400, { erro: SEM_CHAVE_POSTFORME });
-            return json(res, 200, await orquestrador.reservar(id, signal => remarcar({ store, orquestrador, cliente: criarPostForMe({ chave }), id, em, signal })));
-          } catch (e) { return json(res, e instanceof ErroPostForMe && e.code !== 'RECUSADO' ? 502 : 409, { erro: e.message }); }
+            const atual = store.carregar(id); if (em === null || atual.etapa !== 'agendado') return json(res, 200, orquestrador.evento(id, { tipo: 'mudou-data', em, desfazer }));
+            const cliente = daFicha(atual); if (!cliente) return desligado(atual);
+            return json(res, 200, await orquestrador.reservar(id, signal => remarcar({ store, orquestrador, cliente, id, em, signal })));
+          } catch (e) { return json(res, e instanceof ErroDoServico && e.code !== 'RECUSADO' ? 502 : 409, { erro: e.message }); }
         }
         // "Voltar pra aprovação" of a post without confirmation (lib/envios.mjs). What the service says now may also be that it went out.
         if (m[2] === 'nao-saiu') {
           let mesmoAssim; try { mesmoAssim = (await corpo(req)).mesmoAssim === true; } catch (e) { return json(res, e.status || 400, { erro: e.message }); }
           if (jaSaiu(ficha) || ficha.etapa === 'aprovacao-pacote') return json(res, 200, ficha); // the clock found out before the click
           if (!semConfirmacao(ficha)) return json(res, 409, { erro: ficha.etapa === 'agendado' ? AINDA_PODE_SAIR : 'Este vídeo não está agendado.' });
-          const chave = chaveDe(config.dados, 'postForMe'); if (!chave) return json(res, 400, { erro: SEM_CHAVE_POSTFORME });
+          const cliente = daFicha(ficha), preso = presoDeVez(ficha);
+          // Its service is not connected, and maybe never will be again: a day after its hour she decides, as with a post that is held over there (lib/envios.mjs).
+          if (!cliente && !preso) return desligado(ficha);
           try {
-            const cliente = criarPostForMe({ chave });
+            if (!cliente) return mesmoAssim ? json(res, 200, orquestrador.evento(id, { tipo: 'sumiu', postIds: postsQueEsperam(ficha.publicacao), desligado: true })) : json(res, 409, { erro: `${semServico(ficha.publicacao)} Ligue ele de novo em Conexões ou confira nas suas redes.`, codigo: AINDA_GUARDA });
             return json(res, 200, await voltarSemConfirmacao({ store, orquestrador, cliente, id, mesmoAssim, antes: async signal => {
-              await acertarData({ store, orquestrador, cliente, id, signal }); // moved to another day without an answer, its hour may not have come
+              // Moved to another day without an answer, its hour may not have come; and from another account nobody can tell.
+              if (await acertarData({ store, orquestrador, cliente, id, signal }) === false && !(preso && mesmoAssim)) throw Object.assign(new Error(`${outraConta(ficha.publicacao)} A data dele pode ter mudado por lá. Entre naquela conta ou confira nas suas redes.`), preso && { code: AINDA_GUARDA });
               if (!semConfirmacao(store.carregar(id))) throw new Error(AINDA_PODE_SAIR);
             } }));
           } catch (e) {
-            if (!(e instanceof ErroPostForMe)) return json(res, 409, { erro: e.message, codigo: e.code });
-            return json(res, 502, { erro: e.code === 'CHAVE' ? e.message : 'O Post for Me não respondeu, então não dá pra saber se esse post saiu. Tente de novo daqui a pouco.' });
+            if (!(e instanceof ErroDoServico)) return json(res, 409, { erro: e.message, codigo: e.code });
+            return json(res, 502, { erro: ['CHAVE', 'COBRANCA'].includes(e.code) ? e.message : `O ${nomeDoServico(cliente)} não respondeu, então não dá pra saber se esse post saiu. Tente de novo daqui a pouco.` });
           }
         }
         // "Deixar como está", after a cancelling that nobody confirmed. It counts at once, also with the clock in the middle of it; then the service is asked if the
@@ -420,27 +432,27 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
           const atual = () => json(res, 200, store.carregar(id)); if (!ficha.publicacao?.cancelando) return atual();
           try {
             orquestrador.evento(id, { tipo: 'desistiu-de-cancelar', em: Date.now() });
-            const chave = chaveDe(config.dados, 'postForMe'), tempo = AbortSignal.timeout(TEMPO_DE_DEIXAR_MS); await Promise.race([orquestrador.quandoLivre(id), new Promise(r => tempo.addEventListener('abort', r))]);
-            if (chave && !orquestrador.ocupado(id) && store.carregar(id).publicacao?.desistiu) await orquestrador.reservar(id, signal => conferirDesistencia({ store, orquestrador, cliente: criarPostForMe({ chave }), id, signal: AbortSignal.any([signal, tempo]) }));
-          } catch (e) { if (!(e instanceof ErroPostForMe)) console.error(`deixar agendado (${id}):`, e.message); } // nobody knows, and the clock asks again
+            const cliente = daFicha(ficha), tempo = AbortSignal.timeout(TEMPO_DE_DEIXAR_MS); await Promise.race([orquestrador.quandoLivre(id), new Promise(r => tempo.addEventListener('abort', r))]);
+            if (cliente && !orquestrador.ocupado(id) && store.carregar(id).publicacao?.desistiu) await orquestrador.reservar(id, signal => conferirDesistencia({ store, orquestrador, cliente, id, signal: AbortSignal.any([signal, tempo]) }));
+          } catch (e) { if (!(e instanceof ErroDoServico)) console.error(`deixar agendado (${id}):`, e.message); } // nobody knows, and the clock asks again
           return atual();
         }
         if (m[2] === 'cancelar') {
           if (ficha.etapa !== 'agendado') return json(res, 409, { erro: 'Este vídeo não está agendado.' });
           if (orquestrador.ocupado(id)) return json(res, 409, { erro: 'A sala ainda está trabalhando neste vídeo. Espere terminar.' });
-          const chave = chaveDe(config.dados, 'postForMe'), cliente = chave && criarPostForMe({ chave });
+          const cliente = daFicha(ficha);
           let atual = ficha;
           // The date may be another one over there: it decides whether this can still be cancelled.
-          if (chave && ficha.publicacao?.conferirData) try { await orquestrador.reservar(id, signal => acertarData({ store, orquestrador, cliente, id, signal })); atual = store.carregar(id); } catch (e) { return json(res, 502, { erro: e.message }); }
-          // The ficha's own rules first (e.g. "já saiu em alguma rede"): nothing is deleted at Post for Me if the ficha would refuse.
+          if (cliente && ficha.publicacao?.conferirData) try { await orquestrador.reservar(id, signal => acertarData({ store, orquestrador, cliente, id, signal })); atual = store.carregar(id); } catch (e) { return json(res, 502, { erro: e.message }); }
+          // The ficha's own rules first (e.g. "já saiu em alguma rede"): nothing is deleted at the service if the ficha would refuse.
           try { aplicar(atual, { tipo: 'cancelou-agendamento' }); } catch (e) { return json(res, 409, { erro: e.message }); }
-          // "Publicar agora", or a time that has come: Post for Me is already pushing it to the networks.
-          if (!podeCancelar(atual.publicacao)) return json(res, 409, { erro: 'Esse post já está sendo publicado e não dá mais pra cancelar por aqui.' });
-          if (!chave) return json(res, 400, { erro: SEM_CHAVE_POSTFORME });
+          // "Publicar agora", or a time that has come: the service is already pushing it to the networks.
+          if (!podeCancelar(atual.publicacao)) return json(res, 409, { erro: jaNoYoutube(atual.publicacao) ?? 'Esse post já está sendo publicado e não dá mais pra cancelar por aqui.' });
+          if (!cliente) return desligado(atual);
           // A clear refusal leaves the ficha as it was: the student can try again. Without an answer, the clock goes on (lib/envios.mjs).
           try {
             return json(res, 200, await orquestrador.reservar(id, signal => cancelarAgendamento({ store, orquestrador, cliente, id, signal })));
-          } catch (e) { return json(res, e instanceof ErroPostForMe ? 502 : 409, { erro: e.message }); }
+          } catch (e) { return json(res, e instanceof ErroDoServico ? 502 : 409, { erro: e.message }); }
         }
         let ev; try { ev = await corpo(req); } catch (e) { return json(res, e.status || 400, { erro: e.message }); }
         if (!EVENTOS_DO_DONO.has(ev.tipo)) return json(res, 400, { erro: 'Ação desconhecida.' });
@@ -449,9 +461,17 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
         if (ev.tipo === 'aprovou' && ev.publicar && ficha.etapa === 'aprovacao-pacote') {
           const contas = Array.isArray(ev.publicar.contas) ? ev.publicar.contas.filter(c => c && typeof c.id === 'string') : [];
           const lista = opcoesDaPostagem(ficha.postagem), postagem = lista[ev.opcao] && !lista[ev.opcao].recusada ? comOpcoes(ficha.postagem, lista, ev.opcao) : ficha.postagem;
-          try { conferirLimites(legendaDoPost(postagem), contas); conferirMidia({ ficha, pastaVideo: pasta, carrosseis }); }
-          catch (e) { return json(res, 409, { erro: e.message }); }
+          // It goes by the service that is on now. The networks she ticked are of the one the page showed.
+          const servico = servicoAtivo(config.dados) ?? undefined;
+          if (ev.publicar.servico && ev.publicar.servico !== servico) return json(res, 409, { erro: servico ? `Agora os seus posts saem pelo ${nomeDoServico({ servico })}. Escolha de novo onde postar.` : `O ${nomeDoServico(ev.publicar)} não está mais ligado. Ligue ele de novo em Conexões.` });
+          ev.publicar = { ...ev.publicar, servico };
+          try {
+            conferirLimites(legendaDoPost(postagem), contas, { servico, carrossel: ehCarrossel(ficha) }); conferirMidia({ ficha, pastaVideo: pasta, carrosseis });
+            const impede = await conferirOutroServico({ store, orquestrador, clienteDe: s => clienteDe(config.dados, s), id, servico, signal: AbortSignal.timeout(TEMPO_CHAMADA_MS) }); if (impede) return json(res, 409, impede);
+          } catch (e) { return json(res, 409, { erro: e.message }); }
         }
+        // There is no approval to go back to from here: it would stop on an error until that service is on again, and nobody would read the numbers of the other networks.
+        if (ev.tipo === 'republicar' && ['agendado', 'aguardando-numeros'].includes(ficha.etapa) && !daFicha(ficha)) return desligado(ficha);
         // "Aprovar e usar como estilo": the script is kept as a model first, so a failure here approves nothing. The ficha is read again: another
         // click may have chosen a script while this one was arriving, and the model has to be the one that will be recorded.
         if (ev.tipo === 'aprovou' && ev.comoEstilo === true) {
@@ -461,11 +481,11 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
           try { banco.guardarModelo({ roteiro, videoId: id }); } catch (e) { return json(res, 500, { erro: `Não consegui guardar o estilo: ${e.message}` }); }
         }
         try {
-          const nova = orquestrador.evento(id, { tipo: ev.tipo, texto: ev.texto, sala: ev.sala, indice: ev.indice, publicar: ev.publicar, conta: ev.conta, opcao: ev.opcao, marco: ev.marco, decisao: ev.decisao, angulo: ev.angulo, agora: ev.agora === true });
+          const nova = orquestrador.evento(id, { tipo: ev.tipo, texto: ev.texto, sala: ev.sala, indice: ev.indice, publicar: ev.publicar, conta: ev.conta, opcao: ev.opcao, marco: ev.marco, decisao: ev.decisao, angulo: ev.angulo, agora: ev.agora === true, outro: ev.outro === true });
           if (ev.tipo === 'cancelou-edicao') paineis.fechar(id); // a panel left open has nothing to choose for anymore
           // Approving the post for publishing: the ticked networks are the starting point of the next video.
           if (ev.tipo === 'aprovou' && nova.etapa === 'publicando') {
-            try { salvarRedes(config.dados, (nova.publicacao?.pedido?.contas || []).map(c => c.id)); } catch (e) { console.error('redes:', e.message); }
+            try { salvarRedes(config.dados, (nova.publicacao?.pedido?.contas || []).map(c => c.id), servicoDe(nova.publicacao)); } catch (e) { console.error('redes:', e.message); }
           }
           return json(res, 200, nova);
         } catch (e) { return json(res, 409, { erro: e.message }); }

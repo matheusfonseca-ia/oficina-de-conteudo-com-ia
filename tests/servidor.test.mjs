@@ -274,7 +274,7 @@ test('conexões: conectar o Post for Me testa a chave, o estado nunca mostra a c
   const { post, estado, base } = await subir(t);
   const e0 = await estado();
   assert.deepEqual(e0.conexoes, { postForMe: false, zernio: false });
-  assert.deepEqual(e0.avisos, { postForMe: null }); assert.equal(e0.resumo, null);
+  assert.deepEqual(e0.avisos, { postForMe: null, zernio: null }); assert.equal(e0.resumo, null);
   const errada = await conectarPostForMe(post, 'chave-errada-1234567');
   assert.equal(errada.status, 400); assert.match((await errada.json()).erro, /não funcionou/);
   const certa = await conectarPostForMe(post);
@@ -428,7 +428,7 @@ test('Tentar de novo e Postar na mão numa rede que falhou passam pela página c
 
 test('Análise que adia por chave recusada liga o aviso "reconectar" na página, sem erro na ficha', { timeout: 20000 }, async t => {
   const { app, estado, ate } = await subir(t, { runners: { analise: async () => ({ adiar: true, motivo: 'CHAVE' }) } });
-  assert.deepEqual((await estado()).avisos, { postForMe: null });
+  assert.deepEqual((await estado()).avisos, { postForMe: null, zernio: null });
   const store = app.orquestrador.store; fs.mkdirSync(store.pasta('x'));
   store.salvar({ ...criarFicha({ id: 'x', porta: 'bruto', bruto: 'b.mp4', agora: 1 }), etapa: 'analise',
     publicacao: { publicadoEm: '2026-11-15T12:00:00.000Z', contas: {} }, analise: { proxima: '48h', leituras: [] } });

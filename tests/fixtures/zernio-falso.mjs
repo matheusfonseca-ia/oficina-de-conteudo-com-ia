@@ -7,6 +7,10 @@
 // `falharEm(accountId, erro)`: that network refuses what comes. `tokens`: the ones it takes.
 // `falhar(rota, { status, code, message, details, depoisDeGravar, vezes = 1 })`: rota is 'POST /posts', 'GET /posts/:id', 'PUT /arquivo/:id'... Without `status`
 // the connection falls; with `depoisDeGravar` it is done first, and only the answer is lost.
+// `prefixo`: how the ids of the posts begin, and `contas`, the networks connected. More than one account of the service: `donos` (token → whose it is; without it, everybody is
+// the same) and `contas[].dono`; each one only sees its own posts and networks.
+// The vocabulary of postforme-falso.mjs, for the tests that run against both (dois-servicos.mjs): `defeito`, `segurar` / `soltar`, `recusarEm(id, conta, texto)`, `chegar`,
+// and `travado` in a post, which never goes out by itself.
 // `login`: the address people sign in at, and `oauth`, what goes on there (zernio-login-falso.mjs).
 import http from 'node:http';
 import { createHash } from 'node:crypto';
@@ -33,29 +37,29 @@ function desconhecido(corpo) {
     ?? (corpo.platforms || []).map(d => fora(d, DO_DESTINO, 'platforms.') ?? fora(d.platformOptions || {}, OPCOES[d.platform] || [], 'platformOptions.')).find(Boolean) ?? null;
 }
 
-export async function criarZernioFalso() {
+export async function criarZernioFalso({ prefixo = 'post_', contas = [conta('acc_tt', 'tiktok', '@teste'), conta('acc_yt', 'youtube', 'Teste'), conta('acc_ig', 'instagram', '@teste')] } = {}) {
   const posts = [], pedidos = [], falhas = [], recusas = new Map(), chaves = new Map(), arquivos = new Map(), tokens = new Set([TOKEN_ZERNIO]);
-  const contas = [conta('acc_tt', 'tiktok', '@teste'), conta('acc_yt', 'youtube', 'Teste'), conta('acc_ig', 'instagram', '@teste')];
-  let adiantado = 0, base, porPagina = 100;
+  const donos = new Map(), seguras = new Set(), atrasadas = []; // `seguras` and `recusas` also take "post conta"
+  let adiantado = 0, de = null, base, porPagina = 100;
   const agora = () => Date.now() + adiantado, iso = ms => new Date(ms).toISOString(), vivos = () => posts.filter(p => !p.apagado);
 
   function sair(p, l) {
-    const error = recusas.get(l.accountId) ?? null;
+    const error = recusas.get(`${p.id} ${l.accountId}`) ?? recusas.get(l.accountId) ?? null;
     Object.assign(l, error ? { status: 'failed', error } : { status: 'published', error: null, publishedAt: iso(agora()), platformPostId: `rede_${l.accountId}_${p.id}`, platformPostUrl: `https://exemplo.com/${l.accountId}/${p.id}` });
   }
   // What happened by itself until now.
   function andar() {
     for (const p of vivos()) {
-      if (!['scheduled', 'publishing'].includes(p.status)) continue;
-      for (const l of p.platforms) if (l.status === 'pending' && Date.parse(l.scheduledFor ?? p.scheduledFor) - agora() <= (l.platform === 'youtube' ? CEDO_DO_YOUTUBE_MS : 0)) sair(p, l);
-      const como = p.platforms.map(l => l.status); if (como.some(s => !['published', 'failed'].includes(s))) continue;
+      if (p.travado || !(['scheduled', 'publishing'].includes(p.status) || p.esperaRede)) continue;
+      for (const l of p.platforms) if (['pending', 'uploading'].includes(l.status) && !l.hold && Date.parse(l.scheduledFor ?? p.scheduledFor) - agora() <= (l.platform === 'youtube' ? CEDO_DO_YOUTUBE_MS : 0)) { if (seguras.has(`${p.id} ${l.accountId}`)) { l.status = 'uploading'; p.status = 'publishing'; } else sair(p, l); }
+      const como = p.platforms.map(l => l.status), acabou = s => ['published', 'failed'].includes(s); if (!como.some(acabou) || p.platforms.some(l => !acabou(l.status) && !l.hold)) continue; p.esperaRede = !como.every(acabou); // a held network leaves the post `partial`, and still goes out later
       p.status = como.every(s => s === 'published') ? 'published' : como.every(s => s === 'failed') ? 'failed' : 'partial';
     }
   }
   const doConteudo = (corpo, d) => JSON.stringify([d.accountId, d.customContent ?? corpo.content, (corpo.mediaItems || []).map(m => m.url)]);
   function criar(corpo) {
-    const id = `post_${posts.length + 1}`, rascunho = corpo.isDraft || (!corpo.publishNow && !corpo.scheduledFor);
-    const p = { id, status: rascunho ? 'draft' : 'scheduled', content: corpo.content ?? null, externalId: corpo.externalId ?? null, scheduledFor: rascunho ? null : corpo.publishNow ? iso(agora()) : iso(Date.parse(corpo.scheduledFor)), mediaItems: corpo.mediaItems || [], createdAt: iso(agora()), updatedAt: iso(agora()),
+    const id = `${prefixo}${posts.length + 1}`, rascunho = corpo.isDraft || (!corpo.publishNow && !corpo.scheduledFor);
+    const p = { id, dono: de, status: rascunho ? 'draft' : 'scheduled', content: corpo.content ?? null, externalId: corpo.externalId ?? null, scheduledFor: rascunho ? null : corpo.publishNow ? iso(agora()) : iso(Date.parse(corpo.scheduledFor)), mediaItems: corpo.mediaItems || [], createdAt: iso(agora()), updatedAt: iso(agora()),
       platforms: (corpo.platforms || []).map((d, i) => ({ id: `${id}_${i}`, platform: d.platform, accountId: d.accountId, username: contas.find(c => c.id === d.accountId)?.username ?? null, status: 'pending', scheduledFor: null, publishedAt: null, platformPostId: null, platformPostUrl: null, customContent: d.customContent ?? null, error: null, platformOptions: d.platformOptions })) };
     posts.push(p); return p;
   }
@@ -64,6 +68,8 @@ export async function criarZernioFalso() {
     falhar(rota, falha = {}) { falhas.push({ rota, vezes: 1, ...falha }); }, consertar() { falhas.length = 0; }, falharEm(accountId, error) { recusas.set(accountId, error); },
     adiantar(ms) { adiantado += ms; }, mudarPost(id, campos) { Object.assign(posts.find(p => p.id === id), campos); }, paginasDe(n) { porPagina = n; }, paginaVaziaAntes: false,
     // The requests of one route, as 'METODO caminho' without the query, or all of them.
+    donos, defeito: null, segurar(id, conta) { seguras.add(`${id} ${conta}`); }, soltar(id, conta) { seguras.delete(`${id} ${conta}`); }, recusarEm(id, conta, message) { recusas.set(`${id} ${conta}`, { message }); },
+    chegar() { for (const [corpo, quem] of atrasadas.splice(0)) { de = quem; criar(corpo); } },
     feitos: rota => pedidos.filter(p => !rota || rotaDe(p.metodo, p.caminho) === rota) };
   const oauth = criarLoginFalso({ tokens, origem: () => falso.login });
   const rotaDe = (metodo, caminho) => `${metodo} ${caminho.split('?')[0].replace(/^\/v2/, '').replace(/^\/(posts|arquivo)\/[^/]+/, '/$1/:id').replace(/^\/media\/uploads\/[^/]+/, '/media/uploads/:id')}`;
@@ -74,13 +80,14 @@ export async function criarZernioFalso() {
     const noLogin = url.pathname.startsWith('/v2') ? null : oauth.responder({ metodo, caminho: url.pathname, corpo }); if (noLogin) return noLogin;
     const rota = rotaDe(metodo, url.pathname), q = url.searchParams, id = decodeURIComponent(url.pathname.split('/').at(rota.endsWith('/complete') ? -2 : -1));
     if (rota === 'PUT /arquivo/:id') { arquivos.set(id, true); return [200, {}]; } // the presigned address takes no credentials
-    if (!tokens.has((cabecalhos.authorization || '').replace(/^Bearer /, ''))) return erro(401, 'invalid_credentials', 'The access token expired.');
+    const token = (cabecalhos.authorization || '').replace(/^Bearer /, ''); if (!tokens.has(token)) return erro(401, 'invalid_credentials', 'The access token expired.');
+    de = donos.get(token) ?? null; const dela = x => (x.dono ?? null) === de;
     let dados = {}; if (corpo) try { dados = JSON.parse(corpo); } catch { return erro(400, 'invalid_json_body'); }
     const paginar = (lista, limite) => { if (falso.paginaVaziaAntes && !q.get('cursor')) return [200, { data: [], pagination: { nextCursor: '0', hasMore: true } }]; const de = Number(q.get('cursor') ?? 0), n = Math.min(limite, porPagina), ate = de + n; return [200, { data: lista.slice(de, ate), pagination: { nextCursor: ate < lista.length ? String(ate) : null, hasMore: ate < lista.length } }]; };
     const limite = Number(q.get('limit')) || 50;
 
     if (rota === 'GET /auth/verify') return oauth.verificar(cabecalhos);
-    if (rota === 'GET /accounts') return paginar(contas.filter(c => !q.get('status') || c.status === q.get('status')), limite);
+    if (rota === 'GET /accounts') return paginar(contas.filter(c => dela(c) && (!q.get('status') || c.status === q.get('status'))), limite);
     if (rota === 'POST /media/uploads') {
       if (!cabecalhos['idempotency-key']) return erro(400, 'missing_required_field');
       const novo = `up_${arquivos.size + 1}`; arquivos.set(novo, false);
@@ -94,15 +101,15 @@ export async function criarZernioFalso() {
       const campo = desconhecido(dados); if (campo) return erro(400, 'unknown_field', `Unknown field: ${campo}`);
       if (!dados.platforms?.length) return erro(400, 'missing_required_field');
       for (const d of dados.platforms) {
-        if (!contas.some(c => c.id === d.accountId)) return erro(404, 'account_not_found');
+        if (!contas.some(c => c.id === d.accountId && dela(c))) return erro(404, 'account_not_found');
         const igual = vivos().find(p => p.status !== 'draft' && agora() - Date.parse(p.createdAt) < DIA_MS && p.platforms.some(l => l.accountId === d.accountId && !['failed', 'cancelled'].includes(l.status) && doConteudo({ content: p.content, mediaItems: p.mediaItems }, { accountId: l.accountId, customContent: l.customContent ?? undefined }) === doConteudo(dados, d)));
         if (igual) return erro(409, 'duplicate_content', 'This exact content is already scheduled, publishing, or posted.', { accountId: d.accountId, platform: d.platform, existingPostId: igual.id });
       }
       const p = criar(dados), resposta = [Date.parse(p.scheduledFor) <= agora() ? 202 : 201, structuredClone(p)]; chaves.set(chave, { marca, resposta }); return resposta;
     }
-    if (rota === 'GET /posts') return paginar(vivos().filter(p => !q.get('externalId') || p.externalId === q.get('externalId')), limite);
+    if (rota === 'GET /posts') return paginar(vivos().filter(p => dela(p) && (!q.get('externalId') || p.externalId === q.get('externalId'))), limite);
     if (rota.endsWith(' /posts/:id')) {
-      const p = vivos().find(x => x.id === id); if (!p) return erro(404, 'post_not_found', 'Post not found');
+      const p = vivos().find(x => x.id === id && dela(x)); if (!p) return erro(404, 'post_not_found', 'Post not found');
       if (metodo === 'GET') return [200, p];
       if (metodo === 'DELETE') { if (p.status === 'published') return erro(400, 'invalid_resource_state', 'A published post cannot be deleted.'); p.apagado = true; return [200, { id, deleted: true }]; }
       if (metodo === 'PATCH') {
@@ -112,7 +119,7 @@ export async function criarZernioFalso() {
       }
     }
     if (rota === 'GET /metrics/posts') {
-      const linhas = vivos().flatMap(p => p.platforms.filter(l => l.status === 'published').map(l => ({ postId: p.id, externalPostId: null, accountId: l.accountId, platform: l.platform, platformPostId: l.platformPostId, platformPostUrl: l.platformPostUrl, publishedAt: l.publishedAt, syncStatus: p.syncStatus ?? 'synced',
+      const linhas = vivos().filter(dela).flatMap(p => p.platforms.filter(l => l.status === 'published').map(l => ({ postId: p.id, externalPostId: null, accountId: l.accountId, platform: l.platform, platformPostId: l.platformPostId, platformPostUrl: l.platformPostUrl, publishedAt: l.publishedAt, syncStatus: p.syncStatus ?? 'synced',
         metrics: p.syncStatus === 'pending' ? { views: null, likes: null, comments: null, shares: null, saves: null } : METRICAS[l.platform], ...(q.get('include') === 'post' && { post: { content: p.content, mediaItems: [] } }) }))).reverse();
       return paginar(linhas.filter(l => (!q.get('platformPostId') || l.platformPostId === q.get('platformPostId')) && (!q.get('accountId') || l.accountId === q.get('accountId'))), limite);
     }
@@ -127,8 +134,13 @@ export async function criarZernioFalso() {
       const i = falhas.findIndex(f => f.rota === rotaDe(req.method, req.url)), f = falhas[i];
       if (f && --f.vezes <= 0) falhas.splice(i, 1);
       andar();
+      const quebra = falso.defeito?.({ metodo: req.method, caminho: req.url, corpo }), cair = () => req.socket.destroy();
+      if (quebra === 'cai') return void cair();
+      if (quebra === 'chega-depois') { atrasadas.push([JSON.parse(corpo), donos.get((req.headers.authorization || '').replace(/^Bearer /, '')) ?? null]); return void cair(); }
+      if (quebra?.status) { res.writeHead(quebra.status, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ error: { code: quebra.code ?? 'internal_error', message: quebra.corpo?.message ?? quebra.corpo?.error?.[0] ?? 'nope' } })); }
       const [status, obj] = f && !f.depoisDeGravar ? [f.status, null] : responder({ metodo: req.method, url: new URL(req.url, 'http://x'), corpo, cabecalhos: req.headers });
-      if (f && !f.status) return void req.socket.destroy();
+      falso.aoAcabar?.(`${req.method} ${req.url}`);
+      if ((f && !f.status) || quebra === 'faz-e-cai') return void cair();
       res.writeHead(f?.status ?? status, { 'content-type': 'application/json' });
       res.end(f ? f.texto ?? JSON.stringify({ error: { code: f.code ?? 'internal_error', message: f.message ?? f.code ?? 'internal error', details: f.details } }) : obj === '' ? '' : JSON.stringify(obj));
     });

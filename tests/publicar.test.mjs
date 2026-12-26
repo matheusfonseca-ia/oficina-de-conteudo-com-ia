@@ -7,6 +7,8 @@ import { criarFicha, aplicar } from '../lib/ficha.mjs';
 import { criarPostForMe } from '../lib/postforme.mjs';
 import { LIMITES_LEGENDA, NOMES_REDE, legendaDoPost, tituloDoPost, conferirLimites, montarCorpo, rodarPublicacao } from '../lib/publicar.mjs';
 import { iniciarPostForMeFalso, CHAVE_PFM } from './fixtures/postforme-falso.mjs';
+import { SERVICOS } from './fixtures/dois-servicos.mjs';
+import { criarZernio } from '../lib/zernio.mjs';
 
 const AGORA = Date.parse('2026-11-20T12:00:00Z');
 const FUTURO = '2026-11-21T18:00:00Z';
@@ -313,3 +315,17 @@ test('conferirMidia: no vídeo é o MP4, no carrossel são os slides prontos', a
   assert.deepEqual(conferirMidia({ ficha: carrosselPublicando(), pastaVideo, carrosseis: { arquivos: () => arquivos } }), arquivos);
   assert.throws(() => conferirMidia({ ficha: carrosselPublicando(), pastaVideo, carrosseis: { arquivos: () => { throw new Error('Espere a imagem nova'); } } }), /Espere a imagem/);
 });
+
+// ---------- Zernio ----------
+test('limite de legenda por serviço: no Zernio, vídeo no TikTok leva 2.200; carrossel e Post for Me, 4.000', () => {
+  const longa = 'a'.repeat(2201); assert.throws(() => conferirLimites(longa, [TT], { servico: 'zernio' }), /TikTok \(2200 caracteres\)/); conferirLimites(longa, [TT], { servico: 'zernio', carrossel: true }); conferirLimites(longa, [TT], { servico: 'postForMe' }); conferirLimites(longa, [TT]); conferirLimites('a'.repeat(2200), [TT], { servico: 'zernio' });
+  assert.throws(() => conferirLimites('a'.repeat(4001), [TT], { servico: 'zernio', carrossel: true }), /4000/);
+});
+test('pelo Zernio: o corpo é o dele, o serviço fica no registro, e o Facebook só recebe Reels quando se sabe que o vídeo é curto', async t => {
+  const FB = { id: 'spc_fb', plataforma: 'facebook', usuario: 'Teste' }, dormir = async () => { throw new Error('sem ffprobe'); };
+  for (const [nome, contas, medir, tipo] of [['curto', [FB, TT], async () => ({ duracao: 42 }), 'reel'], ['longo', [FB], async () => ({ duracao: 91 }), undefined], ['não dá pra medir', [FB], dormir, undefined], ['sem Facebook, nem mede', [TT], async () => { throw assert.fail('mediu'); }, undefined]]) await t.test(nome, async t => {
+    const { pastaVideo, config } = await cenario(t), falso = await SERVICOS.zernio.iniciar(); t.after(() => falso.fechar()); const cliente = criarZernio({ acesso: async () => 'zat_a', conta: 'usr_1:wsp_1', base: falso.base }), ficha = fichaPublicando({ contas }); ficha.publicacao.servico = 'zernio'; ficha.publicacao.pedido.quando = new Date(Date.now() + 864e5).toISOString();
+    const r = await rodarPublicacao({ pastaVideo, ficha, config, deps: { cliente, medir } }), corpo = JSON.parse(falso.chamadas.find(c => c.metodo === 'POST' && c.caminho.endsWith('/posts')).corpo); assert.deepEqual([r.servico, r.chave], ['zernio', cliente.impressao]); assert.equal(corpo.scheduledFor, ficha.publicacao.pedido.quando); assert.equal(corpo.platforms.find(p => p.platform === 'facebook')?.platformOptions?.contentType, tipo);
+  });
+});
+test('sem login no Zernio, um post aprovado por ele diz onde entrar', async t => { const { pastaVideo, config } = await cenario(t), ficha = fichaPublicando({ contas: [TT] }); ficha.publicacao.servico = 'zernio'; await assert.rejects(rodarPublicacao({ pastaVideo, ficha, config }), /^Error: Entre no Zernio pra publicar daqui/); });

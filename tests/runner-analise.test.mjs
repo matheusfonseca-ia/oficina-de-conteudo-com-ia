@@ -7,6 +7,8 @@ import { criarPostForMe, ErroPostForMe } from '../lib/postforme.mjs';
 import { legendaDoPost } from '../lib/publicar.mjs';
 import { normalizarMetricas, somar, mediaDasLeituras, acharPost, montarPromptAnalise, lerRespostaAnalise, registrarOQueFuncionou, rodarAnalise } from '../lib/runner-analise.mjs';
 import { iniciarPostForMeFalso, CHAVE_PFM } from './fixtures/postforme-falso.mjs';
+import { H, rede, subirOficina, YT } from './fixtures/oficina-que-envia.mjs';
+import { marcoDevido, PRAZOS } from '../lib/relogio.mjs';
 
 const FAKE = path.resolve('tests/fixtures/claude-falso.mjs');
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'ofc-analise-'));
@@ -292,4 +294,37 @@ test('o aprendizado diz de que tipo de post veio', () => {
 test('o aprendizado de carrossel diz o visual, e a média continua de todos os carrosséis', () => {
   const dir = tmp(), quando = new Date('2026-12-24T10:00:00Z'); registrarOQueFuncionou(dir, ['A'], 'https://x/1', quando, 'carrossel', 'tweet'); registrarOQueFuncionou(dir, ['B'], null, quando, 'carrossel', 'estilo'); registrarOQueFuncionou(dir, ['C'], null, quando, 'carrossel', null);
   assert.deepEqual(fs.readFileSync(path.join(dir, 'o-que-funcionou.md'), 'utf8').split('\n').filter(l => l.startsWith('- ')), ['- 2026-12-24 [carrossel, tweet]: A (https://x/1)', '- 2026-12-24 [carrossel, meu estilo]: B', '- 2026-12-24 [carrossel]: C']); fs.rmSync(dir, { recursive: true, force: true });
+});
+
+// ---------- Zernio ----------
+// `itens`: account → what the service has of its post (null: it is not there).
+const INSTA = rede('ig', 'instagram', '@teste');
+const doZernio = (itens, contas = []) => ({ servico: 'zernio', impressao: 'k', contas: async () => contas, metricas: async conta => itens[conta] ?? null, feed: async () => [] });
+const AGORA_ANALISE = new Date('2026-11-22T12:00:00Z'), postado = (metricas, horas = 49) => ({ idNaRede: 'x', link: null, legenda: '', postadoEm: new Date(+AGORA_ANALISE - horas * H).toISOString(), metricas });
+test('números que ainda não chegaram: a leitura é adiada, com hora pra tentar de novo, e depois de um dia segue com o que há', async t => {
+  let pedido = null; const c = await cenario(t, { run: async a => { pedido = a.entrada ?? a.prompt; return { text: '{"resumo":"ok","aprendizado":"a","nota":3}' }; } }), f = ficha(); f.publicacao.servico = 'zernio';
+  const metade = doZernio({ spc_tt: postado({ views: 10, saved: 2 }), spc_yt: postado(null) }), rodar = (cliente, analise = {}) => c.rodar({ ...f, analise: { ...f.analise, ...analise } }, { deps: { cliente, fichas: () => [] } });
+  assert.deepEqual(await rodar(metade), { adiar: true, motivo: 'SEM_NUMEROS', tentarEm: +AGORA_ANALISE + 3 * H }); assert.equal((await rodar(metade, { semNumerosDesde: +AGORA_ANALISE - 23 * H })).adiar, true); assert.equal(pedido, null);
+  const { leitura } = await rodar(metade, { semNumerosDesde: +AGORA_ANALISE - 24 * H }); assert.deepEqual([leitura.numeros.total.visualizacoes, Object.keys(leitura.numeros.porRede), Object.keys(leitura.numeros.aindaNao), leitura.naoAchou], [10, ['tiktok'], ['youtube'], undefined]); assert.match(pedido, /YouTube: os números ainda não chegaram/);
+  pedido = null; const nenhum = await rodar(doZernio({ spc_tt: postado(null), spc_yt: postado(null) }), { semNumerosDesde: +AGORA_ANALISE - 24 * H }); assert.deepEqual([nenhum.leitura.semNumeros, nenhum.leitura.numeros, pedido], [true, null, null]); assert.match(nenhum.leitura.resumo, /ainda não chegaram/); assert.doesNotMatch(nenhum.leitura.resumo, /apagado/);
+});
+test('TikTok pelo Zernio: salvamentos zerados antes de 48 horas do post ainda não chegaram; depois, ou com número, valem', async t => {
+  let pedido; const c = await cenario(t, { run: async a => { pedido = a.entrada ?? a.prompt; return { text: '{"resumo":"ok","aprendizado":"a","nota":3}' }; } });
+  for (const [horas, saved, servico, fica] of [[47, 0, 'zernio', null], [47, 4, 'zernio', 4], [49, 0, 'zernio', 0], [47, 0, 'postForMe', 0]]) {
+    const f = ficha({ contas: { spc_tt: { plataforma: 'tiktok', status: 'publicado', idNaRede: 'x' } } }), { leitura } = await c.rodar(f, { deps: { cliente: { ...doZernio({ spc_tt: postado({ views: 10, saved }, horas) }), servico }, fichas: () => [] } }); assert.equal(leitura.numeros.total.salvamentos, fica, `${horas} ${saved} ${servico}`); assert.deepEqual(leitura.numeros.aindaNao, fica === null ? { tiktok: ['salvamentos'] } : undefined); assert.equal(/salvamentos: ainda não chegou/.test(pedido), fica === null);
+  }
+});
+test('post de outra conta do serviço: não achar não quer dizer apagado', async t => {
+  const c = await cenario(t, { run: naoChama }), f = ficha(), cliente = doZernio({}); f.publicacao.servico = 'zernio'; f.publicacao.chave = 'outra'; const rodar = (g, cl = cliente) => c.rodar(g, { deps: { cliente: cl, fichas: () => [] } });
+  assert.equal((await rodar(f)).adiar, true); const { leitura } = await rodar({ ...f, analise: { ...f.analise, semNumerosDesde: +AGORA_ANALISE - 25 * H } }); assert.match(leitura.resumo, /Esse post é de outra conta do Zernio/); assert.equal(leitura.semNumeros, true);
+  for (const g of [{ ...f, publicacao: { ...f.publicacao, chave: 'k' } }]) assert.match((await rodar(g)).leitura.resumo, /pode ter sido apagado/); assert.match((await rodar(f, doZernio({}, [{ id: 'spc_tt' }]))).leitura.resumo, /apagado/, 'outro acesso da mesma conta');
+});
+test('do começo ao fim pelo Zernio: sem números às 48 horas, a ficha espera, não gasta a leitura nem insiste a cada volta, e lê quando eles chegam', { timeout: 30000 }, async t => {
+  const s = await subirOficina(t, { servico: 'zernio' }); s.por(); await s.aprovar(null, [INSTA, YT]); await s.volta(); assert.equal(s.ficha().etapa, 'aguardando-numeros'); s.passar(49 * H); s.pfm.z.posts[0].syncStatus = 'pending'; await s.volta(); let f = s.ficha(); assert.deepEqual([f.etapa, f.analise.leituras.length], ['aguardando-numeros', 0]); assert.ok(f.analise.tentarEm > Date.now()); const { length } = f.historico;
+  await s.volta(); assert.equal(s.ficha().historico.length, length, 'nada a cada volta'); s.passar(3 * H + 1000); s.pfm.z.posts[0].syncStatus = 'synced'; await s.volta(); f = s.ficha(); assert.deepEqual([f.analise.leituras.map(l => [l.marco, l.numeros.total.visualizacoes]), f.etapa, 'tentarEm' in f.analise, 'semNumerosDesde' in f.analise], [[['48h', 1200]], 'aguardando-numeros', false, false]);
+  assert.equal(marcoDevido({ ...f, analise: { ...f.analise, tentarEm: Date.now() + H } }, Date.now() + 8 * 24 * H, PRAZOS()), '7d');
+});
+test('sem números depois de um dia inteiro: a de 48 horas termina assim, e a de 7 dias ainda é feita', { timeout: 30000 }, async t => {
+  const s = await subirOficina(t, { servico: 'zernio' }); s.por(); await s.aprovar(null, [INSTA]); await s.volta(); s.passar(49 * H); s.pfm.z.posts[0].syncStatus = 'pending'; await s.volta(); s.passar(25 * H); await s.volta(); let f = s.ficha(); assert.deepEqual([f.etapa, f.analise.leituras.map(l => [l.marco, l.semNumeros])], ['aguardando-numeros', [['48h', true]]]);
+  s.passar(5 * 24 * H); s.pfm.z.posts[0].syncStatus = 'synced'; await s.volta(); f = s.ficha(); assert.deepEqual([f.etapa, f.analise.leituras.at(-1).marco, f.analise.leituras.at(-1).numeros.total.visualizacoes], ['concluido', '7d', 800]);
 });
