@@ -105,3 +105,6 @@ test('abrir de novo é com dois cliques no arquivo; o comando fica dobrado, e a 
   // Nothing of how to open it comes from the computer: whoever has its credential would choose what she runs.
   const plantado = { ...FECHADO, comando: 'rm -rf /', pasta: '/mal', pastaDasGravacoes: '/mal', programa: { pasta: '/mal' } }; assert.equal(cartao(plantado), cartao(FECHADO)); assert.equal(gravacoesHtml(plantado), gravacoesHtml(FECHADO));
 });
+test('o cartão diz, em qualquer estado, o que acontece se o servidor for invadido', () => {
+  for (const html of [...[DESLIGADO, LIGADO, FECHADO, { ...LIGADO, atualizar: 'computador' }, { ...LIGADO, atualizar: 'oficina' }].map(c => cartao(c)), cartao(LIGADO, [], { trocando: true })]) assert.equal(texto(html).split('quem invadir o servidor pode mandar na IA que edita no seu computador').length, 2, texto(html));
+});

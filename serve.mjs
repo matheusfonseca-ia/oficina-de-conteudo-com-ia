@@ -563,10 +563,11 @@ if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
   };
   // Before anything is read: who waits opens with what the other one left. The one with this port is the one of this computer, opened twice; without it, another place with the
   // same folder, and in an update it is on its way out.
-  let minha = true;
+  let minha = true, avisou = false;
   try {
     minha = await travar(config.dados, { esperar: Number(process.env.OFC_TRAVA_MS) || 60_000, aoEsperar: async () => {
-      const aberta = await versaoAberta(config.porta); if (aberta) jaAberta(aberta); console.log('Outra Oficina está aberta com estes mesmos dados. Esperando ela fechar...');
+      const aberta = await versaoAberta(config.porta); if (aberta) jaAberta(aberta); // asked at each try: right after it opens, the first one checks the tools and answers nobody
+      if (!avisou) { avisou = true; console.log('Outra Oficina está aberta com estes mesmos dados. Esperando ela responder ou fechar...'); }
     } });
   } catch (e) { console.error('Não consegui travar a pasta de dados:', e.message); if (config.edicaoNoComputador) process.exit(1); } // a disk that has no locks: on her computer, as it was before; a server does not risk it
   if (!minha) { console.error(`Não abri: a outra Oficina não fechou. Duas nos mesmos dados fariam o mesmo vídeo e o mesmo post duas vezes. Feche a outra e abra esta de novo.\n  dados: ${config.dados}`); process.exit(1); }

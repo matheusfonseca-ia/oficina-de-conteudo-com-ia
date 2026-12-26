@@ -212,6 +212,8 @@ A qualidade da edição depende do modelo. A Oficina foi criada e testada no Cla
 
 O Claude do seu computador lê a fala e olha algumas imagens da gravação pra editar, como em qualquer edição.
 
+**Antes de ligar, saiba o risco:** a IA que edita no seu computador abre arquivos e roda programas nele, e faz isso com o que chega da Oficina. **Quem invadir o servidor consegue mandar nessa IA.** Ligue este modo só com um servidor que é seu e bem cuidado (senha forte, atualizações em dia). Ele ainda não está pronto pra oferecer a clientes.
+
 **Ligar o modo (no servidor):** no `config.json` da pasta de dados, ponha `"edicao": "no-computador"` e abra a Oficina de novo. Neste modo, as salas do servidor usam só o Claude Code. Num servidor com pouca memória, `"agentesJuntos": 2` faz no máximo dois Claudes trabalharem ao mesmo tempo, e os outros esperam a vez.
 
 **Ligar o seu computador (uma vez só):**

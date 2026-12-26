@@ -25,7 +25,7 @@ test('duas Oficinas nos mesmos dados: a segunda não abre nada, e diz por quê',
   assert.doesNotMatch(fs.readFileSync(path.join(dados, 'chamadas.txt'), 'utf8'), /PREPARAR/, 'nem começou a trabalhar'); assert.equal(fs.readFileSync(path.join(store.pasta('v'), 'ficha.json'), 'utf8'), antes);
 });
 test('uma atualização: a nova espera a de antes sair, e abre com os dados que ela deixou', { timeout: 30_000 }, async t => {
-  const dados = pasta(t), a = await abrir(t, dados); await ate(a.noAr, 'a primeira'); const b = await abrir(t, dados); await ate(() => /Esperando ela fechar/.test(b.saida), 'a segunda esperar'); assert.equal(await b.noAr(), false);
+  const dados = pasta(t), a = await abrir(t, dados); await ate(a.noAr, 'a primeira'); const b = await abrir(t, dados); await ate(() => /Esperando ela responder ou fechar/.test(b.saida), 'a segunda esperar'); assert.equal(await b.noAr(), false);
   await fetch(`http://127.0.0.1:${a.porta}/api/tema`, { method: 'POST', headers: { 'x-oficina': '1' }, body: '{"tema":"claro"}' }); a.p.kill('SIGTERM'); assert.equal(await a.fim, 0); await ate(b.noAr, 'a segunda abrir'); assert.equal((await (await fetch(`http://127.0.0.1:${b.porta}/api/estado`)).json()).inicio.tema, 'claro');
 });
 test('a de antes caiu sem fechar: a seguinte abre na hora', { timeout: 30_000 }, async t => {
@@ -33,4 +33,10 @@ test('a de antes caiu sem fechar: a seguinte abre na hora', { timeout: 30_000 },
 });
 test('no computador, clicar pra abrir de novo continua dizendo na hora que ela já está aberta', { timeout: 30_000 }, async t => {
   const dados = pasta(t), a = await abrir(t, dados); await ate(a.noAr, 'a primeira'); const t0 = Date.now(), b = await abrir(t, dados, { porta: a.porta }); assert.equal(await b.fim, 0); assert.ok(Date.now() - t0 < 3000); assert.match(b.saida, /já está aberta em/); assert.doesNotMatch(b.saida, /Esperando/);
+});
+// While it checks the tools, right after it opens, the first one answers nobody: here for longer than one question waits.
+test('aberta duas vezes com a primeira ainda ocupada: espera ela responder, e diz que já está aberta', { timeout: 40_000 }, async t => {
+  const dados = pasta(t), lento = path.join(dados, 'lento.mjs'); fs.writeFileSync(lento, "if (process.argv.includes('--version')) await new Promise(r => setTimeout(r, 7000));");
+  const env = { OFC_CLAUDE_PREFIX_ARGS: JSON.stringify([lento]), OFC_TRAVA_MS: '15000' }, a = await abrir(t, dados, { env }); await ate(() => /Oficina de Conteúdo \d/.test(a.saida), 'a primeira abrir');
+  const b = await abrir(t, dados, { porta: a.porta, env }); assert.equal(await b.fim, 0, b.saida); assert.match(b.saida, /já está aberta em/); assert.doesNotMatch(b.saida, /Não abri|Feche/); assert.equal(await a.noAr(), true);
 });

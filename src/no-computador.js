@@ -116,12 +116,14 @@ export const dependemDele = videos => videos.filter(v => v.brutoNoComputador && 
 // The ones from before the editing went to the computer: their recording is on the server, and so is their edit.
 const daqui = videos => videos.filter(v => !v.brutoNoComputador && !v.tipo && salaDaEtapa(v.etapa) === 'edicao');
 // `trocando`: she asked for another computer. `versao`: the one of the Oficina.
+// The known limit of this mode, said where it is turned on and for as long as it is on.
+const RISCO = '<p class="etapa">Use só com um servidor que é seu e bem cuidado: quem invadir o servidor pode mandar na IA que edita no seu computador, e ela abre arquivos e roda programas nele.</p>';
 export function cartaoDoComputador({ computador: c, videos, versao }, { codigo = null, trocando = false, endereco }) {
   const como = comoEstaOComputador(c), n = c.gravacoes.length, aqui = daqui(videos).length, esperam = videos.filter(v => v.esperandoComputador).length, nome = `<b>${esc(c.nome)}</b>`;
-  const deAntes = aqui ? `<p class="etapa">${aqui === 1 ? '1 vídeo começou' : `${aqui} vídeos começaram`} antes, com a gravação no servidor, e ${aqui === 1 ? 'continua sendo editado' : 'continuam sendo editados'} lá.</p>` : '', fim = `${caixaDeAntes(c)}${deAntes}`;
+  const deAntes = aqui ? `<p class="etapa">${aqui === 1 ? '1 vídeo começou' : `${aqui} vídeos começaram`} antes, com a gravação no servidor, e ${aqui === 1 ? 'continua sendo editado' : 'continuam sendo editados'} lá.</p>` : '', antes = `${caixaDeAntes(c)}${deAntes}`, fim = `${antes}${RISCO}`;
   const espaco = c.semEspaco ? `<div class="falta-rede"><b>Falta espaço no servidor da Oficina</b><p>${SEM_ESPACO}</p></div>` : '';
-  if (como === 'ligar') return `<p>A edição dos vídeos roda no seu computador, e as gravações não saem dele. Ligue ele uma vez. Fica mais fácil se você abrir esta página nele, pra copiar e colar.</p>${passosPraLigar(codigo, endereco)}${fim}`;
-  if (trocando) return `<p>Agora está ligado o computador ${nome}. Quando o outro entrar, este sai sozinho.</p>${dependemDele(videos).length ? `<p class="aviso-sala">${plural(dependemDele(videos).length, 'vídeo que já começou precisa', 'vídeos que já começaram precisam')} da gravação que está em ${esc(c.nome)}. Termine antes de trocar.</p>` : ''}
+  if (como === 'ligar') return `<p>A edição dos vídeos roda no seu computador, e as gravações não saem dele. Ligue ele uma vez. Fica mais fácil se você abrir esta página nele, pra copiar e colar.</p>${RISCO}${passosPraLigar(codigo, endereco)}${antes}`;
+  if (trocando) return `<p>Agora está ligado o computador ${nome}. Quando o outro entrar, este sai sozinho.</p>${dependemDele(videos).length ? `<p class="aviso-sala">${plural(dependemDele(videos).length, 'vídeo que já começou precisa', 'vídeos que já começaram precisam')} da gravação que está em ${esc(c.nome)}. Termine antes de trocar.</p>` : ''}${RISCO}
     ${passosPraLigar(codigo, endereco)}${botao('deixar', 'Continuar com este computador', 'link')}`;
   const acoes = `<div class="acoes">${botao('trocar', 'Ligar outro computador')}${botao('desligar', 'Desligar da Oficina')}</div>`;
   if (como === 'atualizar' || como === 'oficina') return `<div class="quem-entrou"><span>${nome}</span></div><div class="falta-rede"><b>${como === 'oficina' ? 'Atualize a Oficina' : 'Atualize este computador'}</b><p>${(como === 'oficina' ? ATUALIZAR_OFICINA : ATUALIZAR)({ versao: c.versao, daqui: versao })}</p>${como === 'oficina' ? '' : praAbrir()}</div>${espaco}${fim}${acoes}`;
