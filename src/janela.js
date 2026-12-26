@@ -3,7 +3,7 @@
 import { registrarCamada, aoAbrir, aoFechar, camadaDeCima } from './camadas.js';
 import { coresDaSala, NOMES, ORDEM } from './layout.js';
 import { loginAcabou } from '../lib/esperando.mjs';
-import { reparoDoComputador } from './no-computador.js';
+import { copiavel, reparoDoComputador } from './no-computador.js';
 import { $, esc, pintar } from './util.js';
 
 let ESC = null, atual = null, contas = {}, faltavam = 0, acabou = false, abertaEm = 0, noFundo = false;
@@ -59,8 +59,11 @@ export function fecharSala() {
 // What keeps a room from working and only the student can put right: said whole on top of it, whatever is open there, with the button for it
 // (src/painel.js answers both).
 const REPARO = { postagem: 'publicar nem agendar por aqui', analise: 'ler os números dos seus posts' };
-function reparoDa(sala, e) {
+export function reparoDa(sala, e) {
   if (sala === 'edicao' && e?.checagem?.ok === false) return { titulo: 'Falta uma coisa pra Edição funcionar', texto: e.checagem.mensagem, botao: '<button type="button" class="forte" data-acao="checar" data-foco="reparo">Conferir de novo</button>' };
+  // `leve`: a notice, and not something that stops the room. On a server with the editing on her computer nobody edits here.
+  const aviso = sala === 'edicao' && !e?.computador && e?.checagem?.aviso;
+  if (aviso) return { leve: true, titulo: 'O motor de edição é de outra versão', texto: 'A edição continua funcionando, com o motor de antes. Quando nenhum vídeo estiver sendo editado, cole este comando no Terminal:', comando: aviso.split('\n').slice(1).join('\n').trim(), botao: '<button type="button" data-acao="checar" data-foco="reparo">Conferir de novo</button>' };
   if (sala === 'edicao') return reparoDoComputador(e);
   const servico = REPARO[sala] && praReconectar(e), botao = texto => `<button type="button" class="forte" data-acao="conectar" data-servico="${servico}" data-foco="reparo">${texto}</button>`;
   if (servico === 'zernio') return { titulo: 'Entre de novo no Zernio', texto: `O seu login no Zernio acabou. Até você entrar de novo, não dá pra ${REPARO[sala]}. O que já está agendado sai na hora marcada, e o resto espera por você.`, botao: botao('Entrar de novo') };
@@ -70,8 +73,8 @@ function reparoDa(sala, e) {
 // The service that refuses the login, when something needs it, or null. Post for Me next to Zernio is only for the posts that already went by it.
 export const praReconectar = e => (loginAcabou(e) ? 'zernio' : e?.conexoes?.postForMe && e.avisos?.postForMe === 'reconectar' && (!e.conexoes.zernio || e.videos.some(v => v.religar === 'postForMe')) ? 'postForMe' : null);
 export function mostrarReparo() {
-  const el = $('#sala-reparo'), dela = reparoDa(atual, ESC.ultimoEstado), tinhaFoco = el.contains(document.activeElement); el.hidden = !dela;
-  const mudou = pintar($('#sala-reparo-texto'), dela ? `<h3>${esc(dela.titulo)}</h3><p>${esc(dela.texto).replace(/https:\/\/[^\s)]*[^\s).,]/g, u => `<a href="${u}" target="_blank" rel="noopener">${u}</a>`)}</p>` : '');
+  const el = $('#sala-reparo'), dela = reparoDa(atual, ESC.ultimoEstado), tinhaFoco = el.contains(document.activeElement); el.hidden = !dela; el.classList.toggle('leve', !!dela?.leve);
+  const mudou = pintar($('#sala-reparo-texto'), dela ? `<h3>${esc(dela.titulo)}</h3><p>${esc(dela.texto).replace(/https:\/\/[^\s)]*[^\s).,]/g, u => `<a href="${u}" target="_blank" rel="noopener">${u}</a>`)}</p>${dela.comando ? copiavel(dela.comando, 'o comando') : ''}` : '');
   if (dela) pintar($('#sala-reparo-botao'), dela.botao);
   if (mudou || !dela) $('#sala-reparo-ainda').textContent = '';
   if (!dela && tinhaFoco && atual) $('#sala-topo [data-sala]:not([hidden])').focus({ preventScroll: true });

@@ -12,7 +12,7 @@ import { aplicar, podeTirarGravacao } from '../lib/ficha.mjs';
 import { blocoDeErro, situacaoDe } from '../src/cartoes.js';
 import { DUVIDAS, duvidasDe } from '../src/duvidas.js';
 import { PASSOS } from '../src/guia.js';
-import { praReconectar } from '../src/janela.js';
+import { praReconectar, reparoDa } from '../src/janela.js';
 
 const DESLIGADO = { ligado: false, nome: null, visto: null, online: false, versao: null, atualizar: null, codigoVenceEm: null, semEspaco: false, naCaixa: [], gravacoes: [] }, LIGADO = { ...DESLIGADO, ligado: true, nome: 'Mac da Ana', visto: Date.now(), online: true, versao: '0.13.0' };
 const G = { id: 'g1', nome: 'aula.MOV', tamanho: 4e9, duracao: 61.5 }, FECHADO = { ...LIGADO, online: false, visto: Date.now() - 3 * 3600e3 };
@@ -107,4 +107,10 @@ test('abrir de novo é com dois cliques no arquivo; o comando fica dobrado, e a 
 });
 test('o cartão diz, em qualquer estado, o que acontece se o servidor for invadido', () => {
   for (const html of [...[DESLIGADO, LIGADO, FECHADO, { ...LIGADO, atualizar: 'computador' }, { ...LIGADO, atualizar: 'oficina' }].map(c => cartao(c)), cartao(LIGADO, [], { trocando: true })]) assert.equal(texto(html).split('quem invadir o servidor pode mandar na IA que edita no seu computador').length, 2, texto(html));
+});
+test('motor de outra versão: um aviso no topo da Edição, com o comando, e só onde a edição roda aqui', () => {
+  const aviso = "O motor de edição instalado neste computador é de outra versão da Oficina. Rode o instalador dela:\n  bash '/Users/ana/oficina/instalar.sh'", com = (mais = {}) => ({ ...estado(undefined), checagem: { ok: true, mensagem: null, itens: [], aviso }, ...mais });
+  const r = reparoDa('edicao', com()); assert.equal(r.leve, true); assert.equal(r.comando, "bash '/Users/ana/oficina/instalar.sh'"); assert.match(r.texto, /continua funcionando/); assert.match(r.botao, /data-acao="checar"/); assert.doesNotMatch(r.botao, /forte/); assert.doesNotMatch(r.titulo + r.texto, DE_DENTRO);
+  assert.equal(reparoDa('edicao', com({ computador: LIGADO })), null, 'no servidor ninguém edita'); assert.equal(reparoDa('postagem', com()), null); assert.equal(reparoDa('edicao', { ...com(), checagem: { ok: true } }), null);
+  const falta = reparoDa('edicao', com({ checagem: { ok: false, mensagem: 'Falta instalar o FFmpeg.', aviso } })); assert.match(falta.texto, /FFmpeg/); assert.ok(!falta.leve, 'o que falta vem antes');
 });

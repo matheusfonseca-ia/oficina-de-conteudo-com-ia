@@ -33,6 +33,11 @@ try {
   ok(await fortes() === 'Mandar gravação', `e o botão é o único forte (${await fortes()})`);
   { const [f] = await Promise.all([p.waitForEvent('filechooser', { timeout: 4000 }).catch(() => null), p.click(`${agora} button:text-is("Mandar gravação")`)]); ok(!!f, 'o botão abre a escolha do arquivo'); }
 
+  passo = 'o motor de outra versão'; let motor = `O motor de edição instalado neste computador é de outra versão da Oficina. Rode o instalador dela:\n  bash '/Users/ana/oficina/instalar.sh'`;
+  await p.route('**/api/estado', async x => { const j = await (await x.fetch()).json(); if (motor) j.checagem.aviso = motor; await x.fulfill({ json: j }); }); await ate(p.waitForSelector('#sala-reparo.leve', { state: 'visible', timeout: 5000 }), 'motor de outra versão: a sala avisa no topo');
+  { const t = await texto('#sala-reparo'), faixa = await caixa(p, '#sala-reparo'), corpo = await caixa(p, '#sala-corpo'); ok(/A edição continua funcionando.*bash '\/Users\/ana\/oficina\/instalar\.sh' Copiar Conferir de novo$/.test(t), `com o que rodar (${t})`); ok(await fortes() === 'Mandar gravação' && faixa.y + faixa.height <= corpo.y + 1, 'sem cobrir nada nem tomar o lugar do botão da sala'); await captar(p, 'motor'); }
+  motor = null; await ate(p.waitForSelector('#sala-reparo', { state: 'hidden', timeout: 5000 }), 'atualizado, o aviso some'); await p.unroute('**/api/estado');
+
   passo = 'um estilo que falhou'; const nadaPedido = async () => !/Você não precisa fazer nada|Mande uma gravação/.test(await texto(E));
   const pedido = app.estilista.banco.criarPedido({ link: 'https://www.instagram.com/reel/XYZ/', nome: 'Estilo quebrado' }); app.estilista.banco.mudarPedido(pedido.id, { estado: 'erro', erro: 'Não deu pra baixar.' }); app.estilista.giro++;
   await ate(p.waitForSelector(`${E} .pedido .erro`, { state: 'visible', timeout: 5000 }), 'com a sala aberta, o estilo de vídeo que falhou aparece sozinho'); ok(await nadaPedido() && !(await fortes()).includes('Mandar gravação'), 'e a sala não diz que não tem nada pra fazer');

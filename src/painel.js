@@ -160,6 +160,7 @@ async function conferirProgramas(b) {
   try {
     const c = await api.post('/api/checagem'); await window.ESC.lerEstado();
     if (!c.ok) { if (salaAberta() === 'edicao') $('#sala-reparo-ainda').textContent = 'Ainda falta.'; else avisar('Ainda falta instalar um programa.', 'Como instalar', () => abrirSala('edicao')); }
+    else if (c.aviso) $('#sala-reparo-ainda').textContent = 'Ainda é o motor de antes.';
   } catch (e) { avisar(e.message); }
   finally { delete b.dataset.conferindo; b.textContent = 'Conferir de novo'; }
 }

@@ -9,7 +9,7 @@ import { comeco, esc, plural } from './util.js';
 // computer: she does on hers what the page says, and whoever got hold of its credential would be the one saying it.
 export const ABRIR = '<b>Abrir a edicao</b>', PASTA = '<code>Oficina de Conteudo/Gravacoes</code>';
 const botao = (faz, texto, classe = '', foco = faz) => `<button type="button"${classe && ` class="${classe}"`} data-pc="${faz}" data-foco="pc-${foco}">${texto}</button>`;
-const copiavel = (texto, rotulo, classe = '') => `<div class="copiavel${classe}"><code>${esc(texto)}</code><button type="button" data-copiar="${esc(texto)}" data-foco="copiar-${rotulo}" aria-label="Copiar ${rotulo}">Copiar</button></div>`;
+export const copiavel = (texto, rotulo, classe = '') => `<div class="copiavel${classe}"><code>${esc(texto)}</code><button type="button" data-copiar="${esc(texto)}" data-foco="copiar-${rotulo}" aria-label="Copiar ${rotulo}">Copiar</button></div>`;
 export const irLigar = texto => `<button type="button" class="forte" data-no-computador="ligar" data-foco="pc-ir">${texto}</button>`;
 
 // What is seldom read is folded. The ones that are open, for when it is drawn again.
