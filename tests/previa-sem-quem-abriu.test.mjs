@@ -9,6 +9,8 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { criarFicha } from '../lib/ficha.mjs';
 import { FichasStore } from '../lib/fichas-store.mjs';
+import { runClaude } from '../lib/claude-runner.mjs';
+import { rodarEdicao, TEMPO_EDICAO } from '../lib/runner-edicao.mjs';
 
 const FIX = path.join(import.meta.dirname, 'fixtures'), vivo = pid => { try { process.kill(pid, 0); return true; } catch { return false; } };
 async function ate(cond, oQue) { for (let i = 0; i < 300; i++) { const r = await cond(); if (r) return r; await new Promise(x => setTimeout(x, 40)); } throw new Error(`não aconteceu: ${oQue}`); }
@@ -33,8 +35,15 @@ test('quem abriu a Oficina sai no meio: a prévia vai até o fim', opcoes, async
 test('e a exportação, que é o agente quem abre, também', opcoes, async t => {
   const o = await abrir(t, 'exportando'); await o.sair(); await new Promise(r => setTimeout(r, 300)); assert.ok(o.pids.every(vivo), 'o render continua'); assert.equal((await o.video()).erro, null); o.soltar(); assert.ok((await ate(async () => { const x = await o.video(); if (x.erro) throw new Error(x.erro.mensagem); return x.exportadoEm && x; }, 'exportar')).exportadoEm);
 });
+test('o agente pode pedir 55 minutos pra um comando: menos que o tempo da edição inteira, que ainda acaba com tudo', opcoes, async t => {
+  const pasta = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ofc-tempo-'))); let pids = []; t.after(() => { for (const p of pids) try { process.kill(p, 'SIGKILL'); } catch {} fs.rmSync(pasta, { recursive: true, force: true }); }); fs.mkdirSync(path.join(pasta, 'edit')); const hf = path.join(pasta, 'hf.mjs'); fs.copyFileSync(path.join(FIX, 'render-que-vigia.mjs'), hf);
+  // The real runner with the environment of a real edit, and only the hour shorter: the render is in a group of its own, out of reach of who is killed.
+  let pedido; const curto = p => { pedido = p; return runClaude({ ...p, timeout: 1500, env: { ...p.env, OFC_TEST_RENDER: hf } }); };
+  await assert.rejects(rodarEdicao({ pastaVideo: pasta, ficha: { id: 'v' }, comando: 'EXPORTAR', config: { claude: { command: process.execPath, prefixArgs: [path.join(FIX, 'claude-que-exporta.mjs')] }, skillsDir: pasta, maquinaDir: pasta }, run: curto }), /demorou mais de/);
+  assert.equal(pedido.timeout, TEMPO_EDICAO); assert.equal(pedido.env.BASH_MAX_TIMEOUT_MS, '3300000'); assert.ok(Number(pedido.env.BASH_MAX_TIMEOUT_MS) < TEMPO_EDICAO); assert.equal('BASH_DEFAULT_TIMEOUT_MS' in pedido.env, 'BASH_DEFAULT_TIMEOUT_MS' in process.env); pids = JSON.parse(fs.readFileSync(path.join(pasta, 'comecou'), 'utf8')); await ate(() => !pids.some(vivo), 'o render parar com a edição');
+});
 test('o motor manda o render rodar em primeiro plano, na regra e onde ele exporta', () => {
   const t = fs.readFileSync(path.join(import.meta.dirname, '../motor/oficina-de-conteudo-motor/referencias/modo-escritorio.md'), 'utf8'), exportar = t.slice(t.indexOf('### EXPORTAR'), t.indexOf('### CRIAR_ESTILO')), regra = t.split('\n- ').find(l => l.startsWith('**`npx hyperframes render`')).replace(/\s+/g, ' ');
-  assert.match(regra, /primeiro plano, esperando terminar[^]*nunca com `&`, `nohup` ou `--background`, nem em segundo plano/); assert.match(exportar, /render[^.]*primeiro plano/); assert.match(t.split('\n- ').find(l => l.includes('uns 2 minutos roda em segundo plano')), /menos o render/);
+  assert.match(regra, /primeiro plano, esperando terminar[^]*55 minutos[^]*`timeout: 3300000`[^]*nunca com `&`, `nohup` ou `--background`, nem em segundo plano/); assert.match(exportar, /render[^.]*primeiro plano[^.]*`timeout: 3300000`/); assert.doesNotMatch(regra, /sozinha/); assert.match(t.split('\n- ').find(l => l.includes('uns 2 minutos roda em segundo plano')), /menos o render/);
 });
 for (const etapa of ['aprovacao-video', 'exportando']) for (const [como, fazer] of [['fechar a Oficina', o => process.kill(o.oficina, 'SIGTERM')], ['a Oficina morta de uma vez', o => process.kill(o.oficina, 'SIGKILL')], ['cancelar', o => o.cancelar()]]) test(`${etapa === 'exportando' ? 'exportando, ' : ''}${como}, com quem abriu já fora: nada fica rodando`, opcoes, async t => { const o = await abrir(t, etapa); await o.sair(); await fazer(o); await o.pararam(); if (como !== 'cancelar') await ate(() => !vivo(o.oficina), 'a Oficina sair'); });

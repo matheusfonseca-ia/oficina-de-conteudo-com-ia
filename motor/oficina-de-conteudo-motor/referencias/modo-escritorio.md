@@ -31,9 +31,9 @@ escritório quando a pasta do vídeo tem `edit/escritorio.json`. Fora disso, nad
 - **Encerre só o processo que você abriu, pelo número (PID)**, nunca pelo nome (`pkill`, `killall`, `taskkill /IM`). Todo vídeo do escritório
   se chama `bruto.mp4`: pelo nome, você mata a edição de outro vídeo ou um programa da pessoa.
 - **Procure arquivo só na pasta do vídeo e na da Máquina** (`~/.maquina-de-edicao/`), nunca no computador inteiro (`find /`, `find ~`).
-- **`npx hyperframes render` roda em primeiro plano, esperando terminar**, com o maior tempo limite que a sua ferramenta aceita: nunca com `&`, `nohup` ou
-  `--background`, nem em segundo plano. Ele para no meio quando o terminal que o abriu fecha. Antes de começar, diga na `mensagem` que leva alguns minutos.
-  Se a ferramenta passar ele pro segundo plano sozinha, espere terminar.
+- **`npx hyperframes render` roda em primeiro plano, esperando terminar**, com tempo limite de 55 minutos (no Claude Code, `timeout: 3300000` na
+  chamada do Bash): nunca com `&`, `nohup` ou `--background`, nem em segundo plano, onde ele para no meio. Antes de começar, diga na `mensagem` que leva
+  alguns minutos.
 - **Comando que pode passar de uns 2 minutos roda em segundo plano, menos o render.** Guarde o PID e, enquanto espera, atualize a `mensagem` do estado.
 - **Termine a execução** depois de gravar o estado final de cada comando. Não fique esperando resposta.
 - Erro em qualquer comando: grave `{"etapa":"erro","erro":"<o que aconteceu, em linguagem simples>", ...}`
@@ -90,7 +90,7 @@ faz outro.
 
 ### EXPORTAR
 É a aprovação explícita da fase 3. Faça a fase 4 (exportação e verificação final) com
-`etapa: "exportando"`, e depois a fase 5 (preferências). Todo render é em primeiro plano, esperando terminar (ver as regras). Se uma versão antiga da
+`etapa: "exportando"`, e depois a fase 5 (preferências). Todo render é em primeiro plano, esperando terminar, com `timeout: 3300000` (ver as regras). Se uma versão antiga da
 Oficina deixou o Studio deste projeto aberto, encerre (`npx hyperframes preview --stop` na pasta do projeto). Na fase 5, não há quem responda à pergunta: salve
 as escolhas deste vídeo direto. Os ajustes fixos que já estavam salvos continuam **todos** lá, mesmo os que não foram
 usados neste vídeo: só some um que contradiga um ajuste novo desta revisão. Não renomeie a pasta do vídeo (pule o passo 7

@@ -122,7 +122,7 @@ for (const tipo of ['codex', 'opencode']) {
       const [a, b] = fs.readFileSync(log, 'utf8').trim().split('\n').map(l => JSON.parse(l));
       assert.match(a.entrada, /oficina-de-conteudo-motor[\\/]SKILL\.md/);
       assert.match(a.entrada, /^\/oficina-de-conteudo-motor PREPARAR$/m);
-      assert.ok(!a.args.includes(r.sessao)); assert.ok(b.args.includes(r.sessao));
+      assert.ok(!a.args.includes(r.sessao)); assert.ok(b.args.includes(r.sessao)); assert.equal(b.tempo, process.env.BASH_MAX_TIMEOUT_MS ?? null, 'o limite de um comando é só do Claude Code');
       if (tipo === 'opencode') assert.deepEqual(JSON.parse(a.opencode), { websearch: false, permissions: [{ action: 'question', resource: '*', effect: 'deny' }] });
     });
   });
