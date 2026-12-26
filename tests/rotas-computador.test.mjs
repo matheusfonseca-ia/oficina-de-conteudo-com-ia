@@ -166,3 +166,16 @@ test('tirar a gravação do vídeo errado: ela volta pra lista, e o trabalho que
   const r = await s.post('/api/videos/espera/tirar-gravacao'); assert.equal(r.status, 200, r.corpo.erro); assert.deepEqual([r.corpo.etapa, r.corpo.bruto, r.corpo.roteiro], ['aguardando-gravacao', null, roteiro]); assert.equal((await c.andar(w.id)).corpo.cancelado, true); assert.deepEqual((await s.estado()).computador.gravacoes, [GRAVACAO]);
   assert.equal((await s.post('/api/videos/espera/tirar-gravacao')).status, 409); assert.equal((await s.post('/api/videos/nao-existe/tirar-gravacao')).status, 404); assert.equal((await s.post('/api/videos/espera/usar-gravacao', { gravacao: 'g1' })).status, 200, 'e pode ser usada de novo');
 });
+
+test('o painel de escolhas aberto fecha quando a gravação é tirada, e o da próxima é outro; a frase da segunda página é verdade', { timeout: 30_000 }, async t => {
+  process.env.OFC_TEST_PAINEL_MS = '20000'; t.after(() => { delete process.env.OFC_TEST_PAINEL_MS; });
+  const s = await subir(t), c = await ligar(s); await c.gravacoes([GRAVACAO, { ...GRAVACAO, id: 'g2', nome: 'certa.mp4' }]); c.rodar(); t.after(() => c.parar()); fs.mkdirSync(s.store.pasta('espera'), { recursive: true }); s.store.salvar({ ...criarFicha({ id: 'espera', porta: 'ideia', tema: 'Espera' }), etapa: 'aguardando-gravacao', historico: [{ em: 1, etapa: 'aguardando-gravacao', nota: 'x' }] });
+  const v = '/api/videos/espera', escolher = () => s.ate(e => e.videos.find(x => x.id === 'espera').etapa === 'escolhas-edicao'), painel = async () => (await s.estado()).videos.find(x => x.id === 'espera').painelUrl;
+  await s.post(`${v}/usar-gravacao`, { gravacao: 'g1' }); await escolher(); assert.equal((await s.post(`${v}/painel`)).status, 200); assert.ok(await painel()); assert.equal((await s.post(`${v}/tirar-gravacao`, { gravacao: 'g1' })).status, 200); assert.equal(await painel(), null, 'o painel da gravação errada fechou');
+  const deNovo = await s.post(`${v}/tirar-gravacao`, { gravacao: 'g1' }); assert.equal(deNovo.status, 409); assert.match(deNovo.corpo.erro, /já foi tirada.*esperando outra/); await s.post(`${v}/usar-gravacao`, { gravacao: 'g2' }); await escolher();
+  const velha = await s.post(`${v}/tirar-gravacao`, { gravacao: 'g1' }); assert.equal(velha.status, 409); assert.match(velha.corpo.erro, /já está com outra gravação/); assert.equal(s.store.carregar('espera').brutoNoComputador.id, 'g2', 'a página velha não tira a gravação certa'); assert.equal(await painel(), null);
+});
+test('o erro da edição guarda o nome do computador em que foi', { timeout: 30_000 }, async t => {
+  const s = await subir(t), c = await ligar(s, { nome: 'Mac da Ana' }), { corpo: { id } } = await s.post('/api/videos/de-gravacao', { gravacao: 'g1' }), { corpo: w } = await c.trabalho(1); await c.fim(w.id, { ok: false, erro: 'Deu ruim.' }); await s.ate(e => !!e.videos[0]?.erro); await new Promise(r => setTimeout(r, 1050));
+  await ligar(s, { nome: 'PC novo' }); assert.equal(s.store.carregar(id).erro.onde, 'Mac da Ana'); assert.equal((await s.estado()).videos[0].erro.onde, 'Mac da Ana');
+});

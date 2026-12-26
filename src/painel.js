@@ -206,9 +206,7 @@ async function enviarArquivos(arquivos, em = null) {
   if (lista.length === 1 && esperando.length) { destino = await escolherDestino(lista[0], esperando); if (destino === undefined) return; }
   for (const [i, f] of lista.entries()) {
     try {
-      if (!await podeSubir(lista.slice(i), { em, para: destino })) return;
-      const antes = new Set(window.ESC.ultimoEstado?.videos.map(v => v.id));
-      await comAviso(f.name, () => destino ? api.uploadBruto(destino, f) : api.upload(f, em));
+      let antes; const foi = await comAviso(f.name, async () => { if (!await podeSubir(lista.slice(i), { em, para: destino })) return false; antes = new Set(window.ESC.ultimoEstado?.videos.map(v => v.id)); await (destino ? api.uploadBruto(destino, f) : api.upload(f, em)); return true; }); if (!foi) return;
       if (em && destino) { const erro = await mudarData(destino, em); if (erro) avisar(erro); } else if (em) { await window.ESC.lerEstado(); const v = window.ESC.ultimoEstado.videos.find(x => !antes.has(x.id) && x.porta === 'bruto'); if (v) avisarMarcado('A gravação chegou, marcada pra', dataDe(v)?.em); else avisar('A gravação chegou. Ela já vai aparecer no calendário.'); } // what the ficha has, and not what was asked
     } catch (err) { alert(err.message); }
   }

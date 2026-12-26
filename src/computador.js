@@ -58,7 +58,7 @@ export function abrirGravacoes({ para = null, em = null, soltou = [], quem, usou
 export function fecharGravacoes() { if (!aberta()) return; $(J).classList.remove('aberta'); aoFechar('gravacoes'); }
 // "Desfazer": the script goes back to wait for the right one; a video that was made of the recording has nothing to go back to, and is cancelled.
 async function devolver(f, destino) {
-  const base = `/api/videos/${encodeURIComponent(f.id)}`; try { await (destino ? api.post(`${base}/tirar-gravacao`) : api.post(`${base}/evento`, { tipo: 'cancelou-edicao' })); await ler(); avisar(destino ? `“${comeco(f.tema || f.id, 60)}” voltou a esperar a gravação.` : 'Pronto. A gravação voltou pra lista.'); } catch (e) { avisar(e.message); }
+  const base = `/api/videos/${encodeURIComponent(f.id)}`; try { await (destino ? api.post(`${base}/tirar-gravacao`, { gravacao: f.brutoNoComputador.id }) : api.post(`${base}/evento`, { tipo: 'cancelou-edicao' })); await ler(); avisar(destino ? `“${comeco(f.tema || f.id, 60)}” voltou a esperar a gravação.` : 'Pronto. A gravação voltou pra lista.'); } catch (e) { avisar(e.message); }
 }
 async function usar(id) {
   const e = estado(), g = e.computador?.gravacoes.find(x => x.id === id), { em } = pedido; let destino = pedido.para; if (!g || ocupado) return; dizer('');
@@ -76,8 +76,14 @@ async function usar(id) {
 
 // Right before a recording goes up. The mode may have changed with the window of the system open, or the page may not have heard of it yet: it asks, and with no answer
 // nothing leaves (it throws). → whether it may go; when it may not, she reads where to put it.
+const LIMITE_MS = 10_000;
+export async function estaNoComputador() {
+  const e = await api.estado(AbortSignal.timeout(LIMITE_MS)).catch(e => { if (e.name !== 'TimeoutError') throw e; });
+  if (!e?.videos) throw new Error('A Oficina demorou pra responder, e o arquivo não foi enviado. Tente de novo.'); // half an answer is not a "no"
+  return !!e.computador;
+}
 export async function podeSubir(arquivos, { para = null, em = null } = {}) {
-  if (!(await api.estado()).computador) return true;
+  if (!await estaNoComputador()) return true;
   await ler(); if (!estado()?.computador) throw new Error('Não consegui falar com a Oficina. Tente de novo.'); abrirGravacoes({ para, em, soltou: arquivos }); return false;
 }
 

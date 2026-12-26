@@ -70,7 +70,8 @@ test('tempo, duração e tamanho em palavras', () => {
 });
 
 // ---- fix round 1 ----
-test('a gravação que foi pro roteiro errado volta, até o estilo ser escolhido', () => {
+test('a gravação que foi pro roteiro errado volta, até o estilo ser escolhido', t => {
+  t.after(() => { delete globalThis.ESC; }); globalThis.ESC = { ultimoEstado: estado(LIGADO) };
   const doRoteiro = aplicar({ ...criarFicha({ id: 'v1', porta: 'ideia', tema: 'Bolo' }), etapa: 'aguardando-gravacao', historico: [{ em: 1, etapa: 'aguardando-gravacao', nota: 'x' }] }, { tipo: 'bruto', arquivo: 'bruto.mov', noComputador: { ...G, em: 'Mac da Ana' } });
   assert.ok(podeTirarGravacao(doRoteiro)); assert.match(texto(qualGravacao(doRoteiro)), /Gravação: aula\.MOV Não é esta gravação/); const volta = aplicar(doRoteiro, { tipo: 'tirou-gravacao' }); assert.deepEqual([volta.etapa, volta.bruto, volta.brutoNoComputador], ['aguardando-gravacao', null, undefined]);
   assert.ok(podeTirarGravacao({ ...doRoteiro, etapa: 'escolhas-edicao' })); assert.ok(!podeTirarGravacao({ ...doRoteiro, etapa: 'editando' })); assert.throws(() => aplicar({ ...doRoteiro, etapa: 'editando' }, { tipo: 'tirou-gravacao' }), /já começou/);
@@ -84,9 +85,12 @@ test('outro computador ligado: o vídeo diz onde está a gravação dele', () =>
   const v = espera('editando', { brutoNoComputador: { ...G, em: 'Mac <b>' } }), pc = { ...LIGADO, nome: 'PC' }; assert.match(texto(esperandoOComputador(v, estado(pc))), /está no computador “Mac &lt;b&gt;”, e agora está ligado o “PC”/);
   assert.equal(noOutro(v, estado({ ...LIGADO, nome: 'Mac <b>' })), null); assert.equal(noOutro(espera('editando'), estado(pc)), null, 'de antes de guardar o nome'); assert.equal(noOutro(v, estado(DESLIGADO)), null); assert.equal(noOutro(v, estado(undefined)), null);
 });
-test('o erro da edição diz em qual computador; o das outras salas, não', t => {
-  t.after(() => { delete globalThis.ESC; }); globalThis.ESC = { ultimoEstado: estado(LIGADO) }; const erro = { mensagem: 'A IA está sem login.', sala: 'edicao' };
-  assert.match(texto(blocoDeErro(video('editando', { erro }))), /^No computador em que a edição roda, “Mac da Ana”: A IA está sem login\./); assert.match(texto(blocoDeErro(video('postagem', { erro }))), /^A IA/); assert.match(texto(blocoDeErro({ ...video('editando', { erro }), brutoNoComputador: undefined })), /^A IA/);
+test('o erro da edição diz em qual computador foi, e não o que está ligado agora; o que não veio de lá não diz', t => {
+  t.after(() => { delete globalThis.ESC; }); globalThis.ESC = { ultimoEstado: estado({ ...LIGADO, nome: 'PC novo' }) }; const erro = { mensagem: 'A IA está sem login.', sala: 'edicao' };
+  assert.match(texto(blocoDeErro(video('editando', { erro: { ...erro, onde: 'Mac <b>' } }))), /^No computador em que a edição roda, “Mac &lt;b&gt;”: A IA está sem login\./); assert.match(texto(blocoDeErro(video('editando', { erro }))), /^A IA/); assert.match(texto(blocoDeErro(video('postagem', { erro }))), /^A IA/);
+});
+test('com o modo desligado, tirar a gravação não é oferecido: só cancelar', t => {
+  t.after(() => { delete globalThis.ESC; }); const v = video('bruto-recebido', { historico: [{ em: 1, etapa: 'aguardando-gravacao', nota: 'x' }] }); globalThis.ESC = { ultimoEstado: estado(LIGADO) }; assert.match(qualGravacao(v), /tirar-gravacao/); globalThis.ESC = { ultimoEstado: estado(undefined) }; assert.doesNotMatch(qualGravacao(v), /tirar-gravacao/); assert.match(texto(qualGravacao(v)), /Gravação: aula\.MOV/);
 });
 test('Dúvidas e guia: com a edição no computador nada fala do outro modo, e sem ela nada muda', () => {
   const tudo = la => duvidasDe(la).flatMap(([, i]) => i.flat()).join('\n'), FALSO = /escolha o arquivo\.|cole o link dele|<b>Mandar o arquivo|\.oficina-de-conteudo|junto com a janela do Claude Code|No seu computador pode demorar|só sai daqui|computador onde a Oficina está/;

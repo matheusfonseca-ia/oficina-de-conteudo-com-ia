@@ -67,11 +67,11 @@ export function noOutro(v, e) {
   const { em } = v.brutoNoComputador ?? {}, c = e.computador; if (!em || !c?.ligado || c.nome === em) return null;
   return { texto: `A gravação deste vídeo está no computador “${esc(em)}”, e agora está ligado o “${esc(c.nome)}”. Ligue o outro de novo ou, se a gravação está neste, cancele o vídeo e escolha ela na lista.`, botao: irLigar('Ver os computadores') };
 }
-// The edit runs there, and so does what went wrong: the same words may be about the login of the Oficina's own Claude. '' for a video that is edited where the Oficina is.
+// The edit runs there, and so does what went wrong: the same words may be about the login of the Oficina's own Claude. `onde`: the name of the computer that said it, which may not be the one linked now. '' for what went wrong here.
 const LA = 'No computador em que a edição roda';
-export const ondeDeuErro = v => { const nome = globalThis.ESC?.ultimoEstado?.computador?.nome; return v.brutoNoComputador && salaDaEtapa(v.etapa) === 'edicao' ? `${LA}${nome ? `, “${nome}”` : ''}:` : ''; };
+export const ondeDeuErro = v => (v.erro.onde ? `${LA}, “${v.erro.onde}”:` : '');
 // Which recording it has, and the way out of the wrong one while nothing was edited.
-export const qualGravacao = v => (v.brutoNoComputador && ['bruto-recebido', 'escolhas-edicao'].includes(v.etapa) ? `<div class="qual-gravacao"><span class="etapa">Gravação: <b>${esc(comeco(v.brutoNoComputador.nome))}</b></span>${podeTirarGravacao(v) ? '<button class="link" data-acao="tirar-gravacao">Não é esta gravação</button>' : ''}</div>` : '');
+export const qualGravacao = v => (v.brutoNoComputador && ['bruto-recebido', 'escolhas-edicao'].includes(v.etapa) ? `<div class="qual-gravacao"><span class="etapa">Gravação: <b>${esc(comeco(v.brutoNoComputador.nome))}</b></span>${podeTirarGravacao(v) && edicaoNoComputador() ? '<button class="link" data-acao="tirar-gravacao">Não é esta gravação</button>' : ''}</div>` : '');
 // What she asks of this video now is kept, and only starts later: said before she asks. '' when it starts at once.
 // `fim`: what comes after the reason.
 export function vaiEsperar(v, e, fim = 'O que você pedir fica guardado e começa sozinho depois.') {

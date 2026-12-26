@@ -77,6 +77,6 @@ export function iniciarRoteiro() {
   campoDeArquivo('gravacao', { aceita: 'video/*', alvo: b => { const { id } = b.closest('[data-id]').dataset; return { id, nome: achar(id)?.tema || id }; },
     sumiu({ id, nome }) { const v = achar(id); return v?.etapa === 'aguardando-gravacao' && !v.trabalhando ? null : `“${comeco(nome)}” não está mais esperando gravação.`; },
     emVez({ id }, b) { if (edicaoNoComputador()) abrirGravacoes({ para: id, quem: b }); return edicaoNoComputador(); },
-    async enviar([f], { id }) { try { if (await podeSubir([f], { para: id })) await comAviso(f.name, () => api.uploadBruto(id, f)); } catch (err) { alert(err.message); } } });
+    async enviar([f], { id }) { try { await comAviso(f.name, async () => { if (await podeSubir([f], { para: id })) await api.uploadBruto(id, f); }); } catch (err) { alert(err.message); } } });
   return s;
 }

@@ -13,6 +13,7 @@ import { barra, blocoDeErro, comBarra, comecarPor, criarSecao, cuidarDosPlayers,
 import { telaQueMuda } from './cliques.js';
 import { cliqueNosEstilosDeCarrossel, dosEstilosDeCarrossel, estiloAndando, estiloQuePede, htmlDosEstilosDeCarrossel, iniciarEstilosDeCarrossel, pastaDosEstilosDeCarrossel, PASTA as CARROSSEL } from './estilos-de-carrossel.js';
 import { podeAbrirSala, aoAbrirItem, salaAberta } from './janela.js';
+import { estaNoComputador } from './computador.js';
 import { edicaoNoComputador, esperandoOComputador, noOutro, oQueFalta, oQueFaltaFazer, oQueFazer, qualGravacao, reparoDoComputador, vaiEsperar } from './no-computador.js';
 import { aoMudarPerfil, pedirFoto, pintarRetratos } from './perfil-do-tweet.js';
 import { comAviso, comeco, esc, avisar, plural, rascunho, esquecer, preencherRascunho } from './util.js';
@@ -251,7 +252,7 @@ export function iniciarEdicao() {
       const link = rascunho('estilo-link').trim(); if (!link) return avisar('Cole o link do vídeo.');
       fazer(async () => { await api.post('/api/estilos/link', { link }); esquecer('estilo-link'); form.querySelector('input').value = ''; avisar('A Edição vai estudar esse vídeo. Eu aviso quando o estilo estiver pronto.'); }, form.querySelector('[data-aprender]'));
     } });
-  campoDeArquivo('estilo', { aceita: 'video/*', async enviar([f]) { try { if ((await api.estado()).computador) return avisar(SEM_APRENDER); } catch (e) { return avisar(e.message); } await comAviso(f.name, () => fazer(() => api.uploadEstilo(f))); } }); // the mode may have changed with the window of the system open
+  campoDeArquivo('estilo', { aceita: 'video/*', enviar: ([f]) => comAviso(f.name, () => fazer(async () => { if (await estaNoComputador()) throw new Error(SEM_APRENDER); await api.uploadEstilo(f); })) }); // the mode may have changed with the window of the system open
   // A picture wider than tall is shown whole; one that is gone leaves the box.
   s.el.addEventListener('load', e => { if (e.target.matches?.('.capa img')) e.target.classList.toggle('deitada', e.target.naturalWidth > e.target.naturalHeight); }, true);
   s.el.addEventListener('error', e => { if (e.target.matches?.('.capa img')) e.target.remove(); }, true);

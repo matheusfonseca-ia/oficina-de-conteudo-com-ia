@@ -143,7 +143,7 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
   const galeria = new Galeria({ store, banco: estilos, estilista, config, exportadoEm });
   const rotasEstilos = criarRotasEstilos({ estilista, galeria, store, seguir: (id, estilo) => orquestrador.evento(id, { tipo: 'escolhas-prontas', estilo }),
     ocupado: id => (orquestrador.ocupado(id) ? 'A Edição ainda está trabalhando neste vídeo. Espere terminar.' : paineis.abertos.has(id) ? 'Você abriu a escolha do zero neste vídeo. Termine ou feche ela primeiro.' : null) });
-  const rotasComputador = computador && criarRotasComputador({ computador, store, orquestrador, pular: salasInativas(salas) });
+  const rotasComputador = computador && criarRotasComputador({ computador, store, orquestrador, pular: salasInativas(salas), fecharPainel: id => paineis.fechar(id) });
   // Trabalho em segundo plano só começa em iniciar(), depois que a porta foi aberta (uma segunda instância não pode retomar nada)
   let batida = null;
   const iniciar = () => {

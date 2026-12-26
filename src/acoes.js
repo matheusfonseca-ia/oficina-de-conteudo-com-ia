@@ -154,7 +154,7 @@ export async function agir(btn) {
       if (!confirm('Descartar este carrossel?\n\nEle fica guardado em Cancelados e você pode voltar quando quiser.')) return;
       await evento({ tipo: 'recusou-carrossel' }); avisar('Carrossel descartado. Ele está em Cancelados.', 'Desfazer', () => evento({ tipo: 'voltar-pra-edicao' }).then(() => window.ESC.lerEstado()).then(() => ir.video(id)).catch(e => avisar(e.message)));
     }
-    else if (acao === 'tirar-gravacao') { await api.post(base + '/tirar-gravacao'); await window.ESC.lerEstado(); avisar(`“${comeco(v.tema || v.id)}” voltou a esperar a gravação.`, 'Ver', () => ir.video(id)); }
+    else if (acao === 'tirar-gravacao') { await api.post(base + '/tirar-gravacao', { gravacao: v.brutoNoComputador.id }); await window.ESC.lerEstado(); avisar(`“${comeco(v.tema || v.id)}” voltou a esperar a gravação.`, 'Ver', () => ir.video(id)); }
     else if (acao === 'montar-previa') await api.post(base + '/previa');
     else if (acao === 'revisar') {
       const campo = (btn.closest('.mudanca') || el).querySelector('[data-campo="revisao"]'), texto = campo.value.trim(); if (!texto) { campo.focus(); return avisar('Escreva o que mudar.', null, null, 'falta-escrever'); }
