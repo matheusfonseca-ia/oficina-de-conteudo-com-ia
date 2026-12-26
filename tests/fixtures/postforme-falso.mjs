@@ -6,7 +6,7 @@
 // Over time: a post scheduled ahead is 'scheduled' and has no results; when its hour comes each network answers, and a deleted post never does. An old
 // post goes on answering, with every network it had, for as long as it exists. `falso.adiantar(ms)`: the clock of the service goes ahead.
 // `falso.segurar(id, conta)` / `soltar`: that network has not answered yet / answers. `falso.falharEm(id, conta, texto)`: it refused the post.
-// `defeito` may also give 'chega-depois' to a creation: no answer, and it only gets there with `falso.chegar()`.
+// `defeito` may also give 'chega-depois' to a creation: no answer, and it only gets there with `falso.chegar()`; and 'demora': the same, with the connection still open.
 // `falso.dobras`: every time, looked at after each request, that one account of one ficha was in two living posts (a network that refused does not count).
 // `chamadas` records every request (metodo, caminho with query, comAutorizacao, cabecalhos, corpo) so tests
 // can assert what was NOT called. `publicadosNaHora` lists the posts that a creation or a change WITHOUT scheduled_at put on the air at once, as the
@@ -70,6 +70,7 @@ export async function iniciarPostForMeFalso({ modo = 'ok' } = {}) {
       const quebra = falso.defeito?.({ metodo: req.method, caminho: req.url, corpo });
       if (quebra === 'cai') return void req.socket.destroy();
       const dono = DONOS[req.headers.authorization], dela = i => donos[i] === dono;
+      if (quebra === 'demora') return void atrasadas.push([JSON.parse(corpo), dono]); // the connection stays open, with no answer
       if (quebra === 'chega-depois') { atrasadas.push([JSON.parse(corpo), dono]); return void req.socket.destroy(); }
       const json = (status, obj) => { if (quebra === 'faz-e-cai') return void req.socket.destroy(); res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(obj)); };
       if (quebra?.status) return json(quebra.status, quebra.corpo ?? {});

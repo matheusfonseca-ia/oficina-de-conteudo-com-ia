@@ -4,6 +4,9 @@
 import registrar from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { spawn } from 'node:child_process';
+import net from 'node:net';
+import os from 'node:os';
 import path from 'node:path';
 import { aplicar, criarCarrossel, criarFicha, envioQueSaiu, horaDoEnvio, podeDesfazerPostado, podeMudarData, semConfirmacao } from '../lib/ficha.mjs';
 import { comoEsta, dataDe } from '../lib/calendario.mjs';
@@ -265,6 +268,55 @@ test('fechou depois de criar, e o serviço foi desligado antes da vez dele: ning
 });
 test('fechou depois de criar, e ela entrou em outra conta antes da vez dele: idem, e tentar de novo não apaga a dúvida', async t => {
   const s = await fechouDepoisDeCriar(t); s.comChave('b'); let f = await s.seguir(); assert.match(f.erro.mensagem, /outra conta/); f = await s.ev('tentar-de-novo'); assert.match(f.erro.mensagem, /outra conta/); f = await s.ev('voltar-pra-aprovacao'); assert.equal(f.envioAnterior.semResposta, true); assert.equal(s.pfm.posts.length, 1); s.comChave('a'); f = await s.aprovar(emDias(6)); assert.equal(f.etapa, 'agendado', f.erro?.mensagem); assert.equal(s.pfm.vivos().length, 1);
+});
+
+// ---- the Oficina stops while the service is still creating the post ----
+// The real server, in a process of its own, over the data folder of `s`. `parar`: how it stops.
+async function oficinaDeVerdade(t, dados) {
+  const PORT = await new Promise(r => { const x = net.createServer().listen(0, '127.0.0.1', () => { const { port } = x.address(); x.close(() => r(String(port))); }); });
+  const filho = spawn(process.execPath, ['serve.mjs'], { stdio: 'ignore', env: { ...process.env, OFC_DATA: dados, PORT, OFC_CLAUDE_COMMAND: process.execPath, OFC_CLAUDE_PREFIX_ARGS: JSON.stringify([path.resolve('tests/fixtures/claude-falso.mjs')]), OFC_SKILLS: path.join(dados, 'skills'), OFC_MAQUINA: path.join(dados, 'maquina') } }), saiu = new Promise(r => filho.on('exit', r));
+  t.after(() => filho.kill('SIGKILL')); const base = `http://127.0.0.1:${PORT}`; for (let i = 0; i < 200; i++) { try { await fetch(`${base}/api/estado`); break; } catch { await new Promise(r => setTimeout(r, 50)); } }
+  return { pedir: async (acao, corpo) => (await fetch(`${base}/api/videos/post/${acao}`, { method: 'POST', headers: { 'x-oficina': '1' }, body: JSON.stringify(corpo) })).json(), parar: async como => { filho.kill(como); await saiu; } };
+}
+test('a Oficina para enquanto o serviço cria o post, e abre de novo em seguida: fica um só', { timeout: 60000 }, async t => {
+  for (const como of ['SIGKILL', 'SIGTERM']) for (const [quando, nome] of [[null, 'agora'], [emDias(4), 'marcado']]) await t.test(`${como}, ${nome}`, async t => {
+    const s = await subir(t, { fim: false }); s.por(); await s.app.fechar(); let o = await oficinaDeVerdade(t, s.store.dados), noDisco = null; s.pfm.defeito = x => { if (!CRIAR(x)) return undefined; noDisco ??= s.ficha().publicacao; return 'demora'; };
+    await o.pedir('evento', { tipo: 'aprovou', publicar: { contas: [TT], quando } }); await ate(() => noDisco, 'a criação não saiu'); assert.equal(noDisco.criando?.naHora, !quando, 'escrito antes de o pedido sair'); assert.ok(noDisco.criando.chave); await o.parar(como); assert.equal(s.ficha().etapa, 'publicando'); s.pfm.defeito = null;
+    o = await oficinaDeVerdade(t, s.store.dados); await ate(() => s.ficha().erro || s.ficha().etapa === 'agendado', 'ninguém continuou'); s.pfm.chegar(); let f = s.ficha();
+    if (!quando) { assert.equal(f.erro?.mensagem, ESPERE); assert.equal(s.pfm.posts.length, 1); await o.pedir('evento', { tipo: 'tentar-de-novo' }); await ate(() => s.ficha().etapa === 'agendado', 'achado pelo nome'); assert.equal(s.pfm.posts.length, 1); return; }
+    // Days ahead it goes on, as after any other without an answer, and the one that arrives late is looked for and leaves.
+    assert.equal(f.etapa, 'agendado', f.erro?.mensagem); assert.equal(f.tardios?.length, 1); await o.parar('SIGTERM'); s.passar(3 * MIN); o = await oficinaDeVerdade(t, s.store.dados); await ate(() => s.pfm.vivos().length === 1 && !s.ficha().tardios, 'o que chegou tarde ficou lá'); f = s.ficha(); assert.equal(f.publicacao.contas.spc_tt.postId, s.pfm.vivos()[0].id); assert.equal('criando' in f.publicacao, false);
+  });
+});
+test('a marca de que um envio está saindo some quando o serviço responde, e o que não chegou a sair não deixa dúvida', async t => {
+  const s = await subir(t); s.por(); s.pfm.defeito = x => (CRIAR(x) ? { status: 400 } : undefined); let f = await s.aprovar(emDias(3)); assert.deepEqual([f.publicacao.criando, f.publicacao.semResposta, f.publicacao.perdido], [null, false, undefined]); s.comRede(); f = await s.ev('tentar-de-novo'); assert.equal('criando' in f.publicacao, false); await s.pedir('cancelar');
+  // Approved, and closed before its turn: nothing left, so turning the service off says nothing of a post over there.
+  f = aplicar(s.ficha(), { tipo: 'aprovou', publicar: { contas: [TT], quando: emDias(5), servico: S.servico, chave: 'x' } }); s.store.salvar(f); s.ligar({}); s.app.orquestrador.abrir(Date.now() + 1); s.app.orquestrador.acordar(); await s.quieto(); assert.ok(s.ficha().erro); assert.equal((await s.ev('voltar-pra-aprovacao')).envioAnterior.semResposta, false);
+});
+test('ficha interrompida numa versão que não escrevia a marca: continua como dúvida', async t => {
+  const s = await fechouDepoisDeCriar(t); s.ligar({}); const { salvar } = s.store; s.store.salvar = x => { s.store.salvar = salvar; const { criando, chave, ...publicacao } = x.publicacao; void criando; void chave; return salvar.call(s.store, { ...x, publicacao }); }; const f = await s.seguir(); assert.ok(f.erro); assert.equal((await s.ev('voltar-pra-aprovacao')).envioAnterior.semResposta, true);
+});
+
+// ---- whose account it is ----
+test('fechou depois de criar e abriu já em outra conta, ou abriu mais uma vez nela: o envio é da conta em que foi aprovado', async t => {
+  for (const vezes of [1, 2]) await t.test(`${vezes} abertura(s)`, async t => {
+    const s = await fechouDepoisDeCriar(t); s.comChave('b'); for (let i = 0; i < vezes; i++) s.app.orquestrador.abrir(Date.now() + 1); let f = await s.seguir(); assert.match(f.erro.mensagem, /outra conta/); f = await s.ev('voltar-pra-aprovacao'); assert.equal(f.envioAnterior.semResposta, true); s.passar(10 * MIN); assert.equal((await s.pedir('evento', aprovarNaOutra(emDias(6)))).codigo, 'pode-haver-outro'); assert.equal(s.pfm.posts.length, 1);
+  });
+});
+test('aprovou numa conta e entrou em outra antes de sair qualquer coisa: pede pra escolher de novo, sem dizer que pode haver outro', async t => {
+  const s = await subir(t); s.por(); const f = aplicar(s.ficha(), { tipo: 'aprovou', publicar: { contas: [TT], quando: emDias(5), servico: S.servico, chave: 'da-primeira' } }); assert.equal(f.publicacao.chave, 'da-primeira'); s.store.salvar(f); s.comChave('b'); s.app.orquestrador.acordar(); await s.quieto(); assert.match(s.ficha().erro.mensagem, /outra conta/); const g = await s.ev('voltar-pra-aprovacao'); assert.equal(g.envioAnterior.semResposta, false); assert.equal((await s.pedir('evento', aprovarNaOutra(emDias(6)))).status, 200); await s.quieto();
+});
+
+// ---- the late cleaning, with another one leaving ----
+test('a limpeza dos atrasados não toca no post que está sendo criado agora, com o mesmo nome', async t => {
+  const s = await subir(t, { fim: false }); s.por({ tardios: [{ nome: 'post:1', em: Date.now() - H, contas: ['spc_tt'], ...(S.servico === 'zernio' && { servico: 'zernio' }) }] }); let volta = null; const { evento } = s.app.orquestrador; void evento;
+  let soltar, chegou; const preso = new Promise(r => { soltar = r; }), criou = new Promise(r => { chegou = r; }), original = globalThis.fetch; t.after(() => { globalThis.fetch = original; }); globalThis.fetch = async (u, o) => { const r = await original(u, o); if (String(u).startsWith(s.pfm.base) && CRIAR({ metodo: o?.method, caminho: String(u) })) { chegou(); await preso; } return r; };
+  const r = await s.pedir('evento', { tipo: 'aprovou', publicar: { contas: [TT], quando: emDias(5) } }); assert.equal(r.status, 200, r.erro); await criou; volta = s.app.relogio.volta(); await volta; assert.equal(s.pfm.vivos().length, 1, 'o relógio apagou o que estava nascendo'); soltar(); await s.quieto(); const f = await s.volta(); assert.deepEqual([f.etapa, s.pfm.vivos().length, 'tardios' in f], ['agendado', 1, false]);
+});
+test('a limpeza que começou antes da aprovação também não', async t => {
+  // "Publicar agora": it is out at once, and must not be told as the late one that went out.
+  const n = await subir(t, { fim: false }), tarde = { nome: 'post:1', em: Date.now() - H, contas: ['spc_tt'], ...(S.servico === 'zernio' && { servico: 'zernio' }) }; n.por({ tardios: [tarde] }); const p = prender(t, n, x => x.metodo === 'GET' && /external_?id=/i.test(x.caminho)), v = n.app.relogio.volta(); await p.noMeio; await n.pedir('evento', { tipo: 'aprovou', publicar: { contas: [TT], quando: null } }); await n.app.orquestrador.esperarOcioso(); p.soltar(); await v; await n.quieto(); assert.equal(n.ficha().envioAnterior, undefined); assert.equal(n.pfm.vivos().length, 1);
+  const s = await subir(t, { fim: false }), tardio = { nome: 'post:1', em: Date.now() - H, contas: ['spc_tt'], ...(S.servico === 'zernio' && { servico: 'zernio' }) }; s.por({ tardios: [tardio] }); const { noMeio, soltar } = prender(t, s, x => x.metodo === 'GET' && /external_?id=/i.test(x.caminho)), volta = s.app.relogio.volta(); await noMeio; await s.pedir('evento', { tipo: 'aprovou', publicar: { contas: [TT], quando: emDias(5) } }); await s.app.orquestrador.esperarOcioso(); soltar(); await volta; await s.quieto(); assert.deepEqual([s.ficha().etapa, s.pfm.vivos().length], ['agendado', 1]);
 });
 
 test('criação que chega depois da segunda: o relógio procura mais uma vez e apaga a que sobrou', async t => {

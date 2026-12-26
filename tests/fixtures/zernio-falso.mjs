@@ -139,6 +139,7 @@ export async function criarZernioFalso({ prefixo = 'post_', contas = [conta('acc
       andar();
       const quebra = falso.defeito?.({ metodo: req.method, caminho: req.url, corpo }), cair = () => req.socket.destroy();
       if (quebra === 'cai') return void cair();
+      if (quebra === 'demora') return void atrasadas.push([JSON.parse(corpo), donos.get((req.headers.authorization || '').replace(/^Bearer /, '')) ?? null]);
       if (quebra === 'chega-depois') { atrasadas.push([JSON.parse(corpo), donos.get((req.headers.authorization || '').replace(/^Bearer /, '')) ?? null]); return void cair(); }
       if (quebra?.status) { res.writeHead(quebra.status, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ error: { code: quebra.code ?? 'internal_error', message: quebra.corpo?.message ?? quebra.corpo?.error?.[0] ?? 'nope' } })); }
       const [status, obj] = f && !f.depoisDeGravar ? [f.status, null] : responder({ metodo: req.method, url: new URL(req.url, 'http://x'), corpo, cabecalhos: req.headers });

@@ -315,9 +315,9 @@ test('TikTok pelo Zernio: salvamentos zerados antes de 48 horas do post ainda n�
   }
 });
 test('post de outra conta do serviço: não achar não quer dizer apagado', async t => {
-  const c = await cenario(t, { run: naoChama }), f = ficha(), cliente = doZernio({}); f.publicacao.servico = 'zernio'; f.publicacao.chave = 'outra'; const rodar = (g, cl = cliente) => c.rodar(g, { deps: { cliente: cl, fichas: () => [] } });
+  const c = await cenario(t, { run: naoChama }), f = ficha({ contas: { spc_yt: { plataforma: 'youtube', status: 'publicado', postId: 'sp_1', idNaRede: 'x' } } }), cliente = doZernio({}); f.publicacao.servico = 'zernio'; f.publicacao.chave = 'outra'; const rodar = (g, cl = cliente) => c.rodar(g, { deps: { cliente: cl, fichas: () => [] } });
   assert.equal((await rodar(f)).adiar, true); const { leitura } = await rodar({ ...f, analise: { ...f.analise, semNumerosDesde: +AGORA_ANALISE - 25 * H } }); assert.match(leitura.resumo, /Esse post é de outra conta do Zernio/); assert.equal(leitura.semNumeros, true);
-  for (const g of [{ ...f, publicacao: { ...f.publicacao, chave: 'k' } }]) assert.match((await rodar(g)).leitura.resumo, /pode ter sido apagado/); assert.match((await rodar(f, doZernio({}, [{ id: 'spc_tt' }]))).leitura.resumo, /apagado/, 'outro acesso da mesma conta');
+  for (const g of [{ ...f, publicacao: { ...f.publicacao, chave: 'k' } }]) assert.match((await rodar(g)).leitura.resumo, /pode ter sido apagado/); assert.match((await rodar(f, doZernio({}, [{ id: 'spc_yt' }]))).leitura.resumo, /apagado/, 'outro acesso da mesma conta');
 });
 test('do começo ao fim pelo Zernio: sem números às 48 horas, a ficha espera, não gasta a leitura nem insiste a cada volta, e lê quando eles chegam', { timeout: 30000 }, async t => {
   const s = await subirOficina(t, { servico: 'zernio' }); s.por(); await s.aprovar(null, [INSTA, YT]); await s.volta(); assert.equal(s.ficha().etapa, 'aguardando-numeros'); s.passar(49 * H); s.pfm.z.posts[0].syncStatus = 'pending'; await s.volta(); let f = s.ficha(); assert.deepEqual([f.etapa, f.analise.leituras.length], ['aguardando-numeros', 0]); assert.ok(f.analise.tentarEm > Date.now()); const { length } = f.historico;
@@ -348,4 +348,8 @@ test('entrou em outra conta no meio da leitura: adia sem dizer que o login acabo
 test('rascunho publicado cujos números ainda não chegaram: também não segura a outra rede', async t => {
   const c = await cenario(t, { run: async () => ({ text: '{"resumo":"ok","aprendizado":"a","nota":3}' }) }), f = ficha({ contas: { spc_tt: { plataforma: 'tiktok', status: 'publicado', postId: 'sp_1', idNaRede: null }, spc_yt: { plataforma: 'youtube', status: 'publicado', postId: 'sp_1', idNaRede: 'x' } } }); f.publicacao.servico = 'zernio';
   const { leitura, adiar } = await c.rodar(f, { deps: { cliente: { ...doZernio({ spc_yt: postado({ views: 10 }) }), metricasDoPost: async () => postado(null) }, fichas: () => [] } }); assert.equal(adiar, undefined); assert.deepEqual([leitura.numeros.total.visualizacoes, Object.keys(leitura.numeros.aindaNao)], [10, ['tiktok']]);
+});
+test('TikTok pelo Zernio com um código que não acha nada: continua sendo rascunho, não apagado, e volta aos 7 dias', async t => {
+  const c = await cenario(t, { run: naoChama }), de = (marco, mais = {}) => c.rodar({ ...ficha({ marco, contas: { spc_tt: { plataforma: 'tiktok', status: 'publicado', postId: 'sp_1', idNaRede: 'v_rascunho' } } }) }, { deps: { cliente: { ...doZernio({}), metricasDoPost: async () => null, ...mais }, fichas: () => [] } });
+  const { leitura } = await de('48h'); assert.match(leitura.resumo, /rascunho pro TikTok/); assert.equal(leitura.semNumeros, true); assert.match((await de('7d')).leitura.resumo, /não deu pra ler os números/); assert.match((await de('48h', { metricas: async () => postado(null) })).leitura.resumo, /rascunho pro TikTok/, 'nem com os números por chegar');
 });
