@@ -26,7 +26,7 @@ Se você ligar as suas redes (veja em [Conexões](#conexões)), a Postagem publi
 
 ## Onde esta versão foi testada
 
-A 0.12.0 foi testada no Mac, com o Chrome. **Windows, Linux, Safari e Firefox: não testados nesta versão.** Se algo sair estranho no Safari ou no Firefox, abra o mesmo endereço no Chrome.
+A 0.13.0 foi testada no Mac, com o Chrome. **Windows, Linux, Safari e Firefox: não testados nesta versão.** Se algo sair estranho no Safari ou no Firefox, abra o mesmo endereço no Chrome.
 
 **Zernio, com uma conta de verdade** (26/12/2026, conta grátis, sem cartão, com um Instagram e um TikTok). Testado: entrar, agendar, mudar o dia, cancelar, fechar a Oficina no meio de um envio, ler números (de posts feitos fora da Oficina) e mandar um vídeo e um carrossel pro TikTok como rascunho. **Ainda não testado de verdade:** publicar no Instagram, no YouTube e nas outras redes, a Análise ler um post que saiu pela Oficina, e uma rede que se desliga. Isso só passou com um Zernio de mentira, feito a partir da documentação dele. No seu primeiro post em cada rede, confira em [zernio.com](https://zernio.com) e na própria rede se saiu tudo certo.
 
@@ -196,6 +196,43 @@ Os valores aceitos são `claude`, `codex` e `opencode`. Pra escolher o modelo de
 Nem todo agente enxerga imagens. Quando ele não enxerga, você escreve o que aparece em cada foto sua, não dá pra criar um estilo a partir de prints, e os slides são conferidos só pela medição da Oficina, sem o olhar da IA.
 
 A qualidade da edição depende do modelo. A Oficina foi criada e testada no Claude Code; com outros agentes, comece por um vídeo curto pra ver como fica.
+
+## Num servidor, com a edição no seu computador
+
+**Se a sua Oficina roda no seu computador, pule esta parte: nada muda pra você.** Ela é pra quem tem a Oficina instalada num servidor, no ar o dia todo, e quer que a edição do vídeo, que é a parte pesada, aconteça no próprio computador. Instalar num servidor é serviço de quem entende disso, e o passo a passo não vem nesta pasta.
+
+**O que fica onde:**
+
+| No seu computador | No servidor |
+|---|---|
+| A gravação: o arquivo nunca sai dele | O perfil, as ideias, os roteiros, os carrosséis, as legendas e o calendário |
+| O projeto da edição | A prévia e o vídeo final |
+| O Claude que edita, com o seu login | Os textos da edição, como o plano e a transcrição |
+| | O Claude das outras salas, com o login feito lá, e a conexão com as redes |
+
+O Claude do seu computador lê a fala e olha algumas imagens da gravação pra editar, como em qualquer edição.
+
+**Ligar o modo (no servidor):** no `config.json` da pasta de dados, ponha `"edicao": "no-computador"` e abra a Oficina de novo. Neste modo, as salas do servidor usam só o Claude Code. Num servidor com pouca memória, `"agentesJuntos": 2` faz no máximo dois Claudes trabalharem ao mesmo tempo, e os outros esperam a vez.
+
+**Ligar o seu computador (uma vez só):**
+
+1. Instale a Oficina nele, como em [Instalar](#instalar), **na mesma versão do servidor**. Você não precisa abrir ela ali, só ter instalado.
+2. Na página da Oficina, clique no chefe, abra **Conexões** e, em **Seu computador**, gere um código. Ele vale por 10 minutos.
+3. No Terminal do computador, dentro da pasta da Oficina, rode `node --disable-warning=ExperimentalWarning ajudante.mjs`. Ele pergunta o endereço da sua Oficina e o código.
+4. Deixe essa janela aberta, com o computador na tomada e a tampa levantada: a edição acontece ali.
+
+**No dia a dia:**
+
+- Ponha a gravação na pasta `Oficina de Conteudo/Gravacoes`, dentro da pasta do seu usuário. Ela aparece na página, em **Já gravei**: clique em **Usar esta**. A sua gravação não é mudada nem apagada.
+- Fechou a janela? Na mesma pasta, clique duas vezes em **Abrir a edicao**. Não precisa de código de novo.
+- Com o computador desligado, tudo que não é edição continua funcionando, até pelo celular. O que você pedir de edição fica guardado como **Esperando o seu computador**, pelo tempo que for.
+- Se a internet cair, a edição continua, e o resultado sobe quando ela voltar. Se o computador desligar no meio, o vídeo segue quando você abrir de novo.
+- Só um computador fica ligado por vez. Pra trocar ou desligar, volte em **Conexões**: vale na hora.
+- Atualizou um lado, atualize o outro: com versões diferentes eles não trabalham, e a página diz qual atualizar.
+
+Neste modo a Edição ainda não aprende um estilo a partir de um link ou de um arquivo de vídeo.
+
+**O que ainda não foi testado neste modo:** uma edição inteira com o Claude de verdade, um servidor de verdade na internet, gravações de vários gigabytes, e o Windows. No Mac, a prévia de um vídeo real de 51 segundos ficou pronta em cerca de 1 minuto, com a Oficina e o programa no mesmo computador. O caminho inteiro, da gravação ao post, passou só com o Claude e o Zernio de mentira. **Comece por um vídeo curto.**
 
 ## Onde ficam os seus dados
 
