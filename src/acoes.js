@@ -70,10 +70,12 @@ async function naoSaiu(v, base, btn, quem) {
 const publicarMesmoAssim = (v, evento, quem) => { const saiu = envioQueSaiu(v); if (!saiu) return evento({ tipo: 'publicar-mesmo-assim' }); /* the clock heard meanwhile that it was refused */ return conferir({ titulo: 'Publicar mesmo assim?', quem, botao: 'Publicar mesmo assim', desiste: 'Voltar', enviar: () => evento({ tipo: 'publicar-mesmo-assim' }),
   corpo: `<p>O envio anterior já ${esc(comoSaiu(saiu))} em ${esc(horaTexto(saiu.em))}. Se você publicar de novo, o post pode aparecer duas vezes.</p><p>Continuando, você escolhe onde e quando.</p>` }); };
 // The approval. A send that was lost in the service she used before may still go out there, and nobody here can tell: she is asked, and then it is her choice.
-async function aprovarPraPublicar(aprovou, evento, quem) {
+// Her yes goes with the approval: if that one fails, she is asked again.
+async function aprovarPraPublicar(aprovou, evento, quem, id) {
   try { return await evento(aprovou); } catch (e) {
+    if (e.codigo === 'outra-conta') tentarContas(id);
     if (e.codigo !== 'pode-haver-outro') throw e;
-    return conferir({ titulo: 'Pode sair duas vezes', quem, botao: 'Publicar mesmo assim', indo: 'Enviando…', desiste: 'Voltar', async enviar() { await evento({ tipo: 'publicar-mesmo-assim', outro: true }); await evento(aprovou); },
+    return conferir({ titulo: 'Pode sair duas vezes', quem, botao: 'Publicar mesmo assim', indo: 'Enviando…', desiste: 'Voltar', enviar: () => evento({ ...aprovou, outro: true }),
       corpo: comORisco(e, 'Se você publicar agora e o envio antigo também sair, o post aparece duas vezes.') });
   }
 }
@@ -148,7 +150,7 @@ export async function agir(btn) {
     else if (acao === 'aprovar-estilo') { await evento({ tipo: 'aprovou', comoEstilo: true, ...doRoteiro }); avisar('Roteiro aprovado. Ele virou modelo, na sala Roteiro.', 'Ver', () => abrirSala('roteiro', { chave: 'modelos' })); }
     else if (acao === 'trocar-angulo') { await evento({ tipo: 'trocou-angulo', angulo }); avisar(`Agora este vídeo usa ${roteiroNaFrase(angulo)}.`); }
     else if (acao === 'gravar-tambem') await gravarTambem(v, angulo);
-    else if (acao === 'publicar') { if (!await aprovarPraPublicar({ tipo: 'aprovou', ...opcao, publicar }, evento, quem)) return; }
+    else if (acao === 'publicar') { if (!await aprovarPraPublicar({ tipo: 'aprovou', ...opcao, publicar }, evento, quem, id)) return; }
     else if (acao === 'postado') await jaPostei(v, evento);
     else if (acao === 'nao-saiu') await naoSaiu(v, base, btn, quem);
     else if (acao === 'publicar-mesmo-assim') { if (!await publicarMesmoAssim(v, evento, quem)) return; }

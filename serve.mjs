@@ -252,11 +252,11 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
           avisos: relogio.avisos(), resumo: ultimoResumo(store.cerebroDir)?.semana || null, semanas });
       }
       // The networks connected to a service (and the ones ticked last time): of the one new posts go through or, in the older address, of Post for Me. Their ids only
-      // exist in that service, so its name goes back with the approval. The key never leaves the server.
+      // exist in that service, so its name, and whose account it is (`deQuem`, that says nothing by itself), go back with the approval. The key never leaves the server.
       if (req.method === 'GET' && ['/api/redes', '/api/postforme/contas'].includes(url.pathname)) {
         const servico = url.pathname === '/api/redes' ? servicoAtivo(config.dados) : 'postForMe', cliente = servico && clienteDe(config.dados, servico);
         if (!cliente) return json(res, 400, { erro: servico ? semLigacao(servico) : 'Ligue o Zernio ou o Post for Me primeiro.' });
-        try { return json(res, 200, { servico, contas: await cliente.contas(AbortSignal.timeout(TEMPO_CHAMADA_MS)), redes: redesPreferidas(config.dados, servico) }); }
+        try { return json(res, 200, { servico, deQuem: cliente.impressao, contas: await cliente.contas(AbortSignal.timeout(TEMPO_CHAMADA_MS)), redes: redesPreferidas(config.dados, servico) }); }
         catch (e) { if (servico === 'zernio' && e.code === 'CHAVE' && e.motivo !== 'outra_conta') relogio.sinalizarChaveRecusada(servico); return json(res, 502, { erro: e.message }); }
       }
       const ms = url.pathname.match(/^\/api\/resumos\/(\d{4}-\d{2}-\d{2})$/);
@@ -469,10 +469,12 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
           // It goes by the service that is on now. The networks she ticked are of the one the page showed.
           const servico = servicoAtivo(config.dados) ?? undefined;
           if (ev.publicar.servico && ev.publicar.servico !== servico) return json(res, 409, { erro: servico ? `Agora os seus posts saem pelo ${nomeDoServico({ servico })}. Escolha de novo onde postar.` : `O ${nomeDoServico(ev.publicar)} não está mais ligado. Ligue ele de novo em Conexões.` });
-          ev.publicar = { ...ev.publicar, servico };
+          const outro = ev.outro === true; ev.publicar = { ...ev.publicar, servico, outro };
+          // Another account of it has other networks. (Another key of Post for Me may be of the same one.)
+          if (servico === 'zernio' && ev.publicar.deQuem && ev.publicar.deQuem !== clienteDe(config.dados, servico).impressao) return json(res, 409, { erro: 'Agora você está em outra conta do Zernio. Escolha de novo onde postar.', codigo: 'outra-conta' });
           try {
             conferirLimites(legendaDoPost(postagem), contas, { servico, carrossel: ehCarrossel(ficha) }); conferirMidia({ ficha, pastaVideo: pasta, carrosseis });
-            const { impede, aqui } = await conferirOutroServico({ store, orquestrador, clienteDe: s => clienteDe(config.dados, s), id, servico, contas, signal: AbortSignal.timeout(TEMPO_CHAMADA_MS) }); if (impede) return json(res, 409, impede);
+            const { impede, aqui } = await conferirOutroServico({ store, orquestrador, clienteDe: s => clienteDe(config.dados, s), id, servico, contas, outro, signal: AbortSignal.timeout(TEMPO_CHAMADA_MS) }); if (impede) return json(res, 409, impede);
             Object.assign(ev.publicar, { chave: aqui.chave, visiveis: aqui.visiveis });
           } catch (e) { return json(res, 409, { erro: e.message }); }
         }

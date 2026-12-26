@@ -35,7 +35,7 @@ export function paraCampo(iso) {
 }
 
 // Per ficha, in the page only: the student accounts (loaded once per post waiting for approval) and what is ticked / picked.
-const redesDe = new Map(); // id → { carregando } | { servico, contas, redes, pedindo } | { erro, vezes, volta, pedindo }: how many times it failed, when (ms) it asks again and if it is asking now
+const redesDe = new Map(); // id → { carregando } | { servico, dona, contas, redes, pedindo } | { erro, vezes, volta, pedindo }: how many times it failed, when (ms) it asks again and if it is asking now
 let deQuem = ''; // of which service and account they are: with another one, none of them counts any more
 const escolhas = new Map(); // id → { marcadas: Set|null (null = the networks ticked last time), quando: 'agora'|'agendar'|null (null = not chosen: quandoDe), plano, horario, editado, contra }: `plano` and `contra` are the day planned when it was chosen and when the time was typed
 let aoCarregar = () => {};
@@ -57,7 +57,7 @@ const ESPERAS = [5_000, 15_000, 30_000, 60_000]; let pedido = null; // several p
 function pedirContas(id) {
   const eram = deQuem, { vezes = 0 } = redesDe.get(id) || {}, meu = pedido ??= api.get('/api/redes').finally(() => { if (pedido === meu) pedido = null; });
   const guardar = info => { if (deQuem === eram) redesDe.set(id, info); }; // she changed service meanwhile: the answer is about the other one
-  meu.then(r => guardar({ servico: r.servico, contas: r.contas || [], redes: r.redes || [] })).catch(err => { const { contas, ...resto } = redesDe.get(id) || {}; guardar(contas ? { ...resto, contas, pedindo: false } : { erro: err.message, vezes: vezes + 1, volta: Date.now() + ESPERAS[Math.min(vezes, ESPERAS.length - 1)] }); }).finally(() => aoCarregar());
+  meu.then(r => guardar({ servico: r.servico, dona: r.deQuem, contas: r.contas || [], redes: r.redes || [] })).catch(err => { const { contas, ...resto } = redesDe.get(id) || {}; guardar(contas ? { ...resto, contas, pedindo: false } : { erro: err.message, vezes: vezes + 1, volta: Date.now() + ESPERAS[Math.min(vezes, ESPERAS.length - 1)] }); }).finally(() => aoCarregar());
 }
 export function tentarContas(id) { const { vezes } = redesDe.get(id) || {}; redesDe.set(id, { carregando: true, vezes }); pedirContas(id); aoCarregar(); }
 // She may be coming back from the site of Zernio, where the networks are connected: they are read again, and what is on the screen stays until the answer.
@@ -155,16 +155,16 @@ export function mudouPublicar(campo, el, v) {
   else if (campo.dataset.campo === 'quando') { Object.assign(escolha, { horario: campo.value, editado: true, contra: v.dataPlanejada ?? null }); }
   pintarPublicar(el, v);
 }
-// What goes with the approval: { servico, contas, quando }. The networks are of `servico`, and the server refuses them if another one is on by now. Throws saying what is missing.
+// What goes with the approval: { servico, deQuem, contas, quando }. The networks are of that service and account, and the server refuses them if another one is on by now. Throws saying what is missing.
 export function pedidoDePublicacao(el, id) {
   const marcadas = [...el.querySelectorAll('.publicar input[data-conta]:checked')].map(i => i.dataset.conta);
-  const { servico, contas: lista = [] } = redesDe.get(id) || {}, contas = lista.filter(c => marcadas.includes(c.id)).map(c => ({ id: c.id, plataforma: c.plataforma, usuario: c.usuario }));
+  const { servico, dona: deQuem, contas: lista = [] } = redesDe.get(id) || {}, contas = lista.filter(c => marcadas.includes(c.id)).map(c => ({ id: c.id, plataforma: c.plataforma, usuario: c.usuario }));
   if (!contas.length) throw new Error('Marque pelo menos uma rede.');
-  if (!el.querySelector('.publicar input[data-quando="agendar"]').checked) return { servico, contas, quando: null };
+  if (!el.querySelector('.publicar input[data-quando="agendar"]').checked) return { servico, deQuem, contas, quando: null };
   const ms = new Date(el.querySelector('.publicar input[data-campo="quando"]').value).getTime();
   if (!Number.isFinite(ms)) throw new Error('Escolha o dia e a hora.');
   if (!noFuturo(ms)) throw new Error('Escolha um horário daqui pra frente.');
-  return { servico, contas, quando: new Date(ms).toISOString() };
+  return { servico, deQuem, contas, quando: new Date(ms).toISOString() };
 }
 
 // TikTok goes as a draft (lib/publicar.mjs): "publicado" there means it is in the app's drafts, not live yet.

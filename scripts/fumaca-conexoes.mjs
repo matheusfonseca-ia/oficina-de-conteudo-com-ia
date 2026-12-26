@@ -102,10 +102,17 @@ await passo('trocar-de-servico', async () => {
   await abrirPost(id); await marcar('TikTok'); await p.click(forte); await p.waitForSelector(`${S} .redes-agendadas`); ok(z.posts.length === n + 1 && !pfm.posts.length, 'escolhendo de novo, sai pelo Zernio');
 });
 
+await passo('trocar-de-conta', async () => {
+  await entrar(); const id = praAprovar(), n = z.posts.length; await abrirPost(id); await marcar('TikTok'); z.oauth.quem = { user: { id: 'usr_2', name: 'Bia' }, workspace: { id: 'wsp_2', name: 'Bia Doces' }, readOnly: false }; await p.route('**/api/estado', x => x.abort());
+  await chamar('api/zernio/entrar').then(({ endereco }) => fetch(z.oauth.autorizar(endereco))); await p.click(forte); await ate(p.waitForSelector('#aviso:has-text("Agora você está em outra conta do Zernio. Escolha de novo onde postar.")'), 'trocou de conta com a lista aberta: diz isso, em português, e não manda'); ok(z.posts.length === n && store.carregar(id).etapa === 'aprovacao-pacote', 'nada saiu'); await p.unroute('**/api/estado');
+});
+
 await passo('perdido-no-antigo', async () => {
   // A send that got no answer in Post for Me, which is not connected any more.
   await entrar(); const n = z.posts.length, id = praAprovar('Envio perdido', { envioAnterior: { semResposta: true, em: Date.now() - DIA, contas: ['spc_tt'], naHora: false } }); await abrirPost(id); ok(/Pode haver um envio antigo no Post for Me/.test(await texto(`${S} .aviso-sala`)), 'o aviso diz em qual serviço pode haver um envio antigo');
   await marcar('YouTube'); await p.click(`${S} [data-quando="agora"]`); await p.click(forte); await ate(p.waitForSelector('#conferir.aberta'), 'pode haver outro: pergunta antes'); const t = await texto('#conferir'); ok(/Post for Me/.test(t) && /app\.postforme\.dev/.test(t) && /duas vezes/.test(t), `com o que o servidor sabe, e o que pode acontecer (${t})`); await captar('11-pode-sair-duas-vezes');
+  // Her yes goes with the sending: that one failed, and it does not stay behind.
+  const URL_DO_EVENTO = `**/api/videos/${id}/evento`; await p.route(URL_DO_EVENTO, x => (x.request().postDataJSON().outro ? x.abort() : x.continue())); await p.waitForTimeout(650); await p.click('#conferir-sim'); await p.waitForSelector('#conferir-erro:not(:empty)'); await p.unroute(URL_DO_EVENTO); await p.click('#conferir-nao'); await p.waitForTimeout(650); await p.click(forte); await ate(p.waitForSelector('#conferir.aberta', { timeout: 5000 }), 'o envio falhou e ela voltou: a próxima vez pergunta de novo'); await p.waitForTimeout(650);
   await p.click('#conferir-nao'); await p.waitForTimeout(650); ok(z.posts.length === n && store.carregar(id).etapa === 'aprovacao-pacote' && await p.isChecked(`${S} .rede:has-text("YouTube") input`), 'Voltar não manda nada, e o que ela marcou continua'); await p.click(forte); await p.waitForSelector('#conferir.aberta'); await p.waitForTimeout(650); await p.click('#conferir-sim'); await ate(esperar(i => window.ESC.ultimoEstado.videos.find(v => v.id === i).etapa !== 'aprovacao-pacote', id), 'Publicar mesmo assim publica'); await app.orquestrador.esperarOcioso(); ok(z.posts.length === n + 1, 'um só');
 });
 
