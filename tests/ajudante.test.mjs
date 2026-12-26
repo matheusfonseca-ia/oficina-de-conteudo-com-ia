@@ -12,7 +12,7 @@ import { baixarTudo, conferirDesce, conferirTrabalho, Gravacoes, ListaVelha, ond
 import { Conexao, lerEndereco, SemOficina } from '../lib/ajudante-conexao.mjs';
 import { limpo, Tela } from '../lib/ajudante-tela.mjs';
 import { ambienteDaEdicao } from '../lib/ajudante-ambiente.mjs';
-import { ARQUIVO, comandoPraAbrir, conteudoDoArquivo, deixarArquivo } from '../lib/abrir-de-novo.mjs';
+import { ARQUIVO, comandoDeInstalar, comandoPraAbrir, conteudoDoArquivo, deixarArquivo } from '../lib/abrir-de-novo.mjs';
 import { DA_PASTA } from '../lib/comando-pra-abrir.mjs';
 import { acabarCom, daEdicao, lerCim, lerPs, MARCA } from '../lib/arvore.mjs';
 import { sha } from './fixtures/computador-falso.mjs';
@@ -57,7 +57,7 @@ class Rede {
 async function cenario(t, { mp4 = randomBytes(300_000) } = {}) {
   const raiz = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ofc-cena-'))), p = n => path.join(raiz, n), diario = p('diario'), relogio = escrever(p('relogio'), '0'); fs.mkdirSync(diario);
   // The program, as if the installer had been here: fake tools, and a HyperFrames of ours in the place where npx keeps the real one.
-  for (const s of ['maquina-de-edicao/SKILL.md', 'oficina-de-conteudo-motor/referencias/modo-escritorio.md']) escrever(p(`skills/${s}`), 'x'); fs.mkdirSync(p('maquina/earshot'), { recursive: true });
+  escrever(p('skills/maquina-de-edicao/SKILL.md'), 'x'); fs.cpSync(path.join(import.meta.dirname, '../motor/oficina-de-conteudo-motor'), p('skills/oficina-de-conteudo-motor'), { recursive: true }); fs.mkdirSync(p('maquina/earshot'), { recursive: true });
   escrever(p('npm/_npx/a/node_modules/hyperframes/package.json'), JSON.stringify({ name: 'hyperframes', version: '9.9.9', bin: 'hf.mjs', type: 'module' }));
   escrever(p('npm/_npx/a/node_modules/hyperframes/hf.mjs'), `import fs from 'node:fs'; import path from 'node:path'; const a = process.argv, d = ${JSON.stringify(diario)}; if (a[2] === 'render') {
     fs.appendFileSync(path.join(d, 'diario.jsonl'), JSON.stringify({ quem: 'hyperframes', pid: process.pid, vivos: [], pai: process.ppid, dono: Number(process.env.HYPERFRAMES_RENDER_OWNER_PID) }) + '\\n'); console.log('@hf-progress {"code":"capture","pct":40}');
@@ -78,7 +78,7 @@ async function cenario(t, { mp4 = randomBytes(300_000) } = {}) {
     async post(rota, corpo = {}) { const r = await fetch(`http://127.0.0.1:${porta}${rota}`, { method: 'POST', headers: { 'x-oficina': '1' }, body: JSON.stringify(corpo) }); return { status: r.status, corpo: await r.json() }; },
     estado: async () => { try { return await (await fetch(`http://127.0.0.1:${porta}/api/estado`)).json(); } catch { return null; } },
     video: async id => (await c.estado())?.videos.find(v => !id || v.id === id), chegou: (etapa, id) => ate(async () => { const v = await c.video(id); if (v?.erro) throw new Error(`erro no vídeo: ${v.erro.mensagem}\n${c.pc.texto}`); return v?.etapa === etapa && !v.trabalhando && v; }, `${etapa}; ${c.pc?.texto}`),
-    async ligar() { c.programa(); await c.le(/endereço da sua Oficina/); c.digita(`127.0.0.1:${rede.porta}/`); await c.le(/Agora o código/); c.digita((await c.post('/api/computador/codigo')).corpo.codigo); await c.le(/Pronto! Este computador está ligado/); },
+    async ligar() { c.programa(); await c.le(/endereço da sua Oficina/); c.digita(`127.0.0.1:${rede.porta}/`); await c.le(/Agora o código/); assert.match(c.pc.texto, /Só ligue numa Oficina que é sua, ou de alguém em quem você confia: quem controla ela pode pedir coisas pra IA deste computador\.\n\nAgora o código/); c.digita((await c.post('/api/computador/codigo')).corpo.codigo); await c.le(/Pronto! Este computador está ligado/); },
     gravar(nome = 'Minha aula.MOV', conteudo = video()) { return { arquivo: escrever(path.join(c.ondeGrava, nome), conteudo), conteudo }; },
     async criar(nome = 'Minha aula.MOV') { const g = await ate(async () => (await c.estado())?.computador.gravacoes.find(x => x.nome === nome), 'a gravação aparecer na Oficina'), r = await c.post('/api/videos/de-gravacao', { gravacao: g.id }); assert.equal(r.status, 200, r.corpo.erro); return r.corpo.id; },
     evento: (id, ev) => c.post(`/api/videos/${id}/evento`, ev), doComputador: id => p(`computador/videos/${id}`), finalNaOficina: id => p(`oficina/videos/${id}/edit/final.mp4`), comandos: () => c.diario().map(l => (l.quem === 'hyperframes' ? 'previa' : l.quem)),
@@ -236,6 +236,12 @@ test('ligar: endereço errado, sem segurança, de outro site, código errado e v
 test('a Oficina foi atualizada no meio: o que está pronto espera, e sobe quando as versões batem', { timeout: 60_000 }, async t => {
   const c = await cenario(t), id = await c.exportar(c.segurar); await c.comecou(3); c.rede.mudar([409, '{"codigo":"versao","erro":"x","atualizar":"computador","versao":"9.0.0"}']); await c.le(/Deixe a edição de agora terminar/); c.soltar(); await ate(() => JSON.parse(fs.readFileSync(c.p('computador/trabalho.json'))).fase === 'enviando', 'terminar'); await dormir(300); await c.matar(); c.programa(); await c.le(/rode o instalador/); c.rede.mudar('ok'); await pronto(c, id); assert.equal(c.comandos().length, 4);
 });
+test('motor de outra versão: não pega trabalho, e diz o que rodar; trocado com o programa aberto, o vídeo espera e começa sozinho', { timeout: 60_000 }, async t => {
+  const c = await cenario(t), regra = c.p('skills/oficina-de-conteudo-motor/referencias/modo-escritorio.md'), certo = fs.readFileSync(regra); fs.writeFileSync(regra, 'o da 0.12.0'); c.programa(); assert.equal(await c.pc.saiu, 0); const raiz = path.join(import.meta.dirname, '..');
+  assert.ok(c.pc.texto.includes(`O motor de edição instalado neste computador é de outra versão da Oficina. Rode o instalador dela:\n  ${comandoDeInstalar(raiz, process.platform === 'win32')}\nPra abrir de novo,`), c.pc.texto); assert.ok(!/endereço/.test(c.pc.texto)); assert.equal(c.rede.pedidos.length, 0);
+  fs.writeFileSync(regra, certo); const id = await c.exportar(() => fs.writeFileSync(regra, 'outro')); await c.le(/outra versão da Oficina[^]*Este vídeo espera, e começa sozinho depois/); await dormir(900); assert.equal(c.comandos().length, 3, 'nada roda com ele'); const v = await c.video(id); assert.equal(v.erro, null); assert.match(v.andamento.mensagem, /motor de edição do seu computador é de outra versão/); assert.ok(!v.andamento.mensagem.includes('/'), 'nenhuma pasta daqui vai pra página'); assert.equal(c.pc.texto.match(/Este vídeo espera/g).length, 1);
+  fs.writeFileSync(regra, certo); await pronto(c, id); assert.equal(c.comandos().length, 4);
+});
 test('sem uma ferramenta: diz qual, e nem pergunta o endereço', { timeout: 30_000 }, async t => { const c = await cenario(t); fs.rmSync(c.p('maquina/earshot'), { recursive: true }); c.programa(); assert.equal(await c.pc.saiu, 0); assert.match(c.pc.texto, /instalador da Máquina.*\nPra abrir de novo, clique duas vezes em "Abrir a edicao", na pasta das gravações\.\nOu cole aqui:\n/); assert.ok(c.pc.texto.includes(ABRIR)); assert.ok(!/endereço/.test(c.pc.texto)); });
 
 test('a Oficina sem espaço no disco dela, e depois com a edição no computador desligada: o MP4 espera aqui e sobe sozinho', { timeout: 60_000 }, async t => {
@@ -281,6 +287,12 @@ test('enquanto há um vídeo, o computador não dorme; sem nenhum, pode', { time
 
 });
 
+test('--ajuda: o que é, o que pede, o limite, e nada abre nem é criado', t => {
+  const casa = pastaNova(t); for (const pedido of ['--ajuda', '--help', '-h']) { const r = spawnSync(process.execPath, ['ajudante.mjs', pedido], { cwd: path.join(import.meta.dirname, '..'), encoding: 'utf8', env: { ...process.env, HOME: casa, USERPROFILE: casa } }); assert.equal(r.status, 0); assert.match(r.stdout, /edita os vídeos da sua Oficina[^]*endereço[^]*código[^]*Só ligue numa Oficina que é sua, ou de alguém em quem você confia/); assert.equal(r.stderr, ''); } assert.deepEqual(fs.readdirSync(casa), []);
+});
+test('o comando do instalador, com a pasta entre aspas', () => {
+  assert.equal(comandoDeInstalar("/Users/ana/d'Ana", false), "bash '/Users/ana/d'\\''Ana/instalar.sh'"); assert.equal(comandoDeInstalar('C:\\Users\\Ana Lu\\oficina', true), 'powershell -ExecutionPolicy Bypass -File "C:\\Users\\Ana Lu\\oficina\\instalar.ps1"'); assert.equal(comandoDeInstalar('C:\\$x', true), 'powershell -ExecutionPolicy Bypass -File .\\instalar.ps1');
+});
 test('npm run ajudante é o mesmo comando, e o npm não vai na internet por conta própria', () => { const raiz = path.join(import.meta.dirname, '..'); assert.equal(JSON.parse(fs.readFileSync(path.join(raiz, 'package.json'))).scripts.ajudante, 'node --disable-warning=ExperimentalWarning ajudante.mjs'); assert.match(fs.readFileSync(path.join(raiz, '.npmrc'), 'utf8'), /^update-notifier=false$/m); });
 test('lerEndereco: com ou sem https, com barra no fim; http só neste computador', () => {
   for (const [dito, vale] of [['oficina.exemplo.com', 'https://oficina.exemplo.com'], [' https://oficina.exemplo.com/ ', 'https://oficina.exemplo.com'], ['HTTPS://Oficina.Exemplo.com/#sala', 'https://oficina.exemplo.com'], ['https://ana:senha@x.com:8443/a?b=1', 'https://x.com:8443'], ['localhost:4540', 'http://localhost:4540'], ['http://127.0.0.1:4540/', 'http://127.0.0.1:4540'], ['https://localhost', 'https://localhost']]) assert.deepEqual(lerEndereco(dito), { endereco: vale }, dito);
