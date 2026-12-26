@@ -48,7 +48,7 @@ import { acessoDoZernio } from './lib/zernio-login.mjs';
 import { criarRotasZernio } from './lib/rotas-zernio.mjs';
 import { criarRelogio } from './lib/relogio.mjs';
 import { acertarData, remarcar } from './lib/remarcar.mjs';
-import { cancelarAgendamento, conferirDesistencia, conferirSeSaiu } from './lib/envios.mjs';
+import { cancelarAgendamento, conferirDesistencia, voltarSemConfirmacao } from './lib/envios.mjs';
 import { ajustarPronto, gravarTambem, refazerVideo } from './lib/nova-versao.mjs';
 import { registrarAprendizado } from './lib/aprendizados.mjs';
 import { escreverResumo, ultimoResumo, semanasComResumo, resumoDa } from './lib/resumo-da-semana.mjs';
@@ -404,14 +404,11 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
           if (!semConfirmacao(ficha)) return json(res, 409, { erro: ficha.etapa === 'agendado' ? AINDA_PODE_SAIR : 'Este vídeo não está agendado.' });
           const chave = chaveDe(config.dados, 'postForMe'); if (!chave) return json(res, 400, { erro: SEM_CHAVE_POSTFORME });
           try {
-            const cliente = criarPostForMe({ chave }), { resultados, sumiram, outraConta, guardados } = await orquestrador.reservar(id, async signal => {
+            const cliente = criarPostForMe({ chave });
+            return json(res, 200, await voltarSemConfirmacao({ store, orquestrador, cliente, id, mesmoAssim, antes: async signal => {
               await acertarData({ store, orquestrador, cliente, id, signal }); // moved to another day without an answer, its hour may not have come
               if (!semConfirmacao(store.carregar(id))) throw new Error(AINDA_PODE_SAIR);
-              return conferirSeSaiu({ store, cliente, id, signal, mesmoAssim });
-            });
-            let atual = resultados.length ? orquestrador.evento(id, { tipo: 'publicou', resultados }) : store.carregar(id);
-            if (sumiram.length && atual.etapa === 'agendado') atual = orquestrador.evento(id, { tipo: 'sumiu', postIds: sumiram, outraConta, guardados });
-            return json(res, 200, atual);
+            } }));
           } catch (e) {
             if (!(e instanceof ErroPostForMe)) return json(res, 409, { erro: e.message, codigo: e.code });
             return json(res, 502, { erro: e.code === 'CHAVE' ? e.message : 'O Post for Me não respondeu, então não dá pra saber se esse post saiu. Tente de novo daqui a pouco.' });

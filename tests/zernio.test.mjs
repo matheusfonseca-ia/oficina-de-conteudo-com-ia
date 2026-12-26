@@ -6,7 +6,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { baseZernio, criarZernio, montarCorpoZernio } from '../lib/zernio.mjs';
 import { criarPostForMe, ErroPostForMe } from '../lib/postforme.mjs';
-import { cancelarAgendamento, conferirSeSaiu } from '../lib/envios.mjs';
+import { cancelarAgendamento, conferirSeSaiu, voltarSemConfirmacao } from '../lib/envios.mjs';
+import { criarFicha } from '../lib/ficha.mjs';
+import { FichasStore } from '../lib/fichas-store.mjs';
+import { Orquestrador } from '../lib/orquestrador.mjs';
 import { ErroDoServico } from '../lib/erro-do-servico.mjs';
 import { mensagemAmigavel } from '../lib/mensagens-erro.mjs';
 import { normalizarMetricas } from '../lib/runner-analise.mjs';
@@ -263,40 +266,58 @@ test('o que já está saindo: Cancelar deixa agendado, e Voltar mesmo assim diz 
   assert.deepEqual(await conferirSeSaiu({ ...velha, mesmoAssim: true }), { resultados: [], sumiram: ['post_1'], outraConta: [], guardados: ['post_1'] }); assert.equal(z.vivos().length, 1);
 });
 
-// Instagram went out, Facebook did not: a day after the hour, with the ficha still waiting for both.
-async function metadeFora(t, fb) {
-  const s = await cenario(t), { z, c, daqui } = s; z.contas.push({ ...z.contas[2], id: 'acc_fb', platform: 'facebook' });
-  await c.criarPost(corpo({ contas: [IG, conta('acc_fb', 'facebook')], quando: daqui(DIA) })); const [ig, face] = z.posts[0].platforms; z.posts[0].status = 'partial';
+// Instagram went out, Facebook did not, and the ficha still waits for both. Through the real orquestrador, as the route does it.
+async function metadeFora(t, fb, horas = 2) {
+  const s = await cenario(t), { z, c, daqui, pasta } = s, FB = conta('acc_fb', 'facebook'); z.contas.push({ ...z.contas[2], id: 'acc_fb', platform: 'facebook' });
+  await c.criarPost(corpo({ contas: [IG, FB], quando: daqui(DIA) })); const [ig, face] = z.posts[0].platforms; z.posts[0].status = 'partial';
   Object.assign(ig, { status: 'published', platformPostId: 'n1', platformPostUrl: 'https://x/1' }); Object.assign(face, fb);
-  const contas = { acc_ig: { plataforma: 'instagram', status: 'esperando', postId: 'post_1' }, acc_fb: { plataforma: 'facebook', status: 'esperando', postId: 'post_1' } };
-  const ficha = horas => ({ id: 'f1', etapa: 'agendado', historico: [], publicacao: { chave: c.impressao, pedido: { quando: daqui(-60 * horas) }, contas } });
-  return { ...s, face, sair: (mais = {}, horas = 2, cliente = c) => conferirSeSaiu({ store: { carregar: () => ficha(horas) }, cliente, id: 'f1', ...mais }), apagados: () => z.feitos('DELETE /posts/:id').length };
+  const store = new FichasStore(pasta); store.garantirPastas(); fs.mkdirSync(store.pasta('f1')); const orquestrador = new Orquestrador({ store, config: {}, cerebroDir: store.cerebroDir }), esperando = plataforma => ({ plataforma, usuario: '@teste', status: 'esperando', postId: 'post_1', idNaRede: null, link: null, erro: null });
+  store.salvar({ ...criarFicha({ id: 'f1', porta: 'bruto', bruto: 'b.mp4' }), etapa: 'agendado', historico: [], publicacao: { chave: c.impressao, pedido: { quando: daqui(-60 * horas), contas: [IG, FB] }, tentativas: 1, postIds: ['post_1'], contas: { acc_ig: esperando('instagram'), acc_fb: esperando('facebook') }, pendentes: [] } });
+  const ficha = () => store.carregar('f1'), status = () => Object.values(ficha().publicacao.contas).map(x => x.status);
+  const facebooks = () => z.vivos().flatMap(p => p.platforms).filter(l => l.platform === 'facebook' && !['failed', 'cancelled'].includes(l.status)).length;
+  // She sends Facebook again, if the ficha lets her, and then connects it again.
+  const mandarDeNovo = async () => { if (ficha().publicacao.contas.acc_fb.status === 'falhou') await c.criarPost(corpo({ contas: [FB], mediaUrls: ['https://m/de-novo.mp4'], externalId: 'f1:2' })); };
+  return { ...s, face, ficha, status, facebooks, mandarDeNovo, sair: (mesmoAssim = false, cliente = c) => voltarSemConfirmacao({ store, orquestrador, cliente, id: 'f1', mesmoAssim }), apagados: () => z.feitos('DELETE /posts/:id').length };
 }
-const PARADA = { status: 'pending', hold: { reason: 'account_inactive' } }, IG_FORA = { postId: 'post_1', conta: 'acc_ig', ok: true, idNaRede: 'n1', link: 'https://x/1', erro: null };
+const PARADA = { status: 'pending', hold: { reason: 'account_inactive' } }, DELETE = 'DELETE /posts/:id';
 
 test('Não saiu, com uma rede no ar e a outra parada: a parada sai do caminho, e o que já saiu fica anotado', async t => {
-  for (const [horas, mais] of [[2, {}], [25, { mesmoAssim: true }]]) {
-    const { z, sair } = await metadeFora(t, PARADA); assert.deepEqual(await sair(mais, horas), { resultados: [IG_FORA], sumiram: ['post_1'], outraConta: [], guardados: [] }); assert.equal(z.vivos().length, 0, 'ligar a rede de novo não põe nada no ar');
+  for (const [horas, mesmoAssim] of [[2, false], [25, true]]) {
+    const { z, sair, status, ficha, facebooks, mandarDeNovo } = await metadeFora(t, PARADA, horas); await sair(mesmoAssim); assert.deepEqual(status(), ['publicado', 'falhou']); assert.match(ficha().publicacao.contas.acc_fb.erro, /não existe mais/); assert.equal(ficha().publicacao.contas.acc_ig.link, 'https://x/1');
+    assert.equal(z.vivos().length, 0, 'ligar a rede de novo não põe nada no ar'); await mandarDeNovo(); assert.equal(facebooks(), 1);
   }
 });
 
 test('Não saiu, com a outra rede saindo: nada é apagado, e a pessoa fica sabendo', async t => {
-  for (const status of ['processing', 'uploading']) {
-    const { sair, apagados } = await metadeFora(t, { status }); await assert.rejects(sair(), /ainda está saindo/); await assert.rejects(sair({}, 25), { code: 'ainda-guarda' });
-    assert.deepEqual(await sair({ mesmoAssim: true }, 25), { resultados: [IG_FORA], sumiram: ['post_1'], outraConta: [], guardados: ['post_1'] }); assert.equal(apagados(), 0);
+  for (const mudar of [s => { s.face.status = 'processing'; }, s => { s.face.status = 'uploading'; }, s => { Object.assign(s.face, PARADA); s.z.posts[0].platforms[0].status = 'uploading'; }]) {
+    const cedo = await metadeFora(t, {}); mudar(cedo); await assert.rejects(cedo.sair(), e => /ainda está saindo/.test(e.message) && !e.code); await assert.rejects(cedo.sair(true), /ainda está saindo/);
+    const s = await metadeFora(t, {}, 25); mudar(s); await assert.rejects(s.sair(), { code: 'ainda-guarda' }); await s.sair(true); assert.match(s.ficha().publicacao.contas.acc_fb.erro, /ainda guarda esse post/); assert.equal(cedo.apagados() + s.apagados(), 0);
   }
 });
 
-test('Não saiu: uma parada e outra saindo, ninguém apaga', async t => {
-  const { z, sair, apagados } = await metadeFora(t, PARADA); z.posts[0].platforms[0].status = 'uploading';
-  await assert.rejects(sair(), /ainda está saindo/); assert.deepEqual((await sair({ mesmoAssim: true }, 25)).guardados, ['post_1']); assert.equal(apagados(), 0);
+test('apagar a parada deu 503 e ela continua lá: pergunta, com o Instagram já anotado, e não deixa mandar outro Facebook', async t => {
+  const s = await metadeFora(t, PARADA, 25); s.z.falhar(DELETE, { status: 503 }); await assert.rejects(s.sair(), { code: 'ainda-guarda' }); assert.deepEqual(s.status(), ['publicado', 'esperando']); await s.mandarDeNovo(); assert.equal(s.facebooks(), 1);
+  await s.sair(); assert.deepEqual(s.status(), ['publicado', 'falhou']); assert.equal(s.facebooks(), 0); await s.mandarDeNovo(); assert.equal(s.facebooks(), 1);
+  const m = await metadeFora(t, PARADA, 25); m.z.falhar(DELETE, { status: 503 }); await m.sair(true); assert.match(m.ficha().publicacao.contas.acc_fb.erro, /ainda guarda esse post/); assert.deepEqual(m.status(), ['publicado', 'falhou'], 'ela disse que é assim mesmo');
+  const cedo = await metadeFora(t, PARADA); cedo.z.falhar(DELETE, { status: 503 }); await assert.rejects(cedo.sair(), e => /ainda está saindo/.test(e.message) && !e.code); assert.deepEqual(cedo.status(), ['publicado', 'esperando']);
 });
 
-test('a parada apagada com a resposta perdida: o que saiu não se perde; sem conseguir reler, avisa; recusa clara, ainda está lá', async t => {
-  const a = await metadeFora(t, PARADA); a.z.falhar('DELETE /posts/:id', { depoisDeGravar: true }); assert.deepEqual(await a.sair(), { resultados: [IG_FORA], sumiram: ['post_1'], outraConta: [], guardados: [] });
-  const b = await metadeFora(t, PARADA), cego = { ...b.c, cancelar: async (...x) => { await b.c.cancelar(...x); b.z.falhar('GET /posts/:id', { status: 503 }); throw new ErroDoServico('SEM_CONEXAO', 'caiu'); } }; assert.deepEqual(await b.sair({}, 2, cego), { resultados: [IG_FORA], sumiram: ['post_1'], outraConta: [], guardados: ['post_1'] });
-  const d = await metadeFora(t, PARADA); d.z.falhar('DELETE /posts/:id', { status: 429, code: 'rate_limited' }); await assert.rejects(d.sair(), /ainda está saindo/); assert.equal(d.z.vivos().length, 1);
-  const e = await metadeFora(t, PARADA), semLogin = { ...e.c, cancelar: async () => { throw new ErroDoServico('CHAVE', 'x', 401); } }; await assert.rejects(e.sair({}, 2, semLogin), { code: 'CHAVE' });
+test('apagada com a resposta perdida: relendo, está resolvido; sem conseguir reler, o segundo clique resolve, e o Instagram não se perde', async t => {
+  const a = await metadeFora(t, PARADA); a.z.falhar(DELETE, { depoisDeGravar: true }); await a.sair(); assert.deepEqual(a.status(), ['publicado', 'falhou']); assert.equal(a.facebooks(), 0);
+  const b = await metadeFora(t, PARADA, 25), cego = { ...b.c, cancelar: async (...x) => { await b.c.cancelar(...x); b.z.falhar('GET /posts/:id', { status: 503 }); throw new ErroDoServico('SEM_CONEXAO', 'caiu'); } };
+  await assert.rejects(b.sair(false, cego), { code: 'ainda-guarda' }); assert.deepEqual(b.status(), ['publicado', 'esperando']); await b.mandarDeNovo(); assert.equal(b.facebooks(), 0);
+  await b.sair(); assert.deepEqual(b.status(), ['publicado', 'falhou'], 'o post não existe mais lá, e o que ele tinha dito ficou'); await b.mandarDeNovo(); assert.equal(b.facebooks(), 1);
+});
+
+test('apagar a parada teve uma recusa clara: ainda está lá; login recusado diz que é o login', async t => {
+  const d = await metadeFora(t, PARADA); d.z.falhar(DELETE, { status: 429, code: 'rate_limited' }); await assert.rejects(d.sair(), /ainda está saindo/); assert.equal(d.facebooks(), 1); assert.deepEqual(d.status(), ['publicado', 'esperando']);
+  const e = await metadeFora(t, PARADA), semLogin = { ...e.c, cancelar: async () => { throw new ErroDoServico('CHAVE', 'x', 401); } }; await assert.rejects(e.sair(false, semLogin), { code: 'CHAVE' }); assert.equal(e.facebooks(), 1);
+});
+
+test('duas paradas, e a segunda não sai: a primeira não volta, e nada do que se soube se perde', async t => {
+  const s = await metadeFora(t, PARADA, 25), f = s.ficha(); s.z.posts.push({ ...structuredClone(s.z.posts[0]), id: 'post_2' }); s.z.posts[1].platforms.shift(); s.z.posts[1].platforms[0].accountId = 'acc_f2'; s.z.posts[1].status = 'publishing'; f.publicacao.contas.acc_f2 = { ...f.publicacao.contas.acc_fb, postId: 'post_2' }; new FichasStore(s.pasta).salvar(f);
+  const cliente = { ...s.c, cancelar: async (id, ...x) => { if (id === 'post_2') s.z.falhar(DELETE, { status: 503 }); return s.c.cancelar(id, ...x); } }; await assert.rejects(s.sair(false, cliente), { code: 'ainda-guarda' }); assert.deepEqual(s.status(), ['publicado', 'esperando', 'esperando']);
+  await s.sair(); assert.deepEqual(s.status(), ['publicado', 'falhou', 'falhou']); assert.equal(s.z.vivos().length, 0);
 });
 
 test('cancelar: só com oQueFalta apaga o que já saiu em parte, e só se o resto está parado', async t => {
