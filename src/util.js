@@ -127,13 +127,16 @@ export async function copiar(texto) {
 // A short notice at the bottom of the screen, with an optional button.
 let sumir, alto; // `alto`: how tall it is, for a window as tall as the screen to give it room (shell.html)
 // `botao`: its text or, for more than one, a list of [text, what it does]. `de`: what it is about; opening that takes the notice out of the way.
-// `fica`: until she closes it, or it is taken out of the way.
+// `fica`: until she closes it, or it is taken out of the way. One that comes by itself meanwhile (a video that got ready) shows, and then this one comes back.
+let fixo = null;
+const some = () => { const el = $('#aviso'); el.hidden = true; if (fixo && el.dataset.de !== fixo[3]) avisar(...fixo); };
 export function avisar(texto, botao = null, aoClicar = null, de = '', fica = false) {
+  if (fica) fixo = [texto, botao, aoClicar, de, fica]; else if (de.startsWith('dia-')) fixo = null; // about a day too: the last one is what counts
   const el = $('#aviso'), botoes = [...(Array.isArray(botao) ? botao : botao ? [[botao, aoClicar]] : []), ...(fica ? [['Fechar', () => {}]] : [])]; clearTimeout(sumir); el.dataset.de = de;
   el.innerHTML = `<span>${esc(texto)}</span>${botoes.map(([nome]) => `<button type="button">${esc(nome)}</button>`).join('')}`;
-  el.querySelectorAll('button').forEach((b, i) => b.addEventListener('click', () => { el.hidden = true; botoes[i][1](); }));
+  el.querySelectorAll('button').forEach((b, i) => b.addEventListener('click', () => { if (fica) fixo = null; some(); botoes[i][1](); }));
   el.hidden = false; (alto ||= new ResizeObserver(() => document.documentElement.style.setProperty('--alto-do-aviso', `${el.offsetHeight}px`))).observe(el);
-  if (!fica) sumir = setTimeout(() => { el.hidden = true; }, 7000);
+  if (!fica) sumir = setTimeout(some, 7000);
 }
-export const tirarAviso = () => { $('#aviso').hidden = true; };
-export const tirarAvisoDe = id => { const el = $('#aviso'); if (id && el.dataset.de === id) el.hidden = true; };
+export const tirarAviso = () => { fixo = null; $('#aviso').hidden = true; };
+export const tirarAvisoDe = id => { const el = $('#aviso'); if (id && fixo?.[3] === id) fixo = null; if (id && el.dataset.de === id) some(); };
