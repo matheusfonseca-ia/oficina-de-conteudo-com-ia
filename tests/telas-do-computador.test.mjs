@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { comoEsta } from '../lib/calendario.mjs';
+import { DA_PASTA } from '../lib/comando-pra-abrir.mjs';
 import { comoEstaOComputador, faltaNoComputador, fazendoNaEdicao, itensEsperando } from '../lib/esperando.mjs';
 import { criarFicha } from '../lib/ficha.mjs';
 import { abertas, cartaoDoComputador, COMANDO, dependemDele, duracaoTexto, esperandoOComputador, gravacoesHtml, haQuanto, oQueFaltaFazer, paradoNoComputador, reparoDoComputador, tamanhoTexto, vaiEsperar } from '../src/no-computador.js';
@@ -48,7 +49,7 @@ test('o cartão de Conexões em cada estado, sem palavra de dentro', () => {
   assert.ok(casos[0].includes(COMANDO) && casos[0].includes('https://oficina.exemplo.com') && /Gerar o código$/.test(casos[0])); assert.match(casos[1], /ABCD 2345/); assert.doesNotMatch(casos[2], /ABCD/); assert.match(casos[2], /não vale mais/); assert.match(casos[3], /^Ligado agora Mac da Ana/); assert.match(casos[4], /Visto há 3 horas\. 1 vídeo espera por ele/);
   assert.match(casos[5], /0\.12\.0.*0\.13\.0.*rode o instalador/); assert.match(casos[6], /Atualize a Oficina no servidor/); assert.match(casos[7], /Falta espaço no servidor/); assert.match(casos[8], /1 vídeo que já começou precisa da gravação que está em Mac da Ana/);
   for (const t of [...casos, ...[DESLIGADO, LIGADO, FECHADO].map(c => texto(gravacoesHtml(c)))]) assert.doesNotMatch(t.replaceAll(COMANDO, ''), DE_DENTRO, t);
-  assert.equal(COMANDO.split(' ').at(-1), 'ajudante.mjs'); assert.ok(fs.existsSync('ajudante.mjs'), 'o arquivo do comando existe'); assert.ok(fs.readFileSync('lib/ajudante.mjs', 'utf8').includes(COMANDO.replace(/ ajudante\.mjs$/, '')), 'e o Terminal abre com o mesmo comando');
+  assert.equal(COMANDO.split(' ').at(-1), 'ajudante.mjs'); assert.ok(fs.existsSync('ajudante.mjs'), 'o arquivo do comando existe'); assert.equal(COMANDO, DA_PASTA, 'e o Terminal abre com o mesmo comando');
 });
 test('o que começou antes e o que ficou no servidor são ditos; quem já saiu da Edição não', () => {
   const daqui = { ...criarFicha({ id: 'v3', porta: 'bruto', bruto: 'b.mp4', tema: 'Antigo' }), etapa: 'editando' }; assert.match(texto(cartao(LIGADO, [daqui])), /1 vídeo começou antes, com a gravação no servidor, e continua sendo editado lá/); assert.doesNotMatch(texto(cartao(LIGADO, [{ ...daqui, etapa: 'concluido' }, { ...daqui, tipo: 'carrossel' }])), /começ/);
