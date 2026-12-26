@@ -70,7 +70,7 @@ test('perdeu nos dois: o do Post for Me não é esquecido quando o do Zernio tam
 });
 test('perdeu nos dois, com o mesmo nome, e mandou mais uma vez: os dois continuam sendo procurados, cada um no seu', async t => {
   const s = await subirOficina(t, { servico: 'postForMe', tambem: 'zernio', fim: false }), z = s.falsos.zernio; s.por(); await s.perder(emDias(3)); s.semRede(); await s.ev('voltar-pra-aprovacao'); s.passar(10 * MIN); s.ligar({ zernio: 'a' }); await s.pedir('evento', APROVAR); await s.ev('publicar-mesmo-assim', { outro: true });
-  z.defeito = x => (CRIAR(x) ? 'chega-depois' : undefined); await s.aprovar(emDias(6)); z.defeito = null; await s.ev('voltar-pra-aprovacao'); const f = await s.aprovar(emDias(7)); assert.deepEqual([f.etapa, f.tardios.map(x => [x.nome, x.servico])], ['agendado', [['post:1', 'postForMe'], ['post:1', 'zernio']]]);
+  z.defeito = x => (CRIAR(x) ? 'chega-depois' : undefined); await s.aprovar(emDias(6)); z.defeito = null; await s.ev('voltar-pra-aprovacao'); s.passar(3 * MIN); const f = await s.aprovar(emDias(7)); assert.deepEqual([f.etapa, f.tardios.map(x => [x.nome, x.servico])], ['agendado', [['post:1', 'postForMe'], ['post:1', 'zernio']]]);
   z.chegar(); s.comRede(); s.ligar({ postForMe: 'a', zernio: 'a' }); s.passar(10 * MIN); const g = await s.volta(); assert.deepEqual([s.pfm.vivos().length, z.vivos().map(p => p.id), 'tardios' in g], [0, [g.publicacao.contas.spc_tt.postId], false]);
 });
 test('fechou no meio do envio, e ao abrir a chave foi recusada: pode ter ficado um lá, e o Zernio não manda outro sem perguntar', async t => {
@@ -207,7 +207,7 @@ test('envio perdido que saiu no Instagram, com o Facebook parado, e ela aprova a
 test('envio perdido que saiu no Instagram: isso é escrito antes de apagar a parte parada', async t => {
   const s = await subirOficina(t, { servico: 'zernio' }); s.por(); await s.perder(emDias(1), [IG, FB]); parar(s); s.semRede(); await s.ev('voltar-pra-aprovacao'); s.passar(3 * 24 * H); let sabia = null; s.pfm.defeito = ({ metodo }) => { if (metodo === 'DELETE') sabia = s.ficha().envioAnterior.saiu?.redes.map(r => r.plataforma) ?? 'nada'; }; await s.volta(); assert.deepEqual(sabia, ['instagram']);
   // The same for one that arrived late.
-  const o = await subirOficina(t, { servico: 'zernio', fim: false }); o.por(); o.pfm.defeito = x => (CRIAR(x) ? 'chega-depois' : undefined); await o.aprovar(emDias(1), [IG, FB]); o.comRede(); await o.ev('tentar-de-novo'); o.pfm.chegar(); parar(o); o.pfm.z.posts[1].scheduledFor = daqui(-H); o.passar(5 * MIN); sabia = null; o.pfm.defeito = ({ metodo, caminho }) => { if (metodo === 'DELETE' && caminho.endsWith('/sp_2')) sabia = o.ficha().envioAnterior?.saiu?.redes.map(r => r.plataforma) ?? 'nada'; }; await o.volta(); assert.deepEqual(sabia, ['instagram']);
+  const o = await subirOficina(t, { servico: 'zernio', fim: false }); o.por(); o.pfm.defeito = x => (CRIAR(x) ? 'chega-depois' : undefined); await o.aprovar(emDias(1), [IG, FB]); o.comRede(); o.passar(3 * MIN); await o.ev('tentar-de-novo'); o.pfm.chegar(); parar(o); o.pfm.z.posts[1].scheduledFor = daqui(-H); o.passar(5 * MIN); sabia = null; o.pfm.defeito = ({ metodo, caminho }) => { if (metodo === 'DELETE' && caminho.endsWith('/sp_2')) sabia = o.ficha().envioAnterior?.saiu?.redes.map(r => r.plataforma) ?? 'nada'; }; await o.volta(); assert.deepEqual(sabia, ['instagram']);
 });
 
 // ---- a bill to settle ----
