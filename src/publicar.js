@@ -43,7 +43,11 @@ export const quandoCarregarContas = f => { aoCarregar = f; };
 const escolhaDe = id => { let e = escolhas.get(id); if (!e) { e = { marcadas: null, quando: null, plano: null, horario: '', editado: false, contra: null }; escolhas.set(id, e); } return e; };
 // One she already posted by hand begins unticked, when the others brought the post back here.
 const naMao = (v, conta) => v.publicacao?.contas?.[conta]?.status === 'manual';
-const marcadasDe = (v, info) => escolhaDe(v.id).marcadas || new Set((info?.redes || []).filter(r => !naMao(v, r) && (info.contas || []).some(c => c.id === r)));
+// The networks of last time are ticked when the list first opens for this post. After that only she ticks: one that came back later, even one she had ticked, waits for her.
+function marcadasDe(v, info) {
+  const e = escolhaDe(v.id), cabe = id => info.contas.some(c => c.id === id && !recusaDe(v, c)); if (!info?.contas) return e.marcadas || new Set();
+  return e.marcadas = new Set([...e.marcadas ?? info.redes.filter(r => !naMao(v, r))].filter(cabe));
+}
 // With a day chosen on the calendar it is to be scheduled, also when that hour is already gone (then another one is asked for): "Publicar agora" is only for
 // who clicks on it, never what the button becomes while the page is open.
 const quandoDe = v => escolhaDe(v.id).quando ?? (v.dataPlanejada ? 'agendar' : 'agora');

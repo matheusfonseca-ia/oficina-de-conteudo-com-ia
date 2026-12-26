@@ -76,6 +76,14 @@ await passo('religar', async () => {
   ok(/O Zernio cobra cada post no X/.test(t) && /notificações do app do TikTok.*A legenda não vai junto/.test(t) && !/\bAPI\b/.test(t), `o X, o TikTok e o Instagram com os avisos do Zernio (${t})`); await p.locator(`${S} .publicar`).scrollIntoViewIfNeeded(); await captar('8-aprovar-pelo-zernio'); for (const [width, height] of [[1024, 700], [800, 700]]) { await p.setViewportSize({ width, height }); await conferirBarra(p, 'post do Zernio', `em ${width}x${height}`); }
 });
 
+await passo('rede-que-volta', async () => {
+  // The networks of last time are ticked when the list opens, and never after she has seen it.
+  z.contas.push(rede('acc_fb', 'facebook', 'Loja da Ana', { needsReconnection: true })); await entrar(); const c = noConfig(); c.zernio.redes = ['acc_yt', 'acc_fb']; config(c); const id = praAprovar(), marcadas = () => p.locator(`${S} input[data-conta]:checked`).evaluateAll(l => l.map(i => i.dataset.conta).join()), voltarPraAba = async () => { await p.waitForTimeout(5200); const r = p.waitForResponse('**/api/redes'); await p.evaluate(() => dispatchEvent(new Event('focus'))); await r; await p.waitForTimeout(300); };
+  await abrirPost(id); await p.click(`${S} [data-quando="agora"]`); ok(await marcadas() === 'acc_yt', `a lista abre com as da última vez que dá pra usar (${await marcadas()})`); const fb = z.contas.find(x => x.id === 'acc_fb'); fb.needsReconnection = false; await voltarPraAba();
+  ok(await p.isEnabled(`${S} input[data-conta="acc_fb"]`) && await marcadas() === 'acc_yt' && /agora · YouTube$/.test(await texto(`${S} [data-pra-onde]`)), `a rede que voltou aparece, sem se marcar sozinha (${await marcadas()})`);
+  await marcar('Facebook'); fb.needsReconnection = true; await voltarPraAba(); fb.needsReconnection = false; await voltarPraAba(); ok(await marcadas() === 'acc_yt', `nem a que ela tinha marcado, depois de cair e voltar (${await marcadas()})`);
+});
+
 await passo('agendar', async () => {
   await entrar(); const id = praAprovar(), n = z.posts.length; await abrirPost(id); ok(await quantos(`${S} .publicar :text("Este post sai pelo Zernio")`) === 0, 'com um serviço só, não precisa dizer qual'); await marcar('TikTok'); await marcar('YouTube'); await p.check(`${S} [data-quando="agendar"]`); ok(await texto(forte) === 'Agendar', 'marcado o dia, o botão agenda'); await p.click(forte);
   await ate(p.waitForSelector(`${S} .redes-agendadas:has-text("esperando sair")`), 'aprovado, o post fica agendado'); const [post] = z.posts.slice(n), f = store.carregar(id); ok(z.posts.length === n + 1 && f.publicacao.servico === 'zernio' && post.status === 'scheduled' && post.platforms.map(l => l.accountId).join() === 'acc_tt,acc_yt' && post.platforms[0].platformOptions.draft === true && !pfm.posts.length, `um post só, no Zernio, com as duas redes (${JSON.stringify(post.platforms.map(l => l.accountId))})`);
