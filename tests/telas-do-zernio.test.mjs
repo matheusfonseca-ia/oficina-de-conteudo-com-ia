@@ -8,7 +8,7 @@ import { criarFicha } from '../lib/ficha.mjs';
 import { cartaoDoZernio } from '../src/conexoes.js';
 import { linhasDoMes } from '../src/estrategia.js';
 import { praReconectar } from '../src/janela.js';
-import { agendado, aindaPorVir, avisoDaRede, envioPerdido, foraDoAlcance, linksDosPosts, motivoDaFalha, porQueNaoSaiu, quandoSai, redesDaPublicacao } from '../src/publicar.js';
+import { agendado, aindaPorVir, avisoDaRede, envioPerdido, foraDoAlcance, linksDosPosts, motivoDaFalha, porQueNaoSaiu, quandoFoi, quandoSai, redesDaPublicacao } from '../src/publicar.js';
 import { telaDoCalendario } from '../src/calendario.js';
 
 const H = 3600e3, daqui = ms => new Date(Date.now() + ms).toISOString();
@@ -87,9 +87,12 @@ test('rede parada e a hora já passou: não é "sem confirmação", e só há o 
 test('TikTok entregue pelo Zernio: onde está, que a legenda não foi, e o botão de copiar', () => {
   const t = { a: conta('publicado', { plataforma: 'tiktok', usuario: '@ana' }) }, v = video('aguardando-numeros', { publicacao: publicacao(t) });
   for (const h of [redesDaPublicacao(v), linksDosPosts(v)]) { assert.match(texto(h), /Chegou no seu TikTok, nas notificações do app. A legenda não vai junto/); assert.match(h, /data-acao="copiar"[^>]*>Copiar legenda</); }
-  assert.doesNotMatch(linksDosPosts(v, { copiar: false }), /<button/, 'em Prontos o botão já está ao lado da legenda');
+  assert.doesNotMatch(linksDosPosts(v, { copiar: false }), /data-acao="copiar"/, 'em Prontos o botão já está ao lado da legenda');
+  for (const h of [redesDaPublicacao(v), linksDosPosts(v), linksDosPosts(v, { copiar: false })]) assert.match(h, /data-acao="publiquei-no-tiktok" data-conta="a"/); assert.equal(quandoFoi({ ...v, publicacao: { ...v.publicacao, publicadoEm: daqui(0) } }), 'No app do TikTok, falta você publicar');
+  const disse = { ...v, publicacao: publicacao({ a: conta('publicado', { plataforma: 'tiktok', usuario: '@ana', publicou: true }) }, { publicadoEm: '2026-12-20T12:00:00.000Z' }) }; assert.equal(texto(redesDaPublicacao(disse)), 'TikTok · @ana · no ar'); assert.match(quandoFoi(disse), /^Publicado em 20\/12\/2026 às \d\d:\d\d$/);
+  assert.match(quandoFoi({ ...disse, publicacao: { ...disse.publicacao, contas: { a: conta('publicado'), b: t.a } } }), /^Publicado em .* · No app do TikTok, falta você publicar$/);
   const c = { ...v, tipo: 'carrossel' }; assert.doesNotMatch(texto(redesDaPublicacao(c)), /não vai junto/); assert.match(texto(redesDaPublicacao(c)), /Chegou no seu TikTok.*Confira se a legenda foi junto/);
-  const antigo = { ...v, publicacao: { ...v.publicacao, servico: undefined } }; assert.equal(texto(redesDaPublicacao(antigo)), 'TikTok · @ana · chegou como rascunho no app do TikTok: publique de lá'); assert.doesNotMatch(linksDosPosts(antigo), /Copiar/);
+  const antigo = { ...v, publicacao: { ...v.publicacao, servico: undefined } }; assert.equal(texto(redesDaPublicacao(antigo)), 'TikTok · @ana · chegou como rascunho: no app do TikTok, falta você publicar Já publiquei'); assert.doesNotMatch(linksDosPosts(antigo), /Copiar/);
 });
 
 test('YouTube que já recebeu o vídeo: sem Cancelar, e com o porquê', () => {

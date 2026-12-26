@@ -69,7 +69,7 @@ test('comoEsta: mandado pra sair agora, ou com a hora já chegada, é "Publicand
 });
 test('comoEsta: o envio anterior que saiu ganha de "Não saiu"; no TikTok, é rascunho', () => {
   const v = (redes, extra = {}) => video('aprovacao-pacote', { publicacao: publicacao(null, { a: conta('enviando') }, { erro: 'x' }), envioAnterior: { semResposta: false, saiu: { em: em(2026, 12, 22, 18), redes }, registro: { nome: 'x:1' }, ...extra } }), IG = { plataforma: 'instagram', usuario: '@a' }, TK = { plataforma: 'tiktok', usuario: '@a' };
-  assert.equal(diz(v([IG])), 'no-ar | No ar (envio anterior)'); assert.equal(diz(v([IG, TK])), 'no-ar | No ar (envio anterior) | Rascunho no TikTok'); assert.equal(diz(v([TK])), 'pronto | Rascunho no TikTok (envio anterior)');
+  assert.equal(diz(v([IG])), 'no-ar | No ar (envio anterior)'); assert.equal(diz(v([IG, TK])), 'no-ar | No ar (envio anterior) | Falta publicar no TikTok'); assert.equal(diz(v([TK])), 'pronto | Falta publicar no TikTok (envio anterior)');
   assert.equal(diz(v([IG], { mesmoAssim: 'x:1' })), 'espera | Escolher legenda', 'ela já sabe, e vai publicar outro'); assert.equal(diz(v([IG], { nome: 'x:1' })), 'erro | Não saiu', 'era da versão de antes: esta ainda não saiu');
 });
 test('comoEsta: o que deu errado; e o post que nenhuma rede aceitou "Não saiu"', () => {
@@ -78,11 +78,13 @@ test('comoEsta: o que deu errado; e o post que nenhuma rede aceitou "Não saiu"'
   for (const etapa of ['agendado', 'aguardando-numeros']) assert.equal(diz(video(etapa, { publicacao: umaFalhou })), 'erro | Deu erro', etapa);
   assert.equal(diz(video('aprovacao-pacote', { publicacao: nenhuma })), 'erro | Não saiu'); assert.equal(diz(video('concluido', { publicacao: umaFalhou })), 'no-ar | No ar', 'terminado, não há mais o que resolver');
 });
-test('comoEsta: TikTok que só chegou como rascunho não está no ar', () => {
-  const saiu = contas => diz(video('aguardando-numeros', { publicacao: publicacao(em(2026, 12, 20), contas) })), yt = status => conta(status, { plataforma: 'youtube' });
-  assert.equal(saiu({ a: conta('publicado') }), 'pronto | Rascunho no TikTok'); assert.equal(saiu({ a: conta('publicado', { plataforma: 'tiktok_business' }) }), 'pronto | Rascunho no TikTok');
-  assert.equal(saiu({ a: conta('publicado'), b: yt('publicado') }), 'no-ar | No ar | Rascunho no TikTok'); assert.equal(saiu({ a: conta('publicado'), b: yt('manual') }), 'no-ar | No ar | Rascunho no TikTok', 'na mão também está no ar');
+test('comoEsta: TikTok que só chegou como rascunho não está no ar, até os números chegarem ou ela dizer', () => {
+  const saiu = (contas, mais = {}) => diz(video('aguardando-numeros', { publicacao: publicacao(em(2026, 12, 20), contas), ...mais })), yt = status => conta(status, { plataforma: 'youtube' }), FALTA = 'pronto | Falta publicar no TikTok';
+  assert.equal(saiu({ a: conta('publicado') }), FALTA); assert.equal(saiu({ a: conta('publicado', { plataforma: 'tiktok_business' }) }), FALTA);
+  assert.equal(saiu({ a: conta('publicado'), b: yt('publicado') }), 'no-ar | No ar | Falta publicar no TikTok'); assert.equal(saiu({ a: conta('publicado'), b: yt('manual') }), 'no-ar | No ar | Falta publicar no TikTok', 'na mão também está no ar');
   assert.equal(saiu({ a: conta('manual') }), 'no-ar | No ar', 'postado na mão, o TikTok está no ar'); assert.equal(saiu({ b: yt('publicado') }), 'no-ar | No ar');
+  assert.equal(saiu({ a: conta('publicado', { publicou: true }) }), 'no-ar | No ar', 'ela disse'); const lido = porRede => ({ analise: { proxima: null, leituras: [{ marco: '48h', numeros: porRede && { porRede } }] } });
+  assert.equal(saiu({ a: conta('publicado') }, lido({ tiktok: { views: 3 } })), 'no-ar | No ar', 'os números mostram'); for (const l of [null, { youtube: {} }]) assert.equal(saiu({ a: conta('publicado') }, lido(l)), FALTA);
 });
 test('marcadosNaSemana: só o que ainda vem, e sem erro', () => {
   const n = v => marcadosNaSemana([v], AGORA), agendado = (quando, contas) => video('agendado', { publicacao: publicacao(quando, contas) }), plano = em(2026, 12, 25);

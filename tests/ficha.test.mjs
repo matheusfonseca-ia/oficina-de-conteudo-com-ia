@@ -690,3 +690,7 @@ test('Editar de novo e Gravar também: a data fica com quem ainda vai sair', () 
   const dois = { ...criarFicha({ id: 'v', porta: 'ideia', tema: 'T', pular: ['pesquisa'], agora: 1, dataPlanejada: PLANO }), etapa: 'aguardando-gravacao', angulo: 'historia', roteiro: { gancho: 'a' }, roteiros: [{ angulo: 'historia', roteiro: { gancho: 'a' } }, { angulo: 'erro', roteiro: { gancho: 'b' } }] };
   assert.equal(fichaIrma(dois, { id: 'i', angulo: 'erro' }).dataPlanejada, null);
 });
+test('TikTok entregue: ela diz que publicou, e pode desdizer', () => {
+  const c = (plataforma, status = 'publicado') => ({ plataforma, status }), f = { ...novo(), etapa: 'aguardando-numeros', publicacao: { contas: { t: c('tiktok'), i: c('instagram'), k: c('tiktok', 'falhou') } } }, dizer = (g, conta, mais) => aplicar(g, { tipo: 'publicou-no-tiktok', conta, ...mais });
+  const g = dizer(f, 't'); assert.equal(g.publicacao.contas.t.publicou, true); assert.equal(g.etapa, f.etapa); assert.equal(dizer(g, 't', { nao: true }).publicacao.contas.t.publicou, undefined); for (const x of ['i', 'k', 'z']) assert.throws(() => dizer(f, x), /rascunho/);
+});

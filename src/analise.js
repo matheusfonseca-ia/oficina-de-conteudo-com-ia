@@ -6,8 +6,8 @@ import { abrirTexto } from './formularios.js';
 import { agir } from './acoes.js';
 import { blocoDeErro, comecarPor, criarSecao, duas, nadaAberto, pastas, voltar, leitor, grupo, leitura, selo, decisao, campo, imagem } from './cartoes.js';
 import { aoAbrirItem } from './janela.js';
-import { aindaPorVir, foraDoAlcance, linksDosPosts } from './publicar.js';
-import { esc, avisar, esquecer, plural, rascunho, preencherRascunho, diaTexto } from './util.js';
+import { aindaPorVir, foraDoAlcance, linksDosPosts, quandoFoi } from './publicar.js';
+import { esc, avisar, esquecer, plural, rascunho, preencherRascunho } from './util.js';
 
 const NUMEROS = [['visualizacoes', 'visualizações'], ['curtidas', 'curtidas'], ['comentarios', 'comentários'], ['compartilhamentos', 'compartilhamentos'], ['salvamentos', 'salvamentos']];
 const MARCOS = { '48h': '48 horas', '7d': '7 dias' };
@@ -78,7 +78,7 @@ function doVideo(s, v) {
     ok: l.decisao === 'aprovado', selo: l.decisao === 'aprovado' ? selo('Aprovado', true) : '' }));
   const espera = v.etapa === 'analise' ? (v.erro ? blocoDeErro(v) : '<div class="trabalho">Lendo os números…</div>')
     : v.etapa === 'aguardando-numeros' ? foraDoAlcance(v, window.ESC.ultimoEstado) || `<div class="etapa explica">${lista.length ? 'O próximo relatório sai 7 dias depois do post.' : 'O primeiro relatório sai 48 horas depois do post.'} A Oficina precisa estar aberta pra ler.</div>` : '';
-  return `<div data-id="${esc(v.id)}"><div class="topo-da-pasta"><div>${voltar(v.tema || v.id, v.publicacao?.publicadoEm ? `Publicado em ${diaTexto(v.publicacao.publicadoEm)}` : '')}${linksDosPosts(v)}</div>${v.exportadoEm ? '<button data-acao="assistir">Ver o vídeo e a legenda</button>' : ''}</div>${leitor(cartoes, s.naTela.get(v.id) ?? String(lista.length - 1))}${espera && `<div class="ficha">${espera}</div>`}</div>`;
+  return `<div data-id="${esc(v.id)}"><div class="topo-da-pasta"><div>${voltar(v.tema || v.id, quandoFoi(v))}${linksDosPosts(v)}</div>${v.exportadoEm ? '<button data-acao="assistir">Ver o vídeo e a legenda</button>' : ''}</div>${leitor(cartoes, s.naTela.get(v.id) ?? String(lista.length - 1))}${espera && `<div class="ficha">${espera}</div>`}</div>`;
 }
 const LIGAR = '<button data-conectar>Ligar as suas redes</button>', POR_ELAS = 'Com as redes ligadas, a Análise lê as views e as curtidas dos seus posts. Sem isso não dá pra fazer o relatório.';
 function html(s, e, foi) {

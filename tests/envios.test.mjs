@@ -8,7 +8,7 @@ import { spawn } from 'node:child_process';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { aplicar, criarCarrossel, criarFicha, envioQueSaiu, horaDoEnvio, podeDesfazerPostado, podeMudarData, semConfirmacao } from '../lib/ficha.mjs';
+import { aplicar, criarCarrossel, criarFicha, envioQueSaiu, horaDoEnvio, podeDesfazerPostado, podeDizerQueNaoPostou, podeMudarData, semConfirmacao } from '../lib/ficha.mjs';
 import { comoEsta, dataDe } from '../lib/calendario.mjs';
 import { SERVICOS } from './fixtures/dois-servicos.mjs';
 import { CRIAR, daqui, emDias, H, MIN, POSTAGEM, subirOficina, TT, YT } from './fixtures/oficina-que-envia.mjs';
@@ -536,4 +536,11 @@ test('data nova mandada sem resposta, e ela entra em outra conta: a data de ante
   assert.equal((await s.pedir('data', { em: nova })).status, 502); s.comRede(); assert.equal(s.pfm.vivos()[0].scheduled_at, nova); s.comChave('b'); const f = s.ficha(); f.publicacao.conferirData -= 10 * MIN; s.store.salvar(f); await s.volta(); assert.ok(s.ficha().publicacao.conferirData, 'ninguém sabe'); assert.equal(s.ficha().publicacao.pedido.quando, quando);
   const r = await s.pedir('data', { em: emDias(7) }); assert.equal(r.status, 409); assert.ok(r.erro.startsWith(OUTRA), r.erro); s.passar(3 * 24 * H - 2 * H); s.passar(3 * H + 20 * MIN); if (semConfirmacao(s.ficha())) { const n = await s.pedir('nao-saiu'); assert.equal(n.status, 409); assert.ok(n.erro.startsWith(OUTRA), n.erro); assert.equal(s.ficha().etapa, 'agendado', 'lá ele ainda está marcado pra outro dia'); } else assert.fail('era pra estar sem confirmação');
   s.comChave('a'); const g = await s.volta(); assert.equal('conferirData' in g.publicacao, false); assert.equal(g.publicacao.pedido.quando, s.pfm.vivos()[0].scheduled_at); assert.equal(g.etapa, 'agendado');
+});
+test('marcado como postado na mão: volta pra aprovação a qualquer hora, também o que é da 0.11.0', async t => {
+  const s = await subir(t), feito = async (mais = {}) => { s.por({ etapa: 'pronto-pra-postar', dataPlanejada: null, ...mais }); return s.ev('postado'); }, dia = daqui(-H);
+  let f = await feito({ dataPlanejada: dia }); assert.equal(podeDizerQueNaoPostou(f), true); f = await s.ev('nao-postei'); assert.deepEqual([f.etapa, f.dataPlanejada, f.historico.some(h => h.nota === 'postado')], ['aprovacao-pacote', dia, false]); assert.equal((await s.pedir('evento', { tipo: 'nao-postei' })).status, 409);
+  f = await feito(); delete f.antesDePostado; s.store.salvar(f); assert.equal(podeDizerQueNaoPostou(s.ficha()), true, 'a 0.11.0 pode não ter guardado o dia'); assert.equal((await s.ev('nao-postei')).etapa, 'aprovacao-pacote');
+  f = await feito({ pular: ['postagem'] }); assert.equal((await s.ev('nao-postei')).etapa, 'pronto-pra-postar', 'sem legenda não tem aprovação');
+  for (const nao of [{ versaoDe: 'v0', historico: [...f.historico, { em: 1, etapa: 'concluido', nota: 'versão guardada' }] }, { publicacao: { contas: { a: { status: 'manual' } } } }, { etapa: 'aguardando-numeros' }]) assert.equal(podeDizerQueNaoPostou({ ...f, ...nao }), false);
 });

@@ -3,11 +3,11 @@
 import { api } from './api.js';
 import { motivoDaRede } from '../lib/carrossel.mjs';
 import { ehTikTok, noutraConta, soRascunho } from '../lib/calendario.mjs';
-import { ehCarrossel, jaNoYoutube, jaSaiu, nomeDoServico, podeCancelar, semConfirmacao, servicoDe, siteDoServico } from '../lib/ficha.mjs';
+import { ehCarrossel, jaNoYoutube, jaSaiu, nomeDoServico, podeCancelar, podeDizerQueNaoPostou, semConfirmacao, servicoDe, siteDoServico } from '../lib/ficha.mjs';
 import { loginAcabou } from '../lib/esperando.mjs';
 import { comQuemRecusou } from '../lib/mensagens-erro.mjs';
 import { NOMES_REDE } from '../lib/redes.mjs';
-import { esc, urlSegura, horaTexto } from './util.js';
+import { diaTexto, esc, urlSegura, horaTexto } from './util.js';
 
 const AVISOS_REDE = {
   instagram: 'Pela API o Reels sai sem música, e sem música ele quase não entra na aba de Reels.',
@@ -183,10 +183,20 @@ export function porQueNaoSaiu(v) {
   if (!falhas.length || (erro && !erro.startsWith(naoConseguiu(v.publicacao)))) return erro ? `<div class="erro nao-saiu">${esc(motivoDaFalha(erro))}</div>` : '';
   return `<div class="erro nao-saiu"><b>Não saiu.</b>${falhas.map(c => `<div>${esc(rotuloConta(c))}. ${esc(motivoDaFalha(c.erro, v.publicacao))}</div>`).join('')}</div>`;
 }
-const NO_RASCUNHO = 'chegou como rascunho no app do TikTok: publique de lá';
-// Delivered by Zernio: where it is on the phone, and what is left to do there. `copiar`: with the button (Prontos has its own, next to the caption).
+const FALTA_NO_TIKTOK = 'No app do TikTok, falta você publicar';
+// Delivered there: where it is on the phone, what is left to do, and the button for when she did it. `copiar`: with the caption (Prontos has its own, next to it).
 const peloZernio = v => servicoDe(v.publicacao) === 'zernio';
-const entregueNoTikTok = (v, id, copiar = true) => `<div class="entregue"><b>Chegou no seu TikTok, nas notificações do app.</b> ${ehCarrossel(v) ? 'Confira se a legenda foi junto.' : 'A legenda não vai junto.'} ${copiar ? 'Copie aqui, cole lá e publique.' : 'Copie a legenda daqui, cole lá e publique.'}${copiar ? `<div class="acoes"><button data-acao="copiar" data-foco="copiar-${esc(id)}">Copiar legenda</button></div>` : ''}</div>`;
+const publiquei = id => `<button data-acao="publiquei-no-tiktok" data-conta="${esc(id)}" data-foco="publiquei-${esc(id)}">Já publiquei</button>`;
+const entregueNoTikTok = (v, id, copiar = true) => `<div class="entregue"><b>Chegou no seu TikTok, nas notificações do app.</b> ${ehCarrossel(v) ? 'Confira se a legenda foi junto.' : 'A legenda não vai junto.'} ${copiar ? 'Copie aqui, cole lá e publique.' : 'Copie a legenda daqui, cole lá e publique.'}<div class="acoes">${copiar ? `<button data-acao="copiar" data-foco="copiar-${esc(id)}">Copiar legenda</button>` : ''}${publiquei(id)}</div></div>`;
+const rascunhoNoTikTok = (id, nome) => `${esc(nome)} · chegou como rascunho: no app do TikTok, falta você publicar<div class="acoes">${publiquei(id)}</div>`;
+// What became of a post that went out: when, and what is still for her to do. "" when nothing went by a service.
+export function quandoFoi(v) {
+  const { publicadoEm, contas = {} } = v.publicacao || {}, foram = Object.values(contas).filter(c => ['publicado', 'manual'].includes(c.status)), rascunhos = foram.filter(c => soRascunho(c, v)).length; if (!publicadoEm) return '';
+  const quando = `Publicado em ${diaTexto(publicadoEm)} às ${new Date(publicadoEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`; return !rascunhos ? quando : rascunhos === foram.length ? FALTA_NO_TIKTOK : `${quando} · ${FALTA_NO_TIKTOK}`;
+}
+// In Prontos and in the post: said by hand that it went out, and it did not.
+export const naoPostei = v => (podeDizerQueNaoPostou(v) ? '<div class="etapa">Marcado como postado na mão. Não postou?</div><div class="acoes"><button data-acao="nao-postei">Voltar pra aprovação</button></div>' : '');
+export const faltaNoTikTok = v => jaSaiu(v) && Object.values(v.publicacao?.contas || {}).some(c => soRascunho(c, v));
 // A network that Zernio holds, with what to do over there. The clock sees by itself that it is back.
 const paradaNoZernio = c => { const rede = `o ${nomesDasRedes([c])}`; return `<div class="aviso-rede">${esc(c.parada === 'account_parked' ? `Tire ${rede} da pausa` : `Ligue de novo ${rede}`)} no Zernio, senão este post não sai lá. ${linkDoZernio('Abrir o Zernio')}</div>`; };
 const RELIGUE = 'Esperando você ligar a rede de novo', soEsperaReligar = v => { const l = Object.values(v.publicacao?.contas || {}).filter(c => c.status === 'esperando'); return !!l.length && l.every(c => c.parada); };
@@ -194,7 +204,7 @@ const RELIGUE = 'Esperando você ligar a rede de novo', soEsperaReligar = v => {
 export function redesDaPublicacao(v) {
   const itens = Object.entries(v.publicacao?.contas || {}).map(([id, c]) => {
     const nome = rotuloConta(c);
-    if (soRascunho(c)) return peloZernio(v) ? `<li>${esc(nome)}${entregueNoTikTok(v, id)}</li>` : `<li>${esc(nome)} · ${esc(NO_RASCUNHO)}</li>`;
+    if (soRascunho(c, v)) return `<li>${peloZernio(v) ? `${esc(nome)}${entregueNoTikTok(v, id)}` : rascunhoNoTikTok(id, nome)}</li>`;
     if (c.status === 'publicado') return `<li>${linkDaConta(c, nome)} · no ar</li>`;
     if (c.status === 'manual') return `<li>${esc(nome)} · você postou na mão</li>`;
     if (c.status === 'falhou') return `<li>${esc(nome)} · não deu certo<div class="erro">${esc(motivoDaFalha(c.erro, v.publicacao))}</div>
@@ -229,9 +239,8 @@ export function agendado(v) {
 }
 // Links of the posts that are live (a post made by hand has none); a TikTok draft says where it is instead.
 export function linksDosPosts(v, { copiar = true } = {}) {
-  const foram = Object.entries(v.publicacao?.contas || {}).filter(([, c]) => c.status === 'publicado'), entregue = c => soRascunho(c) && peloZernio(v);
-  const links = foram.filter(([, c]) => !entregue(c) && (soRascunho(c) || urlSegura(c.link))).map(([, c]) => (soRascunho(c) ? `${esc(rotuloConta(c))} · ${esc(NO_RASCUNHO)}` : linkDaConta(c, rotuloConta(c))));
-  return (links.length ? `<div class="links-posts">${links.join(' · ')}</div>` : '') + foram.filter(([, c]) => entregue(c)).map(([id]) => entregueNoTikTok(v, id, copiar)).join('');
+  const foram = Object.entries(v.publicacao?.contas || {}).filter(([, c]) => c.status === 'publicado'), rascunho = c => soRascunho(c, v), links = foram.filter(([, c]) => !rascunho(c) && urlSegura(c.link)).map(([, c]) => linkDaConta(c, rotuloConta(c)));
+  return (links.length ? `<div class="links-posts">${links.join(' · ')}</div>` : '') + foram.filter(([, c]) => rascunho(c)).map(([id, c]) => (peloZernio(v) ? entregueNoTikTok(v, id, copiar) : `<div class="entregue">${rascunhoNoTikTok(id, rotuloConta(c))}</div>`)).join('');
 }
 // A send that was lost somewhere nobody can ask now. The post itself may be going out by another service, and that is another subject (foraDoAlcance). `ligado(servico)`.
 export const noSite = x => `<a href="https://${siteDoServico(x)}" target="_blank" rel="noopener">${nomeDoServico(x)}</a>`;

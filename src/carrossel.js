@@ -100,7 +100,7 @@ const linha = (nome, html) => `<div class="linha-do-conjunto"><span>${nome}</spa
 const refazer = () => `<details class="dobra" data-dobra="refazer"${dobras.has('refazer') ? ' open' : ''}><summary><b>Refazer de outro jeito</b> <span>${dados.podeContarOutra ? 'história, ' : ''}visual, objetivo</span></summary>
   ${dados.podeContarOutra ? linha('História', `${dados.historia ? `${esc(dados.historia)}<br>` : ''}<button class="link" data-slide-acao="outra-historia">Contar outra história</button>`) : ''}${linha('Visual', linhaDoVisual())}${linha('Objetivo', doObjetivo())}</details>`;
 function doConjunto(v) {
-  const id = `slides-${v.id}`, chave = `pedido-${v.id}`, usado = dados.estilo;
+  const id = `slides-${v.id}`, chave = `pedido-${v.id}`, usado = dados.estilo; if (rascunho(chave).trim()) s.modificando.add(id);
   if (s.modificando.has(id)) return `<div class="ficha mudanca"><h3>O que mudar nos slides?</h3><textarea data-rascunho="${esc(chave)}" rows="3" placeholder="Ex.: mais direto, troca o exemplo, junta os dois últimos" aria-label="O que mudar nos slides"></textarea>
       <div class="pilulas perguntas"><label><input type="radio" name="alcance" data-alcance="slide"${alcance === 'slide' ? ' checked' : ''}>Só no slide da tela</label><label><input type="radio" name="alcance" data-alcance="todos"${alcance === 'todos' ? ' checked' : ''}>No carrossel inteiro</label></div>
       <div class="acoes"><button data-desistir="${esc(id)}">Cancelar</button><button class="forte" data-slide-acao="pedir">Pedir a mudança</button></div><div class="etapa">Usa o Claude. As legendas ficam como estão, e dá pra desfazer.</div></div>`;

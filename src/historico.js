@@ -2,12 +2,12 @@
 // lives apart from the rest, so a new reading of the state never stops what is playing.
 import { escolhidaDaPostagem, legendaInteira, opcoesDaPostagem } from '../lib/postagem.mjs';
 import { CHAMADAS } from '../lib/esperando.mjs';
-import { SEQUENCIA_CARROSSEL, ehCarrossel, envioQueSaiu, outrosAngulos, porQueNaoVira, videoPronto } from '../lib/ficha.mjs';
+import { SEQUENCIA_CARROSSEL, ehCarrossel, envioQueSaiu, outrosAngulos, podeDizerQueNaoPostou, porQueNaoVira, videoPronto } from '../lib/ficha.mjs';
 import { api } from './api.js';
 import { agir } from './acoes.js';
 import { registrarCamada, aoAbrir, aoFechar, cuidarDoFoco } from './camadas.js';
 import { enderecoDaImagem, enderecoDoSlide, imagem, inteiro, NO_TITULO, seloDoTipo } from './cartoes.js';
-import { linksDosPosts, quandoSai } from './publicar.js';
+import { linksDosPosts, naoPostei, quandoFoi, quandoSai } from './publicar.js';
 import { numerosHtml } from './analise.js';
 import { $, comeco, esc, pintar, diaTexto, plural } from './util.js';
 
@@ -20,7 +20,8 @@ export const prontos = estado => estado.videos.filter(v => jaExportado(v)).sort(
 const SITUACAO = { postagem: 'Escrevendo a legenda', 'aprovacao-pacote': 'Falta aprovar o post', 'pronto-pra-postar': 'Falta postar', publicando: 'Enviando', editando: 'Sendo refeito', exportando: 'Exportando de novo' };
 const publicado = v => v.publicacao?.publicadoEm;
 export function situacao(v) {
-  if (publicado(v)) return `Publicado em ${diaTexto(publicado(v))}`;
+  if (publicado(v)) return quandoFoi(v);
+  if (podeDizerQueNaoPostou(v)) return 'Postado na mão';
   if (v.etapa === 'agendado') return quandoSai(v);
   return envioQueSaiu(v) ? CHAMADAS['envio-anterior'] : SITUACAO[v.etapa] || 'Pronto';
 }
@@ -41,7 +42,7 @@ function dados(v) {
   const topo = ehCarrossel(v) ? `<div class="etapa">${plural(v.carrossel?.slides || 0, 'slide', 'slides')} · ${esc(diaTexto(quando(v)))} · ${esc(situacao(v))}</div>
     <div class="acoes"><a class="botao" download href="/api/carrosseis/${encodeURIComponent(v.id)}/baixar.zip">Baixar os slides</a></div>` : `<div class="etapa">Exportado em ${esc(diaTexto(quando(v)))} · ${esc(situacao(v))}</div>
     <div class="acoes">${v.exportadoEm ? `<a class="botao" download href="/api/videos/${encodeURIComponent(v.id)}/final.mp4">Baixar vídeo</a>` : ''}<button data-acao="salvar-estilo">${v.estiloSalvo ? 'Atualizar o estilo guardado' : 'Guardar este estilo de edição'}</button><button data-acao="editar-de-novo">Editar de novo</button>${outrosAngulos(v).length ? '<button data-acao="outros-angulos">Outros ângulos</button>' : ''}</div>${fazerCarrossel(v)}`;
-  return `<div class="topo-cartao"><h2>${esc(comeco(v.tema || v.id, NO_TITULO))}</h2>${seloDoTipo(v)}</div>${inteiro(v.tema || v.id)}${topo}${legenda}${linksDosPosts(v, { copiar: false })}${leituras ? `<div class="grupo">Resultado</div>${numerosHtml(v.analise.leituras.at(-1))}<div class="acoes"><button data-acao="relatorio">Ver o relatório</button></div>` : ''}`;
+  return `<div class="topo-cartao"><h2>${esc(comeco(v.tema || v.id, NO_TITULO))}</h2>${seloDoTipo(v)}</div>${inteiro(v.tema || v.id)}${topo}${naoPostei(v)}${legenda}${linksDosPosts(v, { copiar: false })}${leituras ? `<div class="grupo">Resultado</div>${numerosHtml(v.analise.leituras.at(-1))}<div class="acoes"><button data-acao="relatorio">Ver o relatório</button></div>` : ''}`;
 }
 // The slides, one at a time. `naTela` stays where the student left it while nothing changes.
 let slides = [], naTela = 0;

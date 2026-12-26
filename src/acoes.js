@@ -143,6 +143,7 @@ export async function agir(btn) {
     else if (acao === 'desfazer-carrossel') await desfazerCarrossel(id);
     else if (acao === 'refazer-legendas') await api.post(`/api/carrosseis/${encodeURIComponent(id)}/legendas`);
     else if (acao === 'virar-tweet') { await perfilGuardado(); await api.post(`/api/carrosseis/${encodeURIComponent(id)}/visual`, { visual: 'tweet' }); }
+    else if (acao === 'baixar-video') { const a = document.createElement('a'); a.href = `${base}/final.mp4`; a.download = ''; a.click(); return; }
     else if (acao === 'baixar-slides') { const a = document.createElement('a'); a.href = `/api/carrosseis/${encodeURIComponent(id)}/baixar.zip`; a.download = ''; a.click(); return; }
     else if (acao === 'recusar-carrossel') { await evento({ tipo: 'recusou-carrossel' }); avisar('Carrossel recusado. Ele está em Cancelados.', 'Desfazer', () => evento({ tipo: 'voltar-pra-edicao' }).then(() => window.ESC.lerEstado()).then(() => abrirSala('postagem', { item: id })).catch(e => avisar(e.message))); }
     else if (acao === 'descartar-carrossel') {
@@ -160,6 +161,11 @@ export async function agir(btn) {
     else if (acao === 'gravar-tambem') await gravarTambem(v, angulo);
     else if (acao === 'publicar') { if (!publicar.quando && !await publicarAgora(v, publicar.contas, quem)) return; if (!await aprovarPraPublicar({ tipo: 'aprovou', ...opcao, publicar }, evento, quem, id)) return; }
     else if (acao === 'postado') await jaPostei(v, evento);
+    else if (acao === 'nao-postei') { const { etapa } = await evento({ tipo: 'nao-postei' }); await window.ESC.lerEstado(); abrirSala('postagem', { item: id }); avisar(etapa === 'aprovacao-pacote' ? 'O post voltou pra aprovação.' : 'O post voltou: falta você postar.'); }
+    else if (acao === 'publiquei-no-tiktok') {
+      const { conta } = btn.dataset; await evento({ tipo: 'publicou-no-tiktok', conta });
+      avisar('Anotado: você publicou no TikTok.', 'Desfazer', () => evento({ tipo: 'publicou-no-tiktok', conta, nao: true }).then(() => window.ESC.lerEstado()).catch(e => avisar(e.message)));
+    }
     else if (acao === 'nao-saiu') await naoSaiu(v, base, btn, quem);
     else if (acao === 'publicar-mesmo-assim') { if (!await publicarMesmoAssim(v, evento, quem)) return; }
     else if (acao === 'cancelar-agendamento') { if (!await cancelarAgendamento(v, base, quem)) return; }

@@ -60,7 +60,7 @@ import { guardarUltimas } from './lib/mesmas-escolhas.mjs';
 // What the page may ask for. The system events (`publicou`, `ler-numeros`, `cancelou-agendamento`, `remarcou`, `sumiu`, `cancelando`, `desistiu-de-cancelar`, `varreu`, `conferiu-tardios`, `viu-paradas`, `achou-sem-marca`) are NOT here:
 // only the clock and the routes that talk to the service of the post send them. Cancelling is the route POST /api/videos/:id/cancelar, and the day of
 // a content (`mudou-data`) is POST /api/videos/:id/data, which knows when the service has to hear it first.
-const EVENTOS_DO_DONO = new Set(['aprovou', 'revisar', 'tentar-de-novo', 'postado', 'desfazer-postado', 'ja-saiu', 'publicar-mesmo-assim', 'pular', 'escolheu-referencia', 'republicar', 'postar-na-mao', 'voltar-pra-aprovacao', 'cancelou-edicao', 'voltar-pra-edicao',
+const EVENTOS_DO_DONO = new Set(['aprovou', 'revisar', 'tentar-de-novo', 'postado', 'desfazer-postado', 'nao-postei', 'publicou-no-tiktok', 'ja-saiu', 'publicar-mesmo-assim', 'pular', 'escolheu-referencia', 'republicar', 'postar-na-mao', 'voltar-pra-aprovacao', 'cancelou-edicao', 'voltar-pra-edicao',
   'escolheu-legenda', 'recusou-legenda', 'recuperou-legenda', 'decidiu-aprendizado', 'recusou-carrossel', 'trocou-angulo', 'mais-angulos', 'desistiu-dos-angulos']);
 // How each connection checks a key before saving it.
 const TESTAR_CHAVE = { postForMe: chave => criarPostForMe({ chave }).testar() };
@@ -459,10 +459,10 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
         }
         let ev; try { ev = await corpo(req); } catch (e) { return json(res, e.status || 400, { erro: e.message }); }
         if (!EVENTOS_DO_DONO.has(ev.tipo)) return json(res, 400, { erro: 'Ação desconhecida.' });
-        // Approving for publishing: what would fail every time (caption over a ticked network's limit, no exported MP4)
-        // is refused now, while the ficha is still on the approval and the student can untick the network.
         // Approved in another page a moment ago.
         if (ev.tipo === 'aprovou' && ev.publicar && (['publicando', 'agendado'].includes(ficha.etapa) || jaSaiu(ficha))) return json(res, 409, { codigo: 'ja-foi', erro: ficha.etapa === 'publicando' ? 'Este post já está sendo enviado.' : ficha.etapa === 'agendado' ? 'Este post já está agendado.' : 'Este post já saiu.' });
+        // Approving for publishing: what would fail every time (caption over a ticked network's limit, no exported MP4)
+        // is refused now, while the ficha is still on the approval and the student can untick the network.
         if (ev.tipo === 'aprovou' && ev.publicar && ficha.etapa === 'aprovacao-pacote') {
           const contas = Array.isArray(ev.publicar.contas) ? ev.publicar.contas.filter(c => c && typeof c.id === 'string') : [];
           const lista = opcoesDaPostagem(ficha.postagem), postagem = lista[ev.opcao] && !lista[ev.opcao].recusada ? comOpcoes(ficha.postagem, lista, ev.opcao) : ficha.postagem;
@@ -489,7 +489,7 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
           try { banco.guardarModelo({ roteiro, videoId: id }); } catch (e) { return json(res, 500, { erro: `Não consegui guardar o estilo: ${e.message}` }); }
         }
         try {
-          const nova = orquestrador.evento(id, { tipo: ev.tipo, texto: ev.texto, sala: ev.sala, indice: ev.indice, publicar: ev.publicar, conta: ev.conta, opcao: ev.opcao, marco: ev.marco, decisao: ev.decisao, angulo: ev.angulo, agora: ev.agora === true });
+          const nova = orquestrador.evento(id, { tipo: ev.tipo, texto: ev.texto, sala: ev.sala, indice: ev.indice, publicar: ev.publicar, conta: ev.conta, opcao: ev.opcao, marco: ev.marco, decisao: ev.decisao, angulo: ev.angulo, agora: ev.agora === true, nao: ev.nao === true });
           if (ev.tipo === 'cancelou-edicao') paineis.fechar(id); // a panel left open has nothing to choose for anymore
           // Approving the post for publishing: the ticked networks are the starting point of the next video.
           if (ev.tipo === 'aprovou' && nova.etapa === 'publicando') {
