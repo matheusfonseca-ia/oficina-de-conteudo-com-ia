@@ -206,7 +206,7 @@ Tudo fica na pasta `~/.oficina-de-conteudo` (na pasta do seu usuário), fora des
 
 Na primeira vez que você abre a Oficina, o chefe pergunta quem você é, o que a sua empresa faz, pra quem você fala, por que faz isso, os seus 3 pontos fortes e 3 fracos, a sua personalidade, até 3 referências de cada tipo e os seus produtos. No fim ele sugere as pastas de conteúdo, e você muda o que quiser. Pesquisa, Roteiro e Postagem usam isso. As referências de edição que forem link de um vídeo aparecem na sala **Edição**, em **Estilos de vídeo**, prontas pra virar estilo. As de design ficam guardadas no seu perfil, mas nenhuma sala usa ainda.
 
-O seu e-mail fica só no seu computador. O seu @ e o que você respondeu no perfil vão pra IA, porque as salas usam isso pra escrever. O seu nome e a sua foto de perfil só saem dele se você fizer um Tweet, porque aparecem na imagem dos slides, que a IA olha pra conferir.
+O seu e-mail fica só no computador onde a Oficina está. O seu @ e o que você respondeu no perfil vão pra IA, porque as salas usam isso pra escrever. O seu nome e a sua foto de perfil só saem dele se você fizer um Tweet, porque aparecem na imagem dos slides, que a IA olha pra conferir.
 
 Nenhum campo de texto tem limite de letras. Nos slides, uma conta como “65 de 400” mostra quanto cabe no desenho, e não trava nada. Se passar, o slide ganha um aviso; se você não encurtar, parte do texto pode ficar fora da imagem.
 
@@ -261,7 +261,7 @@ O que muda em cada rede:
 - **Instagram:** o Reels sai **sem música**, e sem música ele quase não entra na aba de Reels
 - **YouTube:** o Short sai **público**, não privado, porque um Short privado não deixa a Análise ler os números
 
-O seu login e a sua chave ficam só no seu computador, em `~/.oficina-de-conteudo/config.json`. Sem nenhum dos dois serviços, você posta na mão e a Análise fica parada.
+O seu login e a sua chave ficam só no computador onde a Oficina está, em `~/.oficina-de-conteudo/config.json`. Sem nenhum dos dois serviços, você posta na mão e a Análise fica parada.
 
 A Pesquisa não precisa de conexão nenhuma: ela procura na internet com o próprio agente de IA. Por isso ela não mostra quantas views cada referência teve. Quando a busca mostra um sinal de que o post deu certo (por exemplo, comentários pedindo a parte 2), ele aparece na ideia, em **Sinal**.
 

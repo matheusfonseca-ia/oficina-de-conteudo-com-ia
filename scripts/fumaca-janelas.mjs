@@ -60,12 +60,12 @@ async function largas(p) {
       await p.focus('#sec-analise .pasta'); await p.keyboard.press('Enter'); await ate(foco(p, '#sec-analise .voltar'), 'abrir pelo teclado põe o foco no Voltar');
     }
   }
-  // What is on the right stays as it is when the list changes: the video does not start again and the scroll does not move.
-  await fecharASala(p); await p.setViewportSize({ width: 1280, height: 720 }); await abrirNaSala(p, 'postagem', V.agendado);
-  await p.evaluate(async () => { const v = document.querySelector('#sec-postagem video'); v.muted = true; v.loop = true; v.dataset.eu = '1'; await v.play(); const d = document.querySelector('#sec-postagem .rolagem'); d.scrollTop = 40; window.__rolagem = d.scrollTop; });
+  // What is on the right stays as it is when the list changes: the video does not start again and what she reads does not move, also with less above it.
+  await fecharASala(p); await p.setViewportSize({ width: 1280, height: 600 }); await abrirNaSala(p, 'postagem', V.agendado); // low enough to have where to scroll when the piece above gets shorter
+  await p.evaluate(async () => { const v = document.querySelector('#sec-postagem video'); v.muted = true; v.loop = true; v.dataset.eu = '1'; await v.play(); const d = document.querySelector('#sec-postagem .rolagem'); d.scrollTop = 1e6; window.__rolagem = d.scrollTop; window.__legenda = () => Math.round(document.querySelector('#sec-postagem .texto-post').getBoundingClientRect().top); window.__estava = window.__legenda(); });
   por('Chegou com o vídeo tocando', 'pronto-pra-postar', { postagem }); await p.waitForSelector('#sec-postagem .lado-lista :text("Chegou com o vídeo tocando")');
   store.salvar({ ...store.carregar(V.agendado), etapa: 'pronto-pra-postar', publicacao: null }); await p.waitForSelector('#sec-postagem [data-acao="postado"]');
-  ok(await p.evaluate(() => { const v = document.querySelector('#sec-postagem video'); return v.dataset.eu === '1' && !v.paused && document.querySelector('#sec-postagem .rolagem').scrollTop === window.__rolagem; }), 'a lista e a etapa mudaram: o vídeo continua tocando e a rolagem fica no lugar');
+  ok(await p.evaluate(() => { const v = document.querySelector('#sec-postagem video'); return v.dataset.eu === '1' && !v.paused && window.__rolagem > 0 && Math.abs(window.__legenda() - window.__estava) <= 1; }), 'a lista e a etapa mudaram: o vídeo continua tocando e o que ela lê fica no lugar'); await p.setViewportSize({ width: 1280, height: 720 });
   store.salvar({ ...store.carregar(V.agendado), etapa: 'agendado', publicacao: publicacao({ spc_yt: conta('esperando') }) }); await p.click('#sala-fechar'); ok(await p.evaluate(() => [...document.querySelectorAll('#sec-postagem video')].every(v => v.paused)), 'fechar a janela para o vídeo');
   // No sound without a picture: going to the list of the narrow window, or another window on top.
   const tocar = () => p.evaluate(async () => { const v = document.querySelector('#sec-postagem video'); v.muted = true; v.loop = true; await v.play(); }), parou = () => p.waitForFunction(() => document.querySelector('#sec-postagem video')?.paused ?? true, null, { timeout: 2500 });
