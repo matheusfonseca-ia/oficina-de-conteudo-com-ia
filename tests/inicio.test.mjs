@@ -35,8 +35,8 @@ test('POST /api/convite grava que a primeira sala já abriu', async () => {
 
 // ---- the notice of the news: only for who saw the guide of before ----
 const comInicio = d => { const dados = pasta(); fs.writeFileSync(path.join(dados, 'inicio.json'), typeof d === 'string' ? d : JSON.stringify(d)); return dados; }, VIU = { guiaVistoEm: '2026-11-20T10:00:00.000Z' };
-test('quem vem da 0.9.0, ou de antes, vê a novidade uma vez e não refaz o guia', () => {
-  for (const [de, antes] of [['0.9.0', { ...VIU, novidade: '0.9.0' }], ['0.8.0', { ...VIU, novidade: '0.8.0' }], ['de antes, sem ter lido aviso nenhum', VIU], ['0.9.0, no modo claro e com uma sala já aberta', { ...VIU, novidade: '0.9.0', tema: 'claro', salaAbertaEm: '2026-12-24T10:00:00.000Z' }]]) {
+test('quem vem da 0.11.0, da 0.9.0 ou de antes vê a novidade uma vez e não refaz o guia', () => {
+  for (const [de, antes] of [['0.11.0', { ...VIU, novidade: '0.11.0' }], ['0.9.0', { ...VIU, novidade: '0.9.0' }], ['0.8.0', { ...VIU, novidade: '0.8.0' }], ['de antes, sem ter lido aviso nenhum', VIU], ['0.9.0, no modo claro e com uma sala já aberta', { ...VIU, novidade: '0.9.0', tema: 'claro', salaAbertaEm: '2026-12-24T10:00:00.000Z' }]]) {
     const dados = comInicio(antes); assert.deepEqual([lerInicio(dados).guia, lerInicio(dados).novidade], [true, true], de);
     marcarNovidadeVista(dados); const uma = fs.readFileSync(path.join(dados, 'inicio.json'), 'utf8'); marcarNovidadeVista(dados); assert.deepEqual([lerInicio(dados).guia, lerInicio(dados).novidade], [true, false], de); assert.equal(fs.readFileSync(path.join(dados, 'inicio.json'), 'utf8'), uma, `${de}: marcar de novo não muda nada`);
     const { novidade, ...resto } = JSON.parse(fs.readFileSync(path.join(dados, 'inicio.json'), 'utf8')), { novidade: _, ...tinha } = antes; assert.deepEqual(resto, tinha, `${de}: o que já estava lá fica`);
@@ -85,10 +85,10 @@ test('Dúvidas: o que a revisão achou de falso ou incompleto não volta', () =>
   diz('Posso usar a minha fonte, o meu logo e as minhas fotos?', /A fonte entra no próximo estilo/, /O logo novo já entra no próximo carrossel, se o estilo tiver lugar pra ele/);
   diz('Quanto posso escrever nos campos?', /No <b>Meu estilo<\/b>, muda em cada campo/, /A letra não diminui/);
 });
-// ---- the 0.10.0 and the 0.11.0, which went out together ----
-test('o aviso da 0.11.0: até cinco linhas, com o calendário primeiro, os três roteiros, a estratégia e a chave do Apify que foi apagada', () => {
+// ---- since the 0.10.0 ----
+test('o aviso da 0.12.0: até cinco linhas, com as redes primeiro e o que a 0.11.0 trouxe, pra quem pulou ela', () => {
   const linhas = [...AVISO.matchAll(/<li>(.*?)<\/li>/g)].map(([, l]) => l); assert.ok(linhas.length >= 3 && linhas.length <= 5, `${linhas.length} linhas`);
-  assert.match(linhas[0], /^Calendário.*<b>Postagem<\/b>.*<b>Calendário<\/b>/); assert.match(linhas[1], /^Três roteiros/);
+  assert.match(linhas[0], /chefe.*<b>Conexões<\/b>.*<b>Entrar com o Zernio<\/b>.*duas primeiras são grátis, e a terceira pede cartão.*Post for Me.*continua/); assert.match(linhas[1], /^Calendário.*<b>Postagem<\/b>.*<b>Calendário<\/b>/); assert.match(linhas[2], /^Três roteiros/);
   for (const re of [/^Três roteiros/, /chefe.*<b>Estratégia<\/b>/, /não usa mais o Apify/, /chave.*foi apagada deste computador/]) assert.ok(linhas.some(l => re.test(l)), String(re));
   for (const [, nome] of AVISO.matchAll(/<b>(.*?)<\/b>/g)) assert.ok(naTela(nome, TELA.replace(AVISO, '')), `“${nome}” não está na tela`);
 });

@@ -7,14 +7,14 @@ Uma oficina que roda no seu computador: cinco salas com agentes de IA que levam 
 1. **Pesquisa** (funciona): traz ideias pro seu conteúdo, cada uma com a abertura pronta e um vídeo que já deu certo como referência. A mesma ideia pode virar vídeo e carrossel
 2. **Roteiro** (funciona): escreve três roteiros da mesma ideia, no seu tom de voz, pra você escolher qual gravar, e aprende com os roteiros que você aprova como estilo. No carrossel, escreve o texto dos slides e, num Tweet feito de um tema ou de uma ideia, procura antes uma história real na internet
 3. **Edição** (funciona): edita o vídeo com a Máquina de Edição e aprende os estilos de edição que você gosta. No carrossel, escolhe as imagens, monta e confere cada slide, e desenha o seu estilo se você quiser um
-4. **Postagem** (funciona): escreve três legendas pra você escolher e tem um calendário com o dia de cada conteúdo; com o Post for Me, publica ou agenda nas suas redes
-5. **Análise** (funciona, com o Post for Me): lê os números de 48 horas e 7 dias, conta o que funcionou e faz um resumo por semana
+4. **Postagem** (funciona): escreve três legendas pra você escolher e tem um calendário com o dia de cada conteúdo; com as suas redes ligadas, publica ou agenda nelas
+5. **Análise** (funciona, com as suas redes ligadas): lê os números de 48 horas e 7 dias, conta o que funcionou e faz um resumo por semana
 
 No meio fica o **chefe**. Ele guarda o seu perfil e, uma vez por mês, pergunta se você quer manter ou mudar a estratégia do seu conteúdo. As salas seguem o que você aprovar.
 
 Você pode começar de três jeitos. **Tenho uma ideia**: a Pesquisa traz de 3 a 5 ideias com referência, você escolhe uma, lê três roteiros dela, grava o que preferir e manda a gravação pela sala **Roteiro**. As outras ideias continuam guardadas. **Novo carrossel**: você escreve um tema ou cola um texto e só volta no fim, pra conferir os slides e aprovar. **Já gravei**: você joga o vídeo e ele vai direto pra Edição. Nos vídeos, você escolhe o formato e o estilo, aprova o vídeo e escolhe uma das três legendas.
 
-Se você conectar o Post for Me, a Postagem publica (ou agenda) nas suas redes e a Análise volta nos posts depois de 48 horas e de 7 dias pra ler os números e contar o que funcionou. Sem o Post for Me, você copia a legenda, baixa o vídeo ou os slides e posta na mão; a Análise fica parada, porque não tem de onde ler os números.
+Se você ligar as suas redes (veja em [Conexões](#conexões)), a Postagem publica ou agenda nelas e a Análise volta nos posts depois de 48 horas e de 7 dias pra ler os números e contar o que funcionou. Sem isso, você copia a legenda, baixa o vídeo ou os slides e posta na mão; a Análise fica parada, porque não tem de onde ler os números.
 
 ## O que você precisa antes
 
@@ -22,11 +22,16 @@ Se você conectar o Post for Me, a Postagem publica (ou agenda) nas suas redes e
 - **Node.js 22.13 ou mais novo**
 - **Um agente de IA** instalado e com login feito **no Terminal** (o login do aplicativo não vale pra Oficina; pra conferir, abra o Terminal, digite `claude` e veja se ele responde): o **Claude Code** (recomendado, é onde a Oficina foi testada), o **Codex** ou o **OpenCode**. Veja "Usar outro agente" mais abaixo
 - **yt-dlp** (opcional): só pra Edição aprender um estilo pelo link de um vídeo. No Mac, `brew install yt-dlp`; no Windows, `winget install yt-dlp`. Sem ele, você manda o arquivo do vídeo
-- **Post for Me** (opcional): só pra publicar daqui e pra Análise ler os números. Veja em Conexões.
+- **Uma conta no Zernio** ou no **Post for Me** (opcional): só pra publicar daqui e pra Análise ler os números. As duas primeiras redes são grátis no Zernio. Veja em [Conexões](#conexões)
 
 ## Onde esta versão foi testada
 
-A 0.11.0 foi testada no Mac, com o Chrome. Mudar o dia de um post já agendado foi testado só com um Post for Me de mentira: na primeira vez, confira a data em [app.postforme.dev](https://app.postforme.dev). **Windows, Linux, Safari e Firefox: não testados nesta versão.** Se algo sair estranho no Safari ou no Firefox, abra o mesmo endereço no Chrome.
+A 0.12.0 foi testada no Mac, com o Chrome. **Windows, Linux, Safari e Firefox: não testados nesta versão.** Se algo sair estranho no Safari ou no Firefox, abra o mesmo endereço no Chrome.
+
+<!-- TESTE COM CONTA DE VERDADE: trocar a frase de baixo pelo que foi testado, e quando. -->
+**Zernio: ainda não testado com uma conta de verdade.** Entrar, agendar, mudar o dia, cancelar, publicar e ler os números foram testados só com um Zernio de mentira, feito a partir da documentação dele. No seu primeiro post, confira em [zernio.com](https://zernio.com) e nas suas redes se saiu tudo certo.
+
+No Post for Me, mudar o dia de um post já agendado também foi testado só com um serviço de mentira: na primeira vez, confira a data em [app.postforme.dev](https://app.postforme.dev).
 
 ## Instalar
 
@@ -45,7 +50,7 @@ O instalador confere tudo, prepara a Oficina e instala no seu Claude Code o coma
 4. Escolha como começar: **Tenho uma ideia** (a Pesquisa traz ideias e o Roteiro escreve três jeitos de gravar a que você escolher), **Novo carrossel** (veja "Carrosséis", mais abaixo) ou **Já gravei** / solte o vídeo bruto na tela (ele vai direto pra Edição).
 5. Quando a Oficina pedir, abra o vídeo na sala **Edição** e escolha o estilo: o de um vídeo que você já fez, ou **Escolher do zero**, pra decidir o formato, o visual, a música e os efeitos.
 6. Quando a edição terminar, assista ali mesmo, na sala **Edição** (**Ver maior** abre em tamanho grande). Se gostou, clique em **Aprovar e exportar**, e a Oficina gera o vídeo final na qualidade que você escolheu. Se não, clique em **Modificar** e escreva o que mudar. Desistiu no meio? Clique em **Cancelar a edição**: a sala para na hora e o vídeo fica em **Cancelados**, no fim da coluna da direita. Pra continuar, clique em **Voltar pra edição**. Se ele ainda está na sala **Roteiro**, o botão é **Não quero mais este vídeo**: ele também vai pra **Cancelados** e volta com **Voltar pro roteiro**.
-7. Escolha uma das três legendas e aprove. Com o Post for Me conectado, marque as redes e clique em **Publicar** (agora) ou em **Agendar**. Sem ele, copie o texto, baixe o vídeo e poste na mão.
+7. Escolha uma das três legendas e aprove. Com as suas redes ligadas, marque onde postar e clique em **Publicar** (agora) ou em **Agendar**. Sem elas, copie o texto, baixe o vídeo e poste na mão.
 8. O vídeo fica guardado em **Prontos**, na coluna da direita, com a legenda, pra você assistir, copiar ou editar de novo quando quiser.
 
 Se preferir, também dá pra abrir sem o Claude Code: `npm start` dentro da pasta.
@@ -111,13 +116,14 @@ Na sala **Postagem**, clique em **Calendário**, no topo da janela. Ele mostra a
 - **Dar um dia:** arraste o cartão com o mouse, ou clique em **Marcar data** (**Mudar data**, se ele já tem um)
 - **Encher um dia vazio:** clique nele ou em **Programar conteúdo**, e escolha algo sem data, uma ideia da Pesquisa ou comece um novo. Uma ideia escolhida ali já vai pro Roteiro
 - **Errou o dia?** Clique em **Desfazer**, no aviso que aparece
+- **No YouTube, pelo Zernio:** só dá pra cancelar ou mudar a data até 20 minutos antes da hora, porque o YouTube recebe o vídeo um pouco antes
 - **Desistir de um agendamento:** abra o post e clique em **Cancelar agendamento**. O dia continua marcado, e você pode tirar. Se a Oficina não conseguir confirmar e você mudar de ideia, **Deixar como está** esquece o cancelamento
 
-**O dia é só um plano: nada sai sem você aprovar.** Com o Post for Me, a aprovação já abre em **Agendar**, no dia marcado, e depois de agendado o post sai mesmo com a Oficina fechada. Na mão, a Oficina avisa quando chega a hora, se estiver aberta.
+**O dia é só um plano: nada sai sem você aprovar.** Com as suas redes ligadas, a aprovação já abre em **Agendar**, no dia marcado, e depois de agendado o post sai mesmo com a Oficina fechada. Se você mudar o dia no calendário, ele muda também no serviço que vai publicar. Na mão, a Oficina avisa quando chega a hora, se estiver aberta.
 
-O que passou do dia fica marcado com **Passou do dia**, e você escolhe outro: nada é remarcado sozinho. Um post agendado que passou da hora sem o Post for Me dizer se saiu fica **Sem confirmação**: veja nas suas redes e clique em **Já saiu** ou em **Voltar pra aprovação** (**Não saiu**, quando só uma rede não confirmou). Se o envio de um post parou no meio (a Oficina fechou, por exemplo) e já faz mais de 10 minutos, ou a hora marcada passou, ele não sai atrasado: a Oficina pede pra você aprovar de novo ou escolher outra hora.
+O que passou do dia fica marcado com **Passou do dia**, e você escolhe outro: nada é remarcado sozinho. Um post agendado que passou mais de uma hora do horário sem o serviço dizer se saiu fica **Sem confirmação**: veja nas suas redes e clique em **Já saiu** ou em **Voltar pra aprovação** (**Não saiu**, quando só uma rede não confirmou). Se o envio de um post parou no meio (a Oficina fechou, por exemplo) e já faz mais de 10 minutos, ou a hora marcada passou, ele não sai atrasado: a Oficina pede pra você aprovar de novo ou escolher outra hora.
 
-Quando a internet cai no meio de um envio, a Oficina procura sozinha no Post for Me o que aconteceu com ele. Se ele saiu, o post mostra **No ar (envio anterior)**: clique em **Já saiu**. **Publicar mesmo assim** faz outro, e pergunta antes, porque o post pode aparecer duas vezes. Se as suas redes não carregarem na aprovação, a Oficina tenta de novo sozinha, ou na hora em **Tentar de novo**.
+Quando a internet cai no meio de um envio, a Oficina procura sozinha, no serviço por onde ele foi, o que aconteceu com ele. Antes de mandar outro, ela espera uns 3 minutos, pra não sair dois. O mesmo vale se a Oficina fechar no meio do envio, até num post marcado pra outro dia: quando você abrir de novo, espere esse tempo e clique em **Tentar de novo**. Se ele saiu, o post mostra **No ar (envio anterior)**: clique em **Já saiu**. **Publicar mesmo assim** faz outro, e pergunta antes, porque o post pode aparecer duas vezes. Se as suas redes não carregarem na aprovação, a Oficina tenta de novo sozinha, ou na hora em **Tentar de novo**.
 
 ## Prontos
 
@@ -125,7 +131,7 @@ Todo vídeo exportado e todo carrossel aprovado ficam em **Prontos**, no fim da 
 
 - assiste o vídeo ou passa os slides, e baixa o arquivo
 - copia a legenda, mesmo depois de postar
-- vê os links do post e os números, se ele saiu pelo Post for Me
+- vê os links do post e os números, se ele saiu pela Oficina
 - guarda o estilo de edição de um vídeo
 - clica em **Editar de novo** ou em **Fazer carrossel**, nos vídeos
 
@@ -221,14 +227,37 @@ Pra mudar em qualquer dia, clique no chefe e abra a aba **Estratégia**. As dos 
 
 ## Conexões
 
-Clique no chefe e abra a aba **Conexões** (ou clique em **Conectar Post for Me** na placa da Postagem).
+Pra Oficina publicar, agendar e ler os números, ligue as suas redes por um destes dois serviços. Clique no chefe e abra a aba **Conexões** (ou clique em **Ligar as suas redes**, na placa da Postagem). A cobrança, quando existe, é do serviço, e não da Oficina.
 
-- **Post for Me:** libera a publicação e o agendamento direto da Oficina, nas redes que você conectou, e deixa a Análise ler os números dos seus posts. Custa **US$ 10 por mês**, cobrados pelo próprio Post for Me (não pela Oficina). Crie a conta e a chave em [app.postforme.dev](https://app.postforme.dev) e cole na Oficina. Conecte as suas redes (Instagram, TikTok, YouTube e outras) lá no próprio Post for Me e, na hora de conectar, deixe marcada a permissão de **ler o feed**: sem ela a Análise não consegue ver os números. Dois avisos que a Oficina também mostra ao escolher as redes:
-  - **Instagram:** pela API do Post for Me o Reels sai **sem música**, e sem música ele quase não entra na aba de Reels.
-  - **TikTok:** o vídeo chega como **rascunho** no app do TikTok; você escolhe a música e publica de lá.
-  - **YouTube:** o Short sai **público**, não privado, porque um Short privado não deixa a Análise ler os números.
+| | Zernio (recomendado) | Post for Me |
+|---|---|---|
+| Como liga | Um botão: **Entrar com o Zernio** | Você cola uma chave |
+| 1 ou 2 redes | Grátis | US$ 10 por mês |
+| 3 redes | US$ 6 por mês, com cartão | US$ 10 por mês |
+| 4 redes ou mais | US$ 12 por mês com quatro, e mais US$ 6 por rede | US$ 10 por mês: sai mais barato |
+| X (Twitter) | Cobra cada post à parte, e pode pedir cartão mesmo dentro das duas grátis | Incluído, com um limite de posts |
 
-A chave fica só no seu computador, em `~/.oficina-de-conteudo/config.json`, e a Oficina testa antes de salvar. Sem ela, você posta na mão e a Análise fica parada.
+São os preços que os dois mostravam em dezembro de 2026. Confira no site deles antes de assinar.
+
+**Ligar pelo Zernio:**
+
+1. Crie a sua conta em [zernio.com](https://zernio.com) e ligue lá as suas redes. A do Instagram precisa ser do tipo **Criador** ou **Empresa**: com conta pessoal, ele não publica
+2. Na Oficina, clique em **Entrar com o Zernio**. A página dele abre em outra aba: entre na sua conta e autorize a Oficina, com tudo marcado
+3. Volte pra Oficina. Ela percebe sozinha que você entrou e mostra a conta e as redes. Se não perceber, clique em **A página não abriu?** e cole o endereço da página que apareceu no fim
+
+O login acaba se a Oficina passar 30 dias sem abrir. Aí ela pede pra você entrar de novo, com a mesma conta. O que já estava agendado sai na hora marcada do mesmo jeito. Se uma rede se desligar do Zernio (por exemplo, porque você trocou a senha), a Oficina mostra **Ligar a rede de novo**: ligue ela em zernio.com em até 7 dias depois da hora marcada, e o post sai sozinho.
+
+**Ligar pelo Post for Me:** crie a conta e a chave em [app.postforme.dev](https://app.postforme.dev), conecte lá as suas redes e cole a chave na Oficina. Na hora de conectar cada rede, deixe marcada a permissão de **ler o feed**: sem ela a Análise não consegue ver os números.
+
+**Já usa o Post for Me?** Não precisa trocar. Se você entrar no Zernio, os posts novos passam a sair por ele, e os que já foram pelo Post for Me continuam lá: deixe os dois ligados até o último sair e a Análise ler os números. Pra voltar a publicar pelo Post for Me, clique em **Sair do Zernio**.
+
+O que muda em cada rede:
+
+- **TikTok:** o vídeo chega como **rascunho** no app do TikTok; você escolhe a música e publica de lá. Pelo Zernio, ele chega nas notificações do app e **sem a legenda**: abra o post na Oficina, clique em **Copiar legenda** e cole no TikTok. No carrossel, confira se a legenda foi junto
+- **Instagram:** o Reels sai **sem música**, e sem música ele quase não entra na aba de Reels
+- **YouTube:** o Short sai **público**, não privado, porque um Short privado não deixa a Análise ler os números
+
+O seu login e a sua chave ficam só no seu computador, em `~/.oficina-de-conteudo/config.json`. Sem nenhum dos dois serviços, você posta na mão e a Análise fica parada.
 
 A Pesquisa não precisa de conexão nenhuma: ela procura na internet com o próprio agente de IA. Por isso ela não mostra quantas views cada referência teve. Quando a busca mostra um sinal de que o post deu certo (por exemplo, comentários pedindo a parte 2), ele aparece na ideia, em **Sinal**.
 
@@ -236,7 +265,7 @@ A Pesquisa não precisa de conexão nenhuma: ela procura na internet com o próp
 
 Cada post que sai pela Oficina ganha dois relatórios na sala **Análise**: com 48 horas e com 7 dias. No fim de cada um tem **o que levar pros próximos vídeos**. Aprove, mude o texto ou recuse: as outras salas só passam a usar o que você aprovar. Os resumos da semana ficam guardados na mesma sala.
 
-**Ela precisa da Oficina aberta.** Os números são lidos 48 horas e 7 dias depois do post, e quem faz essa conferência é a própria Oficina (a janela do Claude Code que a abriu). Se ela estiver fechada na hora, a leitura acontece quando você abrir de novo. Se você ficar muitos dias sem abrir, a Oficina faz só a leitura de 7 dias. Quando um post nem aparece no feed da rede, a Análise anota "post não encontrado" e conclui. Uma vez por semana ela também escreve um resumo da semana anterior, que aparece em **Esperando você** até você abrir.
+**Ela precisa da Oficina aberta.** Os números são lidos 48 horas e 7 dias depois do post, e quem faz essa conferência é a própria Oficina (a janela do Claude Code que a abriu). Se ela estiver fechada na hora, a leitura acontece quando você abrir de novo. Se você ficar muitos dias sem abrir, a Oficina faz só a leitura de 7 dias. Quando um post nem aparece no feed da rede, a Análise anota "post não encontrado" e conclui. Se os números de uma rede ainda não chegaram, ela diz qual falta. Um rascunho do TikTok só pode ter números depois que você publica no app e, pelo Zernio, pode acontecer de eles não chegarem. Uma vez por semana ela também escreve um resumo da semana anterior, que aparece em **Esperando você** até você abrir.
 
 ## Atualizar
 
@@ -244,6 +273,4 @@ Cada post que sai pela Oficina ganha dois relatórios na sala **Análise**: com 
 
 Se você baixou com git, dentro da pasta rode `git pull` e depois o instalador de novo. Se baixou o ZIP, baixe o ZIP novo, troque a pasta antiga pela nova e rode o instalador de novo. Nos dois casos os seus dados em `~/.oficina-de-conteudo` continuam intactos.
 
-## O que vem nas próximas versões
-
-Números sem o Post for Me.
+**Se quiser voltar da 0.12.0 pra 0.11.0**, cancele antes o que está agendado pelo Zernio: abra cada post e clique em **Cancelar agendamento**. A 0.11.0 não conhece o Zernio. O que ficou agendado por lá sai mesmo assim, e ela não consegue cancelar, mudar a data nem ler os números.

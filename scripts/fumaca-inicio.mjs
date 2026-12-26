@@ -151,11 +151,11 @@ try {
   const VIU = { guiaVistoEm: '2026-11-20T10:00:00.000Z' }, chegar = async (inicio) => {
     fs.writeFileSync(path.join(dados, 'inicio.json'), JSON.stringify(inicio)); await page.reload(); await page.waitForSelector('#lista .linha, #lista .grupo');
   };
-  const MUDOU = 'Novidades da Oficina', GANHOS = [/^Calendário: na sala Postagem/m, /Três roteiros/, /Estratégia do mês/, /não usa mais o Apify/, /apagada deste computador/], oAviso = '#novidade:has(h3:text-is("' + MUDOU + '"))';
-  for (const [de, inicio] of [['da 0.9.0', { ...VIU, novidade: '0.9.0', salaAbertaEm: VIU.guiaVistoEm }], ['de uma versão mais antiga', VIU]]) {
+  const MUDOU = 'Novidades da Oficina', GANHOS = [/Entrar com o Zernio/, /^Calendário: em Postagem/m, /Três roteiros/, /Estratégia do mês/, /não usa mais o Apify/, /apagada deste computador/], oAviso = '#novidade:has(h3:text-is("' + MUDOU + '"))';
+  for (const [de, inicio] of [['da 0.11.0', { ...VIU, novidade: '0.11.0', salaAbertaEm: VIU.guiaVistoEm }], ['da 0.9.0', { ...VIU, novidade: '0.9.0', salaAbertaEm: VIU.guiaVistoEm }], ['de uma versão mais antiga', VIU]]) {
     await chegar(inicio); await ate(page.waitForSelector(oAviso, { state: 'visible' }), `quem vem ${de} recebe o aviso da tela nova`);
     ok(!(await visivel('#guia')) && !(await visivel('#onboarding')), `quem vem ${de} não refaz onboarding nem guia`);
-    const lido = await page.innerText('#novidade'); ok(GANHOS.every(g => g.test(lido)) && await page.locator('#novidade li').count() === 4, `quem vem ${de} lê o que mudou: o calendário, os três roteiros, a estratégia, a Pesquisa sem Apify e a chave apagada (${GANHOS.filter(g => !g.test(lido))})`); ok(await page.locator('#painel [role="status"]:visible').count() === 1, `quem vem ${de} vê um aviso só`);
+    const lido = await page.innerText('#novidade'); ok(GANHOS.every(g => g.test(lido)) && await page.locator('#novidade li').count() === 5, `quem vem ${de} lê o que mudou: ligar as redes, o calendário, os três roteiros, a estratégia, a Pesquisa sem Apify e a chave apagada (${GANHOS.filter(g => !g.test(lido))})`); ok(await page.locator('#painel [role="status"]:visible').count() === 1, `quem vem ${de} vê um aviso só`);
   }
   // In a small window, with the invitation to click there too.
   for (const [width, height] of [[1440, 900], [800, 700]]) {
