@@ -8,13 +8,14 @@ let desistir = null, enviando = false;
 // `corpo`: HTML already safe. `campo`: { chave, rotulo, exemplo }, a text that may be written; it is still there if he gives up. `enviar(texto)`: the
 // window only closes after it works, and says why when it does not; `indo`: what the button says meanwhile. `aoDesistir()`: what the other button does before
 // closing (Esc and the background only close): { titulo, texto }, given back, stays in the window with a single button, Fechar; `indoEmbora`: what it says meanwhile.
-// `sozinha`: nobody asked for the window, it opened by itself. Then `botao` is the way that changes nothing, and has the keyboard; and for a moment no click nor key
-// answers, because they were on their way to what was there. `descansa`: only that last part, for a question that takes the place of another one. → { ok: true } | { slide } (he wants to see that one first) | null
-export function conferir({ titulo, corpo, botao, desiste = 'Voltar', indo = botao, campo = null, enviar = null, aoDesistir = null, indoEmbora = 'Conferindo…', sozinha = false, descansa = sozinha, quem }) {
+// `cautela`: `botao`, the strong one, is the way that changes nothing, and has the keyboard (for a window that opened by itself, or when the other way loses something). It also
+// `descansa`: for a moment no click nor key answers, because they were on their way to what was there. A `data-resposta` in `corpo` closes it too.
+// → { ok: true } | { slide } (he wants to see that one first) | { resposta } | null
+export function conferir({ titulo, corpo, botao, desiste = 'Voltar', indo = botao, campo = null, enviar = null, aoDesistir = null, indoEmbora = 'Conferindo…', cautela = false, descansa = cautela, quem }) {
   return new Promise(resolve => {
     const el = $('#conferir'), sim = $('#conferir-sim'), nao = $('#conferir-nao'), erro = $('#conferir-erro'), texto = $('#conferir-texto'), k = campo?.chave || '';
     $('#conferir-titulo').textContent = titulo; $('#conferir-corpo').innerHTML = corpo; sim.textContent = botao; nao.textContent = desiste; erro.textContent = ''; sim.disabled = sim.hidden = false;
-    const calmo = sozinha ? sim : nao, ate = descansa ? performance.now() + DESCANSO : 0, cedo = e => e.timeStamp < ate; // when it was pressed, not when a busy page got to it
+    const calmo = cautela ? sim : nao, ate = descansa ? performance.now() + DESCANSO : 0, cedo = e => e.timeStamp < ate; // when it was pressed, not when a busy page got to it
     for (const b of [sim, nao]) b.toggleAttribute('data-neutro', b === calmo);
     if (descansa) { sim.ariaDisabled = nao.ariaDisabled = 'true'; setTimeout(() => { sim.ariaDisabled = nao.ariaDisabled = null; }, DESCANSO); }
     $('#conferir-campo').hidden = !campo; texto.dataset.rascunho = k; texto.value = campo ? rascunho(k) : ''; texto.placeholder = campo?.exemplo || ''; $('#conferir-rotulo').textContent = campo?.rotulo || '';
@@ -29,7 +30,7 @@ export function conferir({ titulo, corpo, botao, desiste = 'Voltar', indo = bota
       else { $('#conferir-titulo').textContent = fica.titulo; $('#conferir-corpo').textContent = fica.texto; sim.hidden = true; nao.textContent = 'Fechar'; aoDesistir = null; }
       nao.focus({ preventScroll: true });
     }
-    el.onclick = e => { if (cedo(e)) return e.preventDefault(); const b = e.target.closest('[data-ir-pro-slide]'); if (b) fim({ slide: b.dataset.irProSlide }); else if (e.target.closest('[data-cancelar]')) deixar(); else if (cliqueNoFundo(e, el) && !segueNoMesmoPonto()) fim(null); }; // the second click of who opened it lands on the back
+    el.onclick = e => { if (cedo(e)) return e.preventDefault(); const b = e.target.closest('[data-ir-pro-slide]'); const r = e.target.closest('[data-resposta]'); if (b) fim({ slide: b.dataset.irProSlide }); else if (r) fim({ resposta: r.dataset.resposta }); else if (e.target.closest('[data-cancelar]')) deixar(); else if (cliqueNoFundo(e, el) && !segueNoMesmoPonto()) fim(null); }; // the second click of who opened it lands on the back
     el.onsubmit = async e => {
       e.preventDefault(); if (enviando || sim.hidden || cedo(e)) return; trabalhar(true); sim.textContent = indo; erro.textContent = '';
       try { await enviar?.(texto.value.trim()); } catch (err) { erro.textContent = err.message; return; } finally { trabalhar(false); sim.textContent = botao; }

@@ -13,7 +13,8 @@ import { nomeDoAngulo, roteiroNaFrase, roteirosDe } from '../lib/angulos.mjs';
 import { irmaoDe, rascunhoDoAngulo, rascunhosDe } from './angulos.js';
 import { perguntarCarrossel, tempoDoCarrossel } from './novo-carrossel.js';
 import { perfilGuardado } from './perfil-do-tweet.js';
-import { comoSaiu, nomesDasRedes, pedidoDePublicacao, tentarContas } from './publicar.js';
+import { ehTikTok } from '../lib/calendario.mjs';
+import { comoSaiu, nomesDasRedes, ondeVai, pedidoDePublicacao, tentarContas } from './publicar.js';
 import { escolhidaDaPostagem, legendaInteira, opcoesDaPostagem } from '../lib/postagem.mjs';
 import { $, avisar, comeco, copiar, esc, esquecer, horaTexto, preencherRascunho, rascunho, tirarAvisoDe } from './util.js';
 
@@ -69,18 +70,22 @@ async function naoSaiu(v, base, btn, quem) {
 // Another one, knowing that the first is out. Nothing is published here: it opens the choice of where and when.
 const publicarMesmoAssim = (v, evento, quem) => { const saiu = envioQueSaiu(v); if (!saiu) return evento({ tipo: 'publicar-mesmo-assim' }); /* the clock heard meanwhile that it was refused */ return conferir({ titulo: 'Publicar mesmo assim?', quem, botao: 'Publicar mesmo assim', desiste: 'Voltar', enviar: () => evento({ tipo: 'publicar-mesmo-assim' }),
   corpo: `<p>O envio anterior já ${esc(comoSaiu(saiu))} em ${esc(horaTexto(saiu.em))}. Se você publicar de novo, o post pode aparecer duas vezes.</p><p>Continuando, você escolhe onde e quando.</p>` }); };
+// "Publicar agora" has no way back, and the button is where the others are: she reads what goes and where before it does. Scheduling does not ask.
+const publicarAgora = (v, contas, quem) => conferir({ titulo: 'Publicar agora?', quem, botao: 'Publicar agora', desiste: 'Voltar', descansa: true,
+  corpo: `<p>“${esc(comeco(v.tema || v.id))}”</p><p>Vai sair agora ${esc(ondeVai(contas))}.</p>${contas.some(ehTikTok) ? '<p>No TikTok, ele chega como rascunho: falta você publicar no aplicativo.</p>' : ''}` });
 // The approval. A send that was lost in the service she used before may still go out there, and nobody here can tell: she is asked, and then it is her choice.
 // Her yes goes with the approval, and says which send it is about: there may be more than one, each with its question. If the approval fails, she is asked again.
 async function aprovarPraPublicar(aprovou, evento, quem, id) {
-  const sabe = []; let duvida = null;
-  const mandar = () => { duvida = null; return evento({ ...aprovou, publicar: { ...aprovou.publicar, sabe } }).catch(e => { if (e.codigo === 'outra-conta') tentarContas(id); if (e.codigo !== 'pode-haver-outro') throw e; duvida = e; }); };
+  const sabe = []; let duvida = null, jaFoi = '';
+  const mandar = () => { duvida = null; return evento({ ...aprovou, publicar: { ...aprovou.publicar, sabe } }).catch(e => { if (e.codigo === 'outra-conta') tentarContas(id); if (e.codigo === 'ja-foi') { jaFoi = e.message; return; } if (e.codigo !== 'pode-haver-outro') throw e; duvida = e; }); };
   await mandar();
   while (duvida) {
     const { envio } = duvida, mais = sabe.length > 0;
     if (!await conferir({ titulo: mais ? 'Tem mais um que pode sair' : 'Pode sair duas vezes', quem, botao: 'Publicar mesmo assim', indo: 'Enviando…', desiste: 'Voltar', descansa: mais, enviar: () => { if (!sabe.includes(envio)) sabe.push(envio); return mandar(); },
       corpo: `${mais ? '<p>Este post tem mais um envio sem resposta, além do que você já viu.</p>' : ''}${comORisco(duvida, 'Se você publicar agora e o envio antigo também sair, o post aparece duas vezes.')}` })) return false;
   }
-  return true;
+  if (jaFoi) { avisar(`${jaFoi} Ele foi aprovado em outra página.`); await window.ESC.lerEstado(); }
+  return !jaFoi;
 }
 // `tentou`: a cancelling was asked for, and nobody may have confirmed it. Then "Deixar como está" is a request too: it forgets the cancelling and asks if the
 // post is still there. The clock may finish it with this window open, so what is said is what the ficha has.
@@ -153,7 +158,7 @@ export async function agir(btn) {
     else if (acao === 'aprovar-estilo') { await evento({ tipo: 'aprovou', comoEstilo: true, ...doRoteiro }); avisar('Roteiro aprovado. Ele virou modelo, na sala Roteiro.', 'Ver', () => abrirSala('roteiro', { chave: 'modelos' })); }
     else if (acao === 'trocar-angulo') { await evento({ tipo: 'trocou-angulo', angulo }); avisar(`Agora este vídeo usa ${roteiroNaFrase(angulo)}.`); }
     else if (acao === 'gravar-tambem') await gravarTambem(v, angulo);
-    else if (acao === 'publicar') { if (!await aprovarPraPublicar({ tipo: 'aprovou', ...opcao, publicar }, evento, quem, id)) return; }
+    else if (acao === 'publicar') { if (!publicar.quando && !await publicarAgora(v, publicar.contas, quem)) return; if (!await aprovarPraPublicar({ tipo: 'aprovou', ...opcao, publicar }, evento, quem, id)) return; }
     else if (acao === 'postado') await jaPostei(v, evento);
     else if (acao === 'nao-saiu') await naoSaiu(v, base, btn, quem);
     else if (acao === 'publicar-mesmo-assim') { if (!await publicarMesmoAssim(v, evento, quem)) return; }

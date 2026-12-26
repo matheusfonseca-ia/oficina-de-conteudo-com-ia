@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { escreverPNG } from '../lib/png.mjs';
 import { CHAVE_PFM, iniciarPostForMeFalso } from '../tests/fixtures/postforme-falso.mjs';
-import { abrir, abrirNaSala, captura, escolherArquivo, estiloPronto, fecharASala, pastaTemporaria } from './comum.mjs';
+import { abrir, abrirNaSala, captura, dizerQueSim, escolherArquivo, estiloPronto, fecharASala, pastaTemporaria } from './comum.mjs';
 
 const dados = pastaTemporaria('aprovacao'), pfm = await iniciarPostForMeFalso();
 Object.assign(process.env, { OFC_POSTFORME_URL: pfm.base, OFC_RELOGIO_MS: '700', OFC_PRAZO_48H_MS: '1500', OFC_PRAZO_7D_MS: '4000' });
@@ -123,7 +123,7 @@ try {
   await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(300); ok(await page.evaluate(() => { const p = document.querySelector('.sala-caixa').getBoundingClientRect(), c = document.querySelector('#sala-corpo'); return p.left >= 0 && p.right <= innerWidth && c.scrollWidth <= c.clientWidth; }), 'no celular nada sai pra fora da tela'); await captar('390');
   await page.evaluate(() => { document.querySelector('#sala-corpo').scrollTop = 1e6; }); await captar('390-fim'); await page.setViewportSize({ width: 1280, height: 800 }); await captar('publicar');
   for (const rede of ['TikTok', 'Instagram']) await page.check(`${P} .rede:has-text("${rede}") input`);
-  await page.click(`${P} button:text-is("Publicar")`); await etapaDe(id, ['aguardando-numeros', 'analise', 'concluido']);
+  await page.click(`${P} button:text-is("Publicar")`); { const q = await dizerQueSim(page); ok(/Vai sair agora no TikTok \(@teste\) e no Instagram \(@teste\)\./.test(q), `a pergunta diz onde vai sair (${q})`); } await etapaDe(id, ['aguardando-numeros', 'analise', 'concluido']);
   ok(pfm.posts.length === 1 && pfm.posts[0].media.length === 5 && pfm.posts[0].media.map(m => Number(m.url.split('/').pop())).every((n, i, l) => !i || n > l[i - 1]), 'sai um post só, com as cinco imagens na ordem');
   await etapaDe(id, 'concluido'); ok((await page.evaluate(i => window.ESC.ultimoEstado.videos.find(v => v.id === i).analise.leituras.map(l => l.marco).join(), id)) === '48h,7d', 'e a Análise lê os números de 48 horas e de 7 dias');
 } catch (e) { ok(false, `parou em "${passo}": ${String(e.message).split(/\r?\n/)[0]}`); await captar('erro').catch(() => {}); }

@@ -8,7 +8,7 @@ import { RecusaDeImagem } from '../lib/baixar-imagem.mjs';
 import { escreverPNG } from '../lib/png.mjs';
 import { renderFalso } from '../tests/fixtures/carrossel.mjs';
 import { CHAVE_PFM, iniciarPostForMeFalso } from '../tests/fixtures/postforme-falso.mjs';
-import { abrir, abrirNaSala, captura, escolherArquivo, estiloPronto, fecharASala, ferramentas, pastaTemporaria } from './comum.mjs';
+import { abrir, abrirNaSala, captura, dizerQueSim, escolherArquivo, estiloPronto, fecharASala, ferramentas, pastaTemporaria } from './comum.mjs';
 
 const pastaDasCapturas = process.argv.find(a => a.startsWith('--capturas='))?.slice(11); if (pastaDasCapturas) fs.mkdirSync(pastaDasCapturas, { recursive: true });
 const so = process.argv.find(a => a.startsWith('--partes='))?.slice(9).split(',');
@@ -221,7 +221,7 @@ const PARTES = {
   async publicar() {
     cs.guardar(id, c => { const s = c.slides[1]; c.naoAchei = { [s.id]: { texto: s.campos.texto, frases: ['no balcão'] } }; }); await chamar('api/conexoes', { servico: 'postForMe', chave: CHAVE_PFM }); await relerPagina(); await p.waitForSelector(`${P} .publicar .rede`); await p.check(`${P} .rede:has-text("Instagram") input`);
     const B = `${P} [data-acao="publicar"]`; await p.click(B); await p.waitForSelector(`${J}.aberta`); const avisados = await texto(`${J} .avisos-abertos`); ok(/Antes de publicar/.test(await texto(J)) && (await doServidor()).slides.every((x, i) => new RegExp(`Slide ${i + 1}\\b`).test(avisados) === x.avisos.length > 0) && /no balcão/.test(avisados) && await texto('#conferir-sim') === 'Publicar assim mesmo' && !pfm.posts.length, 'publicar com aviso também pergunta antes, e nada sai ainda'); await captar('confirmar-publicar'); await p.click('#conferir-nao'); await p.waitForTimeout(700); ok(!pfm.posts.length && store.carregar(id).etapa === 'aprovacao-pacote', 'Voltar não publica');
-    await p.click(B); await p.waitForSelector(`${J}.aberta`); await p.click('#conferir-sim'); await esperar(i => window.ESC.ultimoEstado.videos.find(v => v.id === i).etapa !== 'aprovacao-pacote', id); for (let i = 0; i < 100 && !pfm.posts.length; i++) await p.waitForTimeout(100); ok(pfm.posts.length === 1 && pfm.posts[0].media.length === 6, 'confirmou: sai um post só, com os seis slides');
+    await p.click(B); await p.waitForSelector(`${J}.aberta`); await p.click('#conferir-sim'); await dizerQueSim(p); await esperar(i => window.ESC.ultimoEstado.videos.find(v => v.id === i).etapa !== 'aprovacao-pacote', id); for (let i = 0; i < 100 && !pfm.posts.length; i++) await p.waitForTimeout(100); ok(pfm.posts.length === 1 && pfm.posts[0].media.length === 6, 'confirmou: sai um post só, com os seis slides');
   },
 };
 async function relerSemRecarregar() { await p.evaluate(() => window.ESC.lerEstado()); }

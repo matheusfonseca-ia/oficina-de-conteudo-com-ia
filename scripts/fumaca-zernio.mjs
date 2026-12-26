@@ -11,7 +11,7 @@ import { andar, dataDe, semanaDe } from '../lib/calendario.mjs';
 import { diaLocal } from '../lib/dia.mjs';
 import { CHAVE_PFM, iniciarPostForMeFalso } from '../tests/fixtures/postforme-falso.mjs';
 import { criarZernioFalso } from '../tests/fixtures/zernio-falso.mjs';
-import { abrir, abrirNaSala, capturas, estiloPronto, fecharASala, ferramentas, fichasDeTeste, pastaTemporaria, semRascunhos, videoDeTeste } from './comum.mjs';
+import { abrir, abrirNaSala, capturas, dizerQueSim, estiloPronto, fecharASala, ferramentas, fichasDeTeste, pastaTemporaria, semRascunhos, videoDeTeste } from './comum.mjs';
 
 const dados = pastaTemporaria('zernio'), MP4 = videoDeTeste(path.join(dados, 'teste.mp4')), z = await criarZernioFalso(), pfm = await iniciarPostForMeFalso();
 Object.assign(process.env, { OFC_TEST_MP4: MP4, OFC_ZERNIO_URL: z.base, OFC_ZERNIO_LOGIN_URL: z.login, OFC_POSTFORME_URL: pfm.base, OFC_RELOGIO_MS: '3600000' }); // the clock only turns when this test says so
@@ -28,7 +28,7 @@ const abrirPost = async id => { await lerDeNovo(); if (await quantos(CAL)) await
 // What she does at the approval. `quando`: a date, or null for now.
 async function aprovar(id, redes, quando = null) {
   await abrirPost(id); await p.waitForSelector(`${S} .publicar input[data-conta]`); for (const r of redes) await marcar(r);
-  await p.click(`${S} [data-quando="${quando ? 'agendar' : 'agora'}"]`); if (quando) await p.fill(`${S} [data-campo="quando"]`, noCampo(quando)); await p.waitForTimeout(650); await p.click(forte);
+  await p.click(`${S} [data-quando="${quando ? 'agendar' : 'agora'}"]`); if (quando) await p.fill(`${S} [data-campo="quando"]`, noCampo(quando)); await p.waitForTimeout(650); await p.click(forte); if (!quando) await dizerQueSim(p);
 }
 const agendar = async (id, redes, quando) => { await aprovar(id, redes, quando); await p.waitForSelector(`${S} .redes-agendadas:has-text("esperando sair")`); await quieto(); };
 const noCalendario = async dia => { if (!await p.locator(S).isVisible()) await abrirNaSala(p, 'postagem'); if (!await quantos(CAL)) await p.click('#sala-modos [data-modo="calendario"]'); await p.click(`${CAL} [data-cal="hoje"]`); if (!await quantos(DIA(dia))) await p.click(`${CAL} [data-cal="depois"]`); await p.waitForSelector(DIA(dia)); };

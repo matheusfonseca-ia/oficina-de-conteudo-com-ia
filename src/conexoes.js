@@ -70,7 +70,7 @@ export function atualizarConexoes(e) {
 function chegou(e, naoEsta) {
   saiuDe = null; const outra = deOutraConta(e), ficaram = daOutra(outra, 'na conta de antes'), conta = e.contaDoZernio || 'outra conta';
   if (!aVista() || camadaDeCima()?.id !== 'cerebro') return avisar(ficaram.length ? `Você entrou em outra conta do Zernio. ${ficaram[0]}` : 'Pronto, você entrou no Zernio.', 'Ver', () => dispatchEvent(new CustomEvent('abrir-chefe', { detail: { aba: 'conexoes' } })));
-  if (ficaram.length) conferir({ titulo: 'Ficar nesta conta?', botao: 'Ficar nesta conta', desiste: 'Entrar na outra', indoEmbora: 'Abrindo…', sozinha: true, async aoDesistir() { await entrar(e.contaDoZernio); return null; },
+  if (ficaram.length) conferir({ titulo: 'Ficar nesta conta?', botao: 'Ficar nesta conta', desiste: 'Entrar na outra', indoEmbora: 'Abrindo…', cautela: true, async aoDesistir() { await entrar(e.contaDoZernio); return null; },
     corpo: `<p>${naoEsta && naoEsta === e.contaDoZernio ? 'O Zernio entrou de novo na mesma conta' : 'Você entrou em outra conta do Zernio'}: <b>${esc(conta)}</b>.</p>${ficaram.map(t => `<p>${t}</p>`).join('')}<p>${sairDeLa(conta)}, antes de clicar em <b>Entrar na outra</b>.</p>` });
 }
 

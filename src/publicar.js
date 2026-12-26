@@ -50,7 +50,10 @@ function marcadasDe(v, info) {
 }
 // With a day chosen on the calendar it is to be scheduled, also when that hour is already gone (then another one is asked for): "Publicar agora" is only for
 // who clicks on it, never what the button becomes while the page is open.
-const quandoDe = v => escolhaDe(v.id).quando ?? (v.dataPlanejada ? 'agendar' : 'agora');
+// Without a day, it begins the way she did the last one.
+let ultimoJeito = 'agora';
+const jeitoDe = v => v.historico?.findLast(h => h.nota === 'aprovado pra publicar')?.em ?? 0;
+const quandoDe = v => escolhaDe(v.id).quando ?? (v.dataPlanejada ? 'agendar' : ultimoJeito);
 const esquecerHora = e => Object.assign(e, { horario: '', editado: false });
 // The networks of one post. A reading that failed asks again by itself, further and further apart, and what is on the screen only changes with an answer.
 const ESPERAS = [5_000, 15_000, 30_000, 60_000]; let pedido = null; // several posts waiting for the approval ask once
@@ -66,6 +69,7 @@ const APROVADO = ['pronto-pra-postar', 'publicando', 'agendado'];
 // Every reading of the state: loads the accounts of who got to the approval and forgets the ones of who left it. The time typed for a post, "agora" and the ticks
 // served for that approval: back here, it starts again from the day planned and the networks of last time.
 export function cuidarDasContas(estado) {
+  const ultimo = estado.videos.reduce((a, v) => (jeitoDe(v) > (a ? jeitoDe(a) : 0) && v.publicacao?.pedido ? v : a), null); if (ultimo) ultimoJeito = ultimo.publicacao.pedido.quando ? 'agendar' : 'agora';
   for (const v of estado.videos) if (escolhas.has(v.id) && (APROVADO.includes(v.etapa) || jaSaiu(v))) { esquecerHora(escolhas.get(v.id)); Object.assign(escolhas.get(v.id), { quando: null, marcadas: null }); }
   // "Agora" ticked before the day was chosen, or changed, does not count any more, even if that day comes back.
   for (const v of estado.videos) { const e = escolhas.get(v.id); if (e?.quando === 'agora' && e.plano !== (v.dataPlanejada ?? null)) e.quando = null; }
@@ -94,7 +98,7 @@ export function blocoPublicar(v, osDois = false) {
   if (!temRede(v, info)) return `<div class="publicar">${titulo}${sai}${redes}</div>`;
   return `<div class="publicar">${titulo}${sai}${redes}<div class="titulo-bloco">Quando</div>
     <div class="quando"><label><input type="radio" name="quando" data-quando="agora" data-foco="agora">Publicar agora</label><label><input type="radio" name="quando" data-quando="agendar" data-foco="agendar">Agendar</label></div>
-    <input type="datetime-local" data-campo="quando" aria-label="Dia e hora da publicação" hidden>
+    <input type="datetime-local" data-campo="quando" aria-label="Dia e hora da publicação" hidden><div class="aviso-rede" data-passou role="status" hidden>Esse horário já passou. Escolha outro.</div>
     <div class="acoes">${cancelar}</div></div>`;
 }
 // The networks that take this post; the others are off in the list, with the reason.
@@ -133,10 +137,13 @@ export function pintarPublicar(el, v) {
     const velha = e.editado && e.contra !== (v.dataPlanejada ?? null); if (velha) esquecerHora(e);
     if (velha || document.activeElement !== campo) campo.value = e.editado ? e.horario : paraCampo(v.dataPlanejada ?? v.postagem?.horario); // the day chosen on the calendar, also when it is gone: the button asks for another
   }
+  const passou = quando === 'agendar' && !!campo?.value && !noFuturo(campo.value), aviso = bloco.querySelector('[data-passou]'); if (aviso) aviso.hidden = !passou;
   const btn = el.querySelector('button[data-acao="publicar"]'), falta = btn && oQueFalta(el, v);
-  if (btn) btn.textContent = falta?.dataset.conta ? 'Escolher onde postar' : falta ? 'Escolher dia e hora' : quando === 'agendar' ? 'Agendar' : 'Publicar';
-  const onde = el.querySelector('[data-pra-onde]'); if (onde) onde.textContent = btn && !falta ? `${quando === 'agendar' ? horaTexto(new Date(campo.value)) : 'agora'} · ${nomesDasRedes([...bloco.querySelectorAll('input[data-conta]:checked')].map(i => redesDe.get(v.id).contas.find(c => c.id === i.dataset.conta)))}` : '';
+  if (btn) btn.textContent = falta?.dataset.conta ? 'Escolher onde postar' : falta ? (passou ? 'Escolher outro horário' : 'Escolher dia e hora') : quando === 'agendar' ? 'Agendar' : 'Publicar';
+  const onde = el.querySelector('[data-pra-onde]'); if (onde) onde.textContent = btn && !falta ? `${quando === 'agendar' ? horaTexto(new Date(campo.value)) : 'agora'} · ${nomesDasRedes([...bloco.querySelectorAll('input[data-conta]:checked')].map(i => redesDe.get(v.id).contas.find(c => c.id === i.dataset.conta)))}` : passou && falta && !falta.dataset.conta ? 'Esse horário já passou.' : '';
 }
+// "no Instagram (@ana) e no TikTok (@ana)": where it goes, account by account.
+export const ondeVai = contas => new Intl.ListFormat('pt-BR').format(contas.map(c => `no ${NOMES_REDE[c.plataforma] || c.plataforma}${c.usuario ? ` (${c.usuario})` : ''}`));
 // "YouTube e Instagram". Two accounts of the same network are told apart by whose they are. `antes`: what goes before each name ("no Instagram e no YouTube").
 export function nomesDasRedes(contas, antes = '') {
   const nomes = contas.map(c => NOMES_REDE[c.plataforma] || String(c.plataforma ?? ''));

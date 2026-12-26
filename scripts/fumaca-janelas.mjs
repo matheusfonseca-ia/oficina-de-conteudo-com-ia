@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { renderFalso } from '../tests/fixtures/carrossel.mjs';
 import { CHAVE_PFM, iniciarPostForMeFalso } from '../tests/fixtures/postforme-falso.mjs';
-import { TAMANHOS, abrir, abrirNaSala, estiloPronto, fecharASala, ferramentas, fichasDeTeste, pastaTemporaria, videoDeTeste } from './comum.mjs';
+import { abrir, abrirNaSala, dizerQueSim, estiloPronto, fecharASala, ferramentas, fichasDeTeste, pastaTemporaria, TAMANHOS, videoDeTeste } from './comum.mjs';
 
 const dados = pastaTemporaria('janelas'), pfm = await iniciarPostForMeFalso({ modo: 'processando' }), MP4 = videoDeTeste(path.join(dados, 'teste.mp4'));
 const contexto = JSON.stringify({ videos: [{ arquivo: 'bruto.mp4', orientacao: 'vertical' }], formatos: ['reels-com-broll'], estilosVisuais: [{ id: 'claro', nome: 'Claro', resumo: '', origem: 'maquina' }], preferencias: null });
@@ -116,7 +116,7 @@ async function comPostForMe(p) {
   await p.click('#sec-postagem .barra-do-post button:text-is("Escolher onde postar")'); ok(await p.evaluate(() => { const r = document.activeElement.getBoundingClientRect(), c = document.querySelector('#sec-postagem .rolagem').getBoundingClientRect(); return document.activeElement.matches('.publicar input[data-conta]') && r.top >= c.top && r.bottom <= c.bottom; }) && store.carregar(V.publicar).etapa === 'aprovacao-pacote', 'sem rede marcada, o botão leva até "Onde postar" e não publica'); await p.setViewportSize({ width: 1440, height: 900 }); await p.check('#sec-postagem .publicar .rede:has-text("YouTube") input'); ok(await visivel(p, '#sec-postagem .barra-do-post button:text-is("Publicar")'), 'marcada a rede, o botão publica');
   await p.check('#sec-postagem [data-quando="agendar"]'); await p.fill('#sec-postagem [data-campo="quando"]', ''); await p.click('#sec-postagem .barra-do-post button:text-is("Escolher dia e hora")'); ok(await p.evaluate(() => document.activeElement.matches('[data-campo="quando"]')) && store.carregar(V.publicar).etapa === 'aprovacao-pacote', 'agendar sem hora leva até o campo da hora');
   await p.fill('#sec-postagem [data-campo="quando"]', '2020-01-01T10:00'); ok(await visivel(p, '#sec-postagem .barra-do-post button:text-is("Escolher dia e hora")'), 'com a data no passado, o botão pede outra'); await p.click('#sec-postagem .barra-do-post button'); ok(await p.evaluate(() => document.activeElement.matches('[data-campo="quando"]')) && store.carregar(V.publicar).etapa === 'aprovacao-pacote', 'e leva até ela'); await p.check('#sec-postagem [data-quando="agora"]'); await captar(p, 'postagem');
-  await clicar(p, 'postagem', V.publicar, 'publicar', () => nota(V.publicar, 'aprovado pra publicar'));
+  await clicar(p, 'postagem', V.publicar, 'publicar', async () => { await dizerQueSim(p); await nota(V.publicar, 'aprovado pra publicar'); });
   // A carousel that no connected network takes, and one whose pictures failed.
   if (!app.desenhista.banco.ler().estilos.some(e => e.versao)) estiloPronto(app, 'Caderno');
   await p.route('**/api/redes', async x => { const j = await (await x.fetch()).json(); await x.fulfill({ json: { ...j, contas: j.contas.filter(c => c.plataforma === 'youtube') } }); });

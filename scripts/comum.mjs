@@ -58,6 +58,8 @@ export async function abrirNaSala(page, sala, item = null) {
   // double click, which the room holds (src/cliques.js).
   await page.waitForTimeout(620); await trazerALista(); await page.click(naLista); await page.waitForFunction(naTela, [sec, item]);
 }
+// "Publicar agora" asks before it goes (src/acoes.js), and the question rests before it answers. → what it said
+export async function dizerQueSim(p) { const q = p.locator('#conferir.aberta:has-text("Publicar agora?")'); await q.waitFor(); const t = (await q.innerText()).replace(/\s+/g, ' ').trim(); await p.waitForTimeout(650); await p.click('#conferir-sim'); return t; }
 // What was written and not sent outlives the page loaded again: a part that begins from nothing takes it away first.
 export const semRascunhos = p => p.evaluate(() => sessionStorage.clear()).catch(() => {});
 export const fecharASala = async page => { if (await page.locator('#sala.aberta').count()) await page.click('#sala-fechar'); };
