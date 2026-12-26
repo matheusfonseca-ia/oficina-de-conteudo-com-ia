@@ -10,7 +10,7 @@ import { MAX_PRINTS, MIN_PRINTS } from '../lib/carrossel.mjs';
 import { LIMITE_COM_IMAGEM, LIMITE_SEM_IMAGEM } from '../lib/tweet.mjs';
 import { comHora } from '../lib/calendario.mjs';
 import { ATRASO_MAXIMO_MS, MARGEM_YOUTUBE_MS } from '../lib/ficha.mjs';
-import { DO_COMPUTADOR, DUVIDAS } from '../src/duvidas.js';
+import { DUVIDAS, duvidasDe } from '../src/duvidas.js';
 import { PASSOS } from '../src/guia.js';
 
 const pasta = () => fs.mkdtempSync(path.join(os.tmpdir(), 'ofc-inicio-'));
@@ -56,9 +56,9 @@ const semComentarios = t => t.replace(/(^|[\s;{}(,])\/\/.*$/gm, '$1').replace(/\
 const TELA = [...fs.readdirSync('src').filter(f => f.endsWith('.js') && !['duvidas.js', 'guia.js'].includes(f)).map(f => path.join('src', f)), 'src/shell.html', 'lib/estimativa.mjs', 'lib/esperando.mjs'].map(f => semComentarios(fs.readFileSync(f, 'utf8'))).join('\n');
 const naTela = (nome, tela = TELA) => new RegExp(`(?<![\\p{L}\\p{N}_$-])${nome.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}_$-])`, 'u').test(tela);
 test('Dúvidas: as perguntas da tela nova, e todo nome em negrito existe na tela', () => {
-  const todas = [...DUVIDAS, DO_COMPUTADOR].flatMap(([, itens]) => itens), perguntas = todas.map(([p]) => p);
+  const todas = duvidasDe(true).flatMap(([, itens]) => itens).concat(DUVIDAS.flatMap(([, itens]) => itens)), perguntas = todas.map(([p]) => p);
   for (const p of ['Como eu abro uma sala?', 'Como uso o estilo de um vídeo que já fiz?', 'O tempo que falta é exato?', 'Como troco pro modo claro?']) assert.ok(perguntas.includes(p), p);
-  assert.equal(new Set(perguntas).size, perguntas.length);
+  for (const la of [true, false]) { const l = duvidasDe(la).flatMap(([, itens]) => itens.map(([p]) => p)); assert.equal(new Set(l).size, l.length); }
   for (const [p, r] of todas) for (const [, nome] of r.matchAll(/<b>(.*?)<\/b>/g)) assert.ok(naTela(nome), `${p}: “${nome}” não está na tela`);
 });
 test('a conferência dos nomes acusa um botão que mudou de nome', () => {
@@ -118,7 +118,7 @@ test('Dúvidas: ligar as redes, o preço de cada serviço, o login que acaba, a 
 });
 test('o aviso, o guia e as Dúvidas: sem travessão e sem promessa', () => {
   assert.match(AVISO, /<li>/);
-  for (const t of [AVISO, ...[...DUVIDAS, DO_COMPUTADOR].flatMap(([, i]) => i.flat()), ...PASSOS.flatMap(p => [p.titulo, p.texto, p.voce || ''])]) assert.doesNotMatch(t, /[—–]|\bsempre\b|perfeit|garanti/i, t);
+  for (const t of [AVISO, ...[true, false].flatMap(la => duvidasDe(la).flatMap(([, i]) => i.flat())), ...PASSOS.flatMap(p => [p.titulo, p.texto, p.voce || '', p.la?.texto || '', p.la?.voce || ''])]) assert.doesNotMatch(t, /[—–]|\bsempre\b|perfeit|garanti/i, t);
 });
 test('o guia não diz que o primeiro carrossel precisa de um estilo', () => {
   const de = s => PASSOS.find(p => p.sala === s); assert.doesNotMatch(de('edicao').voce, /primeiro carrossel/); assert.match(de('edicao').voce, /prints/); assert.match(de('roteiro').texto, /Tweet que parte de um tema ou de uma ideia, .*história real/); assert.match(PASSOS.at(-1).texto, /vídeo de Prontos também vira carrossel/);

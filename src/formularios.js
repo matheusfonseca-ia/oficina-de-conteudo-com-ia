@@ -12,7 +12,7 @@ import { faltaNoComputador, loginAcabou } from '../lib/esperando.mjs';
 import { vaiEsperar } from './no-computador.js';
 import { coresDaSala } from './layout.js';
 import { registrarCamada, aoAbrir, aoFechar, camadaDeCima } from './camadas.js';
-import { cliqueNoFundo, cliqueSemQuerer } from './cliques.js';
+import { acabouDeAbrir, cliqueNoFundo, cliqueSemQuerer, segurarSegundoClique } from './cliques.js';
 import { $, comeco, esc, esquecer, avisar, guardarRascunhos, rascunho } from './util.js';
 
 const abrir = (id, quem) => { $(id).classList.add('aberta'); aoAbrir(id.slice(1), quem); };
@@ -84,6 +84,8 @@ export function iniciarFormularios() {
     finally { btn.disabled = false; }
   });
 
+  for (const c of ['#destino', '#cerebro .abas']) segurarSegundoClique($(c));
+  $('#destino').addEventListener('keydown', e => { if (e.repeat && e.key === 'Enter') e.preventDefault(); });
   $('#leitura-fechar').addEventListener('click', () => fechar('#leitura'));
   $('#leitura-abas').addEventListener('click', e => { const b = e.target.closest('button'); if (b) mostrarLeitura(Number(b.dataset.leitura)); });
   $('#leitura-acao').addEventListener('click', fazerDaLeitura);
@@ -199,17 +201,20 @@ async function fazerDaLeitura(e) {
 }
 
 // Resolve com o id do vídeo escolhido, null (vídeo novo) ou undefined (cancelou). `esperando`: esperamGravacao, em lib/esperando.mjs.
-export function escolherDestino(arquivo, esperando) {
+// `descansa`: it opens over a list that was just clicked (the recordings of her computer), and for a moment nothing answers. A click that began before it never does.
+const DESCANSO = 600; // as in src/conferir.js
+export function escolherDestino(arquivo, esperando, { descansa = false } = {}) {
+  const ate = descansa ? performance.now() + DESCANSO : 0; acabouDeAbrir($('#destino'));
   return new Promise(resolve => {
     $('#destino-arquivo').textContent = arquivo.name;
     const lista = $('#destino-lista'); lista.innerHTML = '';
     const opcao = (texto, valor, { sobre = '', forte = false, espera = false } = {}) => {
       const b = document.createElement('button'); b.type = 'button'; b.innerHTML = sobre ? `<b>${esc(texto)}</b><small>${esc(sobre)}</small>` : esc(texto); b.disabled = espera; if (forte) b.className = 'forte';
-      b.addEventListener('click', () => { fechar('#destino'); resolve(valor); }); lista.append(b);
+      if (descansa) b.ariaDisabled = 'true'; b.addEventListener('click', e => { if (e.timeStamp < ate) return; fechar('#destino'); resolve(valor); }); lista.append(b);
     };
     for (const v of esperando) opcao(comeco(v.tema || v.id), v.id, v.escrevendo ? { sobre: v.erro ? 'Abra ele na sala Roteiro pra resolver.' : 'Espere os outros roteiros ficarem prontos', espera: true } : { sobre: v.roteiro ? `Roteiro: ${comeco(v.roteiro.titulo)}` : '', forte: true });
     opcao('É um vídeo novo', null);
-    opcao('Cancelar', undefined);
+    opcao('Cancelar', undefined); if (descansa) setTimeout(() => { for (const b of lista.children) b.ariaDisabled = null; }, DESCANSO);
     abrir('#destino');
   });
 }

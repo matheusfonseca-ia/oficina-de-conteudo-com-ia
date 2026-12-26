@@ -10,6 +10,7 @@ import { grupo, imagem, selo } from './cartoes.js';
 import { cliqueNoFundo, segueNoMesmoPonto, segurarSegundoClique, telaQueMuda } from './cliques.js';
 import { abrirSala, aoMudarSala } from './janela.js';
 import { coresDaSala } from './layout.js';
+import { edicaoNoComputador } from './no-computador.js';
 import { perguntarCarrossel } from './novo-carrossel.js';
 import { paraCampo } from './publicar.js';
 import { $, avisar, comeco, esc, esquecer, guardarRascunhos, horaTexto, pintar, rascunho } from './util.js';
@@ -29,6 +30,7 @@ function pintarLista() {
   const mudou = pintar($('#programar-lista'), grupo('Passaram do dia', velhos.length ? `<p class="o-que-fazer">Escolha o dia e clique no conteúdo.</p>${velhos.map(v => conteudo(v, ` · era pra ${horaTexto(dataDe(v).em)}${semConfirmacao(v) ? ' · abra pra dizer se saiu' : ''}`)).join('')}` : '') + grupo('Sem data', soltos.map(v => conteudo(v)).join(''))
     + grupo('Ideias da Pesquisa', vista.map(i => linha({ atributo: `data-da-ideia="${esc(i.id)}"`, nome: i.titulo, sobre: 'Vira vídeo, e o Roteiro já começa a escrever' })).join('') + (resto ? `<button type="button" class="link" data-todas>Ver as outras ${resto}</button>` : ''))
     + (velhos.length || soltos.length || ideias.length ? '' : '<p class="etapa">Nada esperando uma data. Comece um novo aqui embaixo.</p>'));
+  $(`${PRG} [data-arquivo]`).textContent = edicaoNoComputador() ? 'Escolher uma gravação' : 'Mandar uma gravação';
   const falta = oQueFaltaNoDia(); $('#programar-nome-do-dia').textContent = falta ? '' : porExtenso(dia());
   for (const b of document.querySelectorAll(`${PRG} :is([data-solto], [data-da-ideia], [data-novo], [data-arquivo])`)) b.disabled = !!falta || ocupado;
   return mudou;

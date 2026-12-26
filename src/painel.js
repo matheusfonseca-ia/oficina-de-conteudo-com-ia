@@ -22,7 +22,7 @@ import { diaDaGravacao, fecharProgramar } from './programar.js';
 import { iniciarAnalise } from './analise.js';
 import { iniciarHistorico, atualizarHistorico, abrirHistorico, fecharHistorico } from './historico.js';
 import { iniciarDuvidas } from './duvidas.js';
-import { abrirGravacoes, atualizarComputador, iniciarComputador } from './computador.js';
+import { abrirGravacoes, atualizarComputador, iniciarComputador, podeSubir } from './computador.js';
 import { atualizarConexoes } from './conexoes.js';
 import { edicaoNoComputador } from './no-computador.js';
 import { atualizarEstrategia, vendoEstrategia } from './estrategia.js';
@@ -204,9 +204,10 @@ async function enviarArquivos(arquivos, em = null) {
   const esperando = esperamGravacao(window.ESC.ultimoEstado?.videos || []);
   let destino = null;
   if (lista.length === 1 && esperando.length) { destino = await escolherDestino(lista[0], esperando); if (destino === undefined) return; }
-  for (const f of lista) {
-    const antes = new Set(window.ESC.ultimoEstado?.videos.map(v => v.id));
+  for (const [i, f] of lista.entries()) {
     try {
+      if (!await podeSubir(lista.slice(i), { em, para: destino })) return;
+      const antes = new Set(window.ESC.ultimoEstado?.videos.map(v => v.id));
       await comAviso(f.name, () => destino ? api.uploadBruto(destino, f) : api.upload(f, em));
       if (em && destino) { const erro = await mudarData(destino, em); if (erro) avisar(erro); } else if (em) { await window.ESC.lerEstado(); const v = window.ESC.ultimoEstado.videos.find(x => !antes.has(x.id) && x.porta === 'bruto'); if (v) avisarMarcado('A gravação chegou, marcada pra', dataDe(v)?.em); else avisar('A gravação chegou. Ela já vai aparecer no calendário.'); } // what the ficha has, and not what was asked
     } catch (err) { alert(err.message); }
@@ -250,6 +251,10 @@ function servidorAntigo({ versao }) {
   const antigo = !!versao && VERSAO_DA_PAGINA.localeCompare(versao, 'en', { numeric: true }) > 0;
   if (antigo) { document.body.classList.add('palco'); window.ESC.travar(true); } $('#desatualizada').hidden = !antigo; return antigo;
 }
+
+// The two red strips speak of closing and opening the Oficina, which is what is done when it is on her own computer.
+const DA_FAIXA = { fechado: 'Não consigo falar com a Oficina. Confira a sua internet. Se ela estiver boa, a Oficina pode estar reiniciando no servidor: espere um minuto.', desatualizada: 'A Oficina foi atualizada no servidor e precisa ser reiniciada lá pra terminar.' }, daqui = {};
+function dizerNasFaixas(la) { for (const [id, texto] of Object.entries(DA_FAIXA)) { const el = $(`#${id}`); daqui[id] ??= el.textContent; if (el.textContent !== (la ? texto : daqui[id])) el.textContent = la ? texto : daqui[id]; } }
 
 let convite = null;
 export function iniciarPainel(ESC) {
@@ -300,7 +305,7 @@ export function iniciarPainel(ESC) {
   // Duas leituras seguidas sem resposta: o servidor caiu (quase sempre porque o Claude Code foi fechado).
   let falhas = 0;
   const receber = e => {
-    if (mudouDeVersao(e) || servidorAntigo(e)) return;
+    dizerNasFaixas(!!e.computador); if (mudouDeVersao(e) || servidorAntigo(e)) return;
     const itens = itensDaColuna(e); e.salas = salasComoEstao(e, itens);
     ESC.ultimoEstado = e; acompanharAjustes(e.videos);
     aplicarEstado(ESC, e, pacotes); ESC.aoEstado?.(e); placas(e, itens); convite.desenhar(e, itens);

@@ -47,7 +47,7 @@ const J = '#gravacoes', aberta = () => $(J).classList.contains('aberta'), dizer 
 function desenharGravacoes() {
   const e = estado(), c = e.computador; if (!c) return fecharGravacoes(); // the editing went back to the server
   const v = pedido.para && e.videos.find(x => x.id === pedido.para), agora = JSON.stringify(c.gravacoes.map(g => g.id)); if (agora !== vistas) lista.mudou(); vistas = agora;
-  pintar($('#gravacoes-corpo'), gravacoesHtml(c, { soltou: pedido.soltou, para: v ? v.tema || v.id : null, ocupado }));
+  pintar($('#gravacoes-corpo'), gravacoesHtml(c, { soltou: pedido.soltou, para: v ? v.tema || v.id : null, ocupado, videos: e.videos }));
 }
 // `para`: the video that waits for it. `em`: the day it was asked for, on the calendar. `soltou`: the files dropped on the page. `aoUsar`: when one was chosen.
 export function abrirGravacoes({ para = null, em = null, soltou = [], quem, usou = null } = {}) {
@@ -56,21 +56,35 @@ export function abrirGravacoes({ para = null, em = null, soltou = [], quem, usou
   $(J).classList.add('aberta'); $('#gravacoes .rolar').scrollTop = 0; if (!ja) aoAbrir('gravacoes', quem); $('#gravacoes-titulo').focus({ preventScroll: true }); // a second Enter there chooses nothing
 }
 export function fecharGravacoes() { if (!aberta()) return; $(J).classList.remove('aberta'); aoFechar('gravacoes'); }
+// "Desfazer": the script goes back to wait for the right one; a video that was made of the recording has nothing to go back to, and is cancelled.
+async function devolver(f, destino) {
+  const base = `/api/videos/${encodeURIComponent(f.id)}`; try { await (destino ? api.post(`${base}/tirar-gravacao`) : api.post(`${base}/evento`, { tipo: 'cancelou-edicao' })); await ler(); avisar(destino ? `“${comeco(f.tema || f.id, 60)}” voltou a esperar a gravação.` : 'Pronto. A gravação voltou pra lista.'); } catch (e) { avisar(e.message); }
+}
 async function usar(id) {
   const e = estado(), g = e.computador?.gravacoes.find(x => x.id === id), { em } = pedido; let destino = pedido.para; if (!g || ocupado) return; dizer('');
-  if (!destino) { const esperam = esperamGravacao(e.videos); if (esperam.length) { destino = await escolherDestino({ name: g.nome }, esperam); if (destino === undefined) return; } }
-  ocupado = id; desenharGravacoes();
+  if (!destino) { const esperam = esperamGravacao(e.videos); if (esperam.length) { destino = await escolherDestino({ name: g.nome }, esperam, { descansa: true }); if (destino === undefined) return; } }
+  ocupado = id; desenharGravacoes(); const antes = new Set(e.videos.map(v => v.id));
+  // The answer may be lost on the way back, with the recording already used: then the video that has it is this one.
+  const feito = () => estado().videos.find(v => v.brutoNoComputador?.id === id && (destino ? v.id === destino : !antes.has(v.id)));
   try {
-    const f = destino ? await api.post(`/api/videos/${encodeURIComponent(destino)}/usar-gravacao`, { gravacao: id }) : await api.post('/api/videos/de-gravacao', { gravacao: id, ...(em && { dataPlanejada: em }) });
+    let f; try { f = destino ? await api.post(`/api/videos/${encodeURIComponent(destino)}/usar-gravacao`, { gravacao: id }) : await api.post('/api/videos/de-gravacao', { gravacao: id, ...(em && { dataPlanejada: em }) }); } catch (err) { await ler(); f = feito(); if (!f) throw err; }
     await ler(); const usou = aoUsar; fecharGravacoes(); usou?.();
-    if (em) { const erro = destino && await mudarData(destino, em); if (erro) avisar(erro); else if (!destino) avisarMarcado('A gravação foi pra Edição, marcada pra', dataDe(f)?.em); }
-    else avisar(`“${comeco(f.tema || f.id, 60)}” foi pra Edição.${comoEstaOComputador(estado().computador ?? {}) === 'pronto' ? '' : ' O vídeo começa sozinho quando o seu computador puder trabalhar.'}`, 'Ver', () => verVideo(f.id));
-  } catch (err) { await ler(); dizer(err.message); } finally { ocupado = null; if (aberta()) desenharGravacoes(); }
+    if (em) { const erro = destino && await mudarData(destino, em); if (erro) avisar(erro); else if (!destino) avisarMarcado('A gravação foi pra Edição, marcada pra', dataDe(f)?.em, () => devolver(f, null)); }
+    else avisar(`“${comeco(f.tema || f.id, 60)}” foi pra Edição.${comoEstaOComputador(estado().computador ?? {}) === 'pronto' ? '' : ' O vídeo começa sozinho quando o seu computador puder trabalhar.'}`, [['Desfazer', () => devolver(f, destino)], ['Ver', () => verVideo(f.id)]]);
+  } catch (err) { dizer(err.message); } finally { ocupado = null; if (aberta()) desenharGravacoes(); }
+}
+
+// Right before a recording goes up. The mode may have changed with the window of the system open, or the page may not have heard of it yet: it asks, and with no answer
+// nothing leaves (it throws). → whether it may go; when it may not, she reads where to put it.
+export async function podeSubir(arquivos, { para = null, em = null } = {}) {
+  if (!(await api.estado()).computador) return true;
+  await ler(); if (!estado()?.computador) throw new Error('Não consegui falar com a Oficina. Tente de novo.'); abrirGravacoes({ para, em, soltou: arquivos }); return false;
 }
 
 // Every reading of the state.
 export function atualizarComputador(e) { if (e.computador) conferirCodigo(e.computador); desenharCartao(); if (aberta()) { desenharGravacoes(); cuidarDoFoco(); } }
-export const mostrarComputador = () => { $('#cerebro .caixa').scrollTop = 0; };
+// Conexões opened again. `dela`: she came for this card, by something that asks for the computer to be opened or updated; changing for another one is not what she is doing.
+export function mostrarComputador(dela) { if (dela || !codigo?.valeu) { if (trocando) codigo = null; trocando = false; } desenharCartao(); if (dela) $('#cerebro .caixa').scrollTop = 0; }
 
 // `caminhos`: { escolherDestino, verVideo }, of who knows them.
 export function iniciarComputador(caminhos) {

@@ -128,6 +128,9 @@ export async function agir(btn) {
   // The change she wrote and did not ask for would go away with the choice.
   if (['aprovar', 'aprovar-estilo'].includes(acao) && v?.etapa === 'aprovacao-roteiro' && rascunho(rascunhoDoAngulo(v, angulo)).trim() && !confirm('Gravar sem o ajuste que você escreveu?')) return;
   if (acao === 'pular-postagem' && !confirm(`Pular a postagem deste vídeo?\n\nA Oficina não vai escrever as legendas. ${v.dataPlanejada ? `O vídeo continua marcado pra ${horaTexto(v.dataPlanejada)}, e ela lembra você de postar. ` : ''}Isso não tem volta.`)) return;
+  // Its recording went to another video meanwhile (not to a version of this one): two edits of the same thing, if that is not what she wants.
+  const gemeo = acao === 'voltar-pra-edicao' && v.brutoNoComputador && window.ESC.ultimoEstado.videos.find(x => x.id !== id && x.etapa !== 'cancelado' && x.brutoNoComputador?.id === v.brutoNoComputador.id && x.versaoDe !== id && v.versaoDe !== x.id);
+  if (gemeo && !confirm(`Voltar com este vídeo?\n\nO vídeo “${comeco(gemeo.tema || gemeo.id)}” usa a mesma gravação. Os dois vão ser editados.`)) return;
   // One network of a post that is already out in others: there is no approval to choose another hour in.
   const naHora = (acao === 'tentar-rede' || (acao === 'tentar' && v.etapa === 'publicando' && !podeVoltarPraAprovacao(v.publicacao))) && saiNaHora(v.publicacao);
   if (naHora && !confirm('Tentar de novo nesta rede?\n\nVai publicar agora.')) return;
@@ -151,6 +154,7 @@ export async function agir(btn) {
       if (!confirm('Descartar este carrossel?\n\nEle fica guardado em Cancelados e você pode voltar quando quiser.')) return;
       await evento({ tipo: 'recusou-carrossel' }); avisar('Carrossel descartado. Ele está em Cancelados.', 'Desfazer', () => evento({ tipo: 'voltar-pra-edicao' }).then(() => window.ESC.lerEstado()).then(() => ir.video(id)).catch(e => avisar(e.message)));
     }
+    else if (acao === 'tirar-gravacao') { await api.post(base + '/tirar-gravacao'); await window.ESC.lerEstado(); avisar(`“${comeco(v.tema || v.id)}” voltou a esperar a gravação.`, 'Ver', () => ir.video(id)); }
     else if (acao === 'montar-previa') await api.post(base + '/previa');
     else if (acao === 'revisar') {
       const campo = (btn.closest('.mudanca') || el).querySelector('[data-campo="revisao"]'), texto = campo.value.trim(); if (!texto) { campo.focus(); return avisar('Escreva o que mudar.', null, null, 'falta-escrever'); }

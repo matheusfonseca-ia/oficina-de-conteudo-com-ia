@@ -33,7 +33,10 @@ export function desenharColuna(estado) {
     + (estado.videos.length || itens.length || salas.length || pensando ? '' : `<p class="etapa">Nada por aqui ainda. Clique em <b>Tenho uma ideia</b> ou em <b>Já gravei</b>${edicaoNoComputador() ? '' : ', solte uma gravação em qualquer lugar da tela'} ou comece um <b>Novo carrossel</b>.</p>`)
     + (feitos || cancelados ? `<div class="guardados">${feitos ? `<button class="linha" data-acao-lista="historico"><b>Prontos (${feitos})</b></button>` : ''}${cancelados ? linha({ sala: 'edicao', chave: 'cancelados', nome: `Cancelados (${cancelados})`, resto: '' }) : ''}</div>` : ''));
 }
+// On a phone the column covers the scene, and with it the boss and the buttons at the bottom: the same ones, at the end of the column (src/shell.html says in which windows).
+const ATALHOS = { chefe: () => dispatchEvent(new CustomEvent('abrir-chefe')), conexoes: () => dispatchEvent(new CustomEvent('abrir-chefe', { detail: { aba: 'conexoes' } })), duvidas: () => $('#ver-duvidas').click(), guia: () => $('#ver-guia').click(), tema: () => $('#ver-tema').click() };
 export function iniciarColuna() {
+  $('#atalhos-da-coluna').addEventListener('click', e => { const b = e.target.closest('[data-atalho]'); if (b) ATALHOS[b.dataset.atalho](); });
   $('#lista').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.acaoLista === 'historico') abrirHistorico();

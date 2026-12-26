@@ -13,7 +13,7 @@ import { barra, blocoDeErro, comBarra, comecarPor, criarSecao, cuidarDosPlayers,
 import { telaQueMuda } from './cliques.js';
 import { cliqueNosEstilosDeCarrossel, dosEstilosDeCarrossel, estiloAndando, estiloQuePede, htmlDosEstilosDeCarrossel, iniciarEstilosDeCarrossel, pastaDosEstilosDeCarrossel, PASTA as CARROSSEL } from './estilos-de-carrossel.js';
 import { podeAbrirSala, aoAbrirItem, salaAberta } from './janela.js';
-import { edicaoNoComputador, esperandoOComputador, oQueFalta, oQueFaltaFazer, oQueFazer, reparoDoComputador, vaiEsperar } from './no-computador.js';
+import { edicaoNoComputador, esperandoOComputador, noOutro, oQueFalta, oQueFaltaFazer, oQueFazer, qualGravacao, reparoDoComputador, vaiEsperar } from './no-computador.js';
 import { aoMudarPerfil, pedirFoto, pintarRetratos } from './perfil-do-tweet.js';
 import { comAviso, comeco, esc, avisar, plural, rascunho, esquecer, preencherRascunho } from './util.js';
 import { abrirEstilo, amostra, atualizarEstilo, comoFica, iniciarVerEstilo, videoDo } from './ver-estilo.js';
@@ -93,20 +93,20 @@ const cartaoCancelado = v => `<div class="ficha" data-id="${esc(v.id)}"><div cla
 const proximaSala = v => (v.pular.includes('postagem') ? 'guarda em Prontos' : 'manda pra Postagem');
 function doVideo(s, v, e) {
   const topo = sobre => `<div data-parte="topo">${voltar(v.tema || v.id, sobre)}</div>`, cancelar = cancelarEdicao('Cancelar a edição'), pular = pularPostagem(v);
-  if (v.erro) return `<div data-id="${esc(v.id)}">${topo('Precisa de você')}<div class="ficha">${blocoDeErro(v)}</div>${cancelar}</div>`;
-  if (v.esperandoComputador && !v.previaParada) return `<div data-id="${esc(v.id)}">${topo(oQueFalta(v))}${esperandoOComputador(v, e)}${cancelar}</div>`;
+  if (v.erro) return `<div data-id="${esc(v.id)}">${topo('Precisa de você')}<div class="ficha">${blocoDeErro(v)}</div>${qualGravacao(v)}${cancelar}</div>`;
+  if ((v.esperandoComputador || (v.naFila && noOutro(v, e))) && !v.previaParada) return `<div data-id="${esc(v.id)}">${topo(oQueFalta(v))}${esperandoOComputador(v, e)}${qualGravacao(v)}${cancelar}</div>`;
   if ((v.trabalhando && !v.previaParada) || TRABALHO.includes(v.etapa)) {
     const depois = v.etapa === 'bruto-recebido' ? 'Já já eu peço pra você escolher o formato e o estilo.' : v.etapa === 'exportando' ? `Quando o vídeo final ficar pronto, a Edição ${proximaSala(v)}.` : 'Eu aviso quando der pra assistir.';
-    return `<div data-id="${esc(v.id)}">${topo(v.trabalhando ? '' : textoDaEspera(v))}${semFazerNada(v, depois, v.estiloUsado ? `<div class="etapa">Estilo: <b>${esc(comeco(v.estiloUsado.nome))}</b></div>` : '')}${cancelar}</div>`;
+    return `<div data-id="${esc(v.id)}">${topo(v.trabalhando ? '' : textoDaEspera(v))}${semFazerNada(v, depois, v.estiloUsado ? `<div class="etapa">Estilo: <b>${esc(comeco(v.estiloUsado.nome))}</b></div>` : '')}${qualGravacao(v)}${cancelar}</div>`;
   }
   if (v.etapa === 'escolhas-edicao') {
-    const g = galeriaDe(v.id), n = usaveis(g).length, livres = esperandoEscolha(e).length, vazia = g && !g.cartoes.length;
+    const g = galeriaDe(v.id), n = usaveis(g).length, livres = esperandoEscolha(e).length, espera = vaiEsperar(v, e, 'Você pode escolher: ela começa sozinha depois.'), aviso = espera && `<p class="aviso-sala">${espera}</p>`, vazia = g && !g.cartoes.length;
     const sobre = n ? `Cada cartão é um jeito de editar, tirado de um vídeo. Clique num deles pra assistir antes de usar.${livres > 1 ? ` Dá pra usar o mesmo nos ${livres} vídeos que estão esperando.` : ''}` : 'Nenhum destes serve neste vídeo: o motivo está embaixo de cada um. Escolha do zero.';
     const meio = !g ? '<div class="etapa explica">Abrindo os estilos dos seus vídeos…</div>'
       : vazia ? `<div class="ficha"><h3>Como você quer este vídeo?</h3><div class="etapa explica">${g.falhou ? 'Não consegui abrir os estilos dos seus vídeos agora. ' : ''}Você escolhe o formato, o visual, a música e os efeitos. Depois disso, a Edição trabalha sozinha. Nos próximos vídeos, dá pra usar o mesmo estilo com um clique.</div></div>${pedidos()}${novoEstilo('Ou copie a edição de um vídeo que você gosta', 'Cole o link: a Edição estuda o vídeo e o estilo aparece aqui, pronto pra usar.')}`
       : `<h3 class="titulo-da-galeria">Usar o estilo de um vídeo anterior</h3><div class="etapa explica">${sobre}</div>${grade(g)}`;
-    return comBarra(v.id, `${topo(vazia ? textoDaEspera(v) : '')}${meio}<div class="depois-da-galeria">${cancelar}${pular}</div>`,
-      n ? daBarra('Quer um jeito diferente destes?', '<button data-acao="painel">Escolher do zero</button>') : daBarra('A edição começa assim que você escolher.', `<button${g ? ' class="forte"' : ''} data-acao="painel">Escolher do zero</button>`));
+    return comBarra(v.id, `${topo(vazia ? textoDaEspera(v) : '')}${aviso}${meio}<div class="depois-da-galeria">${qualGravacao(v)}${cancelar}${pular}</div>`,
+      n ? daBarra('Quer um jeito diferente destes?', '<button data-acao="painel">Escolher do zero</button>') : daBarra(espera ? 'Depois de escolher, a edição espera o seu computador.' : 'A edição começa assim que você escolher.', `<button${g ? ' class="forte"' : ''} data-acao="painel">Escolher do zero</button>`));
   }
   // To watch and approve. The player is a piece of its own: neither the field of the change nor a new reading touches it.
   const mudando = s.modificando.has(v.id), espera = oQueFazer(e), depois = vaiEsperar(v, e);
@@ -251,7 +251,7 @@ export function iniciarEdicao() {
       const link = rascunho('estilo-link').trim(); if (!link) return avisar('Cole o link do vídeo.');
       fazer(async () => { await api.post('/api/estilos/link', { link }); esquecer('estilo-link'); form.querySelector('input').value = ''; avisar('A Edição vai estudar esse vídeo. Eu aviso quando o estilo estiver pronto.'); }, form.querySelector('[data-aprender]'));
     } });
-  campoDeArquivo('estilo', { aceita: 'video/*', enviar: ([f]) => comAviso(f.name, () => fazer(() => api.uploadEstilo(f))) });
+  campoDeArquivo('estilo', { aceita: 'video/*', async enviar([f]) { try { if ((await api.estado()).computador) return avisar(SEM_APRENDER); } catch (e) { return avisar(e.message); } await comAviso(f.name, () => fazer(() => api.uploadEstilo(f))); } }); // the mode may have changed with the window of the system open
   // A picture wider than tall is shown whole; one that is gone leaves the box.
   s.el.addEventListener('load', e => { if (e.target.matches?.('.capa img')) e.target.classList.toggle('deitada', e.target.naturalWidth > e.target.naturalHeight); }, true);
   s.el.addEventListener('error', e => { if (e.target.matches?.('.capa img')) e.target.remove(); }, true);

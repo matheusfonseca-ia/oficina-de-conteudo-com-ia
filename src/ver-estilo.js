@@ -6,6 +6,7 @@ import { agir } from './acoes.js';
 import { registrarCamada, aoAbrir, aoFechar, cuidarDoFoco } from './camadas.js';
 import { campo, selo } from './cartoes.js';
 import { cliqueSemQuerer, telaQueMuda } from './cliques.js';
+import { vaiEsperar } from './no-computador.js';
 import { $, avisar, comeco, esc, esquecer, foiEscrito, guardarRascunhos, pintar, plural, preencherRascunho, rascunho, regraNaTela, temRascunho, urlSegura } from './util.js';
 
 // ---- what a card says, in the gallery and here ----
@@ -48,6 +49,7 @@ const largura = e => { const m = e.target, [w, h] = [m.videoWidth || m.naturalWi
 const botao = (faz, texto, { forte = false, video = '', classe = '' } = {}) => `<button${forte || classe ? ` class="${[forte && 'forte', classe].filter(Boolean).join(' ')}"` : ''} data-ve="${faz}"${video ? ` data-video="${esc(video)}"` : ''} data-foco="ve-${faz}-${esc(video)}"${fazendo ? ' disabled' : ''}>${texto}</button>`;
 const nomeDele = v => `“${esc(comeco(v.tema || v.id))}”`;
 const oVideo = id => window.ESC.ultimoEstado.videos.find(v => v.id === id) || { id };
+const esperam = ids => ids.map(oVideo).filter(v => v.etapa && vaiEsperar(v, window.ESC.ultimoEstado)); // the edit of these only starts when her computer is on
 const saiu = v => (!v.etapa ? 'Não está mais aqui' : v.etapa === 'cancelado' ? 'Cancelado' : v.erro ? 'Deu erro' : 'Já começou');
 function acompanhar(livres) {
   const a = aberto, ids = a.livres = livres.map(v => v.id); if (a.video) return;
@@ -73,11 +75,11 @@ function pe({ cartao: c, video, alvo, fila, livres }) {
   const todos = livres.length > 1 ? botao('todos', `Usar em todos (${livres.length})`) : '', linha = (texto, fim = '', com = todos) => `<div>${com}<span${fim ? ' class="do-fim"' : ''}>${texto}</span>${fim}</div>`, id = video || alvo;
   if (mudando.has(c.id) && !video) return linha('<button data-ve="desistir" data-foco="ve-desistir">Cancelar</button>', botao('salvar', 'Salvar', { forte: true, classe: 'fim' }), '');
   if (c.motivo) return '';
-  if (id) return livres.includes(id) ? linha(`Pra usar em <b>${nomeDele(oVideo(id))}</b>`, botao('usar', 'Usar este estilo', { forte: true, video: id, classe: 'fim' })) : linha(`${nomeDele(oVideo(id))} não espera mais o estilo: ${saiu(oVideo(id)).toLowerCase()}.`);
+  if (id) return livres.includes(id) ? linha(`Pra usar em <b>${nomeDele(oVideo(id))}</b>${esperam([id]).length ? `. ${vaiEsperar(oVideo(id), window.ESC.ultimoEstado, 'Ela começa sozinha depois.')}` : ''}`, botao('usar', 'Usar este estilo', { forte: true, video: id, classe: 'fim' })) : linha(`${nomeDele(oVideo(id))} não espera mais o estilo: ${saiu(oVideo(id)).toLowerCase()}.`);
   return linha(!fila ? 'Pra usar, mande uma gravação. Quando ela pedir o estilo, este vai estar na lista.' : livres.length > 1 ? 'Ou escolha um dos vídeos da lista.' : livres.length ? 'Escolha o vídeo na lista.' : 'Nenhum vídeo está esperando agora.');
 }
 // "Usar em todos" that some did not take: they go on waiting, and here is why.
-const oQueDeu = ({ aplicados, pulados }) => `<div class="o-que-deu" role="status"><h3>${aplicados.length ? `A Edição começou em ${plural(aplicados.length, 'vídeo', 'vídeos')}` : 'Nenhum vídeo aceitou este estilo'}</h3><p>${pulados.length === 1 ? 'Este continua esperando você escolher:' : 'Estes continuam esperando você escolher:'}</p><ul>${pulados.map(p => `<li><b>${esc(comeco(p.tema || 'Vídeo'))}</b>${esc(p.motivo)}</li>`).join('')}</ul></div>`;
+const oQueDeu = ({ aplicados, pulados }) => `<div class="o-que-deu" role="status"><h3>${aplicados.length ? esperam(aplicados).length ? `${plural(aplicados.length, 'vídeo vai', 'vídeos vão')} usar este estilo` : `A Edição começou em ${plural(aplicados.length, 'vídeo', 'vídeos')}` : 'Nenhum vídeo aceitou este estilo'}</h3><p>${pulados.length === 1 ? 'Este continua esperando você escolher:' : 'Estes continuam esperando você escolher:'}</p><ul>${pulados.map(p => `<li><b>${esc(comeco(p.tema || 'Vídeo'))}</b>${esc(p.motivo)}</li>`).join('')}</ul></div>`;
 
 // Answers whether what can be clicked is not the same any more.
 function desenhar() {
@@ -126,7 +128,8 @@ const usar = videos => fazer(async meu => {
   if (videos.length === 1 && r.pulados.length) throw new Error(r.pulados[0].motivo);
   if (r.pulados.length && aberto === meu) { resultado = r; return 'fica'; }
   const nao = r.pulados.length ? `${plural(r.pulados.length, 'vídeo não aceitou', 'vídeos não aceitaram')} este estilo e continua${r.pulados.length > 1 ? 'm' : ''} esperando você.` : ''; // the window was closed meanwhile
-  avisar([n === 1 ? `A Edição começou com ${falado(c)}.` : n ? `A Edição vai fazer os ${n} vídeos com ${falado(c)}.` : '', nao].filter(Boolean).join(' '));
+  const parados = esperam(r.aplicados).length, depois = parados && `${parados === n ? (n === 1 ? 'A edição começa sozinha' : 'As edições começam sozinhas') : `${plural(parados, 'deles começa sozinho', 'deles começam sozinhos')}`} quando o seu computador puder trabalhar.`;
+  avisar([parados ? `${n === 1 ? 'Estilo escolhido' : `Estilo escolhido pra ${n} vídeos`}: ${falado(c)}. ${depois}` : n === 1 ? `A Edição começou com ${falado(c)}.` : n ? `A Edição vai fazer os ${n} vídeos com ${falado(c)}.` : '', nao].filter(Boolean).join(' '));
   return () => sala.foi(r.aplicados);
 });
 function clicar(b) {
