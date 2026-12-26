@@ -59,6 +59,7 @@ import { registrarAprendizado } from './lib/aprendizados.mjs';
 import { escreverResumo, ultimoResumo, semanasComResumo, resumoDa } from './lib/resumo-da-semana.mjs';
 import { lerEstado, rodarEdicao } from './lib/runner-edicao.mjs';
 import { guardarUltimas } from './lib/mesmas-escolhas.mjs';
+import { travar } from './lib/trava.mjs';
 
 // What the page may ask for. The system events (`publicou`, `ler-numeros`, `cancelou-agendamento`, `remarcou`, `sumiu`, `cancelando`, `desistiu-de-cancelar`, `varreu`, `conferiu-tardios`, `viu-paradas`, `achou-sem-marca`) are NOT here:
 // only the clock and the routes that talk to the service of the post send them. Cancelling is the route POST /api/videos/:id/cancelar, and the day of
@@ -552,16 +553,23 @@ async function versaoAberta(porta) {
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
   const config = loadConfig();
   const url = `http://localhost:${config.porta}`;
+  const jaAberta = aberta => {
+    // Updated with the Oficina open: the old server would go on answering, now to the new page.
+    if (aberta && aberta !== versao) console.log(`A Oficina que está aberta ainda é a versão antiga (${aberta}). Feche a janela do Claude Code ou do Terminal em que ela foi aberta e abra de novo pra usar a versão ${versao}.`);
+    else { console.log(`A Oficina já está aberta em ${url}`); if (process.argv.includes('--abrir')) abrirNavegador(url); }
+    process.exit(0);
+  };
+  // Before anything is read: who waits opens with what the other one left. The one with this port is the one of this computer, opened twice; without it, another place with the
+  // same folder, and in an update it is on its way out.
+  let minha = true;
+  try {
+    minha = await travar(config.dados, { esperar: Number(process.env.OFC_TRAVA_MS) || 60_000, aoEsperar: async () => {
+      const aberta = await versaoAberta(config.porta); if (aberta) jaAberta(aberta); console.log('Outra Oficina está aberta com estes mesmos dados. Esperando ela fechar...');
+    } });
+  } catch (e) { console.error('Não consegui travar a pasta de dados:', e.message); if (config.edicaoNoComputador) process.exit(1); } // a disk that has no locks: on her computer, as it was before; a server does not risk it
+  if (!minha) { console.error(`Não abri: a outra Oficina não fechou. Duas nos mesmos dados fariam o mesmo vídeo e o mesmo post duas vezes. Feche a outra e abra esta de novo.\n  dados: ${config.dados}`); process.exit(1); }
   const app = criarServidor({ config });
-  app.server.on('error', e => {
-    if (e.code !== 'EADDRINUSE') throw e;
-    versaoAberta(config.porta).then(aberta => {
-      // Updated with the Oficina open: the old server would go on answering, now to the new page.
-      if (aberta && aberta !== versao) console.log(`A Oficina que está aberta ainda é a versão antiga (${aberta}). Feche a janela do Claude Code ou do Terminal em que ela foi aberta e abra de novo pra usar a versão ${versao}.`);
-      else { console.log(`A Oficina já está aberta em ${url}`); if (process.argv.includes('--abrir')) abrirNavegador(url); }
-      process.exit(0);
-    });
-  });
+  app.server.on('error', e => { if (e.code !== 'EADDRINUSE') throw e; versaoAberta(config.porta).then(jaAberta); });
   app.server.listen(config.porta, '127.0.0.1', () => {
     console.log(`Oficina de Conteúdo ${versao} → ${url}`);
     console.log(`  dados: ${config.dados}`);
