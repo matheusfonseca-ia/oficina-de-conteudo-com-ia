@@ -42,8 +42,10 @@ import { temMaterial } from './lib/material-do-video.mjs';
 import { criarRotasCarrossel } from './lib/rotas-carrossel.mjs';
 import { comOpcoes, opcoesDaPostagem } from './lib/postagem.mjs';
 import { Miniaturas, enviarVideo } from './lib/video.mjs';
-import { estadoConexoes, conectar, desconectar, chaveDe, esquecerApify, redesPreferidas, salvarRedes, SERVICOS } from './lib/conexoes.mjs';
+import { estadoConexoes, conectar, desconectar, chaveDe, esquecerApify, nomeNoZernio, redesPreferidas, salvarRedes, SERVICOS } from './lib/conexoes.mjs';
 import { criarPostForMe, ErroPostForMe } from './lib/postforme.mjs';
+import { acessoDoZernio } from './lib/zernio-login.mjs';
+import { criarRotasZernio } from './lib/rotas-zernio.mjs';
 import { criarRelogio } from './lib/relogio.mjs';
 import { acertarData, remarcar } from './lib/remarcar.mjs';
 import { cancelarAgendamento, conferirDesistencia, conferirSeSaiu } from './lib/envios.mjs';
@@ -63,6 +65,8 @@ const TESTAR_CHAVE = { postForMe: chave => criarPostForMe({ chave }).testar() };
 const SEM_CHAVE_POSTFORME = 'Conecte o Post for Me primeiro.', AINDA_PODE_SAIR = 'Esse post ainda pode sair sozinho. Espere mais um pouco.';
 // A Post for Me call that hangs must not hold a page request forever (the client reads a timeout as "no connection").
 const TEMPO_CHAMADA_MS = 30_000, TEMPO_DE_DEIXAR_MS = 10_000; // the second: she is waiting to close a window, and the clock goes on with it
+// The page of the way back from Zernio: its address has the code of the login, so it runs nothing, fits in no other page and is told to nobody.
+const PAGINA_DA_VOLTA = { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'" };
 const MAIOR_IMAGEM = 20 * 1024 * 1024; // each kind of file has its own limit; this one only stops the absurd before it fills the disk
 const versao = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
 
@@ -124,6 +128,8 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
   let batida = null;
   const iniciar = () => {
     try { esquecerApify(config.dados); } catch (e) { console.error('Não consegui apagar a chave antiga do Apify:', e.message); } // tried again the next time it opens
+    // Zernio forgets a login that goes 30 days without being renewed: opening the Oficina is enough to keep it.
+    if (estadoConexoes(config.dados).zernio) acessoDoZernio(config.dados)().catch(e => console.error('Login do Zernio:', e.message));
     ultimaChecagem = checar();
     batida = setInterval(() => orquestrador.bater(), BATIDA_MS); batida.unref();
     if (intervaloCaixa) caixa.iniciar(intervaloCaixa);
@@ -189,6 +195,7 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
     let nome = ''; try { nome = nomeSeguro(decodeURIComponent(req.headers['x-nome-arquivo'] || '')); } catch {}
     const arquivo = await receber(req, res, pasta, 'envio', 'do arquivo'); return arquivo && { arquivo, nome };
   };
+  const rotasZernio = criarRotasZernio({ dados: config.dados, store, porta: () => server.address().port });
   // Só a porta em que este servidor está escutando (outro serviço local não pode se passar por ele).
   const hostOk = req => {
     const porta = server.address()?.port;
@@ -230,7 +237,7 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
         return json(res, 200, { versao, edicao, salas: resumoDasSalas(salas, fichas.map(f => (orquestrador.previas.has(f.id) ? { ...f, etapa: 'editando' } : f)), ultimaChecagem, { resumos: semanas.length, ideias }), videos, checagem: ultimaChecagem,
           cerebro: { preenchido: cerebro.preenchido, completo: cerebro.completo }, inicio: inicio(cerebro),
           ideias: { rev: pesquisador.rev, novas: ideias.novas, erros: ideias.pedidosComErro, ideiasComErro: ideias.ideiasComErro }, estilos: { rev: estilista.rev, total: dosEstilos.total, comErro: dosEstilos.comErro }, galeria: { rev: galeria.rev },
-          estilosDeCarrossel: { rev: desenhista.rev, total: estilosDeCarrossel.length, aprovados: estilosDeCarrossel.filter(e => e.versao).length, desenhando: deCarrossel.desenhando, praVer: deCarrossel.novas, comErro: deCarrossel.comErro }, fotos: { rev: fotos.rev }, estrategia: estrategista.resumo(), conexoes: estadoConexoes(config.dados),
+          estilosDeCarrossel: { rev: desenhista.rev, total: estilosDeCarrossel.length, aprovados: estilosDeCarrossel.filter(e => e.versao).length, desenhando: deCarrossel.desenhando, praVer: deCarrossel.novas, comErro: deCarrossel.comErro }, fotos: { rev: fotos.rev }, estrategia: estrategista.resumo(), conexoes: estadoConexoes(config.dados), contaDoZernio: nomeNoZernio(config.dados),
           avisos: relogio.avisos(), resumo: ultimoResumo(store.cerebroDir)?.semana || null, semanas });
       }
       // The student's connected accounts (and the networks ticked last time). The key never leaves the server.
@@ -466,6 +473,9 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
           return json(res, 200, nova);
         } catch (e) { return json(res, 409, { erro: e.message }); }
       }
+      const doZernio = await rotasZernio(req.method, url, () => corpo(req));
+      if (doZernio?.pagina) { res.writeHead(doZernio.status, PAGINA_DA_VOLTA); return res.end(doZernio.pagina); }
+      if (doZernio) return json(res, doZernio.status, doZernio.corpo);
       const deIdeias = await rotasIdeias(req.method, url.pathname, () => corpo(req));
       if (deIdeias) return json(res, deIdeias.status, deIdeias.corpo);
       const daEstrategia = await rotasEstrategia(req.method, url.pathname, () => corpo(req));

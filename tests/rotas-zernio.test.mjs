@@ -1,0 +1,84 @@
+// The login routes, and what another website open in the same browser could try with each one.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import { criarServidor } from '../serve.mjs';
+import { loadConfig } from '../config.mjs';
+import { criarFicha } from '../lib/ficha.mjs';
+import { criarZernioFalso } from './fixtures/zernio-falso.mjs';
+
+async function subir(t) {
+  const z = await criarZernioFalso(); process.env.OFC_ZERNIO_URL = z.base; process.env.OFC_ZERNIO_LOGIN_URL = z.login;
+  const dados = fs.mkdtempSync(path.join(os.tmpdir(), 'ofc-rz-')), config = loadConfig({ OFC_DATA: dados, PORT: '0', OFC_CLAUDE_COMMAND: process.execPath, OFC_SKILLS: path.join(dados, 'skills'), OFC_MAQUINA: path.join(dados, 'maquina') });
+  const app = criarServidor({ config, checagem: () => ({ ok: true, mensagem: null, itens: [] }), intervaloCaixa: 0, relogio: false });
+  await new Promise(r => app.server.listen(0, '127.0.0.1', r)); const porta = app.server.address().port, base = `http://127.0.0.1:${porta}`; t.after(async () => { await app.fechar(); await z.fechar(); });
+  const post = async (p, corpo = {}) => { const r = await fetch(base + p, { method: 'POST', headers: { 'x-oficina': '1', 'content-type': 'application/json' }, body: JSON.stringify(corpo) }); return { status: r.status, texto: await r.clone().text(), ...(await r.json()) }; };
+  const estado = async () => (await fetch(base + '/api/estado')).json(), autorizar = async o => z.oauth.autorizar((await post('/api/zernio/entrar')).endereco, o);
+  return { z, app, dados, base, porta, post, estado, autorizar };
+}
+const pagina = async url => { const r = await fetch(url); return { status: r.status, cabecalhos: r.headers, texto: await r.text() }; };
+
+test('entrar pelo botão: a volta liga a conta, e nem a página nem o estado veem o código de acesso', async t => {
+  const { z, dados, porta, estado, autorizar } = await subir(t), url = await autorizar();
+  assert.ok(url.startsWith(`http://127.0.0.1:${porta}/zernio/volta?`)); const p = await pagina(url);
+  assert.equal(p.status, 200); assert.match(p.cabecalhos.get('content-type'), /text\/html/); assert.match(p.texto, /Pronto/); assert.match(p.texto, /lang="pt-BR"/);
+  const e = await estado(); assert.deepEqual(e.conexoes, { postForMe: false, zernio: true }); assert.equal(e.contaDoZernio, 'Ana Teste');
+  const { acesso, renovacao, registro } = JSON.parse(fs.readFileSync(path.join(dados, 'config.json'), 'utf8')).zernio;
+  for (const segredo of [acesso, renovacao, registro]) assert.ok(!(p.texto + JSON.stringify(e)).includes(segredo)); assert.equal(z.feitos('POST /api/oauth/token').length, 1);
+});
+
+test('a página da volta não repete nada do endereço, não roda nada, não cabe em outra e não conta pra ninguém de onde veio', async t => {
+  const { base, estado } = await subir(t), mau = '<img src=x onerror=alert(1)>';
+  for (const q of ['', `?code=${encodeURIComponent(mau)}&state=${encodeURIComponent(mau)}`, `?error=${encodeURIComponent(mau)}&error_description=visite-meu-site`]) {
+    const p = await pagina(`${base}/zernio/volta${q}`); assert.equal(p.status, 400); assert.ok(!/onerror|visite-meu-site|<script/i.test(p.texto)); assert.match(p.texto, /Oficina/);
+    assert.match(p.cabecalhos.get('content-security-policy'), /default-src 'none'.*frame-ancestors 'none'/); assert.equal(p.cabecalhos.get('referrer-policy'), 'no-referrer'); assert.equal(p.cabecalhos.get('cache-control'), 'no-store'); assert.equal(p.cabecalhos.get('access-control-allow-origin'), null);
+  }
+  assert.equal((await estado()).conexoes.zernio, false);
+});
+
+test('outro site aberto no mesmo navegador não entra na conta dele aqui, não estraga o login que está aberto nem desliga o que há', async t => {
+  const { z, base, porta, estado, autorizar } = await subir(t), minha = await autorizar();
+  // It has a real code, of its own account, and guesses the rest: an image pointing here is all it can send.
+  z.oauth.quem = { userId: 'usr_mau', workspaceId: 'wsp_mau', name: 'Outro' }; const dele = new URL(await autorizar()); dele.searchParams.set('state', 'a'.repeat(43));
+  const p = await pagina(dele.href); assert.equal(p.status, 400); assert.match(p.texto, /cole lá/, 'é também o que vê quem usa a Oficina num servidor e tem outra aberta aqui'); await pagina(`${base}/zernio/volta?error=access_denied`); assert.equal((await estado()).conexoes.zernio, false); assert.equal(z.feitos('POST /api/oauth/token').length, 0);
+  z.oauth.quem = { userId: 'usr_1', workspaceId: 'wsp_1', name: 'Ana Teste' }; assert.equal((await pagina(minha)).status, 200); assert.equal((await estado()).contaDoZernio, 'Ana Teste');
+  // What changes something needs the header, which a page of another site cannot send without asking first, and nobody answers yes.
+  const n = z.pedidos.length;
+  for (const rota of ['entrar', 'colar-volta', 'sair']) {
+    assert.equal((await fetch(`${base}/api/zernio/${rota}`, { method: 'POST', headers: { 'content-type': 'text/plain' }, body: '{"mesmoAssim":true}' })).status, 403, rota);
+    const antes = await fetch(`${base}/api/zernio/${rota}`, { method: 'OPTIONS', headers: { origin: 'https://exemplo.com', 'access-control-request-method': 'POST', 'access-control-request-headers': 'x-oficina' } });
+    assert.equal(antes.ok, false); assert.equal(antes.headers.get('access-control-allow-origin'), null); assert.equal((await fetch(`${base}/api/zernio/${rota}`)).status, 404, 'por GET não existe');
+  }
+  // A name of theirs that points to this computer.
+  assert.equal(await new Promise(r => http.get(minha, { headers: { host: `exemplo.com:${porta}` } }, x => { x.resume(); r(x.statusCode); })), 403);
+  assert.equal(z.pedidos.length, n); assert.equal((await estado()).conexoes.zernio, true);
+});
+
+test('num servidor: colar o endereço da volta faz o mesmo; o errado diz o que fazer', async t => {
+  const { post, estado, autorizar } = await subir(t), url = await autorizar();
+  const errado = await post('/api/zernio/colar-volta', { url: 'https://zernio.com/dashboard' }); assert.equal(errado.status, 400); assert.match(errado.erro, /endereço inteiro/);
+  const r = await post('/api/zernio/colar-volta', { url }); assert.deepEqual([r.status, r.nome, r.conexoes], [200, 'Ana Teste', { postForMe: false, zernio: true }]); assert.ok(!r.texto.includes('late_')); assert.equal((await estado()).conexoes.zernio, true);
+  assert.equal((await post('/api/zernio/colar-volta', { url })).status, 400);
+});
+
+test('sem internet: entrar e colar respondem 502 em português, e a página da volta manda tentar de novo', async t => {
+  const { z, post, autorizar } = await subir(t); z.falhar('POST /api/oauth/register'); const r = await post('/api/zernio/entrar'); assert.equal(r.status, 502); assert.match(r.erro, /Não consegui falar com o Zernio/);
+  let url = await autorizar(); z.falhar('POST /api/oauth/token'); assert.equal((await post('/api/zernio/colar-volta', { url })).status, 502);
+  url = await autorizar(); z.falhar('POST /api/oauth/token'); const p = await pagina(url); assert.equal(p.status, 502); assert.match(p.texto, /Não consegui falar com o Zernio/); assert.ok(!/cole lá/.test(p.texto), 'esse endereço já não serve');
+});
+
+test('sair com posts agendados pelo Zernio pergunta antes; os do Post for Me não contam', async t => {
+  const { z, app, post, estado, autorizar } = await subir(t); await pagina(await autorizar()); const store = app.caixa.store;
+  const agendar = servico => { const id = store.novoIdDeTexto(servico ?? 'antigo'), f = { ...criarFicha({ id, porta: 'ideia' }), etapa: 'agendado', publicacao: { ...(servico && { servico }), pedido: { quando: new Date(Date.now() + 864e5).toISOString() }, contas: {}, postIds: [] } }; fs.mkdirSync(store.pasta(id), { recursive: true }); store.salvar(f); };
+  agendar(); agendar('zernio'); const r = await post('/api/zernio/sair');
+  assert.deepEqual([r.status, r.codigo, r.quantos], [409, 'AGENDADOS', 1]); assert.match(r.erro, /mesmo assim/); assert.equal((await estado()).conexoes.zernio, true); assert.equal(z.oauth.concessoes[0].revogada, false);
+  const s = await post('/api/zernio/sair', { mesmoAssim: true }); assert.deepEqual([s.status, s.revogado, s.conexoes], [200, true, { postForMe: false, zernio: false }]); assert.equal(z.oauth.concessoes[0].revogada, true);
+});
+
+test('abrir a Oficina renova o acesso vencido, pra o login não acabar por falta de uso', async t => {
+  const { z, app, dados, autorizar } = await subir(t); await pagina(await autorizar()); const arq = path.join(dados, 'config.json'), c = JSON.parse(fs.readFileSync(arq, 'utf8')); fs.writeFileSync(arq, JSON.stringify({ ...c, zernio: { ...c.zernio, venceEm: Date.now() - 1 } }));
+  app.iniciar(); for (let i = 0; i < 100 && z.oauth.renovacoes.size < 2; i++) await new Promise(r => setTimeout(r, 20)); assert.equal(z.oauth.renovacoes.size, 2);
+});

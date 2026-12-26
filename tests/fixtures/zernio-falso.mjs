@@ -7,8 +7,10 @@
 // `falharEm(accountId, erro)`: that network refuses what comes. `tokens`: the ones it takes.
 // `falhar(rota, { status, code, message, details, depoisDeGravar, vezes = 1 })`: rota is 'POST /posts', 'GET /posts/:id', 'PUT /arquivo/:id'... Without `status`
 // the connection falls; with `depoisDeGravar` it is done first, and only the answer is lost.
+// `login`: the address people sign in at, and `oauth`, what goes on there (zernio-login-falso.mjs).
 import http from 'node:http';
 import { createHash } from 'node:crypto';
+import { criarLoginFalso } from './zernio-login-falso.mjs';
 
 export const TOKEN_ZERNIO = 'zat_token_de_teste_1', CONTA_ZERNIO = 'usr_1:wsp_1';
 const CEDO_DO_YOUTUBE_MS = 15 * 60_000, DIA_MS = 24 * 3600e3;
@@ -63,11 +65,13 @@ export async function criarZernioFalso() {
     adiantar(ms) { adiantado += ms; }, mudarPost(id, campos) { Object.assign(posts.find(p => p.id === id), campos); }, paginasDe(n) { porPagina = n; }, paginaVaziaAntes: false,
     // The requests of one route, as 'METODO caminho' without the query, or all of them.
     feitos: rota => pedidos.filter(p => !rota || rotaDe(p.metodo, p.caminho) === rota) };
+  const oauth = criarLoginFalso({ tokens, origem: () => falso.login });
   const rotaDe = (metodo, caminho) => `${metodo} ${caminho.split('?')[0].replace(/^\/v2/, '').replace(/^\/(posts|arquivo)\/[^/]+/, '/$1/:id').replace(/^\/media\/uploads\/[^/]+/, '/media/uploads/:id')}`;
 
   // → [status, corpo]
   function responder({ metodo, url, corpo, cabecalhos }) {
     const erro = (status, code, message = code, details) => [status, { error: { code, type: 'invalid_request_error', message, param: null, issues: [], requestId: 'req_1', retryable: status >= 500 || status === 429, docUrl: `https://docs.zernio.com/v2/errors#${code}`, ...(details && { details }) } }];
+    const noLogin = url.pathname.startsWith('/v2') ? null : oauth.responder({ metodo, caminho: url.pathname, corpo, cabecalhos }); if (noLogin) return noLogin;
     const rota = rotaDe(metodo, url.pathname), q = url.searchParams, id = decodeURIComponent(url.pathname.split('/').at(rota.endsWith('/complete') ? -2 : -1));
     if (rota === 'PUT /arquivo/:id') { arquivos.set(id, true); return [200, {}]; } // the presigned address takes no credentials
     if (!tokens.has((cabecalhos.authorization || '').replace(/^Bearer /, ''))) return erro(401, 'invalid_credentials', 'The access token expired.');
@@ -75,6 +79,7 @@ export async function criarZernioFalso() {
     const paginar = (lista, limite) => { if (falso.paginaVaziaAntes && !q.get('cursor')) return [200, { data: [], pagination: { nextCursor: '0', hasMore: true } }]; const de = Number(q.get('cursor') ?? 0), n = Math.min(limite, porPagina), ate = de + n; return [200, { data: lista.slice(de, ate), pagination: { nextCursor: ate < lista.length ? String(ate) : null, hasMore: ate < lista.length } }]; };
     const limite = Number(q.get('limit')) || 50;
 
+    if (rota === 'GET /auth/verify') return oauth.verificar(cabecalhos) ?? [200, { valid: true, userId: 'usr_1', authType: 'oauth', workspaceId: 'wsp_1' }];
     if (rota === 'GET /accounts') return paginar(contas.filter(c => !q.get('status') || c.status === q.get('status')), limite);
     if (rota === 'POST /media/uploads') {
       if (!cabecalhos['idempotency-key']) return erro(400, 'missing_required_field');
@@ -125,10 +130,10 @@ export async function criarZernioFalso() {
       const [status, obj] = f && !f.depoisDeGravar ? [f.status, null] : responder({ metodo: req.method, url: new URL(req.url, 'http://x'), corpo, cabecalhos: req.headers });
       if (f && !f.status) return void req.socket.destroy();
       res.writeHead(f?.status ?? status, { 'content-type': 'application/json' });
-      res.end(f ? f.texto ?? JSON.stringify({ error: { code: f.code ?? 'internal_error', message: f.message ?? f.code ?? 'internal error', details: f.details } }) : JSON.stringify(obj));
+      res.end(f ? f.texto ?? JSON.stringify({ error: { code: f.code ?? 'internal_error', message: f.message ?? f.code ?? 'internal error', details: f.details } }) : obj === '' ? '' : JSON.stringify(obj));
     });
   });
   await new Promise(r => server.listen(0, '127.0.0.1', r));
   base = `http://127.0.0.1:${server.address().port}/v2`;
-  return Object.assign(falso, { base, fechar: () => new Promise(r => { server.close(r); server.closeAllConnections?.(); }) });
+  return Object.assign(falso, { base, login: base.replace('/v2', ''), oauth, fechar: () => new Promise(r => { server.close(r); server.closeAllConnections?.(); }) });
 }

@@ -15,7 +15,7 @@ test('só existe a conexão do Post for Me', () => { assert.deepEqual(SERVICOS, 
 
 test('sem config.json nada está conectado', () => {
   const d = pasta();
-  assert.deepEqual(estadoConexoes(d), { postForMe: false });
+  assert.deepEqual(estadoConexoes(d), { postForMe: false, zernio: false });
   assert.equal(chaveDe(d, 'higgsfield'), null);
 });
 
@@ -25,7 +25,7 @@ test('conectar limpa espaços, testa, grava e preserva o resto do config.json', 
   let testada = null;
   const r = await conectar(d, 'postForMe', '  pfm_chave_de\n_teste_123 ', { testar: async c => { testada = c; } });
   assert.equal(testada, CHAVE_PFM);
-  assert.deepEqual(r, { postForMe: true });
+  assert.deepEqual(r, { postForMe: true, zernio: false });
   assert.deepEqual(lerConfig(d), { porta: 5000, postForMe: CHAVE_PFM });
   assert.equal(chaveDe(d, 'postForMe'), CHAVE_PFM);
 });
@@ -49,7 +49,7 @@ test('serviço desconhecido é recusado', async () => {
 test('desconectar remove só a chave', async () => {
   const d = pasta();
   fs.writeFileSync(path.join(d, 'config.json'), JSON.stringify({ porta: 5000, postForMe: CHAVE_PFM }));
-  assert.deepEqual(desconectar(d, 'postForMe'), { postForMe: false });
+  assert.deepEqual(desconectar(d, 'postForMe'), { postForMe: false, zernio: false });
   assert.deepEqual(lerConfig(d), { porta: 5000 });
 });
 
@@ -71,7 +71,7 @@ test('Post for Me: conectar limpa espaços, testa, grava e preserva o que já es
   let testada = null;
   const r = await conectar(d, 'postForMe', `  ${CHAVE_PFM} `, { testar: async c => { testada = c; } });
   assert.equal(testada, CHAVE_PFM);
-  assert.deepEqual(r, { postForMe: true });
+  assert.deepEqual(r, { postForMe: true, zernio: false });
   assert.deepEqual(lerConfig(d), { higgsfield: 'a:b', porta: 5000, postForMe: CHAVE_PFM });
   assert.equal(chaveDe(d, 'postForMe'), CHAVE_PFM);
 });
@@ -94,7 +94,7 @@ test('Post for Me: estadoConexoes nunca traz a chave', async () => {
   const d = pasta();
   await conectar(d, 'postForMe', CHAVE_PFM, { testar: ok });
   const estado = estadoConexoes(d);
-  assert.deepEqual(estado, { postForMe: true });
+  assert.deepEqual(estado, { postForMe: true, zernio: false });
   assert.ok(!JSON.stringify(estado).includes(CHAVE_PFM));
 });
 
@@ -134,7 +134,7 @@ test('redes: config.json com "redes" torto devolve lista vazia', () => {
 test('desconectar o Post for Me apaga a chave e as redes, e deixa o resto', async () => {
   const d = pasta();
   fs.writeFileSync(path.join(d, 'config.json'), JSON.stringify({ porta: 5000, higgsfield: 'a:b', postForMe: CHAVE_PFM, redes: ['spc_tt'] }));
-  assert.deepEqual(desconectar(d, 'postForMe'), { postForMe: false });
+  assert.deepEqual(desconectar(d, 'postForMe'), { postForMe: false, zernio: false });
   assert.deepEqual(lerConfig(d), { porta: 5000, higgsfield: 'a:b' });
   assert.deepEqual(redesPreferidas(d), []);
 });
@@ -155,4 +155,13 @@ test('config.json ilegível, ou que não é um objeto, fica como está', () => {
     const d = pasta(), arq = path.join(d, 'config.json'); fs.writeFileSync(arq, conteudo);
     assert.equal(esquecerApify(d), false); assert.equal(fs.readFileSync(arq, 'utf8'), conteudo);
   }
+});
+
+test('config.json que não dá pra ler agora não é gravado por cima como se estivesse vazio', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, () => {
+  const d = pasta(), arq = path.join(d, 'config.json'), texto = JSON.stringify({ postForMe: CHAVE_PFM }); fs.writeFileSync(arq, texto); fs.chmodSync(arq, 0);
+  assert.throws(() => salvarRedes(d, ['a'])); fs.chmodSync(arq, 0o600); assert.equal(fs.readFileSync(arq, 'utf8'), texto);
+});
+
+test('a chave guardada só é lida pelo dono do computador', { skip: process.platform === 'win32' }, async () => {
+  const d = pasta(); await conectar(d, 'postForMe', CHAVE_PFM, { testar: ok }); assert.equal(fs.statSync(path.join(d, 'config.json')).mode & 0o777, 0o600);
 });

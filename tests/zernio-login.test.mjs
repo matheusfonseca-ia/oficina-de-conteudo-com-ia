@@ -1,0 +1,204 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { criarZernioFalso } from './fixtures/zernio-falso.mjs';
+import { acessoDoZernio, iniciarLogin, sairDoZernio, terminarLogin } from '../lib/zernio-login.mjs';
+import { chaveDe, conectar, estadoConexoes, nomeNoZernio, salvarRedes } from '../lib/conexoes.mjs';
+import { ErroDoServico } from '../lib/erro-do-servico.mjs';
+
+const VOLTA = 'http://127.0.0.1:4540/zernio/volta', TOKEN = 'POST /api/oauth/token', MIN = 60_000;
+const lerConfig = d => JSON.parse(fs.readFileSync(path.join(d, 'config.json'), 'utf8'));
+const codigo = c => e => e instanceof ErroDoServico && e.code === c;
+async function cena(t) {
+  const z = await criarZernioFalso(), dados = fs.mkdtempSync(path.join(os.tmpdir(), 'ofc-zl-')), antes = { ...process.env };
+  process.env.OFC_ZERNIO_URL = z.base; process.env.OFC_ZERNIO_LOGIN_URL = z.login;
+  t.after(async () => { for (const k of ['OFC_ZERNIO_URL', 'OFC_ZERNIO_LOGIN_URL']) if (antes[k] === undefined) delete process.env[k]; else process.env[k] = antes[k]; await z.fechar(); });
+  const comecar = async (volta = VOLTA) => (await iniciarLogin({ dados, volta })).endereco;
+  const entrar = async opcoes => terminarLogin({ dados, url: z.oauth.autorizar(await comecar(), opcoes) });
+  return { z, dados, comecar, entrar, renovacoes: () => z.feitos(TOKEN).filter(p => p.corpo.includes('grant_type=refresh_token')) };
+}
+// Holds the answer of the next request of a route until it is let go (the request itself arrives, and is done).
+function segurar(t, z, caminho) {
+  const real = globalThis.fetch; let soltar, chegou; const solto = new Promise(r => { soltar = r; }), pediu = new Promise(r => { chegou = r; }); let primeiro = true;
+  globalThis.fetch = async (u, o) => { const r = await real(u, o); if (primeiro && String(u) === z.login + caminho) { primeiro = false; chegou(); await solto; } return r; };
+  t.after(() => { globalThis.fetch = real; }); return { soltar, pediu };
+}
+const passar = (t, ms) => { t.mock.timers.enable({ apis: ['Date'], now: Date.now() + ms }); };
+
+test('entrar: registra esta instalação uma vez, manda o desafio e nunca o segredo dele', async t => {
+  const { z, dados, comecar } = await cena(t), u = new URL(await comecar()), q = u.searchParams;
+  assert.equal(u.origin + u.pathname, z.login + '/oauth/authorize');
+  assert.deepEqual(JSON.parse(z.feitos('POST /api/oauth/register')[0].corpo), { client_name: 'Oficina de Conteúdo com IA', redirect_uris: [VOLTA], token_endpoint_auth_method: 'none', grant_types: ['authorization_code', 'refresh_token'], scope: 'posts:read posts:write accounts:read analytics:read' });
+  assert.deepEqual([q.get('response_type'), q.get('redirect_uri'), q.get('scope'), q.get('code_challenge_method')], ['code', VOLTA, 'posts:read posts:write accounts:read analytics:read', 'S256']);
+  assert.ok(!u.search.includes('+'), 'o espaço vai como %20'); assert.ok(q.get('state').length >= 32); assert.ok(!u.search.includes('verifier'));
+  const outro = new URL(await comecar()).searchParams; assert.equal(z.oauth.registros.size, 1);
+  assert.notEqual(outro.get('state'), q.get('state')); assert.notEqual(outro.get('code_challenge'), q.get('code_challenge')); assert.equal(outro.get('client_id'), q.get('client_id'));
+  assert.deepEqual(lerConfig(dados), { zernio: { registro: q.get('client_id') } }, 'nenhum segredo que nada usa'); assert.deepEqual(estadoConexoes(dados), { postForMe: false, zernio: false });
+});
+
+test('dois cliques juntos na primeira vez fazem um registro só, e qualquer uma das duas abas serve', async t => {
+  const { z, dados, comecar } = await cena(t), [a] = await Promise.all([comecar(), comecar()]);
+  assert.equal(z.oauth.registros.size, 1); assert.equal((await terminarLogin({ dados, url: z.oauth.autorizar(a) })).nome, 'Ana Teste');
+});
+
+test('registro sem resposta ou recusado não grava nada, e o próximo clique tenta de novo', async t => {
+  const { z, dados, comecar } = await cena(t);
+  z.falhar('POST /api/oauth/register'); await assert.rejects(comecar(), codigo('SEM_CONEXAO'));
+  z.falhar('POST /api/oauth/register', { status: 400 }); await assert.rejects(comecar(), codigo('RECUSADO'));
+  assert.equal(fs.existsSync(path.join(dados, 'config.json')), false); await comecar(); assert.equal(z.oauth.registros.size, 1);
+});
+
+test('terminar: troca o código, confere de quem é a conta e guarda só no servidor, com permissão 600', async t => {
+  const { z, dados, entrar } = await cena(t); fs.writeFileSync(path.join(dados, 'config.json'), JSON.stringify({ porta: 5000 }), { mode: 0o644 });
+  assert.deepEqual(await entrar(), { nome: 'Ana Teste' });
+  const c = lerConfig(dados); assert.equal(c.porta, 5000); assert.equal(c.zernio.conta, 'usr_1:wsp_1'); assert.equal(nomeNoZernio(dados), 'Ana Teste');
+  assert.deepEqual(estadoConexoes(dados), { postForMe: false, zernio: true });
+  if (process.platform !== 'win32') assert.equal(fs.statSync(path.join(dados, 'config.json')).mode & 0o777, 0o600);
+  assert.deepEqual(fs.readdirSync(dados), ['config.json']); assert.ok(z.tokens.has(await acessoDoZernio(dados)({ renovar: false }))); assert.equal(z.feitos(TOKEN).length, 1);
+});
+
+test('sem o nome da conta o login vale do mesmo jeito; sem saber de quem ela é, não', async t => {
+  const { z, dados, entrar } = await cena(t);
+  z.falhar('GET /api/oauth/userinfo'); assert.deepEqual(await entrar(), { nome: null }); assert.equal(estadoConexoes(dados).zernio, true); await sairDoZernio(dados);
+  z.falhar('GET /auth/verify'); await assert.rejects(entrar(), codigo('SEM_CONEXAO')); assert.equal(estadoConexoes(dados).zernio, false);
+  z.falhar('GET /auth/verify', { status: 200, texto: '{"valid":true}' }); await assert.rejects(entrar(), codigo('RECUSADO')); assert.equal(estadoConexoes(dados).zernio, false);
+});
+
+test('a volta vale uma vez, e a de um login que ninguém começou não vale', async t => {
+  const { z, dados, comecar } = await cena(t), certa = z.oauth.autorizar(await comecar());
+  const outra = new URL(certa); outra.searchParams.set('state', 'inventado');
+  for (const url of [outra.href, `${VOLTA}?code=x`, `${VOLTA}?error=access_denied`, `${VOLTA}?error=access_denied&state=inventado`, VOLTA, '', undefined, 'oi']) await assert.rejects(terminarLogin({ dados, url }), codigo('RECUSADO'), String(url));
+  assert.equal(z.feitos(TOKEN).length, 0, 'nada disso chega ao Zernio'); await terminarLogin({ dados, url: certa }); // nor spoils the login that is open
+  await assert.rejects(terminarLogin({ dados, url: certa }), /já foi usad/); assert.equal(estadoConexoes(dados).zernio, true); assert.equal(z.feitos(TOKEN).length, 1);
+});
+
+test('a mesma volta chegando duas vezes ao mesmo tempo troca o código uma vez só', async t => {
+  const { z, dados, comecar } = await cena(t), url = z.oauth.autorizar(await comecar());
+  const r = await Promise.allSettled([terminarLogin({ dados, url }), terminarLogin({ dados, url })]);
+  assert.deepEqual(r.map(x => x.status), ['fulfilled', 'rejected']); assert.equal(z.feitos(TOKEN).length, 1);
+});
+
+test('a volta vence em 10 minutos', async t => {
+  const { z, dados, comecar } = await cena(t), url = z.oauth.autorizar(await comecar()); passar(t, 10 * MIN + 1);
+  await assert.rejects(terminarLogin({ dados, url }), codigo('RECUSADO')); assert.equal(z.feitos(TOKEN).length, 0);
+});
+
+test('a volta que não diz que é do Zernio, ou diz que é de outro, é recusada antes da troca', async t => {
+  const { z, dados, comecar } = await cena(t);
+  for (const mexer of [q => q.delete('iss'), q => q.set('iss', 'https://zernio.com.exemplo.com')]) {
+    const u = new URL(z.oauth.autorizar(await comecar())); mexer(u.searchParams); await assert.rejects(terminarLogin({ dados, url: u.href }), codigo('RECUSADO'));
+  }
+  assert.equal(z.feitos(TOKEN).length, 0);
+});
+
+test('quem não autorizou recebe o que fazer; quem tirou uma permissão também', async t => {
+  const { dados, entrar } = await cena(t);
+  await assert.rejects(entrar({ negar: true }), /não autorizou/);
+  for (const escopos of [['posts:read', 'accounts:read', 'analytics:read'], ['posts:write', 'analytics:read'], ['posts:write', 'accounts:read']]) await assert.rejects(entrar({ escopos }), /permiss/);
+  assert.equal(estadoConexoes(dados).zernio, false); await entrar({ escopos: ['posts:write', 'accounts:read', 'analytics:read'] }); assert.equal(estadoConexoes(dados).zernio, true);
+});
+
+test('endereço colado: sem o http, quebrado em linhas ou com espaços; e o da página de autorizar não gasta o login', async t => {
+  const { z, dados, comecar } = await cena(t);
+  const endereco = await comecar(); await assert.rejects(terminarLogin({ dados, url: endereco }), /endereço inteiro/);
+  await terminarLogin({ dados, url: z.oauth.autorizar(endereco).replace('http://', '  ').replace('&', '\n&') + '\n' }); assert.equal(estadoConexoes(dados).zernio, true);
+});
+
+test('troca recusada ou sem resposta não liga nada, e a mensagem não leva o que veio de lá', async t => {
+  const { z, dados, comecar } = await cena(t);
+  z.falhar(TOKEN); await assert.rejects(terminarLogin({ dados, url: z.oauth.autorizar(await comecar()) }), codigo('SEM_CONEXAO'));
+  const url = z.oauth.autorizar(await comecar()); z.falhar(TOKEN, { status: 400, texto: '{"error":"invalid_grant","error_description":"code late_ac_x"}' });
+  await assert.rejects(terminarLogin({ dados, url }), e => codigo('RECUSADO')(e) && !/late_|invalid/.test(e.message + JSON.stringify(e))); assert.equal(estadoConexoes(dados).zernio, false);
+});
+
+test('registro que o Zernio não conhece mais é esquecido, e o próximo clique faz outro', async t => {
+  const { z, dados, comecar, entrar } = await cena(t), url = z.oauth.autorizar(await comecar()); z.oauth.registros.clear();
+  await assert.rejects(terminarLogin({ dados, url }), codigo('RECUSADO')); await entrar(); assert.equal(estadoConexoes(dados).zernio, true);
+});
+
+// ---- the access ----
+test('acesso: o mesmo enquanto falta mais de 5 minutos; depois renova, grava o novo antes de entregar e guarda o resto', async t => {
+  const { z, dados, entrar, renovacoes } = await cena(t); await entrar(); const acesso = acessoDoZernio(dados), a = await acesso({ renovar: false }), antes = lerConfig(dados).zernio;
+  passar(t, 54 * MIN); assert.equal(await acesso({ renovar: false }), a); t.mock.timers.reset();
+  passar(t, 56 * MIN); const b = await acesso({ renovar: false }), agora = lerConfig(dados).zernio;
+  assert.notEqual(b, a); assert.equal(agora.acesso, b); assert.notEqual(agora.renovacao, antes.renovacao); assert.deepEqual([agora.registro, agora.conta, agora.nome], [antes.registro, antes.conta, antes.nome]);
+  assert.equal(renovacoes().length, 1); assert.ok(!renovacoes()[0].corpo.includes('secret')); assert.ok(z.tokens.has(b));
+});
+
+test('renovar pedido renova na hora, uma vez só pra todos, mesmo de clientes diferentes', async t => {
+  const { dados, entrar, renovacoes } = await cena(t); await entrar(); const um = acessoDoZernio(dados), outro = acessoDoZernio(dados), a = await um({ renovar: false }); await outro({ renovar: false });
+  const novos = await Promise.all([um({ renovar: true }), um({ renovar: true }), outro({ renovar: true })]); assert.equal(new Set(novos).size, 1); assert.notEqual(novos[0], a); assert.equal(renovacoes().length, 1);
+  await um({ renovar: true }); assert.equal(renovacoes().length, 2);
+  assert.equal(await outro({ renovar: true }), lerConfig(dados).zernio.acesso); assert.equal(renovacoes().length, 2, 'o que ele tinha já foi trocado por outro: serve o que está guardado');
+});
+
+test('renovação sem resposta não desliga ninguém: o código de antes continua valendo', async t => {
+  const { z, dados, entrar } = await cena(t); await entrar(); const acesso = acessoDoZernio(dados), antes = lerConfig(dados);
+  for (const f of [{}, { status: 503 }, { status: 429 }, { status: 403, texto: '<html>' }, { status: 200, texto: '<html>' }, { depoisDeGravar: true }]) {
+    z.falhar(TOKEN, f); await assert.rejects(acesso({ renovar: true }), codigo('SEM_CONEXAO'), JSON.stringify(f)); assert.deepEqual(lerConfig(dados), antes);
+  }
+  assert.ok(z.tokens.has(await acesso({ renovar: true })), 'mesmo com a resposta perdida depois de trocado');
+});
+
+test('faltando pouco e sem resposta, o acesso que ainda vale serve; vencido, não', async t => {
+  const { z, dados, entrar } = await cena(t); await entrar(); const acesso = acessoDoZernio(dados), a = await acesso({ renovar: false });
+  passar(t, 57 * MIN); z.falhar(TOKEN); assert.equal(await acesso({ renovar: false }), a); t.mock.timers.reset();
+  passar(t, 61 * MIN); z.falhar(TOKEN); await assert.rejects(acesso({ renovar: false }), codigo('SEM_CONEXAO'));
+});
+
+test('login que acabou: diz CHAVE, não pergunta de novo a cada volta e continua sabendo de quem era', async t => {
+  const { z, dados, entrar } = await cena(t); await assert.rejects(acessoDoZernio(dados)({ renovar: false }), codigo('CHAVE'));
+  await entrar(); z.oauth.concessoes[0].revogada = true; const acesso = acessoDoZernio(dados), { registro } = lerConfig(dados).zernio;
+  await assert.rejects(acesso({ renovar: true }), codigo('CHAVE')); const n = z.pedidos.length; await assert.rejects(acesso({ renovar: false }), codigo('CHAVE')); assert.equal(z.pedidos.length, n);
+  assert.deepEqual(lerConfig(dados).zernio, { registro, conta: 'usr_1:wsp_1', nome: 'Ana Teste' }); assert.equal(estadoConexoes(dados).zernio, true, 'ligado, esperando entrar de novo: os posts não mudam de serviço sozinhos');
+  await entrar(); assert.ok(z.tokens.has(await acesso({ renovar: false })));
+});
+
+test('não conseguiu gravar o novo: não entrega ele, e o de antes continua valendo', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, async t => {
+  const { z, dados, entrar } = await cena(t); await entrar(); const acesso = acessoDoZernio(dados); fs.chmodSync(dados, 0o500);
+  try { await assert.rejects(acesso({ renovar: true }), codigo('SEM_CONEXAO')); } finally { fs.chmodSync(dados, 0o700); }
+  assert.ok(z.tokens.has(await acesso({ renovar: true })));
+});
+
+test('o que foi gravado durante uma renovação ou um login não se perde', async t => {
+  const { z, dados, comecar, entrar } = await cena(t); await entrar();
+  let s = segurar(t, z, '/api/oauth/token'); const p = acessoDoZernio(dados)({ renovar: true }); await s.pediu;
+  await conectar(dados, 'postForMe', 'pfm_chave_de_teste_123', { testar: async () => {} }); salvarRedes(dados, ['a']); s.soltar(); await p;
+  assert.equal(chaveDe(dados, 'postForMe'), 'pfm_chave_de_teste_123'); assert.deepEqual(lerConfig(dados).redes, ['a']);
+  const url = z.oauth.autorizar(await comecar()); s = segurar(t, z, '/api/oauth/token'); const l = terminarLogin({ dados, url }); await s.pediu; salvarRedes(dados, ['b']); s.soltar(); await l;
+  assert.deepEqual([lerConfig(dados).redes, chaveDe(dados, 'postForMe')], [['b'], 'pfm_chave_de_teste_123']);
+});
+
+test('sair no meio de uma renovação: ela não traz o login de volta', async t => {
+  const { z, dados, entrar } = await cena(t); await entrar(); const s = segurar(t, z, '/api/oauth/token'), p = acessoDoZernio(dados)({ renovar: true }); p.catch(() => {}); await s.pediu;
+  await sairDoZernio(dados); s.soltar(); await assert.rejects(p, codigo('CHAVE')); assert.equal(estadoConexoes(dados).zernio, false); assert.equal(z.oauth.concessoes[0].revogada, true);
+});
+
+test('entrar de novo no meio de uma renovação, aceita ou recusada: fica o login novo', async t => {
+  for (const recusada of [false, true]) {
+    const { z, dados, entrar } = await cena(t); await entrar(); if (recusada) z.oauth.concessoes[0].revogada = true;
+    const s = segurar(t, z, '/api/oauth/token'), p = acessoDoZernio(dados)({ renovar: true }); await s.pediu;
+    z.oauth.quem.workspaceId = 'wsp_2'; await entrar(); const novo = lerConfig(dados).zernio; s.soltar();
+    assert.equal(await p, novo.acesso); assert.deepEqual(lerConfig(dados).zernio, novo); assert.equal(novo.conta, 'usr_1:wsp_2');
+  }
+});
+
+// ---- leaving ----
+test('sair revoga lá, apaga aqui e deixa o resto; sem internet, apaga do mesmo jeito', async t => {
+  const { z, dados, entrar } = await cena(t); fs.writeFileSync(path.join(dados, 'config.json'), JSON.stringify({ postForMe: 'k'.repeat(20), redes: ['acc_tt'] })); await entrar(); const { registro } = lerConfig(dados).zernio;
+  assert.deepEqual(await sairDoZernio(dados), { revogado: true }); assert.equal(z.oauth.concessoes[0].revogada, true); assert.deepEqual(lerConfig(dados), { postForMe: 'k'.repeat(20), zernio: { registro } });
+  await entrar(); assert.equal(z.oauth.registros.size, 1, 'o registro serve pra entrar de novo'); z.falhar('POST /api/oauth/revoke');
+  assert.deepEqual(await sairDoZernio(dados), { revogado: false }); assert.equal(estadoConexoes(dados).zernio, false);
+});
+
+test('sair sem ter entrado não mexe em nada', async t => {
+  const { dados } = await cena(t); fs.writeFileSync(path.join(dados, 'config.json'), '{"redes":["spc_tt"]}'); await sairDoZernio(dados); assert.deepEqual(lerConfig(dados), { redes: ['spc_tt'] });
+});
+
+test('nenhum erro leva o código de acesso', async t => {
+  const { z, dados, entrar } = await cena(t); await entrar(); const { acesso, renovacao } = lerConfig(dados).zernio, erros = [];
+  for (const f of [{}, { status: 503 }, { status: 400, texto: JSON.stringify({ error: 'invalid_grant', error_description: `${acesso} ${renovacao}` }) }]) { z.falhar(TOKEN, f); await acessoDoZernio(dados)({ renovar: true }).catch(e => erros.push(e)); }
+  assert.equal(erros.length, 3); for (const e of erros) { const tudo = `${e.stack} ${JSON.stringify(e)} ${e.cause}`; assert.ok(!tudo.includes(acesso) && !tudo.includes(renovacao)); }
+});
