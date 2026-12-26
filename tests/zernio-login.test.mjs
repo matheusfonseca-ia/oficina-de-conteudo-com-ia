@@ -7,6 +7,7 @@ import { criarZernioFalso } from './fixtures/zernio-falso.mjs';
 import { acessoDoZernio, iniciarLogin, sairDoZernio, terminarLogin } from '../lib/zernio-login.mjs';
 import { chaveDe, conectar, desconectar, estadoConexoes, nomeNoZernio, redesPreferidas, salvarRedes } from '../lib/conexoes.mjs';
 import { clienteDe } from '../lib/servicos.mjs';
+import { criarRelogio } from '../lib/relogio.mjs';
 import { ErroDoServico } from '../lib/erro-do-servico.mjs';
 
 const VOLTA = 'http://127.0.0.1:4540/zernio/volta', TOKEN = 'POST /api/oauth/token', MIN = 60_000;
@@ -310,4 +311,14 @@ test('renovação recusada por outro motivo: diz pra entrar de novo sem apagar o
   const { z, dados, entrar } = await cena(t); await entrar(); const acesso = acessoDoZernio(dados), a = await acesso(), antes = lerConfig(dados), falha = { status: 400, texto: '{"error":"invalid_request"}' };
   z.falhar(TOKEN, falha); await assert.rejects(acesso({ renovar: true }), e => codigo('CHAVE')(e) && /Entre de novo/.test(e.message) && !/internet/.test(e.message)); assert.deepEqual(lerConfig(dados), antes);
   passar(t, 57 * MIN); z.falhar(TOKEN, falha); assert.equal(await acesso(), a); t.mock.timers.reset(); z.falhar(TOKEN, { status: 400, texto: '{"error":"temporarily_unavailable"}' }); await assert.rejects(acesso({ renovar: true }), codigo('SEM_CONEXAO'));
+});
+
+test('Oficina sempre aberta, sem nenhum post andando: o relógio renova o login uma vez por dia', async t => {
+  const { dados, entrar, renovacoes } = await cena(t); await entrar(); const DIA = 24 * 60 * MIN, relogio = criarRelogio({ store: { listar: () => [] }, orquestrador: {}, config: { dados }, cerebroDir: dados }), lap = async () => { await relogio.volta(); return renovacoes().length; };
+  assert.equal(await lap(), 0, 'acabou de entrar'); for (let dia = 1; dia <= 3; dia++) { t.mock.timers.reset(); passar(t, dia * (DIA + 2 * 60 * MIN)); assert.equal(await lap(), dia); assert.equal(await lap(), dia, 'não a cada volta'); }
+  t.mock.timers.reset(); assert.equal(relogio.avisos().zernio, null);
+});
+test('a renovação do dia sem internet: não diz nada, e a volta seguinte tenta de novo', async t => {
+  const { z, dados, entrar, renovacoes } = await cena(t); await entrar(); const relogio = criarRelogio({ store: { listar: () => [] }, orquestrador: {}, config: { dados }, cerebroDir: dados }); passar(t, 30 * 60 * MIN);
+  z.falhar(TOKEN); await relogio.volta(); assert.equal(relogio.avisos().zernio, null); const antes = lerConfig(dados).zernio.renovacao; await relogio.volta(); assert.notEqual(lerConfig(dados).zernio.renovacao, antes); assert.ok(renovacoes().length >= 2);
 });
