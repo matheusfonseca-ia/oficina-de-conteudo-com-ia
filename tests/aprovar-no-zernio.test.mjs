@@ -18,3 +18,12 @@ test('trocou de conta do Zernio com a lista aberta: nada vai, e a frase diz o qu
   s.comChave('renovada'); assert.equal((await aprovar(deQuem)).status, 200, 'a mesma conta, com outro login, é a mesma'); await s.quieto(); assert.equal(s.ficha().publicacao.pedido.deQuem, undefined);
 });
 test('a chave nova da mesma conta do Post for Me não atrapalha', async t => { const s = await subirOficina(t, { servico: 'postForMe' }); s.por(); const { deQuem } = await (await fetch(`${s.base}/api/redes`)).json(); s.comChave('renovada'); assert.equal((await s.pedir('evento', { tipo: 'aprovou', opcao: 0, publicar: { servico: 'postForMe', deQuem, contas: [TT], quando: emDias(2) } })).status, 200); await s.quieto(); });
+test('disse sim, e aí a Oficina descobre que o antigo está saindo agora: o sim não vale, e ela espera', async t => {
+  const s = await subirOficina(t, { servico: 'postForMe', tambem: 'zernio', fim: false }); s.por(); await s.perder(emDias(3)); s.semRede(); await s.ev('voltar-pra-aprovacao'); s.comRede(); s.passar(10 * 60_000); s.app.orquestrador.aoSobrarEnvio = null; s.ligar({ zernio: 'a' });
+  const aprovar = sabe => s.pedir('evento', { tipo: 'aprovou', opcao: 0, publicar: { servico: 'zernio', contas: [TT], quando: emDias(6), sabe } }), { codigo, envio } = await aprovar([]); assert.equal(codigo, 'pode-haver-outro');
+  s.ligar({ postForMe: 'a', zernio: 'a' }); s.pfm.mudarPost('sp_1', { scheduled_at: new Date(Date.now() + 60_000).toISOString() }); const r = await aprovar([envio]); assert.deepEqual([r.status, r.codigo], [409, undefined]); assert.match(r.erro, /está saindo agora/); assert.equal(s.falsos.zernio.posts.length, 0);
+});
+test('aprovar um post que já foi, em outra página: diz que já foi', async t => {
+  const s = await subirOficina(t, { servico: 'zernio' }); s.por(); const aprovar = () => s.pedir('evento', { tipo: 'aprovou', opcao: 0, publicar: { servico: 'zernio', contas: [TT], quando: emDias(2) } }); assert.equal((await aprovar()).status, 200); await s.quieto();
+  let r = await aprovar(); assert.deepEqual([r.status, r.codigo], [409, 'ja-foi']); assert.match(r.erro, /já está agendado/); s.store.salvar({ ...s.ficha(), etapa: 'aguardando-numeros' }); r = await aprovar(); assert.equal(r.codigo, 'ja-foi'); assert.match(r.erro, /já saiu/); assert.equal(s.falsos.zernio.posts.length, 1);
+});

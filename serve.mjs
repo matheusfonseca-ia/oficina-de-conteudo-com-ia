@@ -461,6 +461,8 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
         if (!EVENTOS_DO_DONO.has(ev.tipo)) return json(res, 400, { erro: 'Ação desconhecida.' });
         // Approving for publishing: what would fail every time (caption over a ticked network's limit, no exported MP4)
         // is refused now, while the ficha is still on the approval and the student can untick the network.
+        // Approved in another page a moment ago.
+        if (ev.tipo === 'aprovou' && ev.publicar && (['publicando', 'agendado'].includes(ficha.etapa) || jaSaiu(ficha))) return json(res, 409, { codigo: 'ja-foi', erro: ficha.etapa === 'publicando' ? 'Este post já está sendo enviado.' : ficha.etapa === 'agendado' ? 'Este post já está agendado.' : 'Este post já saiu.' });
         if (ev.tipo === 'aprovou' && ev.publicar && ficha.etapa === 'aprovacao-pacote') {
           const contas = Array.isArray(ev.publicar.contas) ? ev.publicar.contas.filter(c => c && typeof c.id === 'string') : [];
           const lista = opcoesDaPostagem(ficha.postagem), postagem = lista[ev.opcao] && !lista[ev.opcao].recusada ? comOpcoes(ficha.postagem, lista, ev.opcao) : ficha.postagem;
