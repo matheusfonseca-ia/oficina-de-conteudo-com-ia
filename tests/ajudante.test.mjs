@@ -12,10 +12,11 @@ import { baixarTudo, conferirDesce, conferirTrabalho, Gravacoes, ListaVelha, ond
 import { Conexao, lerEndereco, SemOficina } from '../lib/ajudante-conexao.mjs';
 import { limpo, Tela } from '../lib/ajudante-tela.mjs';
 import { ambienteDaEdicao } from '../lib/ajudante-ambiente.mjs';
-import { comandoPraAbrir } from '../lib/ajudante.mjs';
+import { comandoPraAbrir } from '../lib/comando-pra-abrir.mjs';
 import { acabarCom, daEdicao, lerCim, lerPs, MARCA } from '../lib/arvore.mjs';
 import { sha } from './fixtures/computador-falso.mjs';
 
+const ABRIR = comandoPraAbrir(path.join(import.meta.dirname, '..'), process.platform === 'win32');
 const FIX = path.join(import.meta.dirname, 'fixtures'), MB = 1024 * 1024, dormir = ms => new Promise(r => setTimeout(r, ms));
 const pastaNova = t => { const p = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ofc-ajudante-'))); t.after(() => fs.rmSync(p, { recursive: true, force: true, maxRetries: 5 })); return p; };
 const escrever = (p, conteudo = '') => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, conteudo); return p; };
@@ -45,6 +46,7 @@ class Rede {
       if (this.mexer && x.statusCode === 200 && /\/trabalho\?/.test(req.url)) { let t = ''; x.setEncoding('utf8').on('data', p => { t += p; }).on('end', () => res.end(JSON.stringify(this.mexer(JSON.parse(t))))); return; }
       if (this.cortarDescida !== null && /arquivos/.test(req.url) && req.method === 'GET') x.on('data', p => { if ((desceu += p.length) < this.cortarDescida) return void res.write(p); this.cortarDescida = null; this.mudar('fora'); r.destroy(); this.cortou?.(); }); else x.pipe(res); });
     r.on('error', () => { if (!res.headersSent) res.writeHead(502); res.end('<html>bad gateway</html>'); }); res.on('close', () => r.destroy()); req.on('error', () => {}); res.on('error', () => {});
+    if (req.url.endsWith('/gravacoes')) { let t = ''; req.setEncoding('utf8').on('data', p => { t += p; }).on('end', () => { this.gravacoes = JSON.parse(t); }); }
     if (req.method !== 'PUT') return void req.pipe(r);
     req.on('data', p => { this.subiu += p.length; if (this.cortar !== null && this.subiu > this.cortar) { this.cortar = null; this.mudar('fora'); r.destroy(); this.cortou?.(); return; } r.write(p); }); req.on('end', () => r.end());
   }
@@ -57,7 +59,7 @@ async function cenario(t, { mp4 = randomBytes(300_000) } = {}) {
   for (const s of ['maquina-de-edicao/SKILL.md', 'oficina-de-conteudo-motor/referencias/modo-escritorio.md']) escrever(p(`skills/${s}`), 'x'); fs.mkdirSync(p('maquina/earshot'), { recursive: true });
   escrever(p('npm/_npx/a/node_modules/hyperframes/package.json'), JSON.stringify({ name: 'hyperframes', version: '9.9.9', bin: 'hf.mjs', type: 'module' }));
   escrever(p('npm/_npx/a/node_modules/hyperframes/hf.mjs'), `import fs from 'node:fs'; import path from 'node:path'; const a = process.argv, d = ${JSON.stringify(diario)}; if (a[2] === 'render') {
-    fs.appendFileSync(path.join(d, 'diario.jsonl'), JSON.stringify({ quem: 'hyperframes', pid: process.pid, vivos: [] }) + '\\n'); console.log('@hf-progress {"code":"capture","pct":40}');
+    fs.appendFileSync(path.join(d, 'diario.jsonl'), JSON.stringify({ quem: 'hyperframes', pid: process.pid, vivos: [], pai: process.ppid, dono: Number(process.env.HYPERFRAMES_RENDER_OWNER_PID) }) + '\\n'); console.log('@hf-progress {"code":"capture","pct":40}');
     while (fs.existsSync(path.join(d, 'segura'))) await new Promise(r => setTimeout(r, 30)); fs.writeFileSync(a[a.indexOf('--output') + 1], 'previa'); }`);
   escrever(p('final.mp4'), mp4); escrever(p('oficina/config.json'), JSON.stringify({ edicao: 'no-computador' }));
   const porta = await portaLivre(), rede = new Rede(porta), filhos = new Set(); await rede.abrir(t);
@@ -94,12 +96,12 @@ const inteira = (c, id, g) => assert.ok(fs.readFileSync(path.join(c.doComputador
 describe('o programa contra a Oficina de verdade', { concurrency: 3 }, () => {
 test('o caminho inteiro, desde a primeira vez que ela abre: da gravação na pasta ao vídeo final', { timeout: 60_000 }, async t => {
   const c = await cenario(t, { mp4: randomBytes(9 * MB) }); await c.ligar(); const { credencial } = JSON.parse(fs.readFileSync(c.p('computador/computador.json'))); assert.equal(fs.statSync(c.p('computador/computador.json')).mode & 0o777, 0o600);
-  const g = c.gravar(), id = await c.criar(); await c.ateAprovar(id); assert.ok(fs.readFileSync(g.arquivo).equals(g.conteudo), 'a gravação dela continua onde ela pôs'); assert.equal(fs.statSync(g.arquivo).ino, fs.statSync(path.join(c.doComputador(id), 'bruto.mov')).ino, 'sem ocupar o dobro'); inteira(c, id, g); assert.ok(c.pc.texto.includes(`\n  ${c.p('casa/Oficina de Conteudo/Gravacoes')}\n`)); assert.equal(fs.existsSync(c.p('computador/gravacoes')), false);
+  const g = c.gravar(), id = await c.criar(); await c.ateAprovar(id); assert.ok(fs.readFileSync(g.arquivo).equals(g.conteudo), 'a gravação dela continua onde ela pôs'); assert.equal(fs.statSync(g.arquivo).ino, fs.statSync(path.join(c.doComputador(id), 'bruto.mov')).ino, 'sem ocupar o dobro'); inteira(c, id, g); assert.ok(c.pc.texto.includes(`\n  ${c.p('casa/Oficina de Conteudo/Gravacoes')}\n`)); assert.equal(fs.existsSync(c.p('computador/gravacoes')), false); const { gravacoes, ...onde } = c.rede.gravacoes; assert.deepEqual(onde, { pasta: c.ondeGrava, programa: { pasta: path.join(import.meta.dirname, '..'), windows: process.platform === 'win32' } }); assert.equal(gravacoes.length, 1);
   await c.evento(id, { tipo: 'revisar', texto: 'letra maior' }); await c.comecou(3); await c.chegou('aprovacao-video', id); await c.evento(id, { tipo: 'aprovou' }); await pronto(c, id);
-  assert.deepEqual(c.comandos(), ['claude', 'claude', 'previa', 'claude', 'previa', 'claude']); assert.equal(fs.readFileSync(path.join(c.pasta(id), 'edit/resumo.md'), 'utf8'), '# Resumo do vídeo\nTema: teste');
+  assert.deepEqual(c.comandos(), ['claude', 'claude', 'previa', 'claude', 'previa', 'claude']); for (const l of c.diario().filter(x => x.quem === 'hyperframes')) assert.equal(l.dono, l.pai, 'o render depende de quem cuida da edição, e não do Terminal que abriu o programa'); assert.equal(fs.readFileSync(path.join(c.pasta(id), 'edit/resumo.md'), 'utf8'), '# Resumo do vídeo\nTema: teste');
   const subiu = c.rede.subiu; assert.ok(subiu > 9 * MB && subiu < 9.1 * MB, `só o que devia: ${subiu}`); assert.ok(!fs.readdirSync(c.pasta(id)).some(n => n.startsWith('bruto')));
   assert.ok(!c.pc.texto.includes(credencial)); assert.ok(!/\bat .*\.mjs|Error:|undefined|null/.test(c.pc.texto), c.pc.texto); assert.equal(fs.existsSync(c.p('computador/trabalho.json')), false); assert.deepEqual(c.registro().filter(l => /^\d{4}-/.test(l) && !/não tem imagem de vídeo/.test(l)), [], 'nada deu errado (só a miniatura, que o MP4 daqui não dá)');
-  c.pc.kill('SIGINT'); assert.equal(await c.pc.saiu, 0); await c.le(/Fechado. Pra editar de novo:/); assert.ok(c.pc.texto.includes(`\n  ${comandoPraAbrir()}\n`)); if (process.env.OFC_VER) console.log(c.pc.texto);
+  c.pc.kill('SIGINT'); assert.equal(await c.pc.saiu, 0); await c.le(/Fechado. Pra editar de novo:/); assert.ok(c.pc.texto.includes(`\n  ${ABRIR}\n`)); if (process.env.OFC_VER) console.log(c.pc.texto);
 });
 
 // ---- the network goes off ----
@@ -232,7 +234,7 @@ test('ligar: endereço errado, sem segurança, de outro site, código errado e v
 test('a Oficina foi atualizada no meio: o que está pronto espera, e sobe quando as versões batem', { timeout: 60_000 }, async t => {
   const c = await cenario(t), id = await c.exportar(c.segurar); await c.comecou(3); c.rede.mudar([409, '{"codigo":"versao","erro":"x","atualizar":"computador","versao":"9.0.0"}']); await c.le(/Deixe a edição de agora terminar/); c.soltar(); await ate(() => JSON.parse(fs.readFileSync(c.p('computador/trabalho.json'))).fase === 'enviando', 'terminar'); await dormir(300); await c.matar(); c.programa(); await c.le(/rode o instalador/); c.rede.mudar('ok'); await pronto(c, id); assert.equal(c.comandos().length, 4);
 });
-test('sem uma ferramenta: diz qual, e nem pergunta o endereço', { timeout: 30_000 }, async t => { const c = await cenario(t); fs.rmSync(c.p('maquina/earshot'), { recursive: true }); c.programa(); assert.equal(await c.pc.saiu, 0); assert.match(c.pc.texto, /instalador da Máquina.*\nDepois, abra de novo:\n/); assert.ok(c.pc.texto.includes(comandoPraAbrir())); assert.ok(!/endereço/.test(c.pc.texto)); });
+test('sem uma ferramenta: diz qual, e nem pergunta o endereço', { timeout: 30_000 }, async t => { const c = await cenario(t); fs.rmSync(c.p('maquina/earshot'), { recursive: true }); c.programa(); assert.equal(await c.pc.saiu, 0); assert.match(c.pc.texto, /instalador da Máquina.*\nDepois, abra de novo:\n/); assert.ok(c.pc.texto.includes(ABRIR)); assert.ok(!/endereço/.test(c.pc.texto)); });
 
 test('a Oficina sem espaço no disco dela, e depois com a edição no computador desligada: o MP4 espera aqui e sobe sozinho', { timeout: 60_000 }, async t => {
   const c = await cenario(t), id = await c.exportar(() => { c.rede.so = r => r.method === 'PUT'; c.rede.mudar([507, '{"codigo":"espaco","erro":"A Oficina está quase sem espaço no disco."}']); }); await c.le(/disco do servidor da Oficina está cheio. Libere espaço lá. O que ficou pronto está guardado aqui/); const n = c.rede.pedidos.length; await ate(() => c.rede.pedidos.slice(n).some(p => p.endsWith('/andamento')), 'dar notícia enquanto espera');
@@ -316,6 +318,7 @@ test('o agente recebe só as variáveis da lista: nenhuma chave dela, nem o que 
 });
 test('o comando de abrir de novo leva a pasta, entre aspas, no Mac e no Windows', { skip: process.platform === 'win32' }, t => {
   assert.equal(comandoPraAbrir('/Users/ana/Minha Oficina', false), "node --disable-warning=ExperimentalWarning '/Users/ana/Minha Oficina/ajudante.mjs'"); assert.equal(comandoPraAbrir('C:\\Users\\Ana Lu\\oficina', true), 'node --disable-warning=ExperimentalWarning "C:\\Users\\Ana Lu\\oficina\\ajudante.mjs"');
+  for (const ruim of ['C:\\$(calc)\\o', 'C:\\a`b', 'C:\\%TEMP%\\o', 'C:\\a"&calc&"', 'C:\\a\nb']) assert.equal(comandoPraAbrir(ruim, true), 'node --disable-warning=ExperimentalWarning ajudante.mjs', 'o que o Terminal do Windows leria como outra coisa fica de fora'); assert.equal(comandoPraAbrir('/a\nrm -rf x', false), 'node --disable-warning=ExperimentalWarning ajudante.mjs'); assert.equal(comandoPraAbrir('C:\\oficina\\', true), 'node --disable-warning=ExperimentalWarning "C:\\oficina\\ajudante.mjs"');
   const raiz = path.join(pastaNova(t), "a pasta d'Ana $HOME `x` \"y\" !z"); escrever(path.join(raiz, 'ajudante.mjs'), 'console.log("abriu")'); for (const sh of ['/bin/sh', '/bin/zsh', '/bin/bash']) if (fs.existsSync(sh)) assert.equal(spawnSync(sh, ['-c', comandoPraAbrir(raiz, false)], { cwd: '/', encoding: 'utf8' }).stdout, 'abriu\n', sh);
 });
 test('download que emudece: depois do tempo sem nenhum dado, fecha e continua de onde parou; devagar não é mudo', async t => {
