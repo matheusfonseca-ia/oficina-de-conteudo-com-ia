@@ -12,6 +12,9 @@ export const MOTOR = 'oficina-de-conteudo-motor';
 
 function readJSON(p) { try { return JSON.parse(fs.readFileSync(p, 'utf8').replace(/^\uFEFF/, '')); } catch { return {}; } }
 
+// A whole number from 1 on, or null: no limit.
+const quantos = v => { const n = typeof v === 'string' ? Number(v) : v; return Number.isInteger(n) && n > 0 ? n : null; };
+
 export function loadConfig(env = process.env) {
   const dados = env.OFC_DATA ? path.resolve(env.OFC_DATA) : path.join(os.homedir(), '.oficina-de-conteudo');
   const local = readJSON(path.join(dados, 'config.json'));
@@ -22,6 +25,8 @@ export function loadConfig(env = process.env) {
     modeloEdicao: local.modeloEdicao || null,
     // The video is edited on the student's computer, and the Oficina runs somewhere else (lib/computador.mjs). Anything else: everything here.
     edicaoNoComputador: local.edicao === 'no-computador',
+    // How many agents run at once, all rooms together (lib/vez-dos-agentes.mjs). null = no limit.
+    agentesJuntos: quantos(env.OFC_AGENTES_JUNTOS || local.agentesJuntos),
     // Which agent drives the rooms: claude (default), codex or opencode. See lib/motores.mjs.
     motor: idDoMotor(env.OFC_MOTOR || local.motor),
     // Command of the chosen agent when it is not Claude Code. null = find the real program on this computer.
