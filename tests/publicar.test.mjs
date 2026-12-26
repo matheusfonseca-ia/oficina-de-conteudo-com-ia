@@ -188,7 +188,7 @@ test('Review Focus 1: post já criado com o mesmo external_id é reaproveitado, 
 });
 
 test('o serviço disse que sim sem dizer qual post: é um envio sem resposta, e nenhuma rede fica com erro inventado', async t => {
-  const { cliente, rodar } = await cenario(t), ficha = fichaPublicando({ contas: [TT] }); await assert.rejects(rodar(ficha, { deps: { cliente: { ...cliente, criarPost: async () => ({}) } } }), e => e.semResposta === true && /não confirmou/.test(e.message));
+  const { cliente, rodar } = await cenario(t), ficha = fichaPublicando({ contas: [TT] }); await assert.rejects(rodar(ficha, { deps: { cliente: { ...cliente, criarPost: async () => ({}) } } }), e => e.semResposta === true && /Faltou a resposta.*Espere uns 3 minutos/.test(e.message));
 });
 
 test('reaproveitar o post existente vale mesmo sem o vídeo no disco', async t => {
@@ -202,7 +202,7 @@ test('um "Tentar de novo" depois de falhar na criação repete o mesmo external_
   const { pfm, cliente, rodar } = await cenario(t);
   const ficha = fichaPublicando();
   let falhou = false;
-  const quebrado = { ...cliente, criarPost: async (...a) => { if (!falhou) { falhou = true; throw new Error('O Post for Me recusou o pedido.'); } return cliente.criarPost(...a); } };
+  const quebrado = { ...cliente, criarPost: async (...a) => { if (!falhou) { falhou = true; throw Object.assign(new Error('O Post for Me recusou o pedido.'), { status: 400 }); } return cliente.criarPost(...a); } };
   await assert.rejects(rodar(ficha, { deps: { cliente: quebrado } }), /recusou o pedido/);
   assert.equal(pfm.posts.length, 0);
   const pub = await rodar(ficha); // a ficha segue como estava: n continua 1

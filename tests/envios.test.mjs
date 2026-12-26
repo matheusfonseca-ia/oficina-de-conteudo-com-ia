@@ -546,5 +546,13 @@ test('marcado como postado na mão: volta pra aprovação a qualquer hora, tamb�
 });
 test('sem internet na hora de publicar: diz se o post foi', async t => {
   const s = await subir(t); s.por(); s.semRede(); let f = await s.aprovar(emDias(2)); assert.match(f.erro.mensagem, /^Não consegui falar com o (Zernio|Post for Me), e o post não foi\. Confira a internet e tente de novo\.$/);
-  s.por(); s.pfm.defeito = x => (CRIAR(x) ? 'faz-e-cai' : undefined); f = await s.aprovar(emDias(2)); assert.match(f.erro.mensagem, /ainda não dá pra saber se o post foi/); s.semRede(); f = await s.ev('tentar-de-novo'); assert.match(f.erro.mensagem, /ainda não dá pra saber se o post foi/, 'o de antes pode ter ido'); s.comRede();
+  s.por(); s.pfm.defeito = x => (CRIAR(x) ? 'faz-e-cai' : undefined); f = await s.aprovar(emDias(2)); assert.match(f.erro.mensagem, /ainda não dá pra saber se o post foi.*Espere uns 3 minutos/, 'a primeira mensagem já diz pra esperar'); s.semRede(); f = await s.ev('tentar-de-novo'); assert.match(f.erro.mensagem, /ainda não dá pra saber se o post foi/, 'o de antes pode ter ido'); s.comRede();
+});
+test('o serviço cai no meio da criação (5xx): também diz pra esperar, e a segunda mensagem não contradiz', async t => {
+  const s = await subir(t); s.por(); s.pfm.defeito = x => (CRIAR(x) ? { status: 500 } : undefined); let f = await s.aprovar(emDias(2)); assert.match(f.erro.mensagem, /ainda não dá pra saber se o post foi.*Espere uns 3 minutos/); s.pfm.defeito = null; f = await s.ev('tentar-de-novo'); assert.match(f.erro.mensagem, /3 minutos/);
+});
+test('o post foi criado e só a ficha não gravou: fica como um envio sem resposta, e voltar não esquece dele', async t => {
+  const s = await subir(t); s.por(); const { store } = s, salvar = store.salvar.bind(store); let falhou = 0; store.salvar = (f, ...r) => { if (f.etapa === 'agendado' && !falhou++) throw new Error('EBUSY: o arquivo está preso'); return salvar(f, ...r); };
+  let f = await s.aprovar(emDias(2)); assert.equal(falhou, 1); assert.ok(f.erro); assert.equal(s.pfm.vivos().length, 1); assert.deepEqual([f.publicacao.semResposta, !!f.publicacao.perdido, f.publicacao.criando], [true, true, null]);
+  s.semRede(); f = await s.ev('voltar-pra-aprovacao'); assert.equal(f.envioAnterior.semResposta, true, 'outro serviço vai perguntar antes'); s.comRede();
 });
