@@ -7,6 +7,8 @@ import { ETAPAS, TELAS, preencher, lerRespostas, mostrarProdutos, editorDePastas
 import { abrirSala, antesDeAbrirSala } from './janela.js';
 import { COMECOU_A_ESCREVER } from './angulos.js';
 import { iniciarEstrategia, lerEstrategia } from './estrategia.js';
+import { abrirConexoes, iniciarConexoes } from './conexoes.js';
+import { loginAcabou } from '../lib/esperando.mjs';
 import { coresDaSala } from './layout.js';
 import { registrarCamada, aoAbrir, aoFechar, camadaDeCima } from './camadas.js';
 import { cliqueNoFundo, cliqueSemQuerer } from './cliques.js';
@@ -22,7 +24,8 @@ let comoEstava = null;
 const podeSair = () => agora() === comoEstava || confirm('Sair sem salvar?\n\nO que você mudou aqui se perde.');
 const sairDoChefe = () => { if (podeSair()) fechar('#cerebro'); };
 
-const chefeEspera = () => { const { convite, pronta, erro } = window.ESC.ultimoEstado?.estrategia || {}; return !!(convite || pronta || erro); };
+// What he waits for, when he does: the tab of it.
+const chefeEspera = () => { const e = window.ESC.ultimoEstado, { convite, pronta, erro } = e?.estrategia || {}; return loginAcabou(e) ? 'conexoes' : convite || pronta || erro ? 'estrategia' : null; };
 
 export const textoDoRoteiro = r => r ? [r.gancho, ...r.desenvolvimento, r.cta].filter(Boolean).join('\n\n') : '';
 
@@ -46,15 +49,14 @@ export function iniciarFormularios() {
     finally { btn.disabled = false; }
   });
 
-  // Clicking the boss (src/main.js) opens his window, on the strategy when it waits for the person; a room card can ask for the Conexões tab.
-  addEventListener('abrir-chefe', e => { if (!$('#cerebro').classList.contains('aberta') || podeSair()) abrirChefe(e.detail?.aba ?? (chefeEspera() ? 'estrategia' : 'perfil'), e.detail?.servico).catch(err => alert(err.message)); });
+  // Clicking the boss (src/main.js) opens his window, on what waits for the person; a room card can ask for the Conexões tab.
+  addEventListener('abrir-chefe', e => { if (!$('#cerebro').classList.contains('aberta') || podeSair()) abrirChefe(e.detail?.aba ?? chefeEspera() ?? 'perfil', e.detail?.servico).catch(err => alert(err.message)); });
   $('#cerebro').style.cssText = coresDaSala('cerebro');
   iniciarEstrategia({ sair: () => fechar('#cerebro'), lerTexto: (titulo, texto, quem) => abrirTexto(titulo, texto, { compacto: true, html: true, quem }), irPraPesquisa: () => abrirSala('pesquisa', { chave: 'lista' }) });
   antesDeAbrirSala(() => { if ($('#cerebro').classList.contains('aberta')) sairDoChefe(); return !$('#cerebro').classList.contains('aberta'); });
   for (const b of document.querySelectorAll('#cerebro .aba')) b.addEventListener('click', () => { if (b.dataset.aba !== abaAberta() && podeSair()) abrirChefe(b.dataset.aba).catch(err => alert(err.message)); });
   $('#conexoes-fechar').addEventListener('click', () => fechar('#cerebro'));
-  $('#conexoes').addEventListener('click', e => { const b = e.target.closest('[data-con]'); if (b) agirConexao(b); });
-  $('#conexoes').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('input')) { e.preventDefault(); const b = e.target.closest('.conexao').querySelector('[data-con="conectar"]'); if (!b.disabled) agirConexao(b); } });
+  iniciarConexoes();
   for (const id of ['#cerebro-cancelar', '#pastas-cancelar']) $(id).addEventListener('click', sairDoChefe);
   guardarRascunhos($('#outra-versao'));
   $('#cerebro-blocos').addEventListener('click', e => { const b = e.target.closest('button'); if (b) mostrarBloco(Number(b.dataset.bloco)); });
@@ -118,42 +120,18 @@ async function abrirPastas() {
   mostrarAba('pastas'); comoEstava = agora(); abrir('#cerebro');
 }
 
-// `servico`: the connection a room card asked for (its key field gets the focus).
+// `servico`: the connection that was asked for, in Conexões.
 export async function abrirChefe(aba = 'perfil', servico = null) {
   if (aba === 'perfil') return abrirPerfil();
   if (aba === 'pastas') return abrirPastas();
   // The keyboard begins on the name of the tab: a second Enter there answers nothing.
   if (aba === 'estrategia') { await lerEstrategia(); const ja = $('#cerebro').classList.contains('aberta'); mostrarAba('estrategia'); comoEstava = agora(); abrir('#cerebro'); if (!ja && camadaDeCima().id === 'cerebro') $('#cerebro .aba.ativa').focus({ preventScroll: true }); return; }
-  mostrarAba('conexoes'); comoEstava = agora(); abrir('#cerebro');
-  pintarConexoes((await api.estado()).conexoes || {});
-  const campos = [...document.querySelectorAll('#conexoes .desligada:not([hidden]) input')];
-  (campos.find(i => i.closest('.conexao').dataset.servico === servico) || campos[0])?.focus();
+  mostrarAba('conexoes'); comoEstava = agora(); abrir('#cerebro'); await abrirConexoes(servico);
 }
 
 function mostrarAba(aba) {
   for (const b of document.querySelectorAll('#cerebro .aba')) b.classList.toggle('ativa', b.dataset.aba === aba);
   for (const p of document.querySelectorAll('#cerebro [data-painel]')) p.hidden = p.dataset.painel !== aba;
-  $('#conexoes-erro').textContent = '';
-}
-
-function pintarConexoes(conexoes) {
-  for (const c of document.querySelectorAll('#conexoes .conexao')) {
-    const ligada = !!conexoes[c.dataset.servico];
-    c.querySelector('.ligada').hidden = !ligada; c.querySelector('.desligada').hidden = ligada;
-    if (ligada) c.querySelector('input').value = '';
-  }
-}
-
-async function agirConexao(btn) {
-  const c = btn.closest('.conexao'), servico = c.dataset.servico;
-  btn.disabled = true; $('#conexoes-erro').textContent = '';
-  try {
-    const r = btn.dataset.con === 'conectar'
-      ? await api.post('/api/conexoes', { servico, chave: c.querySelector('input').value })
-      : await api.del(`/api/conexoes/${encodeURIComponent(servico)}`);
-    pintarConexoes(r.conexoes);
-  } catch (e) { $('#conexoes-erro').textContent = e.message; }
-  finally { btn.disabled = false; }
 }
 
 // A small window that ends with an answer: `resposta()` reads the fields, Cancelar and Esc answer undefined.

@@ -192,7 +192,7 @@ async function beiradas(p) {
 }
 // The key of Post for Me was refused: the rooms that need it say so, at every size.
 async function reconectar(p) {
-  let recusada = true; await p.route('**/api/estado', async x => { const j = await (await x.fetch()).json(); j.conexoes = { ...j.conexoes, postForMe: true }; j.avisos = { postForMe: recusada ? 'reconectar' : null }; await x.fulfill({ json: j }); });
+  let recusada = true; await p.route('**/api/estado', async x => { const j = await (await x.fetch()).json(); j.conexoes = { ...j.conexoes, postForMe: true }; j.servicoAtivo = 'postForMe'; j.avisos = { postForMe: recusada ? 'reconectar' : null }; await x.fulfill({ json: j }); });
   for (const [width, height] of [[1440, 900], [800, 700]]) {
     recusada = true; await p.setViewportSize({ width, height }); await pronta(p);
     for (const [sala, tecla] of [['postagem', '4'], ['analise', '5']]) {

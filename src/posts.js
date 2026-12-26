@@ -3,13 +3,13 @@
 import { api } from './api.js';
 import { avisosDosSlides, cliqueNoCarrossel, doCarrossel, enviarNoCarrossel, guardarDigitado, imagensFalharam, iniciarCarrossel, oQueAnda, pintarCarrossel } from './carrossel.js';
 import { dataDe, noutraConta } from '../lib/calendario.mjs';
-import { CHAMADAS, esperaNaPostagem, horaDePostar, mudandoSlides, naHora, naoSaiu, temFalha } from '../lib/esperando.mjs';
-import { comoEditarDeNovo, ehCarrossel, envioQueSaiu, podeCancelar, podeVoltarEMudar, salaDaEtapa, textoDaEspera } from '../lib/ficha.mjs';
+import { CHAMADAS, esperaNaPostagem, horaDePostar, loginAcabou, mudandoSlides, naHora, naoSaiu, redeParada, temFalha } from '../lib/esperando.mjs';
+import { comoEditarDeNovo, ehCarrossel, envioQueSaiu, nomeDoServico, podeCancelar, podeVoltarEMudar, salaDaEtapa, servicoDe, siteDoServico, textoDaEspera } from '../lib/ficha.mjs';
 import { escolhidaDaPostagem, opcoesDaPostagem } from '../lib/postagem.mjs';
 import { agir } from './acoes.js';
 import { cliqueNoCalendario, htmlDoCalendario, iniciarCalendario, mudarModo, noCalendario, umaFila } from './calendario.js';
 import { blocoDeErro, comBarra, comecarPor, criarSecao, cuidarDosPlayers, duas, enderecoDaImagem, nadaAberto, pastas, voltar, leitor, grupo, decisao, campo, imagem, paragrafos } from './cartoes.js';
-import { agendado, barraPublicar, blocoPublicar, comoSaiu, levarAoQueFalta, linksDosPosts, mudouPublicar, pintarPublicar, porQueNaoSaiu, quandoCarregarContas, quandoSai, redesDaPublicacao, semAsRedes } from './publicar.js';
+import { agendado, barraPublicar, blocoPublicar, comoSaiu, foraDoAlcance, levarAoQueFalta, linksDosPosts, mudouPublicar, pintarPublicar, porQueNaoSaiu, quandoCarregarContas, quandoSai, redesDaPublicacao, relerRedes, semAsRedes } from './publicar.js';
 import { aoAbrirItem } from './janela.js';
 import { abrirMudarData, abrirProgramar, atualizarProgramar, iniciarProgramar } from './programar.js';
 import { esc, avisar, tirarAvisoDe, dois, plural, rascunho, esquecer, horaTexto, diaTexto } from './util.js';
@@ -18,6 +18,7 @@ const DA_SALA = ['postagem', 'aprovacao-pacote', 'pronto-pra-postar', 'publicand
 const parado = v => !v.erro && !v.trabalhando;
 const abertos = new Set(); // <details> the student opened
 
+const enviando = v => `Enviando pro ${nomeDoServico(v.publicacao)}…`;
 function resumoDoPost(v) {
   if (v.erro) return 'Precisa de você';
   if (mudandoSlides(v)) return `${v.andamento?.mensagem || textoDaEspera(v)}…`;
@@ -26,8 +27,8 @@ function resumoDoPost(v) {
   if (v.etapa === 'postagem') return v.refazerOpcao === undefined ? 'Escrevendo as legendas…' : 'Refazendo a legenda…';
   if (v.etapa === 'aprovacao-pacote') { const n = opcoesDaPostagem(v.postagem).filter(o => !o.recusada).length; return n ? `${plural(n, 'legenda', 'legendas')} pra escolher` : 'Todas as legendas recusadas'; }
   if (v.etapa === 'pronto-pra-postar') { const h = horaDePostar(v); return naHora(v) ? CHAMADAS['hora-de-postar'] : `Falta postar${h ? ` · ${v.dataPlanejada ? 'marcado pra' : 'sugestão:'} ${horaTexto(h)}` : ''}`; }
-  if (v.etapa === 'publicando') return 'Enviando pro Post for Me…';
-  if (temFalha(v)) return 'Uma rede não deu certo';
+  if (v.etapa === 'publicando') return enviando(v);
+  if (temFalha(v)) return 'Uma rede não deu certo'; if (redeParada(v)) return 'Uma rede precisa ser ligada de novo';
   if (v.etapa === 'agendado') return quandoSai(v);
   return v.publicacao?.publicadoEm ? `Publicado em ${diaTexto(v.publicacao.publicadoEm)}` : 'Postado na mão';
 }
@@ -75,13 +76,16 @@ function descansar(el, v) {
 }
 
 // What is left of a send that got no answer: it went out after all, or the Oficina still does not know (the clock asks).
-const NO_PFM = '<a href="https://app.postforme.dev" target="_blank" rel="noopener">Post for Me</a>';
-function doEnvioAnterior(v) {
-  const e = v.envioAnterior;
-  if (e?.saiu) return `<div class="aviso-sala">O envio anterior ${esc(comoSaiu(e.saiu))} em ${esc(horaTexto(e.saiu.em))}. Veja no ${NO_PFM}.${v.etapa === 'agendado' && podeCancelar(v.publicacao) ? ' Se não quiser que saia de novo, cancele este agendamento.' : ''}</div>`;
-  return e?.semResposta ? `<div class="aviso-sala">Pode haver um envio antigo no ${NO_PFM}. A Oficina está conferindo. Antes de postar na mão, veja lá se ele ficou agendado.</div>` : noutraConta(v) ? `<div class="aviso-sala">Pode haver um envio antigo em outra conta do ${NO_PFM}.</div>` : '';
+const noSite = x => `<a href="https://${siteDoServico(x)}" target="_blank" rel="noopener">${nomeDoServico(x)}</a>`;
+// `ligado(servico)`: the clock can ask it.
+function doEnvioAnterior(v, ligado) {
+  const e = v.envioAnterior, deOutra = noutraConta(v);
+  if (e?.saiu) return `<div class="aviso-sala">O envio anterior ${esc(comoSaiu(e.saiu))} em ${esc(horaTexto(e.saiu.em))}. Veja no ${noSite(e.registro ?? e)}.${v.etapa === 'agendado' && podeCancelar(v.publicacao) ? ' Se não quiser que saia de novo, cancele este agendamento.' : ''}</div>`;
+  return e?.semResposta ? `<div class="aviso-sala">Pode haver um envio antigo no ${noSite(e)}. ${ligado(servicoDe(e)) ? 'A Oficina está conferindo. Antes de postar na mão, veja lá se ele ficou agendado.' : 'Ele não está ligado aqui, então a Oficina não consegue conferir: veja lá se ficou agendado.'}</div>` : deOutra ? `<div class="aviso-sala">Pode haver um envio antigo em outra conta do ${noSite(deOutra)}.</div>` : '';
 }
-function doPost(s, v, pfm) {
+// `servico`: the one new posts go through, or null. `acabou`: its login is over.
+function doPost(s, v, { servico, acabou, conexoes }) {
+  const osDois = servico === 'zernio' && conexoes.postForMe;
   const carrossel = ehCarrossel(v), mudando = mudandoSlides(v), velho = envioQueSaiu(v), mexer = v.etapa === 'aprovacao-pacote' && parado(v) && !velho, todas = opcoesDaPostagem(v.postagem), escolhida = escolhidaDaPostagem(v.postagem);
   // Out of the approval only the chosen one matters (the others stay in the ficha).
   let cartoes = cartoesDe(s, v, mexer); if (!mexer && v.etapa !== 'postagem') cartoes = cartoes.filter(c => c.id === String(escolhida));
@@ -96,7 +100,7 @@ function doPost(s, v, pfm) {
   if (v.erro) extra = blocoDeErro(v);
   else if (mudando) extra = `<div class="trabalho">${esc(resumoDoPost(v))}</div>${oQueAnda(v)}`;
   else if (v.etapa === 'postagem' && v.refazerOpcao === undefined) extra = `<div class="trabalho">${todas.length ? 'Escrevendo outras três…' : 'Escrevendo três legendas…'}</div>`;
-  else if (v.etapa === 'publicando') extra = '<div class="trabalho">Enviando pro Post for Me…</div>';
+  else if (v.etapa === 'publicando') extra = `<div class="trabalho">${enviando(v)}</div>`;
   else if (velho) extra = '';
   else if (v.etapa === 'pronto-pra-postar') extra = podeVoltarEMudar(v) ? `<div class="etapa">${carrossel ? 'Quer mudar algum slide ou a legenda antes de postar?' : 'Quer trocar a legenda, ou publicar por aqui?'}</div><div class="acoes"><button data-acao="voltar-pra-aprovacao">Voltar e mudar</button></div>` : semLegenda ? '<div class="etapa">Você pulou a legenda deste vídeo.</div>' : '';
   else if (v.etapa === 'agendado') extra = agendado(v);
@@ -107,26 +111,26 @@ function doPost(s, v, pfm) {
   if (salaDaEtapa(v.etapa) === 'edicao') extra += '<button class="link" data-acao="cancelar-edicao">Cancelar este carrossel</button>';
   // A carousel has a single approval, for the slides and for the caption on screen.
   const velhas = mexer && carrossel && v.carrossel?.legendasVelhas ? '<div class="aviso-sala">Os slides mudaram depois que estas legendas foram escritas.<div class="acoes"><button data-acao="refazer-legendas">Refazer as legendas</button></div></div>' : '';
-  const final = !mexer || !carrossel ? '' : `<div class="ficha aprovacao-final"><div data-parte="quantos-avisos">${avisosDosSlides()}</div>${!cartoes.length ? '<div class="etapa">Escolha uma legenda pra poder aprovar.</div>' : pfm ? blocoPublicar(v) : '<div class="etapa">Aprovar vale pros slides e pra legenda que está na tela.</div>'}<button class="link" data-acao="recusar-carrossel">Recusar o carrossel</button></div>`;
+  const final = !mexer || !carrossel ? '' : `<div class="ficha aprovacao-final"><div data-parte="quantos-avisos">${avisosDosSlides()}</div>${!cartoes.length ? '<div class="etapa">Escolha uma legenda pra poder aprovar.</div>' : servico ? blocoPublicar(v, osDois) : '<div class="etapa">Aprovar vale pros slides e pra legenda que está na tela.</div>'}<button class="link" data-acao="recusar-carrossel">Recusar o carrossel</button></div>`;
   const aprovar = !mexer ? '' : `${cartoes.length ? '' : '<div class="etapa explica">Você recusou todas. Recupere uma ou peça outras três.</div>'}${lixo}`
-    + (carrossel ? final : pfm && cartoes.length ? `<div class="ficha">${blocoPublicar(v)}</div>` : '')
+    + (carrossel ? final : servico && cartoes.length ? `<div class="ficha">${blocoPublicar(v, osDois)}</div>` : '')
     + `<form class="ficha" data-outras><h3>Quer outras legendas?</h3><textarea data-rascunho="outras-${esc(v.id)}" rows="2" placeholder="Diga o que você quer. Ex.: mais engraçada, falando com quem está começando" aria-label="Como você quer as outras legendas"></textarea><div class="acoes"><button>Pedir outras três</button></div></form>`
-    + (pfm ? '' : '<button class="link" data-acao="conectar-pfm">Conectar o Post for Me pra publicar daqui</button>');
+    + (servico ? '' : '<button class="link" data-acao="abrir-conexoes">Ligar as suas redes pra publicar daqui</button>');
   // The bar at the bottom: the one thing to do now, always in view. While a change is being written, that is the thing to do.
   const mudandoAqui = s.modificando.has(`${v.id}/${vista}`) || s.modificando.has(`slides-${v.id}`), legenda = `<b>Legenda ${todas[Number(vista)]?.numero}</b>`, daBarra = (recado, botao) => `<span>${recado}</span>${botao}`;
   const barra = velho && parado(v) ? daBarra(`O envio anterior ${esc(comoSaiu(velho))}. Clique em <b>Já saiu</b>.`, '<button class="link" data-acao="publicar-mesmo-assim">Publicar mesmo assim</button><button class="forte" data-acao="ja-saiu">Já saiu</button>')
     : v.etapa === 'pronto-pra-postar' && parado(v) ? daBarra(`${naHora(v) ? `<b class="hora">${CHAMADAS['hora-de-postar']}</b> ` : ''}Baixe ${carrossel ? 'os slides' : 'o vídeo'}${semLegenda ? '' : ', copie a legenda'} e poste. Depois, avise aqui.`, '<button class="forte" data-acao="postado">Já postei</button>')
     : !mexer || mudandoAqui || (carrossel && imagensFalharam(v)) ? '' : !cartoes.length ? daBarra('Falta uma legenda pra aprovar.', '<button class="forte" data-post="ir-pras-outras">Pedir outras legendas</button>')
-    : daBarra(pfm && semAsRedes(v) ? 'As suas redes não carregaram.' : `${carrossel ? `Os slides e a ${legenda}` : `Vai com a ${legenda}`}${pfm ? '<span class="pra-onde" data-pra-onde></span>' : ''}`, pfm ? barraPublicar(v) : `<button class="forte" data-acao="aprovar"${carrossel ? ' data-trava' : ''}>Aprovar</button>`);
+    : daBarra(servico && acabou ? 'O seu login no Zernio acabou.' : servico && semAsRedes(v) ? 'As suas redes não carregaram.' : `${carrossel ? `Os slides e a ${legenda}` : `Vai com a ${legenda}`}${servico ? '<span class="pra-onde" data-pra-onde></span>' : ''}`, servico ? barraPublicar(v, acabou) : `<button class="forte" data-acao="aprovar"${carrossel ? ' data-trava' : ''}>Aprovar</button>`);
   // Pieces, each redrawn on its own: a new caption does not touch the video. data-opcao: which caption the approval is about.
-  return comBarra(v.id, `<div data-parte="topo">${voltar(v.tema || v.id, resumoDoPost(v))}</div><div data-parte="o-que-houve">${naoSaiu(v) ? porQueNaoSaiu(v) : ''}${doEnvioAnterior(v)}</div><div data-parte="geral">${geral}</div><div class="post-lados${carrossel ? ' de-slides' : ''}"><div class="post-midia" data-parte="midia">${slides}</div>
+  return comBarra(v.id, `<div data-parte="topo">${voltar(v.tema || v.id, resumoDoPost(v))}</div><div data-parte="o-que-houve">${naoSaiu(v) ? porQueNaoSaiu(v) : ''}${doEnvioAnterior(v, x => !servico || !!conexoes[x])}${foraDoAlcance(v, { servicoAtivo: servico, conexoes })}</div><div data-parte="geral">${geral}</div><div class="post-lados${carrossel ? ' de-slides' : ''}"><div class="post-midia" data-parte="midia">${slides}</div>
     <div data-parte="texto"><div${cartoes.length ? ` data-opcao="${esc(vista)}"` : ''}>${extra}${textos}<div data-parte="velhas">${velhas}</div>${carrossel && cartoes.length ? grupo('Legendas', leitor(cartoes, vista)) : leitor(cartoes, vista)}${marcado}${marcado && !passou ? '' : sugestao}${aprovar}</div></div></div>`, barra && `<div${cartoes.length ? ` data-opcao="${esc(vista)}"` : ''}>${barra}</div>`);
 }
 
 // The posts that already went out stay here too.
 const temPost = v => DA_SALA.includes(v.etapa) || mudandoSlides(v) || (['aguardando-numeros', 'analise', 'concluido'].includes(v.etapa) && !!(v.postagem || v.publicacao));
 function html(s, e, foi) {
-  const posts = e.videos.filter(temPost), espera = posts.filter(esperaNaPostagem), resto = posts.filter(x => !espera.includes(x)), pfm = !!e.conexoes?.postForMe;
+  const posts = e.videos.filter(temPost), espera = posts.filter(esperaNaPostagem), resto = posts.filter(x => !espera.includes(x)), servico = e.servicoAtivo ?? null;
   if (!foi) s.escolher(posts.map(x => x.id));
   const v = posts.find(x => x.id === s.aberta);
   const cartao = (x, sim = false) => ({ id: x.id, nome: x.tema || x.id, sobre: ehCarrossel(x) ? 'Carrossel' : '', etapa: resumoNaLista(x), espera: sim, aqui: x === v, img: imagem(x) });
@@ -134,7 +138,7 @@ function html(s, e, foi) {
   const nada = () => (espera.length ? nadaAberto(espera.length === 1 ? 'Um post espera você' : `${espera.length} posts esperam você`, 'Assista, escolha a legenda e aprove. Os outros continuam na lista.', comecarPor(espera))
     : posts.length ? nadaAberto('Nada esperando você', 'Clique num post da lista pra ver o vídeo e a legenda dele.')
     : nadaAberto('Nenhum post ainda', 'Quando você aprova um vídeo ou um carrossel fica montado, a Postagem escreve três legendas e tudo aparece aqui pra você aprovar.'));
-  return duas({ aberto: !s.naLista && !!s.aberta, detalhe: foi || (v ? doPost(s, v, pfm) : nada()),
+  return duas({ aberto: !s.naLista && !!s.aberta, detalhe: foi || (v ? doPost(s, v, { servico, acabou: loginAcabou(e), conexoes: e.conexoes || {} }) : nada()),
     lista: grupo('Esperando você', pastas(espera.map(x => cartao(x, true)))) + grupo('Trabalhando', de('roteiro', 'montando-carrossel', 'postagem', 'aprovacao-pacote', 'pronto-pra-postar', 'publicando')) + grupo('Agendados', de('agendado')) + grupo('Já saíram', de('aguardando-numeros', 'analise', 'concluido')) });
 }
 
@@ -169,6 +173,7 @@ export function iniciarPosts() {
   cuidarDosPlayers(s, ' Baixe pra assistir.');
   iniciarCarrossel(s);
   quandoCarregarContas(s.desenhar);
+  let relidas = 0; const voltou = () => { if (document.visibilityState === 'visible' && Date.now() - relidas > 5000) { relidas = Date.now(); relerRedes(); } }; addEventListener('focus', voltou); document.addEventListener('visibilitychange', voltou);
   const mudou = e => { const campo = e.target.closest?.('.publicar input'), v = oPost(); if (campo && v) mudouPublicar(campo, s.el, v); };
   s.el.addEventListener('change', mudou); s.el.addEventListener('input', mudou);
   s.el.addEventListener('toggle', e => { const n = e.target.dataset?.guardado; if (n) abertos[e.target.open ? 'add' : 'delete'](n); }, true);

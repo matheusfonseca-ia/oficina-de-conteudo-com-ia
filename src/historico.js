@@ -41,7 +41,7 @@ function dados(v) {
   const topo = ehCarrossel(v) ? `<div class="etapa">${plural(v.carrossel?.slides || 0, 'slide', 'slides')} · ${esc(diaTexto(quando(v)))} · ${esc(situacao(v))}</div>
     <div class="acoes"><a class="botao" download href="/api/carrosseis/${encodeURIComponent(v.id)}/baixar.zip">Baixar os slides</a></div>` : `<div class="etapa">Exportado em ${esc(diaTexto(quando(v)))} · ${esc(situacao(v))}</div>
     <div class="acoes">${v.exportadoEm ? `<a class="botao" download href="/api/videos/${encodeURIComponent(v.id)}/final.mp4">Baixar vídeo</a>` : ''}<button data-acao="salvar-estilo">${v.estiloSalvo ? 'Atualizar o estilo guardado' : 'Guardar este estilo de edição'}</button><button data-acao="editar-de-novo">Editar de novo</button>${outrosAngulos(v).length ? '<button data-acao="outros-angulos">Outros ângulos</button>' : ''}</div>${fazerCarrossel(v)}`;
-  return `<div class="topo-cartao"><h2>${esc(comeco(v.tema || v.id, NO_TITULO))}</h2>${seloDoTipo(v)}</div>${inteiro(v.tema || v.id)}${topo}${legenda}${linksDosPosts(v)}${leituras ? `<div class="grupo">Resultado</div>${numerosHtml(v.analise.leituras.at(-1))}<div class="acoes"><button data-acao="relatorio">Ver o relatório</button></div>` : ''}`;
+  return `<div class="topo-cartao"><h2>${esc(comeco(v.tema || v.id, NO_TITULO))}</h2>${seloDoTipo(v)}</div>${inteiro(v.tema || v.id)}${topo}${legenda}${linksDosPosts(v, { copiar: false })}${leituras ? `<div class="grupo">Resultado</div>${numerosHtml(v.analise.leituras.at(-1))}<div class="acoes"><button data-acao="relatorio">Ver o relatório</button></div>` : ''}`;
 }
 // The slides, one at a time. `naTela` stays where the student left it while nothing changes.
 let slides = [], naTela = 0;

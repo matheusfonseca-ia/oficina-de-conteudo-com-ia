@@ -16,7 +16,7 @@ const maiuscula = t => t[0].toUpperCase() + t.slice(1), comAno = mes => `${nomeD
 const focoDe = ({ plano, texto }) => plano?.foco ?? /^Foco: *(.+)$/m.exec(texto)?.[1] ?? comeco(texto);
 const comPonto = t => (/[.!?…]$/.test(t) ? t : `${t}.`);
 const QUANDO = { '7d': 'em 7 dias', '48h': 'em 48 horas' }; // the views are the ones of that moment, and the network goes on counting
-// Only what the summary has: a number, or a comparison, that nobody measured is not said. `ligado`: Post for Me is connected.
+// Only what the summary has: a number, or a comparison, that nobody measured is not said. `ligado`: a service that posts is connected.
 export function linhasDoMes({ resumoDoMes: r, atual }, ligado) {
   const mes = nomeDoMes(r.mes), { melhor, pior } = r;
   return [
@@ -86,14 +86,14 @@ async function perguntar(fn) { const n = ++perguntas, d = await fn(); if (n > re
 const reler = () => perguntar(() => api.get('/api/estrategia'));
 // Before the tab shows up. A field left empty is closed again, and one with something written is as it was.
 export async function lerEstrategia() {
-  await reler(); erro = ''; ligado = !!window.ESC.ultimoEstado?.conexoes?.postForMe;
+  await reler(); erro = ''; ligado = !!window.ESC.ultimoEstado?.servicoAtivo;
   if (campo && !rascunho(CAMPOS[campo].chave).trim()) campo = null;
   desenhar();
 }
 // Every reading of the state: the tab only asks again when `rev` says that something changed.
-export function atualizarEstrategia({ estrategia, conexoes }) {
+export function atualizarEstrategia({ estrategia, servicoAtivo }) {
   if (!vendoEstrategia()) return;
-  ligado = !!conexoes?.postForMe; const mostrar = () => { if (vendoEstrategia() && desenhar()) mudouSozinha.mudou(); };
+  ligado = !!servicoAtivo; const mostrar = () => { if (vendoEstrategia() && desenhar()) mudouSozinha.mudou(); };
   if (dados.rev === estrategia.rev) mostrar(); else reler().then(mostrar, e => console.warn('estratégia:', e.message));
 }
 

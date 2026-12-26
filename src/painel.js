@@ -1,7 +1,7 @@
 // Reads the state every 1.5 s, moves the scene and tells everyone: the column, the open room, Prontos, the preview.
 import { api } from './api.js';
 import { dataDe, marcadosNaSemana } from '../lib/calendario.mjs';
-import { ehCarrossel, salaDaEtapa, textoDaEspera } from '../lib/ficha.mjs';
+import { ehCarrossel, nomeDoServico, salaDaEtapa, textoDaEspera } from '../lib/ficha.mjs';
 import { contarPorSala, esperamGravacao, fazendoNaEdicao, horaDePostar, naHora, naoSaiu, salaDoVideo, salasComoEstao } from '../lib/esperando.mjs';
 import { campoDeArquivo, quemRecebe } from './arquivo.js';
 import { avisarMarcado, mudarData } from './calendario.js';
@@ -9,7 +9,7 @@ import { camadaDeCima, cuidarDoFoco } from './camadas.js';
 import { criarPacotes } from './pacote.js';
 import { calcularMovimentos } from './movimentos.js';
 import { iniciarFormularios, escolherDestino } from './formularios.js';
-import { abrirSala, aoMudarSala, contarSalas, iniciarJanela, mostrarReparo, precisaReconectar, salaAberta } from './janela.js';
+import { abrirSala, aoMudarSala, contarSalas, iniciarJanela, mostrarReparo, praReconectar, salaAberta } from './janela.js';
 import { desenharColuna, iniciarColuna, itensDaColuna } from './coluna.js';
 import { iniciarIdeias, atualizarIdeias, abrirPesquisa, porDecidir } from './ideias.js';
 import { iniciarRoteiro } from './roteiro.js';
@@ -22,6 +22,7 @@ import { diaDaGravacao, fecharProgramar } from './programar.js';
 import { iniciarAnalise } from './analise.js';
 import { iniciarHistorico, atualizarHistorico, abrirHistorico, fecharHistorico } from './historico.js';
 import { iniciarDuvidas } from './duvidas.js';
+import { atualizarConexoes } from './conexoes.js';
 import { atualizarEstrategia, vendoEstrategia } from './estrategia.js';
 import { nomeDoMes } from '../lib/mes-da-estrategia.mjs';
 import { iniciarTema } from './tema.js';
@@ -55,7 +56,7 @@ export function aplicarEstado(ESC, estado, pacotes) {
     antena.userData.base = estado.videos.some(v => v.etapa === 'pronto-pra-postar') ? 1.6 : 0.2;
     if (!antena.userData.piscando) antena.material.emissiveIntensity = antena.userData.base;
   }
-  // A post went out (Post for Me): the Postagem antenna blinks three times.
+  // A post went out: the Postagem antenna blinks three times.
   const publicados = estado.videos.filter(v => v.publicacao?.publicadoEm).length;
   if (ultimosPublicados !== null && publicados > ultimosPublicados) piscar(antena);
   ultimosPublicados = publicados;
@@ -136,7 +137,7 @@ function avisarProntos(e) {
   comProblema = new Set(parados.keys());
   // The send that got no answer went out after all.
   const velhos = new Map(e.videos.filter(v => v.envioAnterior?.saiu).map(v => [v.id, v]));
-  if (comEnvioVelho) for (const [id, v] of velhos) if (!comEnvioVelho.has(id) && !olhandoOPost(id)) avisar(`“${comeco(v.tema || id)}”: o envio anterior ${comoSaiu(v.envioAnterior.saiu)} em ${horaTexto(v.envioAnterior.saiu.em)}. Veja no Post for Me.`, 'Ver', () => verVideo(id), id);
+  if (comEnvioVelho) for (const [id, v] of velhos) if (!comEnvioVelho.has(id) && !olhandoOPost(id)) avisar(`“${comeco(v.tema || id)}”: o envio anterior ${comoSaiu(v.envioAnterior.saiu)} em ${horaTexto(v.envioAnterior.saiu.em)}. Veja no ${nomeDoServico(v.envioAnterior.registro ?? v.envioAnterior)}.`, 'Ver', () => verVideo(id), id);
   comEnvioVelho = new Set(velhos.keys());
   // The scripts to choose from.
   for (const v of e.videos) if (escrevendo.has(v.id) && v.etapa === 'aprovacao-roteiro' && v.historico.at(-1).nota === 'concluiu' && !olhandoORoteiro(v.id)) {
@@ -170,13 +171,13 @@ function criarPlacas(ESC) {
       el.dataset.estado = s.estado;
       const precisa = s.estado === 'esperando' || s.estado === 'problema', semPrograma = s.chave === 'edicao' && !e.checagem.ok, { texto, cheio } = textoDaPlaca(s.chave, itens, semPrograma);
       const marcados = s.chave === 'postagem' ? marcadosNaSemana(e.videos, Date.now()) : 0; // with nothing else to say, it is what the card says
-      const reconectar = ['postagem', 'analise'].includes(s.chave) && precisaReconectar(e); // the smallest card has no room for the words: only the mark
-      let mudou = pintar(el.querySelector('.b-corpo'), `<div class="b-topo"><span class="b-title"><i></i>${esc(s.nome)}</span>${precisa || reconectar ? `<span class="b-aviso${precisa ? '' : ' so-no-chao'}" title="${[precisa && (s.estado === 'problema' ? 'Precisa de você' : 'Esperando você'), reconectar && 'Reconecte o Post for Me'].filter(Boolean).join('. ')}">⚠</span>` : ''}</div>`
+      const reconectar = ['postagem', 'analise'].includes(s.chave) && praReconectar(e); // the smallest card has no room for the words: only the mark
+      let mudou = pintar(el.querySelector('.b-corpo'), `<div class="b-topo"><span class="b-title"><i></i>${esc(s.nome)}</span>${precisa || reconectar ? `<span class="b-aviso${precisa ? '' : ' so-no-chao'}" title="${[precisa && (s.estado === 'problema' ? 'Precisa de você' : 'Esperando você'), reconectar && RECONECTE[reconectar]].filter(Boolean).join('. ')}">⚠</span>` : ''}</div>`
         + (s.ativa ? `<div class="b-conta"><b>${s.fila}</b> ${s.fila === 1 ? 'conteúdo na sala' : 'conteúdos na sala'}</div>` : '')
         + (marcados && s.estado === 'ocioso' ? '' : `<div class="b-status">${esc(s.texto)}</div>`) + (marcados ? `<div class="b-marcados">${plural(marcados, 'marcado', 'marcados')} nesta semana</div>` : '')
         + (s.ativa ? `<div class="b-feitos">${esc(s.rotuloContador)}<b>${s.contador}</b></div>` : '')
         + (semPrograma ? '<button data-acao="checar" data-foco="placa-checar">Conferir de novo</button>' : '')
-        + (s.chave === 'postagem' || s.chave === 'analise' ? placaDoPostForMe(e, s.chave) : ''));
+        + (s.chave === 'postagem' || s.chave === 'analise' ? placaDaLigacao(e, s.chave) : ''));
       const b = el.querySelector('.b-abrir'), rotulo = cheio ? `${NOMES[s.chave]}: ${texto.slice(0, -2)}, ${s.texto}` : `Abrir ${NOMES[s.chave]}`;
       if (b.textContent !== texto) { b.textContent = texto; mudou = true; }
       b.classList.toggle('cheio', cheio); b.setAttribute('aria-label', rotulo);
@@ -185,12 +186,13 @@ function criarPlacas(ESC) {
   };
 }
 
-// Postagem and Análise cards: without Post for Me there is no publishing and no numbers; a refused key asks to reconnect.
-function placaDoPostForMe(e, sala) {
+// Postagem and Análise cards: without a service there is no publishing and no numbers; a refused login asks for another.
+const RECONECTE = { postForMe: 'Reconecte o Post for Me', zernio: 'Entre de novo no Zernio' };
+function placaDaLigacao(e, sala) {
   if (!e.conexoes) return '';
-  const botao = `<button data-acao="conectar" data-servico="postForMe" data-foco="placa-${sala}">Conectar Post for Me</button>`;
-  if (!e.conexoes.postForMe) return (sala === 'analise' ? '<div class="aviso-sala extra">Conecte o Post for Me pra Análise ler os números dos seus posts</div>' : '') + botao;
-  return precisaReconectar(e) ? '<div class="aviso-sala">Reconecte o Post for Me</div>' + botao : '';
+  const botao = (texto, servico = '') => `<button data-acao="conectar" data-servico="${servico}" data-foco="placa-${sala}">${texto}</button>`, servico = praReconectar(e);
+  if (!e.servicoAtivo) return (sala === 'analise' ? '<div class="aviso-sala extra">Ligue as suas redes pra Análise ler os números dos seus posts</div>' : '') + botao('Ligar as suas redes');
+  return servico ? `<div class="aviso-sala">${RECONECTE[servico]}</div>${botao(servico === 'zernio' ? 'Entrar de novo' : 'Conectar Post for Me', servico)}` : '';
 }
 
 // Um arquivo e roteiros esperando gravação: pergunta de qual vídeo é. Vários arquivos viram vídeos novos.
@@ -301,7 +303,7 @@ export function iniciarPainel(ESC) {
     aplicarEstado(ESC, e, pacotes); ESC.aoEstado?.(e); placas(e, itens); convite.desenhar(e, itens);
     $('#novidade').hidden = novidadeVista || !e.inicio?.novidade;
     cuidarDasContas(e); avisarProntos(e); avisarHora(e);
-    mostrarReparo(); desenharColuna(e); for (const s of dasSalas) s.desenhar(); atualizarHistorico(e); atualizarPrevia(e); atualizarEstilo(); atualizarEstrategia(e); cuidarDoFoco();
+    mostrarReparo(); desenharColuna(e); for (const s of dasSalas) s.desenhar(); atualizarHistorico(e); atualizarPrevia(e); atualizarEstilo(); atualizarEstrategia(e); atualizarConexoes(e); cuidarDoFoco();
     document.body.classList.remove('carregando');
     primeiraVisita(ESC, e);
     contarSalas(contarPorSala(itensDaColuna(e)));

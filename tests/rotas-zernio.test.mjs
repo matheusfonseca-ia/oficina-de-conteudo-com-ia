@@ -82,3 +82,26 @@ test('abrir a Oficina renova o acesso vencido, pra o login não acabar por falta
   const { z, app, dados, autorizar } = await subir(t); await pagina(await autorizar()); const arq = path.join(dados, 'config.json'), c = JSON.parse(fs.readFileSync(arq, 'utf8')); fs.writeFileSync(arq, JSON.stringify({ ...c, zernio: { ...c.zernio, venceEm: Date.now() - 1 } }));
   app.iniciar(); for (let i = 0; i < 100 && z.oauth.renovacoes.size < 2; i++) await new Promise(r => setTimeout(r, 20)); assert.equal(z.oauth.renovacoes.size, 2);
 });
+
+// ---- what the page is told ----
+test('entrou de novo: o aviso de login acabado sai na hora, sem esperar a volta do relógio', async t => {
+  const { app, estado, autorizar, post } = await subir(t); await pagina(await autorizar()); app.relogio.sinalizarChaveRecusada('zernio'); assert.equal((await estado()).avisos.zernio, 'reconectar');
+  await pagina(await autorizar()); assert.equal((await estado()).avisos.zernio, null, 'pela página da volta'); app.relogio.sinalizarChaveRecusada('zernio'); await post('/api/zernio/colar-volta', { url: await autorizar() }); assert.equal((await estado()).avisos.zernio, null, 'pelo endereço colado');
+});
+test('pedir as redes com o login acabado levanta o aviso, sem esperar o relógio', async t => {
+  const { z, base, estado, autorizar, dados } = await subir(t); await pagina(await autorizar()); const arq = path.join(dados, 'config.json'), c = JSON.parse(fs.readFileSync(arq, 'utf8')); delete c.zernio.acesso; delete c.zernio.renovacao; fs.writeFileSync(arq, JSON.stringify(c));
+  const r = await fetch(`${base}/api/redes`); assert.equal(r.status, 502); assert.match((await r.json()).erro, /Entre de novo/); assert.equal((await estado()).avisos.zernio, 'reconectar'); void z;
+});
+test('entrou em outra conta: o estado diz quais agendados ficaram na de antes', async t => {
+  const { z, app, estado, autorizar } = await subir(t), { store } = app.orquestrador; await pagina(await autorizar());
+  const { clienteDe } = await import('../lib/servicos.mjs'), { impressao } = clienteDe(store.dados, 'zernio');
+  const por = (id, publicacao) => fs.mkdirSync(store.pasta(id), { recursive: true }) && store.salvar({ ...criarFicha({ id, porta: 'bruto', bruto: 'b.mp4', tema: id }), etapa: 'agendado', publicacao: { pedido: { contas: [], quando: '2099-01-01T12:00:00.000Z' }, postIds: ['p'], contas: { a: { plataforma: 'tiktok', status: 'esperando', postId: 'p' } }, pendentes: [], ...publicacao } });
+  por('daqui', { servico: 'zernio', chave: impressao }); por('antigo', { chave: 'outra' }); const deOutra = async () => (await estado()).videos.filter(v => v.deOutraConta).map(v => v.id); assert.deepEqual(await deOutra(), []);
+  z.oauth.quem = { user: { id: 'usr_2', name: 'Bia' }, workspace: { id: 'wsp_2', name: 'Bia' }, readOnly: false }; await pagina(await autorizar()); assert.deepEqual(await deOutra(), ['daqui'], 'e o do Post for Me não tem nada com isso');
+});
+
+test('nenhum outro site põe a Oficina dentro de um quadro, nem a página da volta', async t => {
+  const { base } = await subir(t);
+  for (const u of ['/', '/oficina.html', '/zernio/volta?code=x&state=y']) { const { cabecalhos } = await pagina(base + u); assert.equal(cabecalhos.get('x-frame-options'), 'DENY', u); assert.match(cabecalhos.get('content-security-policy'), /frame-ancestors 'none'/, u); }
+  assert.doesNotMatch((await pagina(base + '/')).cabecalhos.get('content-security-policy'), /default-src|frame-src|script-src/, 'só diz quem pode pôr ela num quadro: o painel da Edição, que é o quadro dela, continua abrindo');
+});

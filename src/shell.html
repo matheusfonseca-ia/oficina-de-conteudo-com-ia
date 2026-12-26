@@ -534,9 +534,13 @@
   #conexoes .conexao { border: 1px solid var(--hairline); border-radius: 10px; padding: 12px; margin-top: 12px; }
   #conexoes .conexao h3 { margin: 0 0 4px; font-size: 15px; }
   #conexoes .conexao a { color: var(--ink); font-size: 13px; }
+  #conexoes .ja-usa { margin: 22px 0 0; font-size: 15px; color: var(--grey); } .ja-usa + .conexao { margin-top: 8px !important; } #conexoes p { margin: 6px 0 0; } #con-zernio :is(p, .aviso-sala) { font-size: 14px; line-height: 1.45; } #conexoes #con-zernio p a { font-size: inherit; } #con-zernio-erro { margin-top: 10px; } #con-zernio-erro:empty { display: none; }
+  .quem-entrou { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; margin-top: 4px; font-size: 14px; overflow-wrap: anywhere; } .quem-entrou .link { margin: 0; } .redes-ligadas { margin: 6px 0 0; padding: 0; list-style: none; font-size: 14px; line-height: 1.45; } .redes-ligadas li { padding: 3px 0; overflow-wrap: anywhere; } .aviso-rede { font-size: 14px; line-height: 1.4; color: var(--aviso-texto); } .aviso-rede a, .redes-agendadas .aviso-rede a { color: inherit; }
+  .falta-rede { margin-top: 12px; padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--ambar) 55%, transparent); border-radius: 10px; background: var(--ambar-fundo); font-size: 14px; line-height: 1.45; } .falta-rede b { overflow-wrap: anywhere; } #conexoes details { margin-top: 12px; } #conexoes details summary { font-size: 14px; font-weight: 600; cursor: pointer; } #conexoes details input { margin-top: 8px; }
+  .entregue { margin-top: 3px; line-height: 1.45; color: var(--ink-suave); } .entregue .acoes { margin-top: 6px; } .links-posts + .entregue { margin-top: 8px; font-size: 14px; }
   #conexoes .conexao .ok { color: var(--verde); font-size: 13px; font-weight: 700; margin-top: 8px; }
   .aviso-sala { color: var(--aviso-texto); font-size: 13px; line-height: 1.45; margin-top: 6px; } .aviso-sala a { color: inherit; } .badge .aviso-sala { font-size: 12px; line-height: 1.35; }
-  /* publishing through Post for Me: where to post, when, the scheduled card and the readings of the numbers */
+  /* publishing: where to post, when, the scheduled card and the readings of the numbers */
   button.link { background: none; border: 0; padding: 0; margin-top: 8px; color: var(--grey); font: 500 13px var(--ui); text-align: left; text-decoration: underline; cursor: pointer; display: block; }
   button.link:hover { color: var(--ink); }
   .publicar { margin-top: 10px; border-top: 1px solid var(--hairline); padding-top: 8px; }
@@ -704,12 +708,14 @@
   </form>
   <div id="conexoes" data-painel="conexoes" role="group" aria-label="Conexões" hidden>
     <h2>Conexões</h2>
-    <div class="etapa">Ligue o Post for Me pra Oficina fazer mais. A chave fica só neste computador.</div>
+    <div class="etapa">Ligue as suas redes pra Oficina publicar, agendar e ler os números. O seu login fica só neste computador.</div>
+    <div class="conexao" data-servico="zernio"><h3>Zernio</h3><div id="con-zernio"></div><div class="erro" id="con-zernio-erro" role="alert"></div></div>
+    <h3 class="ja-usa">Já usa o Post for Me?</h3>
     <div class="conexao" data-servico="postForMe">
       <h3>Post for Me</h3>
       <div class="etapa">Publica ou agenda o post nas suas redes e deixa a Análise ler os números.</div>
-      <div class="etapa">Custa US$ 10 por mês, direto no Post for Me.</div>
-      <div class="desligada"><a href="https://app.postforme.dev" target="_blank" rel="noopener">Como tirar a chave</a><input type="text" placeholder="Cole a chave aqui" autocomplete="off" spellcheck="false"><div class="acoes"><button type="button" class="forte" data-con="conectar">Conectar</button></div></div>
+      <div class="etapa">Custa US$ 10 por mês, direto no Post for Me. A chave fica só neste computador.</div>
+      <div class="desligada"><a href="https://app.postforme.dev" target="_blank" rel="noopener">Como tirar a chave</a><input type="text" placeholder="Cole a chave aqui" autocomplete="off" spellcheck="false"><div class="acoes"><button type="button" data-con="conectar">Conectar</button></div></div>
       <div class="ligada" hidden><div class="ok">Conectado</div><div class="acoes"><button type="button" data-con="desconectar">Desconectar</button></div></div>
     </div>
     <div id="conexoes-erro" role="alert"></div>

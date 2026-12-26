@@ -1,0 +1,114 @@
+// What the student reads about the two services: the card of Conexões in each of its states, the approval, a network that is held, the TikTok delivery, the login
+// that is over. The clicks are in scripts/fumaca-conexoes.mjs.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { CHAMADAS, chamadaDo, contarPorSala, itensEsperando, loginAcabou, redeParada } from '../lib/esperando.mjs';
+import { comoEsta } from '../lib/calendario.mjs';
+import { criarFicha } from '../lib/ficha.mjs';
+import { cartaoDoZernio } from '../src/conexoes.js';
+import { linhasDoMes } from '../src/estrategia.js';
+import { praReconectar } from '../src/janela.js';
+import { agendado, aindaPorVir, avisoDaRede, foraDoAlcance, linksDosPosts, motivoDaFalha, porQueNaoSaiu, quandoSai, redesDaPublicacao } from '../src/publicar.js';
+import { telaDoCalendario } from '../src/calendario.js';
+
+const H = 3600e3, daqui = ms => new Date(Date.now() + ms).toISOString();
+const conta = (status, mais = {}) => ({ plataforma: 'facebook', usuario: 'Loja', status, postId: 'p1', idNaRede: null, link: null, erro: null, ...mais });
+const publicacao = (contas, mais = {}) => ({ pedido: { contas: [], quando: daqui(48 * H) }, tentativas: 1, postIds: ['p1'], contas, pendentes: [], publicadoEm: null, erro: null, servico: 'zernio', ...mais });
+const video = (etapa, mais = {}) => ({ ...criarFicha({ id: 'v1', porta: 'bruto', bruto: 'b.mp4', tema: 'Bolo' }), etapa, ...mais });
+const texto = html => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+const PALAVRAS_DE_DENTRO = /\b(OAuth|token|API|login de dispositivo|endpoint|workspace|link de callback)\b/i;
+
+// ---- Conexões ----
+const cartao = mais => cartaoDoZernio({ ligado: false, acabou: false, conta: null, pfm: false, indo: null, redes: null, agendados: 0, deOutra: 0, saiuDe: null, ...mais });
+const REDES = contas => ({ servico: 'zernio', contas, redes: [] }), IG = { id: 'i', plataforma: 'instagram', usuario: '@ana' }, TT = { id: 't', plataforma: 'tiktok', usuario: '@ana' }, FB = { id: 'f', plataforma: 'facebook', usuario: 'Loja', precisaReligar: true };
+test('Conexões, fora do Zernio: um botão, e o que é grátis', () => {
+  const t = texto(cartao()); assert.match(t, /Entrar com o Zernio/); assert.match(t, /duas primeiras redes são grátis. A terceira pede cartão/); assert.doesNotMatch(t, /Post for Me/);
+  assert.match(texto(cartao({ pfm: true })), /posts novos passam a sair pelo Zernio.*Post for Me continuam/, 'quem usa o outro sabe o que muda antes de clicar');
+});
+test('Conexões, esperando o login: a página que não abriu tem o link e o campo de colar', () => {
+  const h = cartao({ indo: { endereco: 'https://zernio.com/oauth/authorize?a=1&b="2"', abriu: true } }); assert.match(texto(h), /Esperando você entrar no Zernio/); assert.match(h, /<details><summary>A página não abriu\?/);
+  assert.match(h, /href="https:\/\/zernio\.com\/oauth\/authorize\?a=1&amp;b=&quot;2&quot;" target="_blank" rel="noopener"/); assert.match(h, /<input type="text"/); assert.doesNotMatch(h, /data-rascunho/, 'o endereço da volta não fica guardado no navegador');
+  assert.match(cartao({ indo: { endereco: 'https://zernio.com/x', abriu: false } }), /<details open>/, 'o navegador segurou a aba: o caminho já aparece aberto');
+});
+test('Conexões, dentro do Zernio: a conta, as redes, a que precisa ser ligada de novo e a que falta', () => {
+  let t = texto(cartao({ ligado: true, conta: 'Ana (Loja)', redes: REDES([IG, TT]) })); for (const re of [/Conectado/, /Ana \(Loja\)/, /Não é esta conta\?/, /Instagram · @ana/, /TikTok · @ana/, /duas redes são grátis. A terceira pede cartão/]) assert.match(t, re); assert.doesNotMatch(t, /Ligue o seu Instagram/);
+  t = texto(cartao({ ligado: true, conta: 'Ana', redes: REDES([]) })); assert.match(t, /Ligue o seu Instagram no Zernio.*Criador ou Empresa.*duas redes são grátis. A terceira pede cartão/);
+  t = texto(cartao({ ligado: true, conta: 'Ana', redes: REDES([TT, FB]) })); assert.match(t, /Ligue o seu Instagram no Zernio/, 'há redes, e falta essa'); assert.match(t, /Facebook · Loja Precisa ser ligada de novo/);
+  assert.match(texto(cartao({ ligado: true, conta: 'Ana', redes: REDES([IG]), pfm: true })), /posts novos saem por aqui.*Post for Me/); assert.match(texto(cartao({ ligado: true, conta: 'Ana', redes: REDES([IG]), deOutra: 2 })), /2 posts agendados estão em outra conta/);
+  assert.match(cartao({ ligado: true, conta: '<b>x</b>', redes: { erro: 'Não <i>deu</i>' } }), /&lt;b&gt;x&lt;\/b&gt;[\s\S]*Não &lt;i&gt;deu/);
+});
+test('Conexões, com o login acabado: entrar de novo, na mesma conta', () => {
+  const t = texto(cartao({ ligado: true, acabou: true, conta: 'Ana (Loja)', agendados: 2 })); assert.match(t, /Entre de novo no Zernio/); assert.match(t, /Ana \(Loja\)/); assert.match(t, /2 posts agendados/); assert.doesNotMatch(t, /Conectado/);
+});
+test('nada do que ela lê ali tem palavra de dentro nem travessão', () => {
+  for (const c of [{}, { pfm: true }, { saiuDe: 'Ana' }, { indo: { endereco: 'https://z', abriu: true } }, { indo: { endereco: 'https://z', abriu: false } }, { ligado: true, conta: 'Ana', redes: REDES([]) }, { ligado: true, conta: 'Ana', redes: REDES([FB]) }, { ligado: true, acabou: true, conta: 'Ana', agendados: 1 }]) { const t = texto(cartao(c)); assert.doesNotMatch(t, PALAVRAS_DE_DENTRO, t); assert.doesNotMatch(t, /[—–]/); }
+});
+
+// ---- the approval ----
+test('o aviso de cada rede é o do serviço por onde vai', () => {
+  const de = (plataforma, servico, carrossel = false) => avisoDaRede({ plataforma }, { servico, carrossel }) ?? '';
+  assert.match(de('x', 'zernio'), /o Zernio cobra cada post no X/i); assert.equal(de('x', 'postForMe'), '');
+  assert.match(de('tiktok', 'zernio'), /notificações do app.*legenda não vai junto/); assert.doesNotMatch(de('tiktok', 'zernio', true), /não vai junto/, 'do carrossel, o Zernio não diz isso');
+  assert.equal(de('tiktok', 'postForMe'), 'Chega como rascunho no app do TikTok: você escolhe a música e publica de lá.'); assert.match(de('instagram', 'postForMe'), /^Pela API o Reels/, 'o Post for Me fica com as palavras dele');
+  for (const p of ['x', 'tiktok', 'instagram']) for (const c of [true, false]) assert.doesNotMatch(de(p, 'zernio', c), PALAVRAS_DE_DENTRO);
+});
+
+// ---- where it went ----
+test('cada post diz o nome do serviço dele', () => {
+  const antigo = publicacao({ a: conta('esperando') }, { cancelando: 1 }), semServico = { ...antigo }; delete semServico.servico;
+  assert.equal(quandoSai({ etapa: 'agendado', publicacao: antigo, historico: [] }), 'Cancelando no Zernio…'); assert.equal(quandoSai({ etapa: 'agendado', publicacao: semServico, historico: [] }), 'Cancelando no Post for Me…');
+  assert.equal(motivoDaFalha(null, { servico: 'zernio' }), 'O Zernio não conseguiu postar.'); assert.equal(motivoDaFalha(null), 'O Post for Me não conseguiu postar.');
+  const erro = 'O Zernio não conseguiu postar: Invalid media'; assert.match(porQueNaoSaiu(video('aprovacao-pacote', { publicacao: publicacao({ a: conta('falhou', { erro: 'Invalid media' }) }, { erro }) })), /Não saiu.*Facebook · Loja\. A rede recusou: Invalid media/);
+  const tela = v => telaDoCalendario({ videos: [v] }, { agora: Date.now() }), daSemana = mais => video('agendado', { publicacao: publicacao({ a: conta('esperando') }, { pedido: { contas: [], quando: daqui(5 * 60_000) }, ...mais }) });
+  assert.match(tela(daSemana({ cancelando: 1 })), /Cancelando no Zernio…/); assert.match(tela(video('aprovacao-pacote', { envioAnterior: { semResposta: true, em: 1, servico: 'zernio' } })), /envio antigo no Zernio/); assert.match(tela(video('aprovacao-pacote', { envioAnterior: { semResposta: true, em: 1 } })), /envio antigo no Post for Me/);
+});
+
+// ---- a held network ----
+const presa = (mais = {}, parada = 'account_inactive') => video('agendado', { publicacao: publicacao({ a: conta('esperando', { parada }) }, mais) });
+test('rede parada: diz o que fazer, com o link, e não é uma falha', () => {
+  const h = redesDaPublicacao(presa()); assert.match(texto(h), /Ligue de novo o Facebook no Zernio, senão este post não sai lá/); assert.match(h, /href="https:\/\/zernio\.com"/); assert.doesNotMatch(h, /Tentar de novo|não deu certo/);
+  assert.match(texto(redesDaPublicacao(presa({}, 'account_parked'))), /Tire o Facebook da pausa no Zernio, senão este post não sai lá/);
+});
+test('rede parada: espera a pessoa na coluna, na sala e no calendário, também antes da hora', () => {
+  const v = presa(); assert.ok(redeParada(v)); assert.equal(chamadaDo(v), CHAMADAS['rede-parada']); assert.equal(comoEsta(v).texto, CHAMADAS['rede-parada']); assert.equal(comoEsta(v).cor, 'espera'); assert.equal(redeParada(video('agendado', { publicacao: publicacao({ a: conta('esperando') }) })), false);
+});
+test('rede parada e a hora já passou: não é "sem confirmação", e só há o caminho que o servidor aceita', () => {
+  const v = presa({ pedido: { contas: [], quando: daqui(-5 * H) } }), h = agendado(v); assert.doesNotMatch(texto(h), /Sem confirmação|não disse se/); assert.doesNotMatch(h, /data-acao="ja-saiu"/); assert.match(h, /data-acao="nao-saiu"/); assert.match(texto(h), /7 dias/);
+});
+
+// ---- TikTok ----
+test('TikTok entregue pelo Zernio: onde está, que a legenda não foi, e o botão de copiar', () => {
+  const t = { a: conta('publicado', { plataforma: 'tiktok', usuario: '@ana' }) }, v = video('aguardando-numeros', { publicacao: publicacao(t) });
+  for (const h of [redesDaPublicacao(v), linksDosPosts(v)]) { assert.match(texto(h), /Chegou no seu TikTok, nas notificações do app. A legenda não vai junto/); assert.match(h, /data-acao="copiar"[^>]*>Copiar legenda</); }
+  assert.doesNotMatch(linksDosPosts(v, { copiar: false }), /<button/, 'em Prontos o botão já está ao lado da legenda');
+  const c = { ...v, tipo: 'carrossel' }; assert.doesNotMatch(texto(redesDaPublicacao(c)), /não vai junto/); assert.match(texto(redesDaPublicacao(c)), /Chegou no seu TikTok.*Confira se a legenda foi junto/);
+  const antigo = { ...v, publicacao: { ...v.publicacao, servico: undefined } }; assert.equal(texto(redesDaPublicacao(antigo)), 'TikTok · @ana · chegou como rascunho no app do TikTok: publique de lá'); assert.doesNotMatch(linksDosPosts(antigo), /Copiar/);
+});
+
+test('YouTube que já recebeu o vídeo: sem Cancelar, e com o porquê', () => {
+  const v = video('agendado', { publicacao: publicacao({ a: conta('esperando', { plataforma: 'youtube' }) }, { pedido: { contas: [], quando: daqui(10 * 60_000) } }) }), h = agendado(v); assert.doesNotMatch(h, /cancelar-agendamento/); assert.match(texto(h), /O YouTube recebe o vídeo uns minutos antes/);
+});
+
+// ---- the login over ----
+const estado = (mais = {}) => ({ videos: [], resumo: null, ideias: { novas: {}, erros: {}, ideiasComErro: {} }, estilos: {}, estilosDeCarrossel: {}, conexoes: { zernio: true, postForMe: false }, avisos: { zernio: 'reconectar', postForMe: null }, ...mais });
+test('login acabado: aparece na coluna, e não conta em sala nenhuma', () => {
+  assert.ok(loginAcabou(estado())); assert.ok(!loginAcabou(estado({ conexoes: { zernio: false } })), 'saiu do Zernio: não há login nenhum pra renovar');
+  const [i] = itensEsperando(estado()); assert.deepEqual([i.sala, i.chave, i.falta], ['chefe', 'login-do-zernio', 'Entre de novo no Zernio']); assert.equal(Object.values(contarPorSala([i])).reduce((a, b) => a + b), 0); assert.deepEqual(itensEsperando(estado({ avisos: {} })), []);
+});
+test('qual serviço pedir pra ligar de novo: o Zernio primeiro, e o antigo só enquanto tem post nele', () => {
+  const dois = { zernio: true, postForMe: true }, soAntigo = { postForMe: 'reconectar' };
+  assert.equal(praReconectar(estado()), 'zernio'); assert.equal(praReconectar(estado({ conexoes: { postForMe: true }, avisos: soAntigo })), 'postForMe'); assert.equal(praReconectar(estado({ conexoes: dois, avisos: soAntigo })), null);
+  assert.equal(praReconectar(estado({ conexoes: dois, avisos: soAntigo, videos: [{ religar: 'postForMe' }] })), 'postForMe'); assert.equal(praReconectar(estado({ avisos: {} })), null); assert.equal(praReconectar(undefined), null);
+});
+
+test('número que ainda não chegou diz isso, no lugar de um zero', () => {
+  const campos = [['visualizacoes', 'visualizações'], ['curtidas', 'curtidas'], ['salvamentos', 'salvamentos']];
+  assert.deepEqual(aindaPorVir({ tiktok: ['salvamentos'], instagram: ['visualizacoes', 'curtidas', 'salvamentos'] }, campos), ['Ainda não chegaram do TikTok: salvamentos.', 'Os números do Instagram ainda não chegaram.']); assert.deepEqual(aindaPorVir(undefined, campos), []);
+});
+test('a estratégia sabe que há um serviço ligado, seja qual for', () => { assert.ok(linhasDoMes({ resumoDoMes: { mes: '2026-12', postados: 1 }, atual: null }, true).some(l => /depois que a Análise ler/.test(l))); });
+test('post de um serviço que não está mais ligado: diz qual, e o caminho; com nada ligado, o Post for Me fica como sempre foi', () => {
+  const v = mais => video('agendado', { religar: 'postForMe', publicacao: publicacao({}), ...mais }), noZernio = { servicoAtivo: 'zernio', conexoes: { zernio: true, postForMe: false } };
+  const h = foraDoAlcance(v(), noZernio); assert.match(texto(h), /foi pelo Post for Me, que não está ligado aqui.*ligue ele de novo\. Ligar o Post for Me/); assert.match(h, /data-acao="abrir-conexoes" data-servico="postForMe"/);
+  assert.equal(foraDoAlcance(v(), { servicoAtivo: null, conexoes: {} }), ''); assert.equal(foraDoAlcance(v(), { servicoAtivo: 'zernio', conexoes: { zernio: true, postForMe: true } }), '', 'ligado e com a chave recusada: quem diz é o topo da sala'); assert.equal(foraDoAlcance(v({ religar: null }), noZernio), '');
+  assert.match(texto(foraDoAlcance(v({ religar: 'zernio' }), { servicoAtivo: null, conexoes: {} })), /foi pelo Zernio/); assert.match(texto(foraDoAlcance(v({ religar: null, deOutraConta: true }), noZernio)), /outra conta do Zernio/);
+});

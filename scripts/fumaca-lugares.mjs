@@ -221,7 +221,7 @@ async function estilos(p) {
 }
 async function postagemEAnalise(p) {
   await abrirNaSala(p, 'postagem', V.legenda); await p.click(acao('postagem', 'copiar')); await ate(p.waitForSelector('#sec-postagem button:has-text("Copiada!")'), 'copiar: postagem');
-  await clicar(p, 'postagem', V.legenda, 'conectar-pfm', () => p.waitForSelector('#cerebro.aberta #conexoes:not([hidden])')); await p.keyboard.press('Escape'); ok(await aberta(p) === 'postagem', 'fechar Conexões volta pra sala');
+  await clicar(p, 'postagem', V.legenda, 'abrir-conexoes', () => p.waitForSelector('#cerebro.aberta #conexoes:not([hidden])')); await p.keyboard.press('Escape'); ok(await aberta(p) === 'postagem', 'fechar Conexões volta pra sala');
   await clicar(p, 'postagem', V.legenda, 'assistir', () => p.waitForSelector('#historico.aberta video')); await p.keyboard.press('Escape');
   await clicar(p, 'postagem', V.legenda, 'aprovar', () => nota(V.legenda, 'aprovado')); await clicar(p, 'postagem', V.legenda, 'postado', () => nota(V.legenda, 'postado'));
   await clicar(p, 'postagem', V.envio, 'tentar', () => nota(V.envio, 'tentar de novo')); await p.waitForSelector('#sec-postagem .erro'); await clicar(p, 'postagem', V.envio, 'voltar-pra-aprovacao', () => nota(V.envio, 'voltou pra aprovação'));

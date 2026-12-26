@@ -6,7 +6,7 @@ import { abrirTexto } from './formularios.js';
 import { agir } from './acoes.js';
 import { blocoDeErro, comecarPor, criarSecao, duas, nadaAberto, pastas, voltar, leitor, grupo, leitura, selo, decisao, campo, imagem } from './cartoes.js';
 import { aoAbrirItem } from './janela.js';
-import { linksDosPosts } from './publicar.js';
+import { aindaPorVir, foraDoAlcance, linksDosPosts } from './publicar.js';
 import { esc, avisar, esquecer, plural, rascunho, preencherRascunho, diaTexto } from './util.js';
 
 const NUMEROS = [['visualizacoes', 'visualizações'], ['curtidas', 'curtidas'], ['comentarios', 'comentários'], ['compartilhamentos', 'compartilhamentos'], ['salvamentos', 'salvamentos']];
@@ -14,7 +14,7 @@ const MARCOS = { '48h': '48 horas', '7d': '7 dias' };
 const estrelas = nota => { const n = Math.min(5, Math.max(0, Math.round(Number(nota)) || 0)); return n ? `<div class="estrelas" role="img" aria-label="Nota ${n} de 5">${'★'.repeat(n)}${'☆'.repeat(5 - n)}</div>` : ''; };
 export function numerosHtml(l) {
   const total = l?.numeros?.total || {}, itens = NUMEROS.filter(([k]) => total[k] !== null && total[k] !== undefined);
-  return itens.length ? `<div class="placar">${itens.map(([k, r]) => `<div><b>${Number(total[k]).toLocaleString('pt-BR')}</b><small>${r}</small></div>`).join('')}</div>` : '';
+  return itens.length ? `<div class="placar">${itens.map(([k, r]) => `<div><b>${Number(total[k]).toLocaleString('pt-BR')}</b><small>${r}</small></div>`).join('')}</div>${aindaPorVir(l.numeros.aindaNao, NUMEROS).map(t => `<div class="etapa">${esc(t)}</div>`).join('')}` : '';
 }
 const itensDe = (rotulo, itens) => campo(rotulo, Array.isArray(itens) && itens.length ? `<ul>${itens.map(i => `<li>${esc(i)}</li>`).join('')}</ul>` : '');
 const corpoDaLeitura = l => (l.naoAchou ? `<dl>${campo('Resultado', esc(l.resumo))}</dl>`
@@ -77,13 +77,13 @@ function doVideo(s, v) {
   const lista = leiturasDe(v), cartoes = lista.map((l, i) => ({ id: String(i), nome: MARCOS[l.marco] || l.marco, curto: MARCOS[l.marco] || l.marco, corpo: daLeitura(s, v, l),
     ok: l.decisao === 'aprovado', selo: l.decisao === 'aprovado' ? selo('Aprovado', true) : '' }));
   const espera = v.etapa === 'analise' ? (v.erro ? blocoDeErro(v) : '<div class="trabalho">Lendo os números…</div>')
-    : v.etapa === 'aguardando-numeros' ? `<div class="etapa explica">${lista.length ? 'O próximo relatório sai 7 dias depois do post.' : 'O primeiro relatório sai 48 horas depois do post.'} A Oficina precisa estar aberta pra ler.</div>` : '';
+    : v.etapa === 'aguardando-numeros' ? `<div class="etapa explica">${lista.length ? 'O próximo relatório sai 7 dias depois do post.' : 'O primeiro relatório sai 48 horas depois do post.'} A Oficina precisa estar aberta pra ler.</div>${foraDoAlcance(v, window.ESC.ultimoEstado)}` : '';
   return `<div data-id="${esc(v.id)}"><div class="topo-da-pasta"><div>${voltar(v.tema || v.id, v.publicacao?.publicadoEm ? `Publicado em ${diaTexto(v.publicacao.publicadoEm)}` : '')}${linksDosPosts(v)}</div>${v.exportadoEm ? '<button data-acao="assistir">Ver o vídeo e a legenda</button>' : ''}</div>${leitor(cartoes, s.naTela.get(v.id) ?? String(lista.length - 1))}${espera && `<div class="ficha">${espera}</div>`}</div>`;
 }
-const LIGAR = '<button data-conectar="postForMe">Conectar o Post for Me</button>', POR_ELE = 'É por ele que a Análise lê as views e as curtidas dos seus posts. Sem ele não dá pra fazer o relatório.';
+const LIGAR = '<button data-conectar>Ligar as suas redes</button>', POR_ELAS = 'Com as redes ligadas, a Análise lê as views e as curtidas dos seus posts. Sem isso não dá pra fazer o relatório.';
 function html(s, e, foi) {
   const semanas = e.semanas || [], daqui = e.videos.filter(x => daSala(x) || leiturasDe(x).length), decidir = daqui.filter(x => decidirAprendizado(x) || (x.erro && x.etapa === 'analise'));
-  const comRelatorio = daqui.filter(x => !decidir.includes(x) && leiturasDe(x).length), esperando = daqui.filter(x => !decidir.includes(x) && !leiturasDe(x).length), semPfm = e.conexoes && !e.conexoes.postForMe;
+  const comRelatorio = daqui.filter(x => !decidir.includes(x) && leiturasDe(x).length), esperando = daqui.filter(x => !decidir.includes(x) && !leiturasDe(x).length), semServico = e.conexoes && !e.servicoAtivo;
   if (!foi) s.escolher([...daqui.map(x => x.id), ...(semanas.length ? [RESUMOS] : [])]);
   const v = daqui.find(x => x.id === s.aberta), noResumo = s.aberta === RESUMOS && semanas.length;
   const doVideoNaLista = (x, espera = false) => { const n = leiturasDe(x).length; return { id: x.id, nome: x.tema || x.id, espera, aqui: x === v, img: imagem(x), conta: espera && !x.erro ? 'aprovar' : '', etapa: x.erro ? 'Não deu certo ler os números' : x.etapa === 'analise' ? 'Lendo os números…' : n ? plural(n, 'relatório', 'relatórios') : 'Esperando 48 horas de post' }; };
@@ -92,10 +92,10 @@ function html(s, e, foi) {
   const lista = grupo('Esperando você', pasta(decidir, true)) + grupo('Toda semana', resumos) + grupo('Relatórios', pasta(comRelatorio)) + grupo('Esperando os números', pasta(esperando));
   const nada = () => (decidir.length ? nadaAberto(decidir.length === 1 ? 'Um relatório espera você' : `${decidir.length} relatórios esperam você`, 'Veja o que funcionou e diga o que as outras salas devem levar pros próximos vídeos.', comecarPor(decidir))
     : lista ? nadaAberto('Escolha um post', 'Clique num post da lista pra ver os números e o que funcionou nele.')
-    : semPfm ? nadaAberto('Ligue o Post for Me', POR_ELE, LIGAR.replace('<button', '<button class="forte"'))
+    : semServico ? nadaAberto('Ligue as suas redes', POR_ELAS, LIGAR.replace('<button', '<button class="forte"'))
     : nadaAberto('Nenhum relatório ainda', 'Depois que um post sai pela Oficina, a Análise lê os números com 48 horas e com 7 dias e conta aqui o que funcionou.'));
   return duas({ aberto: !s.naLista && !!s.aberta, detalhe: foi || (noResumo ? dosResumos(s, semanas) : v ? doVideo(s, v) : nada()),
-    lista: lista && lista + (semPfm ? `<div class="ficha ligar"><h3>Ligue o Post for Me</h3><div class="etapa">${POR_ELE}</div><div class="acoes">${LIGAR}</div></div>` : '') });
+    lista: lista && lista + (semServico ? `<div class="ficha ligar"><h3>Ligue as suas redes</h3><div class="etapa">${POR_ELAS}</div><div class="acoes">${LIGAR}</div></div>` : '') });
 }
 
 export function iniciarAnalise() {
@@ -106,7 +106,7 @@ export function iniciarAnalise() {
     if (d.abrirMudanca) { const m = d.abrirMudanca.split('/').at(-1); if (!rascunho('aprendizado-' + d.abrirMudanca)) preencherRascunho('aprendizado-' + d.abrirMudanca, doMarco(m)?.aprendizado || '', { daPagina: true }); }
     else if (d.fecharMudanca) esquecer('aprendizado-' + d.fecharMudanca);
     else if (d.resumo) abrirTexto('Resumo da semana', semMarcacao(lidos.get(d.resumo)), { compacto: true });
-    else if (d.conectar) dispatchEvent(new CustomEvent('abrir-chefe', { detail: { aba: 'conexoes', servico: d.conectar } }));
+    else if (d.conectar !== undefined) dispatchEvent(new CustomEvent('abrir-chefe', { detail: { aba: 'conexoes' } }));
     else if (d.acao) agir(b);
     else if (d.aprendizado) {
       const chave = `${v.id}/${d.marco}`, texto = s.modificando.has(chave) ? rascunho('aprendizado-' + chave) : undefined;

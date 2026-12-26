@@ -69,8 +69,11 @@ const semLigacao = (servico, ativo) => (ativo && ativo !== servico ? `Este post 
 const AINDA_PODE_SAIR = 'Esse post ainda pode sair sozinho. Espere mais um pouco.';
 // A call to the service that hangs must not hold a page request forever (the client reads a timeout as "no connection").
 const TEMPO_CHAMADA_MS = 30_000, TEMPO_DE_DEIXAR_MS = 10_000; // the second: she is waiting to close a window, and the clock goes on with it
+// No other site puts a page of the Oficina inside its own, to have her click there without knowing. What the Oficina itself has in a frame (the panel of the
+// Edição, src/acoes.js) is not in this: it only says who may hold this page.
+const SEM_QUADRO = { 'x-frame-options': 'DENY', 'content-security-policy': "frame-ancestors 'none'" };
 // The page of the way back from Zernio: its address has the code of the login, so it runs nothing, fits in no other page and is told to nobody.
-const PAGINA_DA_VOLTA = { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'" };
+const PAGINA_DA_VOLTA = { ...SEM_QUADRO, 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'" };
 const MAIOR_IMAGEM = 20 * 1024 * 1024; // each kind of file has its own limit; this one only stops the absurd before it fills the disk
 const versao = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
 
@@ -108,6 +111,8 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
   };
   // The service that this content needs and that does not answer for it (not connected, or with the login refused), or null.
   const praReligar = () => { const ligados = estadoConexoes(config.dados), avisos = relogio.avisos(); return f => servicosDaFicha(f).find(s => !ligados[s] || avisos[s] === 'reconectar') ?? null; };
+  // Scheduled in another account of Zernio than the one signed in: it goes out there, and nobody can touch it from here.
+  const deOutraConta = () => { const agora = clienteDe(config.dados, 'zernio')?.impressao; return f => !!agora && ['publicando', 'agendado'].includes(f.etapa) && f.publicacao?.servico === 'zernio' && !!f.publicacao.chave && f.publicacao.chave !== agora; };
   const miniaturas = new Miniaturas();
   const mp4Final = id => path.join(store.pasta(id), 'edit', 'final.mp4');
   // When the video of this ficha was exported (null: there is none yet). The page uses it to ask for the right version of the picture.
@@ -201,7 +206,7 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
     let nome = ''; try { nome = nomeSeguro(decodeURIComponent(req.headers['x-nome-arquivo'] || '')); } catch {}
     const arquivo = await receber(req, res, pasta, 'envio', 'do arquivo'); return arquivo && { arquivo, nome };
   };
-  const rotasZernio = criarRotasZernio({ dados: config.dados, store, porta: () => server.address().port });
+  const rotasZernio = criarRotasZernio({ dados: config.dados, store, porta: () => server.address().port, aoEntrar: () => relogio.entrouDeNovo('zernio') });
   // Só a porta em que este servidor está escutando (outro serviço local não pode se passar por ele).
   const hostOk = req => {
     const porta = server.address()?.port;
@@ -227,14 +232,14 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
         if (!fs.existsSync(pagina)) return json(res, 500, { erro: 'Página não construída. Rode: npm run build' });
         // Already in the mode that was chosen: the page is never drawn in the other one first. `no-store`: nor by the "back" of the browser.
         const html = fs.readFileSync(pagina, 'utf8'), claro = lerInicio(config.dados).tema === 'claro';
-        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
+        res.writeHead(200, { ...SEM_QUADRO, 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
         return res.end(claro ? html.replace('<body class="', '<body class="claro ') : html);
       }
       if (req.method === 'GET' && url.pathname === '/api/estado') {
-        const fichas = store.listar().map(f => (orquestrador.naFila(f.id) ? { ...f, naFila: true } : f)), cerebro = lerCerebro(store.cerebroDir), ideias = pesquisador.resumo(), religar = praReligar(), dosEstilos = estilista.resumo(), deCarrossel = desenhista.resumo(), estilosDeCarrossel = desenhista.banco.ler().estilos.filter(e => e.rascunho?.estado !== 'juntando'), semanas = semanasComResumo(store.cerebroDir);
+        const fichas = store.listar().map(f => (orquestrador.naFila(f.id) ? { ...f, naFila: true } : f)), cerebro = lerCerebro(store.cerebroDir), ideias = pesquisador.resumo(), religar = praReligar(), deOutra = deOutraConta(), dosEstilos = estilista.resumo(), deCarrossel = desenhista.resumo(), estilosDeCarrossel = desenhista.banco.ler().estilos.filter(e => e.rascunho?.estado !== 'juntando'), semanas = semanasComResumo(store.cerebroDir);
         ideias.trabalhos.edicao = deCarrossel.trabalho ? 'Desenhando o seu estilo de carrossel' : dosEstilos.trabalho;
         // notaEdicao: o recado da Edição pro dono (ex.: "a gravação não segue o roteiro"), mostrado enquanto ele assiste.
-        const videos = fichas.map(f => [f, exportadoEm(f.id)]).map(([f, em]) => ({ ...f, andamento: orquestrador.andamento(f.id), tempo: orquestrador.tempo(f.id), primeiraMedida: orquestrador.primeiraMedida(f.id), painelUrl: paineis.aberto(f.id), trabalhando: orquestrador.ocupado(f.id), exportadoEm: em, religar: religar(f), estiloSalvo: estilos.doVideo(f.id)?.id || null, ...doCarrossel(f), podeVirarCarrossel: !porQueNaoVira(f, em) && temMaterial({ pastaVideo: store.pasta(f.id), ficha: f }),
+        const videos = fichas.map(f => [f, exportadoEm(f.id)]).map(([f, em]) => ({ ...f, andamento: orquestrador.andamento(f.id), tempo: orquestrador.tempo(f.id), primeiraMedida: orquestrador.primeiraMedida(f.id), painelUrl: paineis.aberto(f.id), trabalhando: orquestrador.ocupado(f.id), exportadoEm: em, religar: religar(f), deOutraConta: deOutra(f), estiloSalvo: estilos.doVideo(f.id)?.id || null, ...doCarrossel(f), podeVirarCarrossel: !porQueNaoVira(f, em) && temMaterial({ pastaVideo: store.pasta(f.id), ficha: f }),
           previaEm: f.etapa === 'aprovacao-video' ? previaEm(store.pasta(f.id)) : null,
           notaEdicao: f.etapa === 'aprovacao-video' ? (lerEstado(store.pasta(f.id))?.mensagem || null) : null }));
         galeria.ver(videos);
@@ -252,7 +257,7 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
         const servico = url.pathname === '/api/redes' ? servicoAtivo(config.dados) : 'postForMe', cliente = servico && clienteDe(config.dados, servico);
         if (!cliente) return json(res, 400, { erro: servico ? semLigacao(servico) : 'Ligue o Zernio ou o Post for Me primeiro.' });
         try { return json(res, 200, { servico, contas: await cliente.contas(AbortSignal.timeout(TEMPO_CHAMADA_MS)), redes: redesPreferidas(config.dados, servico) }); }
-        catch (e) { return json(res, 502, { erro: e.message }); }
+        catch (e) { if (servico === 'zernio' && e.code === 'CHAVE' && e.motivo !== 'outra_conta') relogio.sinalizarChaveRecusada(servico); return json(res, 502, { erro: e.message }); }
       }
       const ms = url.pathname.match(/^\/api\/resumos\/(\d{4}-\d{2}-\d{2})$/);
       if (req.method === 'GET' && ms) { const r = resumoDa(store.cerebroDir, ms[1]); return r ? json(res, 200, r) : json(res, 404, { erro: 'Não achei o resumo dessa semana.' }); }

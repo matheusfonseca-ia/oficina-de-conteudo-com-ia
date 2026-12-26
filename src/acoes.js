@@ -52,12 +52,15 @@ async function jaPostei(v, evento) {
   await evento({ tipo: 'postado' }); await window.ESC.lerEstado();
   avisar(`Anotado: você postou “${comeco(v.tema || v.id)}”.`, 'Desfazer', () => evento({ tipo: 'desfazer-postado' }).then(() => window.ESC.lerEstado()).then(() => abrirSala('postagem', { item: v.id })).catch(e => avisar(e.message)));
 }
-// Nobody knows if it went out, and she says it did not: Post for Me has the last word, and it may take a while. Held there for more than a day, it is up to her.
+// Nobody is asked without reading the risk: what the server says, with `risco` after it when it does not say it by itself.
+const comORisco = (e, risco) => `<p>${esc(e.message)}</p>${/duas vezes/.test(e.message) ? '' : `<p>${risco}</p>`}`;
+// Nobody knows if it went out, and she says it did not: the service has the last word, and it may take a while. A day later, still held there or with nobody to ask, it is up to her, and
+// why is what the server says.
 async function naoSaiu(v, base, btn, quem) {
   const era = btn.textContent, contas = Object.entries(v.publicacao.contas), faltavam = contas.filter(([, c]) => c.status === 'esperando').map(([id]) => id), noAr = contas.some(([, c]) => c.status === 'publicado'); btn.textContent = 'Conferindo…'; let f = null;
   try { f = await api.post(base + '/nao-saiu'); } catch (e) {
     if (e.codigo !== 'ainda-guarda') throw e;
-    await conferir({ titulo: noAr ? 'Dizer que não saiu?' : 'Voltar pra aprovação?', quem, corpo: `<p>O Post for Me ainda guarda esse post. Se ele sair depois, pode sair duas vezes.</p><p>${noAr ? 'Tentar de novo' : 'Voltar'} mesmo assim?</p>`, botao: noAr ? 'Não saiu' : 'Voltar mesmo assim', indo: 'Conferindo…', desiste: 'Deixar como está', async enviar() { f = await api.post(base + '/nao-saiu', { mesmoAssim: true }); } });
+    await conferir({ titulo: noAr ? 'Dizer que não saiu?' : 'Voltar pra aprovação?', quem, corpo: `${comORisco(e, 'Se ele sair depois, pode sair duas vezes.')}<p>${noAr ? 'Tentar de novo' : 'Voltar'} mesmo assim?</p>`, botao: noAr ? 'Não saiu' : 'Voltar mesmo assim', indo: 'Conferindo…', desiste: 'Deixar como está', async enviar() { f = await api.post(base + '/nao-saiu', { mesmoAssim: true }); } });
   } finally { if (btn.isConnected) btn.textContent = era; }
   if (!f || f.etapa === 'aprovacao-pacote') return; // back there, the post says why
   const agora = faltavam.map(id => f.publicacao.contas[id]).filter(Boolean), nao = agora.filter(c => c.status === 'falhou'), sim = agora.filter(c => c.status !== 'falhou'), dizer = l => nomesDasRedes(l, 'no ');
@@ -66,6 +69,14 @@ async function naoSaiu(v, base, btn, quem) {
 // Another one, knowing that the first is out. Nothing is published here: it opens the choice of where and when.
 const publicarMesmoAssim = (v, evento, quem) => { const saiu = envioQueSaiu(v); if (!saiu) return evento({ tipo: 'publicar-mesmo-assim' }); /* the clock heard meanwhile that it was refused */ return conferir({ titulo: 'Publicar mesmo assim?', quem, botao: 'Publicar mesmo assim', desiste: 'Voltar', enviar: () => evento({ tipo: 'publicar-mesmo-assim' }),
   corpo: `<p>O envio anterior já ${esc(comoSaiu(saiu))} em ${esc(horaTexto(saiu.em))}. Se você publicar de novo, o post pode aparecer duas vezes.</p><p>Continuando, você escolhe onde e quando.</p>` }); };
+// The approval. A send that was lost in the service she used before may still go out there, and nobody here can tell: she is asked, and then it is her choice.
+async function aprovarPraPublicar(aprovou, evento, quem) {
+  try { return await evento(aprovou); } catch (e) {
+    if (e.codigo !== 'pode-haver-outro') throw e;
+    return conferir({ titulo: 'Pode sair duas vezes', quem, botao: 'Publicar mesmo assim', indo: 'Enviando…', desiste: 'Voltar', async enviar() { await evento({ tipo: 'publicar-mesmo-assim', outro: true }); await evento(aprovou); },
+      corpo: comORisco(e, 'Se você publicar agora e o envio antigo também sair, o post aparece duas vezes.') });
+  }
+}
 // `tentou`: a cancelling was asked for, and nobody may have confirmed it. Then "Deixar como está" is a request too: it forgets the cancelling and asks if the
 // post is still there. The clock may finish it with this window open, so what is said is what the ficha has.
 const CANCELADO = 'O dia continua marcado.';
@@ -137,7 +148,7 @@ export async function agir(btn) {
     else if (acao === 'aprovar-estilo') { await evento({ tipo: 'aprovou', comoEstilo: true, ...doRoteiro }); avisar('Roteiro aprovado. Ele virou modelo, na sala Roteiro.', 'Ver', () => abrirSala('roteiro', { chave: 'modelos' })); }
     else if (acao === 'trocar-angulo') { await evento({ tipo: 'trocou-angulo', angulo }); avisar(`Agora este vídeo usa ${roteiroNaFrase(angulo)}.`); }
     else if (acao === 'gravar-tambem') await gravarTambem(v, angulo);
-    else if (acao === 'publicar') await evento({ tipo: 'aprovou', ...opcao, publicar });
+    else if (acao === 'publicar') { if (!await aprovarPraPublicar({ tipo: 'aprovou', ...opcao, publicar }, evento, quem)) return; }
     else if (acao === 'postado') await jaPostei(v, evento);
     else if (acao === 'nao-saiu') await naoSaiu(v, base, btn, quem);
     else if (acao === 'publicar-mesmo-assim') { if (!await publicarMesmoAssim(v, evento, quem)) return; }
@@ -154,7 +165,7 @@ export async function agir(btn) {
     }
     else if (acao === 'tentar-rede') await evento({ tipo: 'republicar', conta: btn.dataset.conta, ...(naHora && { agora: true }) });
     else if (acao === 'postar-na-mao') await evento({ tipo: 'postar-na-mao', conta: btn.dataset.conta });
-    else if (acao === 'conectar-pfm') dispatchEvent(new CustomEvent('abrir-chefe', { detail: { aba: 'conexoes', servico: 'postForMe' } }));
+    else if (acao === 'abrir-conexoes') dispatchEvent(new CustomEvent('abrir-chefe', { detail: { aba: 'conexoes', servico: btn.dataset.servico } }));
     else if (acao === 'pular-postagem') await evento({ tipo: 'pular', sala: 'postagem' });
     else if (acao === 'referencia') await evento({ tipo: 'escolheu-referencia', indice: Number(btn.dataset.indice) });
     else if (acao === 'sem-referencia') await evento({ tipo: 'escolheu-referencia', indice: null });
