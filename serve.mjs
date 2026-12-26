@@ -17,6 +17,7 @@ import { arqPrevia, fazerPrevia, previaEm } from './lib/previa.mjs';
 import { numerosDaEdicao } from './lib/estimativa.mjs';
 import { PaineisMaquina } from './lib/painel-maquina.mjs';
 import { checarFerramentas, semAEdicao } from './lib/checagem.mjs';
+import { SO_CLAUDE } from './lib/motores.mjs';
 import { agenteDaChecagem } from './lib/agente-runner.mjs';
 import { criarFicha, aplicar, ehCarrossel, jaNoYoutube, lerData, nomeDoServico, outraConta, podeCancelar, presoDeVez, semConfirmacao, semServico, servicoDe, servicosDaFicha, siteDoServico, jaSaiu, jaEditado, salaDaEtapa, porQueNaoVira } from './lib/ficha.mjs';
 import { conferirLimites, conferirMidia, legendaDoPost } from './lib/publicar.mjs';
@@ -83,7 +84,7 @@ const versao = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8
 // relogio: `false` = the clock never starts (tests); an object = options for criarRelogio (interval, clock, client...).
 export function criarServidor({ config = loadConfig(), salas = carregarSalas(), checagem = null, runners, painelScript = null, intervaloCaixa = 2000, relogio: relogioOpcoes, agora } = {}) {
   const store = new FichasStore(config.dados); store.garantirPastas();
-  const conferir = checagem || (() => checarFerramentas({ skillsDir: config.skillsDir, maquinaDir: config.maquinaDir, claude: config.claude, agente: agenteDaChecagem(config) })), checar = () => (config.edicaoNoComputador ? semAEdicao(conferir()) : conferir());
+  const conferir = checagem || (() => checarFerramentas({ skillsDir: config.skillsDir, maquinaDir: config.maquinaDir, claude: config.claude, agente: agenteDaChecagem(config) })), checar = () => (!config.edicaoNoComputador ? conferir() : config.motor === 'claude' ? semAEdicao(conferir()) : { ok: false, mensagem: SO_CLAUDE, itens: [{ nome: 'Claude Code', ok: false, comoInstalar: SO_CLAUDE }] });
   let ultimaChecagem = { ok: true, mensagem: null, itens: [], conferindo: true };
   // A reading postponed because the service refused the key raises the "reconnect" notice (the relógio clears it after a good lap).
   const banco = new BancoDeIdeias(config.dados);

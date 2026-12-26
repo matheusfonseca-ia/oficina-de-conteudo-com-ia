@@ -112,6 +112,10 @@ test('os estilos: o painel mostra os da Máquina que está no computador, e o vi
   fs.writeFileSync(path.join(edit, 'escolhas.json'), JSON.stringify({ caminho: 'formato-pronto', estiloVisual: { id: 'letra-amarela', nome: 'Letra amarela' } })); s.store.salvar({ ...criarFicha({ id: 'v', porta: 'bruto', bruto: 'bruto.mov', noComputador: GRAVACAO }), etapa: 'editando' }); s.app.orquestrador.acordar();
   const { corpo: j } = await c.trabalho(5); assert.deepEqual(j.desce.map(d => d.caminho), ['edit/escolhas.json', 'estilos-visuais/letra-amarela.md']); assert.equal((await c.baixar(j.id, j.desce[1].nome)).dados.toString(), '# Letra amarela');
 });
+test('no servidor, outro agente nas salas: a Oficina abre e diz o que fazer', async t => {
+  const dados = fs.mkdtempSync(path.join(os.tmpdir(), 'ofc-rcomp-')); fs.writeFileSync(path.join(dados, 'config.json'), JSON.stringify({ edicao: 'no-computador', motor: 'codex' })); const e = await (await subir(t, { dados })).estado();
+  assert.equal(e.checagem.ok, false); assert.match(e.checagem.mensagem, /só o Claude Code/);
+});
 test('com o modo desligado, nada disso existe', async t => {
   for (const modo of [null, 'aqui']) {
     const s = await subir(t, { modo }); assert.equal('computador' in await s.estado(), false); assert.equal(s.app.computador, null);
