@@ -50,7 +50,7 @@ import { acessoDoZernio } from './lib/zernio-login.mjs';
 import { criarRotasZernio } from './lib/rotas-zernio.mjs';
 import { criarRelogio } from './lib/relogio.mjs';
 import { acertarData, postsQueEsperam, remarcar } from './lib/remarcar.mjs';
-import { AINDA_GUARDA, cancelarAgendamento, conferirDesistencia, conferirOutroServico, voltarSemConfirmacao } from './lib/envios.mjs';
+import { AINDA_GUARDA, cancelarAgendamento, conferirDesistencia, conferirOutroServico, SAI_DUAS_VEZES, voltarSemConfirmacao } from './lib/envios.mjs';
 import { ajustarPronto, gravarTambem, refazerVideo } from './lib/nova-versao.mjs';
 import { registrarAprendizado } from './lib/aprendizados.mjs';
 import { escreverResumo, ultimoResumo, semanasComResumo, resumoDa } from './lib/resumo-da-semana.mjs';
@@ -420,10 +420,10 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
           // Its service is not connected, and maybe never will be again: a day after its hour she decides, as with a post that is held over there (lib/envios.mjs).
           if (!cliente && !preso) return desligado(ficha);
           try {
-            if (!cliente) return mesmoAssim ? json(res, 200, orquestrador.evento(id, { tipo: 'sumiu', postIds: postsQueEsperam(ficha.publicacao), desligado: true })) : json(res, 409, { erro: `${semServico(ficha.publicacao)} Ligue ele de novo em Conexões ou confira nas suas redes.`, codigo: AINDA_GUARDA });
+            if (!cliente) return mesmoAssim ? json(res, 200, orquestrador.evento(id, { tipo: 'sumiu', postIds: postsQueEsperam(ficha.publicacao), desligado: true })) : json(res, 409, { erro: `${semServico(ficha.publicacao)} Ligue ele de novo em Conexões, ou confira nas suas redes e em ${siteDoServico(ficha.publicacao)}. ${SAI_DUAS_VEZES}`, codigo: AINDA_GUARDA });
             return json(res, 200, await voltarSemConfirmacao({ store, orquestrador, cliente, id, mesmoAssim, antes: async signal => {
               // Moved to another day without an answer, its hour may not have come; and from another account nobody can tell.
-              if (await acertarData({ store, orquestrador, cliente, id, signal }) === false && !(preso && mesmoAssim)) throw Object.assign(new Error(`${outraConta(ficha.publicacao)} A data dele pode ter mudado por lá. Entre naquela conta ou confira nas suas redes.`), preso && { code: AINDA_GUARDA });
+              if (await acertarData({ store, orquestrador, cliente, id, signal }) === false && !(preso && mesmoAssim)) throw Object.assign(new Error(`${outraConta(ficha.publicacao)} A data dele pode ter mudado por lá. Entre naquela conta ou confira nas suas redes.${preso ? ` ${SAI_DUAS_VEZES}` : ''}`), preso && { code: AINDA_GUARDA });
               if (!semConfirmacao(store.carregar(id))) throw new Error(AINDA_PODE_SAIR);
             } }));
           } catch (e) {
@@ -472,7 +472,8 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
           ev.publicar = { ...ev.publicar, servico };
           try {
             conferirLimites(legendaDoPost(postagem), contas, { servico, carrossel: ehCarrossel(ficha) }); conferirMidia({ ficha, pastaVideo: pasta, carrosseis });
-            const impede = await conferirOutroServico({ store, orquestrador, clienteDe: s => clienteDe(config.dados, s), id, servico, signal: AbortSignal.timeout(TEMPO_CHAMADA_MS) }); if (impede) return json(res, 409, impede);
+            const { impede, aqui } = await conferirOutroServico({ store, orquestrador, clienteDe: s => clienteDe(config.dados, s), id, servico, contas, signal: AbortSignal.timeout(TEMPO_CHAMADA_MS) }); if (impede) return json(res, 409, impede);
+            Object.assign(ev.publicar, { chave: aqui.chave, visiveis: aqui.visiveis });
           } catch (e) { return json(res, 409, { erro: e.message }); }
         }
         // There is no approval to go back to from here: it would stop on an error until that service is on again, and nobody would read the numbers of the other networks.

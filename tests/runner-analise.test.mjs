@@ -328,3 +328,20 @@ test('sem números depois de um dia inteiro: a de 48 horas termina assim, e a de
   const s = await subirOficina(t, { servico: 'zernio' }); s.por(); await s.aprovar(null, [INSTA]); await s.volta(); s.passar(49 * H); s.pfm.z.posts[0].syncStatus = 'pending'; await s.volta(); s.passar(25 * H); await s.volta(); let f = s.ficha(); assert.deepEqual([f.etapa, f.analise.leituras.map(l => [l.marco, l.semNumeros])], ['aguardando-numeros', [['48h', true]]]);
   s.passar(5 * 24 * H); s.pfm.z.posts[0].syncStatus = 'synced'; await s.volta(); f = s.ficha(); assert.deepEqual([f.etapa, f.analise.leituras.at(-1).marco, f.analise.leituras.at(-1).numeros.total.visualizacoes], ['concluido', '7d', 800]);
 });
+
+// ---- TikTok drafts by Zernio ----
+const comRascunho = async (t, contas) => { const s = await subirOficina(t, { servico: 'zernio' }); s.pfm.z.rascunhoSemId = true; s.por(); await s.aprovar(null, contas); await s.volta(); s.passar(49 * H); return s; }, TIKTOK = rede('tt', 'tiktok', '@teste');
+test('rascunho do TikTok que ela ainda não publicou: diz isso, não que foi apagado, e olha de novo aos 7 dias', { timeout: 30000 }, async t => {
+  const s = await comRascunho(t, [TIKTOK]); assert.equal(s.ficha().publicacao.contas.spc_tt.idNaRede, null); await s.volta(); let f = s.ficha(), [l] = f.analise.leituras; assert.deepEqual([f.etapa, l.marco, l.semNumeros, l.numeros], ['aguardando-numeros', '48h', true, null]); assert.match(l.resumo, /rascunho pro TikTok/); assert.match(l.resumo, /7 dias/); assert.doesNotMatch(l.resumo, /apagado/);
+  s.passar(5 * 24 * H); await s.volta(); f = s.ficha(); l = f.analise.leituras.at(-1); assert.deepEqual([f.etapa, l.marco, f.analise.leituras.length], ['concluido', '7d', 2]); assert.match(l.resumo, /não deu pra ler os números/); assert.doesNotMatch(l.resumo, /apagado|olha de novo/);
+});
+test('rascunho do TikTok publicado depois no aplicativo: acha pelo post do Zernio, com ou sem o código dele', { timeout: 30000 }, async t => {
+  for (const comId of [true, false]) await t.test(comId ? 'com o código' : 'só pelo post', async t => { const s = await comRascunho(t, [TIKTOK]); s.pfm.z.publicarRascunho('sp_1', { comId }); await s.volta(); const [l] = s.ficha().analise.leituras; assert.equal(l.numeros?.total.visualizacoes, 1000, l.resumo); assert.equal(s.pfm.chamadas.some(c => c.caminho.includes('postId=sp_1')), !comId); });
+});
+test('rascunho do TikTok ao lado de outra rede: ela é lida na hora, e o TikTok aparece como por chegar', { timeout: 30000 }, async t => {
+  const s = await comRascunho(t, [TIKTOK, INSTA]); await s.volta(); const f = s.ficha(), [l] = f.analise.leituras; assert.deepEqual([f.etapa, l.numeros.total.visualizacoes, Object.keys(l.numeros.aindaNao), f.analise.tentarEm], ['aguardando-numeros', 800, ['tiktok'], undefined]);
+});
+test('rascunho do TikTok pelo Post for Me, sem achar: como sempre foi', async t => { const c = await cenario(t, { modo: 'sem-feed', run: naoChama }), { leitura } = await c.rodar(ficha({ contas: { spc_tt: { plataforma: 'tiktok', status: 'publicado', postId: 'sp_1', idNaRede: null } } })); assert.match(leitura.resumo, /pode ter sido apagado/); assert.equal(leitura.semNumeros, undefined); });
+test('entrou em outra conta no meio da leitura: adia sem dizer que o login acabou', async t => {
+  const c = await cenario(t, { run: naoChama }), f = ficha(); f.publicacao.servico = 'zernio'; const recusa = motivo => ({ ...doZernio({}), metricas: async () => { throw Object.assign(new ErroPostForMe('CHAVE', 'x'), { motivo }); } }), rodar = cliente => c.rodar(f, { deps: { cliente, fichas: () => [] } }); assert.notEqual((await rodar(recusa('outra_conta'))).motivo, 'CHAVE'); assert.equal((await rodar(recusa('outra_conta'))).adiar, true); assert.equal((await rodar(recusa(undefined))).motivo, 'CHAVE');
+});

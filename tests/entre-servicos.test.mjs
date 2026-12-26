@@ -2,12 +2,14 @@
 // what only Zernio has (held networks, YouTube going up early, a bill to settle). Through the real server. Never the same post twice, not even one in each service.
 import registrar from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { envioQueSaiu, jaNoYoutube, MARGEM_YOUTUBE_MS, podeCancelar, podeMudarData, textoDaEtapa } from '../lib/ficha.mjs';
 import { CRIAR, daqui, emDias, H, MIN, rede, subirOficina, TT, YT } from './fixtures/oficina-que-envia.mjs';
 import { SERVICOS } from './fixtures/dois-servicos.mjs';
 
 const test = registrar, IG = rede('ig', 'instagram', '@teste'), FB = rede('fb', 'facebook', 'Teste'), CHAMOU = f => f.chamadas.filter(c => c.metodo !== 'GET').map(c => `${c.metodo} ${c.caminho.split('?')[0].split('/').at(-1)}`);
-const nomeDe = s => SERVICOS[s].nome;
+const nomeDe = s => SERVICOS[s].nome, depoisDe = (quando, horas) => Date.parse(quando) - Date.now() + horas * H; // `emDias` is always at 18:00: how far it is depends on when the tests run
 // In both directions. `s.trocar(quem)`: from here on new posts go by the other one; `quem`: whoever is still signed in to the first (null: it was turned off).
 function nosDoisSentidos(nome, opcoes, fn) {
   for (const [de, para] of [['postForMe', 'zernio'], ['zernio', 'postForMe']]) registrar(`${nome} [${nomeDe(de)} → ${nomeDe(para)}]`, { timeout: 40000 }, async t => {
@@ -22,7 +24,7 @@ test('agendado no Post for Me, e ela entra no Zernio: ler, mudar o dia e cancela
   const s = await subirOficina(t, { servico: 'postForMe', tambem: 'zernio' }), z = s.falsos.zernio; s.por(); await s.aprovar(emDias(3)); assert.equal(s.ficha().publicacao.servico, 'postForMe'); s.ligar({ postForMe: 'a', zernio: 'a' });
   assert.equal((await s.pedir('data', { em: emDias(5) })).status, 200); assert.equal(s.pfm.vivos()[0].scheduled_at, emDias(5)); await s.volta(); assert.equal((await s.pedir('cancelar')).etapa, 'aprovacao-pacote'); assert.equal(s.pfm.vivos().length, 0); assert.deepEqual(z.chamadas.map(c => c.caminho), [], 'ninguém perguntou dele no Zernio');
   const f = await s.aprovar(emDias(4)); assert.deepEqual([f.etapa, f.publicacao.servico, z.vivos().map(p => p.external_id), s.pfm.vivos().length], ['agendado', 'zernio', ['post:2'], 0]); assert.equal(textoDaEtapa(f), 'Agendado no Zernio');
-  s.passar(4 * 24 * H); assert.equal((await s.volta()).etapa, 'aguardando-numeros'); assert.equal(s.ficha().publicacao.contas.spc_tt.postId, 'sp_1');
+  s.passar(5 * 24 * H); assert.equal((await s.volta()).etapa, 'aguardando-numeros'); assert.equal(s.ficha().publicacao.contas.spc_tt.postId, 'sp_1');
 });
 test('saiu pelo Post for Me com uma rede em falha: tentar de novo é pelo Post for Me, mesmo com o Zernio ligado', async t => {
   const s = await subirOficina(t, { servico: 'postForMe', tambem: 'zernio' }); s.por(); s.pfm.falharEm('sp_1', 'spc_yt', 'x'); await s.aprovar(null, [TT, YT]); await s.volta(); s.ligar({ postForMe: 'a', zernio: 'a' }); const f = await s.ev('republicar', { conta: 'spc_yt' });
@@ -46,7 +48,7 @@ nosDoisSentidos('envio perdido no primeiro, e a conta certa volta antes de aprov
   const f = await s.aprovar(emDias(6)); assert.deepEqual([f.etapa, f.publicacao.servico, s.novo.vivos().length, s.velho.vivos().length], ['agendado', s.para, 1, 0]);
 });
 test('os dois ligados: aprovar no Zernio procura antes no Post for Me e apaga o que ficou lá', async t => {
-  for (const [nome, quem, impede] of [['achou', 'a', null], ['chave recusada', 'recusada', /A chave do Post for Me não funcionou/], ['outra conta', 'b', /a conta ligada aqui é outra/]]) await t.test(nome, async t => {
+  for (const [nome, quem, impede] of [['achou', 'a', null], ['chave recusada', 'recusada', /A chave do Post for Me não funcionou/], ['outra conta', 'b', /A conta do Post for Me ligada aqui é outra/]]) await t.test(nome, async t => {
     const s = await subirOficina(t, { servico: 'postForMe', tambem: 'zernio' }); s.por(); await s.perder(emDias(3)); s.semRede(); await s.ev('voltar-pra-aprovacao'); s.comRede(); s.passar(10 * MIN); s.app.orquestrador.aoSobrarEnvio = null; s.ligar({ postForMe: quem, zernio: 'a' });
     const r = await s.pedir('evento', { tipo: 'aprovou', publicar: { contas: [TT], quando: emDias(6) } }); await s.quieto(); if (impede) { assert.deepEqual([r.status, r.codigo], [409, 'pode-haver-outro']); assert.match(r.erro, impede); assert.equal(s.falsos.zernio.posts.length, 0); assert.equal(s.pfm.vivos().length, 1); return; }
     assert.equal(r.status, 200, r.erro); assert.deepEqual([s.ficha().etapa, s.pfm.vivos().length, s.falsos.zernio.vivos().length], ['agendado', 0, 1]);
@@ -62,12 +64,12 @@ test('ela sabe que saiu pelo Post for Me e quer outro: vai pelo Zernio, com outr
   const f = await s.aprovar(emDias(6)); assert.deepEqual([f.etapa, f.publicacao.servico, s.falsos.zernio.posts.map(p => p.external_id)], ['agendado', 'zernio', ['post:2']]);
 });
 test('perdeu nos dois: o do Post for Me não é esquecido quando o do Zernio também se perde', async t => {
-  const s = await subirOficina(t, { servico: 'postForMe', tambem: 'zernio' }), z = s.falsos.zernio; s.por(); await s.perder(emDias(3)); s.semRede(); await s.ev('voltar-pra-aprovacao'); s.passar(10 * MIN); s.ligar({ zernio: 'a' }); await s.ev('publicar-mesmo-assim', { outro: true });
+  const s = await subirOficina(t, { servico: 'postForMe', tambem: 'zernio' }), z = s.falsos.zernio; s.por(); await s.perder(emDias(3)); s.semRede(); await s.ev('voltar-pra-aprovacao'); s.passar(10 * MIN); s.ligar({ zernio: 'a' }); await s.pedir('evento', APROVAR); await s.ev('publicar-mesmo-assim', { outro: true });
   z.defeito = x => (CRIAR(x) ? 'faz-e-cai' : undefined); await s.aprovar(emDias(6)); z.defeito = () => 'cai'; let f = await s.ev('voltar-pra-aprovacao'); z.defeito = null; assert.deepEqual([f.envioAnterior.servico, f.envioAnterior.semResposta, f.tardios.map(x => [x.nome, x.servico])], ['zernio', true, [['post:1', 'postForMe']]]);
   s.comRede(); s.ligar({ postForMe: 'a', zernio: 'a' }); s.passar(10 * MIN); f = await s.volta(); assert.deepEqual([s.pfm.vivos().length, z.vivos().length, f.envioAnterior.semResposta, 'tardios' in f], [0, 0, false, false]);
 });
 test('perdeu nos dois, com o mesmo nome, e mandou mais uma vez: os dois continuam sendo procurados, cada um no seu', async t => {
-  const s = await subirOficina(t, { servico: 'postForMe', tambem: 'zernio', fim: false }), z = s.falsos.zernio; s.por(); await s.perder(emDias(3)); s.semRede(); await s.ev('voltar-pra-aprovacao'); s.passar(10 * MIN); s.ligar({ zernio: 'a' }); await s.ev('publicar-mesmo-assim', { outro: true });
+  const s = await subirOficina(t, { servico: 'postForMe', tambem: 'zernio', fim: false }), z = s.falsos.zernio; s.por(); await s.perder(emDias(3)); s.semRede(); await s.ev('voltar-pra-aprovacao'); s.passar(10 * MIN); s.ligar({ zernio: 'a' }); await s.pedir('evento', APROVAR); await s.ev('publicar-mesmo-assim', { outro: true });
   z.defeito = x => (CRIAR(x) ? 'chega-depois' : undefined); await s.aprovar(emDias(6)); z.defeito = null; await s.ev('voltar-pra-aprovacao'); const f = await s.aprovar(emDias(7)); assert.deepEqual([f.etapa, f.tardios.map(x => [x.nome, x.servico])], ['agendado', [['post:1', 'postForMe'], ['post:1', 'zernio']]]);
   z.chegar(); s.comRede(); s.ligar({ postForMe: 'a', zernio: 'a' }); s.passar(10 * MIN); const g = await s.volta(); assert.deepEqual([s.pfm.vivos().length, z.vivos().map(p => p.id), 'tardios' in g], [0, [g.publicacao.contas.spc_tt.postId], false]);
 });
@@ -85,11 +87,37 @@ test('envio perdido de antes da 0.11.0, sem marca nenhuma: aprovar no Zernio ach
   const o = await subirOficina(t, { servico: 'postForMe', tambem: 'zernio' }); o.por(); o.ligar({ postForMe: 'a', zernio: 'a' }); o.semRede(); assert.equal((await o.aprovar(emDias(6))).etapa, 'agendado', 'sem sinal de envio perdido, o Post for Me fora do ar não segura nada');
 });
 
+// ---- when she is asked, and what a yes is worth ----
+const perdidoNoPfm = async (t, mais = {}) => { const s = await subirOficina(t, { servico: 'postForMe', tambem: 'zernio', ...mais }); s.por(); await s.perder(emDias(3)); s.semRede(); await s.ev('voltar-pra-aprovacao'); s.comRede(); s.passar(10 * MIN); s.app.orquestrador.aoSobrarEnvio = null; s.ligar({ postForMe: 'a', zernio: 'a' }); return s; };
+const APROVAR = { tipo: 'aprovou', publicar: { contas: [TT], quando: emDias(6) } };
+test('o serviço antigo só tropeçou: manda tentar de novo, sem oferecer publicar mesmo assim; logo depois, resolve', async t => {
+  const TROPECOS = { '503 na busca': () => ({ status: 503 }), 'sem conexão': () => 'cai', '429': () => ({ status: 429, corpo: { message: 'slow' } }), '503 ao apagar': ({ metodo }) => (metodo === 'DELETE' ? { status: 503 } : undefined) };
+  for (const [nome, defeito] of Object.entries(TROPECOS)) await t.test(nome, async t => {
+    const s = await perdidoNoPfm(t); s.pfm.defeito = defeito; const r = await s.pedir('evento', APROVAR); assert.deepEqual([r.status, r.codigo], [409, undefined]); assert.match(r.erro, /[.] Tente de novo daqui a pouco\.$/); assert.equal(s.falsos.zernio.posts.length, 0); s.comRede(); const f = await s.ev('aprovou', APROVAR); assert.deepEqual([f.etapa, s.pfm.vivos().length, s.falsos.zernio.vivos().length], ['agendado', 0, 1]);
+  });
+});
+test('cobrança pendente no Zernio, com um envio perdido lá: pergunta, com o risco e onde olhar', async t => {
+  const s = await subirOficina(t, { servico: 'zernio', tambem: 'postForMe' }); s.por(); await s.perder(emDias(3)); s.semRede(); await s.ev('voltar-pra-aprovacao'); s.passar(10 * MIN); s.app.orquestrador.aoSobrarEnvio = null; s.ligar({ postForMe: 'a', zernio: 'a' }); const { conferirOutroServico } = await import('../lib/envios.mjs'), { clienteDe } = await import('../lib/servicos.mjs');
+  s.pfm.defeito = ({ metodo }) => (metodo === 'DELETE' ? { status: 402, code: 'payment_required' } : undefined); const r = await conferirOutroServico({ store: s.store, orquestrador: s.app.orquestrador, clienteDe: x => clienteDe(s.store.dados, x), id: 'post', servico: 'postForMe', contas: [TT] }); assert.equal(r.impede.codigo, 'pode-haver-outro'); for (const diz of [/cobrança pendente/, /sai duas vezes/, /zernio\.com/]) assert.match(r.impede.erro, diz);
+});
+test('ela disse que sim, e o serviço antigo voltou antes de aprovar: ele é procurado do mesmo jeito, e só vai um', async t => {
+  const s = await perdidoNoPfm(t); s.ligar({ zernio: 'a' }); assert.equal((await s.pedir('evento', APROVAR)).codigo, 'pode-haver-outro'); await s.ev('publicar-mesmo-assim', { outro: true }); s.ligar({ postForMe: 'a', zernio: 'a' }); const f = await s.ev('aprovou', APROVAR); assert.deepEqual([f.etapa, s.pfm.vivos().length, s.falsos.zernio.vivos().length], ['agendado', 0, 1]);
+  const o = await perdidoNoPfm(t, { fim: false }); o.ligar({ zernio: 'a' }); await o.pedir('evento', APROVAR); await o.ev('publicar-mesmo-assim', { outro: true }); o.ligar({ postForMe: 'a', zernio: 'a' }); o.semRede(); assert.equal((await o.ev('aprovou', APROVAR)).etapa, 'agendado', 'sem poder olhar, vale o que ela disse'); o.comRede(); await o.volta(); assert.equal(o.pfm.vivos().length, 0);
+});
+test('o sim vale só pro envio de que se falou', async t => {
+  const s = await perdidoNoPfm(t), f = s.ficha(); s.store.salvar({ ...f, tardios: [{ nome: 'post:0', em: Date.now() - H, contas: ['spc_tt'], servico: 'zernio', chave: 'x' }] }); s.ligar({ zernio: 'a' }); await s.ev('publicar-mesmo-assim', { outro: true }); assert.equal(s.ficha().envioAnterior.arriscou, undefined, 'sem pergunta, não há sim'); let r = await s.pedir('evento', APROVAR); assert.equal(r.codigo, 'pode-haver-outro'); await s.ev('publicar-mesmo-assim', { outro: true });
+  const g = s.ficha(); assert.deepEqual([g.envioAnterior.arriscou, g.tardios[0].arriscou], [true, undefined]);
+});
+test('o texto da pergunta: por onde foi, por quê, o risco e onde olhar; e o do serviço desligado também', async t => {
+  const s = await perdidoNoPfm(t); s.ligar({ zernio: 'a' }); const { erro } = await s.pedir('evento', APROVAR); for (const diz of [/foi pelo Post for Me/, /não está ligado aqui/, /Se ele sair depois, o post sai duas vezes\./, /app\.postforme\.dev/]) assert.match(erro, diz); assert.doesNotMatch(erro, /[^.!?] [A-Z]\w+ de novo/);
+  const o = await subirOficina(t, { servico: 'postForMe', tambem: 'zernio' }); o.por(); await o.aprovar(emDias(1)); o.pfm.segurar('sp_1', 'spc_tt'); o.passar(3 * 24 * H); for (const quem of [{ zernio: 'a' }, { postForMe: 'a' }]) { o.ligar(quem); const r = await o.pedir('nao-saiu'); assert.equal(r.codigo, 'ainda-guarda'); assert.match(r.erro, /o post sai duas vezes/); assert.match(r.erro, /nas suas redes/); }
+});
+
 // ---- the service of the post was turned off ----
 nosDoisSentidos('o serviço do agendamento foi desligado: nada muda, e a tela diz qual ligar', {}, async s => {
   await s.aprovar(emDias(2)); s.trocar(null); const era = s.ficha(), diz = new RegExp(`agendado pelo ${nomeDe(s.de)}\\. Ligue o ${nomeDe(s.de)} de novo`); await s.volta(); assert.deepEqual(s.ficha(), era);
   for (const [acao, corpo] of [['cancelar'], ['data', { em: emDias(5) }]]) { const r = await s.pedir(acao, corpo); assert.equal(r.status, 400); assert.match(r.erro, diz, acao); } assert.deepEqual(s.ficha(), era); const e = await s.estado(); assert.deepEqual([e.servicoAtivo, e.videos[0].religar, e.videos[0].publicacao.servico], [s.para, s.de, s.de]);
-  s.velho.segurar('sp_1', 'spc_tt'); s.passar(2 * 24 * H + 2 * H); await s.volta(); assert.equal(s.ficha().etapa, 'agendado', 'nem depois da hora'); let r = await s.pedir('nao-saiu', { mesmoAssim: true }); assert.equal(r.status, 400); assert.match(r.erro, diz);
+  s.velho.segurar('sp_1', 'spc_tt'); s.passar(depoisDe(emDias(2), 2)); await s.volta(); assert.equal(s.ficha().etapa, 'agendado', 'nem depois da hora'); let r = await s.pedir('nao-saiu', { mesmoAssim: true }); assert.equal(r.status, 400); assert.match(r.erro, diz);
   // A day later nobody will ever know: she decides, after being told.
   s.passar(24 * H); r = await s.pedir('nao-saiu'); assert.deepEqual([r.status, r.codigo], [409, 'ainda-guarda']); assert.match(r.erro, /não está ligado aqui/); r = await s.pedir('nao-saiu', { mesmoAssim: true }); assert.deepEqual([r.status, r.etapa], [200, 'aprovacao-pacote']); assert.match(r.publicacao.erro, new RegExp(`O ${nomeDe(s.de)} não está ligado aqui.*Confira na rede antes de aprovar de novo`));
   assert.equal(s.novo.chamadas.filter(c => c.caminho.includes('sp_1')).length, 0, 'ninguém perguntou dele no serviço errado');
@@ -140,7 +168,7 @@ test('rede parada no Zernio: a ficha diz qual, e some quando ela volta; nada vir
 test('Já saiu com uma rede sem confirmar e outra parada: vale só pra que não está parada', async t => {
   const s = await subirOficina(t, { servico: 'zernio' }); s.por(); await s.aprovar(emDias(1), [IG, FB]); parar(s); s.pfm.segurar('sp_1', 'spc_ig'); s.passar(2 * 24 * H); await s.volta(); let f = await s.ev('ja-saiu'); assert.deepEqual([f.etapa, s.status(f)], ['agendado', { spc_ig: 'manual', spc_fb: 'esperando' }]); soltar(s); s.pfm.soltar('sp_1', 'spc_ig'); f = await s.volta(); assert.deepEqual(s.status(f), { spc_ig: 'manual', spc_fb: 'publicado' });
 });
-async function metade(t, horas = 2) { const s = await subirOficina(t, { servico: 'zernio' }); s.por(); await s.aprovar(emDias(1), [IG, FB]); parar(s); s.passar(Date.parse(emDias(1)) - Date.now() + horas * H); return s; }
+async function metade(t, horas = 2) { const s = await subirOficina(t, { servico: 'zernio' }); s.por(); await s.aprovar(emDias(1), [IG, FB]); parar(s); s.passar(depoisDe(emDias(1), horas)); return s; }
 const apagar = resposta => ({ metodo }) => (metodo === 'DELETE' ? resposta : undefined);
 test('"Não saiu" pela rota, com o Instagram no ar e o Facebook parado: ele sai do caminho, e mandar de novo dá um só', async t => {
   for (const [horas, mesmoAssim] of [[2, false], [25, true]]) await t.test(`${horas} h`, async t => {
@@ -176,11 +204,17 @@ test('envio perdido que saiu no Instagram, com o Facebook parado, e ela aprova a
   const s = await subirOficina(t, { servico: 'zernio' }); s.por(); await s.perder(emDias(1), [IG, FB]); parar(s); s.app.orquestrador.aoSobrarEnvio = null; await s.ev('voltar-pra-aprovacao'); s.passar(3 * 24 * H); await s.aprovar(emDias(4), [IG, FB]); const f = await s.volta(); assert.deepEqual([s.pfm.posts.length, s.status(f), f.publicacao.contas.spc_fb.parada], [1, { spc_ig: 'publicado', spc_fb: 'esperando' }, 'account_inactive']);
 });
 
+test('envio perdido que saiu no Instagram: isso é escrito antes de apagar a parte parada', async t => {
+  const s = await subirOficina(t, { servico: 'zernio' }); s.por(); await s.perder(emDias(1), [IG, FB]); parar(s); s.semRede(); await s.ev('voltar-pra-aprovacao'); s.passar(3 * 24 * H); let sabia = null; s.pfm.defeito = ({ metodo }) => { if (metodo === 'DELETE') sabia = s.ficha().envioAnterior.saiu?.redes.map(r => r.plataforma) ?? 'nada'; }; await s.volta(); assert.deepEqual(sabia, ['instagram']);
+  // The same for one that arrived late.
+  const o = await subirOficina(t, { servico: 'zernio', fim: false }); o.por(); o.pfm.defeito = x => (CRIAR(x) ? 'chega-depois' : undefined); await o.aprovar(emDias(1), [IG, FB]); o.comRede(); await o.ev('tentar-de-novo'); o.pfm.chegar(); parar(o); o.pfm.z.posts[1].scheduledFor = daqui(-H); o.passar(5 * MIN); sabia = null; o.pfm.defeito = ({ metodo, caminho }) => { if (metodo === 'DELETE' && caminho.endsWith('/sp_2')) sabia = o.ficha().envioAnterior?.saiu?.redes.map(r => r.plataforma) ?? 'nada'; }; await o.volta(); assert.deepEqual(sabia, ['instagram']);
+});
+
 // ---- a bill to settle ----
 test('cobrança pendente no Zernio: cancelar, mudar a data e Não saiu dizem que é isso, e nada muda', async t => {
   const s = await subirOficina(t, { servico: 'zernio' }), COBRANCA = /cobrança pendente/; s.por(); await s.aprovar(emDias(1)); const era = s.ficha().publicacao; s.pfm.defeito = ({ metodo }) => (metodo !== 'GET' ? { status: 402, code: 'payment_required' } : undefined);
   for (const [acao, corpo] of [['cancelar'], ['data', { em: emDias(4) }]]) { const r = await s.pedir(acao, corpo); assert.ok(r.status >= 400); assert.match(r.erro, COBRANCA, acao); } assert.equal(s.ficha().etapa, 'agendado'); assert.equal(s.ficha().publicacao.pedido.quando, era.pedido.quando); assert.equal('cancelando' in s.ficha().publicacao, false);
-  s.pfm.mudarPost('sp_1', { status: 'scheduled' }); s.passar(24 * H + 2 * H); let r = await s.pedir('nao-saiu'); assert.equal(r.status, 409); assert.match(r.erro, COBRANCA); const m = await metade(t, 25); m.pfm.defeito = apagar({ status: 402, code: 'payment_required' }); r = await m.pedir('nao-saiu'); assert.deepEqual([r.status, r.codigo], [409, 'ainda-guarda']); assert.match(r.erro, COBRANCA);
+  s.pfm.mudarPost('sp_1', { status: 'scheduled' }); s.passar(depoisDe(emDias(1), 2)); let r = await s.pedir('nao-saiu'); assert.equal(r.status, 409); assert.match(r.erro, COBRANCA); const m = await metade(t, 25); m.pfm.defeito = apagar({ status: 402, code: 'payment_required' }); r = await m.pedir('nao-saiu'); assert.deepEqual([r.status, r.codigo], [409, 'ainda-guarda']); assert.match(r.erro, COBRANCA);
 });
 
 // ---- the fichas that are on the disk since the 0.11.0 ----
@@ -197,4 +231,15 @@ test('fichas da 0.11.0 em cada etapa, com o Zernio já ligado: tudo continua no 
   await t.test('esperando os números', async t => { const s = await com(t, { etapa: 'aguardando-numeros', publicacao: pub(null, conta('publicado', { idNaRede: 'rede_spc_tt_sp_1', link: 'https://exemplo.com/x' }), { publicadoEm: daqui(-49 * H) }), analise: { proxima: null, leituras: [] } }); await s.volta(); const f = s.ficha(); assert.deepEqual([f.analise.leituras.length, f.analise.leituras[0].numeros.total.visualizacoes], [1, 1000]); nada(s); });
   await t.test('esperando a aprovação, com um envio sem resposta', async t => { const quando = emDias(2), s = await com(t, { etapa: 'aprovacao-pacote', publicacao: null, envioAnterior: { naHora: false, chave, em: Date.now() - H, contas: ['spc_tt'], semResposta: true } }, quando); const f = await s.aprovar(emDias(4)); assert.deepEqual([f.etapa, f.publicacao.servico, s.pfm.vivos().length, s.falsos.zernio.vivos().length], ['agendado', 'zernio', 0, 1]); });
   await t.test('agendada, com um envio que pode chegar tarde', async t => { const quando = emDias(2), s = await com(t, { etapa: 'agendado', publicacao: pub(quando, conta('esperando')), tardios: [{ nome: 'post:0', em: Date.now() - H, contas: ['spc_tt'], chave }] }, quando); await fetch(`${s.pfm.base}/v1/social-posts`, { method: 'POST', headers: { authorization: `Bearer ${SERVICOS.postForMe.config().postForMe}` }, body: JSON.stringify({ caption: 'Oi', social_accounts: ['spc_yt'], external_id: 'post:0', scheduled_at: quando }) }); const f = await s.volta(); assert.deepEqual(['tardios' in f, s.pfm.vivos().map(p => p.id)], [false, ['sp_1']]); nada(s); });
+});
+
+// ---- what the review found no test for ----
+test('cobrança pendente com o envio de antes no caminho, no próprio Zernio: o erro do envio fala dela', async t => {
+  const s = await subirOficina(t, { servico: 'zernio' }); s.por(); await s.perder(emDias(3)); s.semRede(); await s.ev('voltar-pra-aprovacao'); s.app.orquestrador.aoSobrarEnvio = null; s.pfm.defeito = apagar({ status: 402, code: 'payment_required' }); const f = await s.aprovar(emDias(6)); assert.match(f.erro.mensagem, /cobrança pendente/); assert.equal(f.publicacao.semResposta, true); assert.equal(s.pfm.posts.length, 1);
+});
+test('legenda de vídeo com mais de 2.200 letras e TikTok marcado: pelo Zernio, é recusada ao aprovar', async t => {
+  for (const [servico, status] of [['zernio', 409], ['postForMe', 200]]) await t.test(servico, async t => { const s = await subirOficina(t, { servico }), f = s.por(), legenda = 'a'.repeat(2201); s.store.salvar({ ...f, postagem: { ...f.postagem, legenda, opcoes: [{ ...f.postagem.opcoes[0], legenda }] } }); const r = await s.pedir('evento', { ...APROVAR, publicar: { contas: [TT], quando: emDias(2) } }); assert.equal(r.status, status, r.erro); if (status === 409) { assert.match(r.erro, /2200/); assert.equal(s.ficha().etapa, 'aprovacao-pacote'); } await s.quieto(); });
+});
+test('"Editar de novo" depois de um envio que saiu pelo Zernio: a versão guardada diz por onde', async t => {
+  const s = await subirOficina(t, { servico: 'zernio', fim: false }); s.por(); await s.perder(null, [IG]); await s.ev('voltar-pra-aprovacao'); assert.ok(s.ficha().envioAnterior.saiu); assert.equal((await s.pedir('editar-de-novo', { modo: 'ajuste', texto: 'x' })).status, 200); const g = s.store.listar().find(f => f.versaoDe === 'post'); assert.equal(g.envioAnterior.servico, 'zernio'); void fs; void path;
 });

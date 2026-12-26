@@ -7,6 +7,7 @@
 // `falharEm(accountId, erro)`: that network refuses what comes. `tokens`: the ones it takes.
 // `falhar(rota, { status, code, message, details, depoisDeGravar, vezes = 1 })`: rota is 'POST /posts', 'GET /posts/:id', 'PUT /arquivo/:id'... Without `status`
 // the connection falls; with `depoisDeGravar` it is done first, and only the answer is lost.
+// `rascunhoSemId`: a TikTok that was sent as a draft is `published` with no id nor address, until `publicarRascunho(id)`, what the person does in the app (`quem`: also with an id or not).
 // `prefixo`: how the ids of the posts begin, and `contas`, the networks connected. More than one account of the service: `donos` (token → whose it is; without it, everybody is
 // the same) and `contas[].dono`; each one only sees its own posts and networks.
 // The vocabulary of postforme-falso.mjs, for the tests that run against both (dois-servicos.mjs): `defeito`, `segurar` / `soltar`, `recusarEm(id, conta, texto)`, `chegar`,
@@ -46,6 +47,7 @@ export async function criarZernioFalso({ prefixo = 'post_', contas = [conta('acc
   function sair(p, l) {
     const error = recusas.get(`${p.id} ${l.accountId}`) ?? recusas.get(l.accountId) ?? null;
     Object.assign(l, error ? { status: 'failed', error } : { status: 'published', error: null, publishedAt: iso(agora()), platformPostId: `rede_${l.accountId}_${p.id}`, platformPostUrl: `https://exemplo.com/${l.accountId}/${p.id}` });
+    if (!error && falso.rascunhoSemId && l.platformOptions?.draft) Object.assign(l, { platformPostId: null, platformPostUrl: null, noRascunho: true });
   }
   // What happened by itself until now.
   function andar() {
@@ -66,7 +68,8 @@ export async function criarZernioFalso({ prefixo = 'post_', contas = [conta('acc
 
   const falso = { posts, contas, pedidos, tokens, agora, vivos,
     falhar(rota, falha = {}) { falhas.push({ rota, vezes: 1, ...falha }); }, consertar() { falhas.length = 0; }, falharEm(accountId, error) { recusas.set(accountId, error); },
-    adiantar(ms) { adiantado += ms; }, mudarPost(id, campos) { Object.assign(posts.find(p => p.id === id), campos); }, paginasDe(n) { porPagina = n; }, paginaVaziaAntes: false,
+    adiantar(ms) { adiantado += ms; }, mudarPost(id, campos) { Object.assign(posts.find(p => p.id === id), campos); }, paginasDe(n) { porPagina = n; }, paginaVaziaAntes: false, rascunhoSemId: false,
+    publicarRascunho(id, { comId = true } = {}) { for (const l of posts.find(p => p.id === id).platforms) if (l.noRascunho) { l.noRascunho = false; l.publishedAt = iso(agora()); if (comId) l.platformPostId = `rede_${l.accountId}_${id}`; } },
     // The requests of one route, as 'METODO caminho' without the query, or all of them.
     donos, defeito: null, segurar(id, conta) { seguras.add(`${id} ${conta}`); }, soltar(id, conta) { seguras.delete(`${id} ${conta}`); }, recusarEm(id, conta, message) { recusas.set(`${id} ${conta}`, { message }); },
     chegar() { for (const [corpo, quem] of atrasadas.splice(0)) { de = quem; criar(corpo); } },
@@ -119,9 +122,9 @@ export async function criarZernioFalso({ prefixo = 'post_', contas = [conta('acc
       }
     }
     if (rota === 'GET /metrics/posts') {
-      const linhas = vivos().filter(dela).flatMap(p => p.platforms.filter(l => l.status === 'published').map(l => ({ postId: p.id, externalPostId: null, accountId: l.accountId, platform: l.platform, platformPostId: l.platformPostId, platformPostUrl: l.platformPostUrl, publishedAt: l.publishedAt, syncStatus: p.syncStatus ?? 'synced',
+      const linhas = vivos().filter(dela).flatMap(p => p.platforms.filter(l => l.status === 'published' && !l.noRascunho).map(l => ({ postId: p.id, externalPostId: null, accountId: l.accountId, platform: l.platform, platformPostId: l.platformPostId, platformPostUrl: l.platformPostUrl, publishedAt: l.publishedAt, syncStatus: p.syncStatus ?? 'synced',
         metrics: p.syncStatus === 'pending' ? { views: null, likes: null, comments: null, shares: null, saves: null } : METRICAS[l.platform], ...(q.get('include') === 'post' && { post: { content: p.content, mediaItems: [] } }) }))).reverse();
-      return paginar(linhas.filter(l => (!q.get('platformPostId') || l.platformPostId === q.get('platformPostId')) && (!q.get('accountId') || l.accountId === q.get('accountId'))), limite);
+      return paginar(linhas.filter(l => (!q.get('postId') || l.postId === q.get('postId')) && (!q.get('platformPostId') || l.platformPostId === q.get('platformPostId')) && (!q.get('accountId') || l.accountId === q.get('accountId'))), limite);
     }
     return erro(404, 'endpoint_not_found');
   }
