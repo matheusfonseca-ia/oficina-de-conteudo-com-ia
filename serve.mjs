@@ -45,8 +45,8 @@ import { Miniaturas, enviarVideo } from './lib/video.mjs';
 import { estadoConexoes, conectar, desconectar, esquecerApify, nomeNoZernio, redesPreferidas, salvarRedes, SERVICOS } from './lib/conexoes.mjs';
 import { criarPostForMe } from './lib/postforme.mjs';
 import { ErroDoServico } from './lib/erro-do-servico.mjs';
-import { clienteDaFicha, clienteDe, servicoAtivo } from './lib/servicos.mjs';
-import { acessoDoZernio } from './lib/zernio-login.mjs';
+import { clienteDaFicha, clienteDe, deOutraConta, servicoAtivo } from './lib/servicos.mjs';
+import { acessoDoZernio, loginEmAndamento } from './lib/zernio-login.mjs';
 import { criarRotasZernio } from './lib/rotas-zernio.mjs';
 import { criarRelogio } from './lib/relogio.mjs';
 import { acertarData, postsQueEsperam, remarcar } from './lib/remarcar.mjs';
@@ -111,8 +111,6 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
   };
   // The service that this content needs and that does not answer for it (not connected, or with the login refused), or null.
   const praReligar = () => { const ligados = estadoConexoes(config.dados), avisos = relogio.avisos(); return f => servicosDaFicha(f).find(s => !ligados[s] || avisos[s] === 'reconectar') ?? null; };
-  // Scheduled in another account of Zernio than the one signed in: it goes out there, and nobody can touch it from here.
-  const deOutraConta = () => { const agora = clienteDe(config.dados, 'zernio')?.impressao; return f => !!agora && ['publicando', 'agendado'].includes(f.etapa) && f.publicacao?.servico === 'zernio' && !!f.publicacao.chave && f.publicacao.chave !== agora; };
   const miniaturas = new Miniaturas();
   const mp4Final = id => path.join(store.pasta(id), 'edit', 'final.mp4');
   // When the video of this ficha was exported (null: there is none yet). The page uses it to ask for the right version of the picture.
@@ -236,7 +234,7 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
         return res.end(claro ? html.replace('<body class="', '<body class="claro ') : html);
       }
       if (req.method === 'GET' && url.pathname === '/api/estado') {
-        const fichas = store.listar().map(f => (orquestrador.naFila(f.id) ? { ...f, naFila: true } : f)), cerebro = lerCerebro(store.cerebroDir), ideias = pesquisador.resumo(), religar = praReligar(), deOutra = deOutraConta(), dosEstilos = estilista.resumo(), deCarrossel = desenhista.resumo(), estilosDeCarrossel = desenhista.banco.ler().estilos.filter(e => e.rascunho?.estado !== 'juntando'), semanas = semanasComResumo(store.cerebroDir);
+        const fichas = store.listar().map(f => (orquestrador.naFila(f.id) ? { ...f, naFila: true } : f)), cerebro = lerCerebro(store.cerebroDir), ideias = pesquisador.resumo(), religar = praReligar(), deOutra = deOutraConta(config.dados), dosEstilos = estilista.resumo(), deCarrossel = desenhista.resumo(), estilosDeCarrossel = desenhista.banco.ler().estilos.filter(e => e.rascunho?.estado !== 'juntando'), semanas = semanasComResumo(store.cerebroDir);
         ideias.trabalhos.edicao = deCarrossel.trabalho ? 'Desenhando o seu estilo de carrossel' : dosEstilos.trabalho;
         // notaEdicao: o recado da Edição pro dono (ex.: "a gravação não segue o roteiro"), mostrado enquanto ele assiste.
         const videos = fichas.map(f => [f, exportadoEm(f.id)]).map(([f, em]) => ({ ...f, andamento: orquestrador.andamento(f.id), tempo: orquestrador.tempo(f.id), primeiraMedida: orquestrador.primeiraMedida(f.id), painelUrl: paineis.aberto(f.id), trabalhando: orquestrador.ocupado(f.id), exportadoEm: em, religar: religar(f), deOutraConta: deOutra(f), estiloSalvo: estilos.doVideo(f.id)?.id || null, ...doCarrossel(f), podeVirarCarrossel: !porQueNaoVira(f, em) && temMaterial({ pastaVideo: store.pasta(f.id), ficha: f }),
@@ -248,7 +246,7 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
         return json(res, 200, { versao, edicao, salas: resumoDasSalas(salas, fichas.map(f => (orquestrador.previas.has(f.id) ? { ...f, etapa: 'editando' } : f)), ultimaChecagem, { resumos: semanas.length, ideias }), videos, checagem: ultimaChecagem,
           cerebro: { preenchido: cerebro.preenchido, completo: cerebro.completo }, inicio: inicio(cerebro),
           ideias: { rev: pesquisador.rev, novas: ideias.novas, erros: ideias.pedidosComErro, ideiasComErro: ideias.ideiasComErro }, estilos: { rev: estilista.rev, total: dosEstilos.total, comErro: dosEstilos.comErro }, galeria: { rev: galeria.rev },
-          estilosDeCarrossel: { rev: desenhista.rev, total: estilosDeCarrossel.length, aprovados: estilosDeCarrossel.filter(e => e.versao).length, desenhando: deCarrossel.desenhando, praVer: deCarrossel.novas, comErro: deCarrossel.comErro }, fotos: { rev: fotos.rev }, estrategia: estrategista.resumo(), conexoes: estadoConexoes(config.dados), servicoAtivo: servicoAtivo(config.dados), contaDoZernio: nomeNoZernio(config.dados),
+          estilosDeCarrossel: { rev: desenhista.rev, total: estilosDeCarrossel.length, aprovados: estilosDeCarrossel.filter(e => e.versao).length, desenhando: deCarrossel.desenhando, praVer: deCarrossel.novas, comErro: deCarrossel.comErro }, fotos: { rev: fotos.rev }, estrategia: estrategista.resumo(), conexoes: estadoConexoes(config.dados), servicoAtivo: servicoAtivo(config.dados), contaDoZernio: nomeNoZernio(config.dados), loginDoZernio: loginEmAndamento(config.dados),
           avisos: relogio.avisos(), resumo: ultimoResumo(store.cerebroDir)?.semana || null, semanas });
       }
       // The networks connected to a service (and the ones ticked last time): of the one new posts go through or, in the older address, of Post for Me. Their ids only

@@ -37,7 +37,7 @@ export const atrasados = (videos, agora, antes = null) => videos.filter(v => (se
 const largo = () => matchMedia('(min-width: 900px)').matches; // the same width as in src/shell.html
 const DESENHO = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 3.5h11v10h-11zM2.5 6.7h11M5.5 1.8v3M10.5 1.8v3"/></svg>'; // in the month there is no room for the words: a small calendar, on the card under the mouse
 function cartao(v, { estado, agora, visao: vista, mudando: indo = new Set(), aMais = false }) {
-  const quando = dataDe(v), { cor, texto, nota } = comoEsta(v, { ...estado, agora }), vai = indo.has(v.id), muda = !vai && !podeMudarData(v, agora), nome = comeco(v.tema || v.id), img = imagem(v), id = esc(v.id), pede = quando ? 'Mudar data' : 'Marcar data';
+  const quando = dataDe(v), { cor, texto, nota } = comoEsta(v, { ...estado, agora }), vai = indo.has(v.id), muda = !vai && !semMudar(v, agora), nome = comeco(v.tema || v.id), img = imagem(v), id = esc(v.id), pede = quando ? 'Mudar data' : 'Marcar data';
   const recados = vai ? [['', 'Mudando…']] : [v.publicacao?.cancelando ? [' longo', `Cancelando no ${nomeDoServico(v.publicacao)}…`] : conferindoODeixado(v) ? [' longo', 'Conferindo o agendamento'] : v.publicacao?.conferirData ? ['', 'Conferindo a data'] : passouDoDia(v, agora) ? [' passou', 'Passou do dia'] : quando?.de === 'sugestao' ? ['', 'Dia sugerido'] : null, nota && ['', nota], v.envioAnterior?.saiu ? [envioQueSaiu(v) ? ' longo' : ' longo passou', `O envio anterior ${esc(comoSaiu(v.envioAnterior.saiu))}`] : v.envioAnterior?.semResposta ? [' longo', `Pode haver um envio antigo no ${nomeDoServico(v.envioAnterior)}`] : noutraConta(v) && [' longo', `Pode haver um envio antigo em outra conta do ${nomeDoServico(noutraConta(v))}`]].filter(Boolean);
   return `<article class="cartao-do-dia${aMais ? ' a-mais' : ''}${vai ? ' indo' : ''}" data-id="${id}" data-estado="${cor}"${muda ? ' data-move' : ''}><button class="abre" data-acao="ver-video" data-video="${id}" data-foco="cartao-${id}" title="${esc(nome)}">`
     + `<span class="de-cima">${img ? `<span class="mini">${img}</span>` : ''}<span class="quando-e-que">${quando ? `<b class="hora">${escritaDaHora(quando.em)}</b>` : ''}<span class="tipo">${ehCarrossel(v) ? 'Carrossel' : 'Vídeo'}</span></span></span>`
@@ -99,7 +99,9 @@ export function mudarModo(novo) {
 
 // ---- changing the day ----
 const oVideo = id => window.ESC.ultimoEstado.videos.find(v => v.id === id);
-const oQueImpede = v => (!v || v.etapa === 'cancelado' ? 'Esse conteúdo não está mais no calendário.' : mudando.has(v.id) ? 'A data desse conteúdo ainda está mudando. Espere um pouco e tente de novo.' : podeMudarData(v));
+// Its date belongs to the account it went by.
+const semMudar = (v, agora) => (v.deOutraConta && ['agendado', 'publicando'].includes(v.etapa) ? 'Este post está em outra conta do Zernio. Entre nela pra mudar a data.' : podeMudarData(v, agora));
+const oQueImpede = v => (!v || v.etapa === 'cancelado' ? 'Esse conteúdo não está mais no calendário.' : mudando.has(v.id) ? 'A data desse conteúdo ainda está mudando. Espere um pouco e tente de novo.' : semMudar(v));
 // Says when it was put and, with that day out of the view (or in another room by now), takes her there. `desfazer`: what the button does, if it can be undone.
 export function avisarMarcado(texto, em, desfazer = null) {
   if (!em) return avisar(texto.replace(/,? marcad[oa] pra$/, ', sem data.')); // it did not keep the day

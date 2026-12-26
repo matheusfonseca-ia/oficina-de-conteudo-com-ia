@@ -218,7 +218,7 @@ export function agendado(v) {
       <div class="acoes"><button data-acao="ja-saiu">Já saiu</button>${voltar}</div>`;
   }
   return `<div class="etapa"><b>${esc(quandoSai({ publicacao: { ...p, conferirData: null, desistiu: null }, etapa: v.etapa }))}</b></div>${conferindoODeixado(v) ? '<div class="etapa conferindo">Conferindo o agendamento</div>' : ''}${p.conferirData && !p.cancelando ? '<div class="etapa conferindo">Conferindo a data</div>' : ''}${redesDaPublicacao(v)}`
-    + (saiu ? '' : podeCancelar(p) ? '<div class="acoes"><button data-acao="cancelar-agendamento">Cancelar agendamento</button></div>' : jaNoYoutube(p) ? `<p class="etapa explica">${esc(jaNoYoutube(p))}</p>` : '');
+    + (saiu || v.deOutraConta ? '' : podeCancelar(p) ? '<div class="acoes"><button data-acao="cancelar-agendamento">Cancelar agendamento</button></div>' : jaNoYoutube(p) ? `<p class="etapa explica">${esc(jaNoYoutube(p))}</p>` : '');
 }
 // Links of the posts that are live (a post made by hand has none); a TikTok draft says where it is instead.
 export function linksDosPosts(v, { copiar = true } = {}) {
@@ -229,7 +229,11 @@ export function linksDosPosts(v, { copiar = true } = {}) {
 // It went by a service that is not on, or by another account of Zernio: what cannot be done with it from here. A refused login is said on top of the room
 // (mostrarReparo). The second is the state, or that part of it.
 export function foraDoAlcance(v, { servicoAtivo, conexoes = {} }) {
-  if (v.deOutraConta) return '<div class="aviso-sala">Este post está em outra conta do Zernio. Ele sai na hora marcada, mas pra cancelar, mudar a data ou ler os números você precisa entrar nela.<div class="acoes"><button data-acao="abrir-conexoes" data-servico="zernio">Abrir Conexões</button></div></div>';
+  if (v.deOutraConta) {
+    const diz = v.etapa === 'agendado' && semConfirmacao(v) ? 'Este post foi por outra conta do Zernio, então daqui não dá pra saber se ele saiu. Entre naquela conta, ou confira nas suas redes.'
+      : ['agendado', 'publicando'].includes(v.etapa) ? 'Este post está em outra conta do Zernio. Ele sai na hora marcada. Pra cancelar ou mudar a data, entre naquela conta.' : 'Este post saiu por outra conta do Zernio. A Análise só lê os números dele depois que você entrar naquela conta.';
+    return `<div class="aviso-sala">${diz}<div class="acoes"><button data-acao="abrir-conexoes" data-servico="zernio">Abrir Conexões</button></div></div>`;
+  }
   if (!v.religar || conexoes[v.religar] || (!servicoAtivo && v.religar === 'postForMe') || !['agendado', 'aguardando-numeros'].includes(v.etapa)) return '';
   const nome = nomeDoServico({ servico: v.religar }), falta = v.etapa === 'agendado' ? 'cancelar, mudar a data ou ler os números' : 'ler os números dele';
   return `<div class="aviso-sala">Este post foi pelo ${nome}, que não está ligado aqui. Pra ${falta}, ligue ele de novo.<div class="acoes"><button data-acao="abrir-conexoes" data-servico="${v.religar}">Ligar o ${nome}</button></div></div>`;

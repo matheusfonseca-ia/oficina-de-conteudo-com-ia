@@ -6,44 +6,52 @@ import { camadaDeCima, cuidarDoFoco, lembrar } from './camadas.js';
 import { segurarSegundoClique } from './cliques.js';
 import { conferir } from './conferir.js';
 import { linkDoZernio, rotuloConta } from './publicar.js';
-import { $, avisar, esc, pintar, plural } from './util.js';
+import { $, avisar, esc, pintar } from './util.js';
 
 // ---- the card of Zernio ----
-const GRATIS = 'No Zernio, duas redes são grátis. A terceira pede cartão.', botao = (con, texto, classe = '') => `<button type="button"${classe && ` class="${classe}"`} data-con="${con}">${texto}</button>`;
+const PRECO = 'A terceira pede cartão, e o X pode pedir já na primeira vez.', GRATIS = `No Zernio, duas redes são grátis. ${PRECO}`, botao = (con, texto, classe = '') => `<button type="button"${classe && ` class="${classe}"`} data-con="${con}">${texto}</button>`;
 const agendadosEm = (n, onde) => `${n === 1 ? '1 post agendado está' : `${n} posts agendados estão`} ${onde}`, saem = n => (n === 1 ? 'Ele sai na hora marcada' : 'Eles saem na hora marcada');
-const semInstagram = redes => !!redes?.contas && !redes.contas.some(c => c.plataforma === 'instagram');
+// The posts of an account that is not the one in use: { agendados, noAr } (on the air, with numbers still to be read). → sentences
+const daOutra = ({ agendados, noAr }, onde) => [agendados && `${agendadosEm(agendados, onde)}. ${saem(agendados)}, mas daqui a Oficina não consegue cancelar nem mudar a data.`, noAr && `${noAr === 1 ? '1 post que já saiu está' : `${noAr} posts que já saíram estão`} ${onde}, e daqui a Análise não consegue ler os números ${noAr === 1 ? 'dele' : 'deles'}.`].filter(Boolean);
+const semRede = redes => !!redes?.contas && !redes.contas.length;
 function dasRedes(redes) {
   if (!redes) return '<div class="etapa">Carregando suas redes…</div>';
   if (redes.erro) return `<div class="erro">${esc(redes.erro)}</div><div class="acoes">${botao('reler-redes', 'Tentar de novo')}</div>`;
+  if (semRede(redes)) return `<div class="falta-rede"><b>Ligue o seu Instagram no Zernio</b><p>A conta do Instagram precisa ser do tipo Criador ou Empresa. ${GRATIS}</p><p>Quando terminar por lá, volte aqui: a rede aparece sozinha.</p><div class="acoes">${linkDoZernio('Abrir o Zernio', 'botao')}</div></div>`;
   const lista = redes.contas.map(c => `<li>${esc(rotuloConta(c))}${c.precisaReligar ? '<div class="aviso-rede">Precisa ser ligada de novo no Zernio. Até lá, nenhum post sai nela.</div>' : ''}</li>`).join('');
-  return `${lista && `<div class="titulo-bloco">Suas redes</div><ul class="redes-ligadas">${lista}</ul>`}${semInstagram(redes) ? `<div class="falta-rede"><b>Ligue o seu Instagram no Zernio</b><p>A conta do Instagram precisa ser do tipo Criador ou Empresa. ${GRATIS}</p><p>Quando terminar por lá, volte aqui: a rede aparece sozinha.</p><div class="acoes">${linkDoZernio('Abrir o Zernio', 'botao')}</div></div>`
-    : `<p class="etapa">${GRATIS} Pra ligar outra ou ligar de novo, abra o ${linkDoZernio('zernio.com')}.</p>`}`;
+  return `<div class="titulo-bloco">Suas redes</div><ul class="redes-ligadas">${lista}</ul><p class="etapa">${GRATIS} Pra ligar outra ou ligar de novo, abra o ${linkDoZernio('zernio.com')}.${redes.contas.some(c => c.plataforma === 'instagram') ? '' : ' O Instagram precisa ser uma conta do tipo Criador ou Empresa.'}</p>`;
 }
-// `indo`: she clicked and has not come back: { endereco, abriu } (`abriu` false: the browser held the new tab). `acabou`: the login is over. `agendados`: posts scheduled in
-// this account; `deOutra`, in another one. `saiuDe`: the account she left, to sign in to another. `pfm`: Post for Me is on too.
-export function cartaoDoZernio({ ligado, acabou, conta, pfm, indo, redes, agendados, deOutra, saiuDe }) {
-  const quem = conta ? `<b>${esc(conta)}</b>` : 'a sua conta';
-  if (indo) return `<div class="trabalho">Esperando você entrar no Zernio…</div><p class="etapa">${indo.abriu ? 'A página dele abriu em outra aba. Entre na sua conta por lá e autorize a Oficina. Depois volte pra cá: esta tela muda sozinha.' : 'O navegador não deixou abrir a página do Zernio. Abra pelo botão aqui embaixo, entre na sua conta e autorize a Oficina.'}</p>
-    <details${indo.abriu ? '' : ' open'}><summary>A página não abriu?</summary><div class="acoes"><a class="botao" href="${esc(indo.endereco)}" target="_blank" rel="noopener">Abrir a página do Zernio</a></div>
+// Who is signed in to the wrong account over there gets it again each time, without being asked.
+const sairDeLa = conta => `Se o Zernio entrar direto na conta ${esc(conta)}, saia dela por lá, em ${linkDoZernio('zernio.com')}`;
+const COMO_ABRIU = { sim: 'A página dele abriu em outra aba. Entre na sua conta por lá e autorize a Oficina. Depois volte pra cá: esta tela muda sozinha.', nao: 'O navegador não deixou abrir a página do Zernio. Abra pelo botão aqui embaixo, entre na sua conta e autorize a Oficina.', fechou: 'A aba foi fechada antes de o Zernio abrir. Abra a página pelo botão aqui embaixo, entre na sua conta e autorize a Oficina.' };
+// `login`: the one she began, as the server tells it (loginEmAndamento, lib/zernio-login.mjs), or null. `abriu`: how its tab went ('sim', 'nao': the browser held it, 'fechou'). `acabou`: the login in
+// use is over. `agendados`: posts scheduled in this account; `outra`, what is of another one. `saiuDe`: the account she left, to sign in to another. `pfm`: Post for Me is on too.
+export function cartaoDoZernio({ ligado, acabou, conta, pfm, login, abriu, redes, agendados, outra, saiuDe }) {
+  const quem = conta ? `<b>${esc(conta)}</b>` : 'a sua conta', deOutra = daOutra(outra, 'em outra conta do Zernio').map(t => `<p class="aviso-sala">${t}</p>`).join('');
+  if (login?.situacao === 'esperando') return `<div class="trabalho">Esperando você entrar no Zernio…</div><p class="etapa">${COMO_ABRIU[abriu]}</p>${login.naoEsta ? `<p class="aviso-sala">${sairDeLa(login.naoEsta)}, e abra a página de novo por <b>A página não abriu?</b></p>` : ''}${ligado && !acabou ? `<p class="etapa">Enquanto isso, a Oficina continua na conta ${quem}.</p>` : ''}
+    <details${abriu === 'sim' ? '' : ' open'}><summary>A página não abriu?</summary><div class="acoes"><a class="botao" href="${esc(login.endereco)}" target="_blank" rel="noopener">Abrir a página do Zernio</a></div>
     <p class="etapa">Já autorizou e esta tela não mudou? Copie o endereço inteiro da página que apareceu no fim, mesmo que ela diga que não abriu, e cole aqui.</p><input type="text" placeholder="Cole o endereço aqui" aria-label="Endereço da página que apareceu no fim" autocomplete="off" spellcheck="false"><div class="acoes">${botao('colar', 'Continuar')}</div></details>${botao('cancelar-login', 'Cancelar', 'link')}`;
-  if (ligado && acabou) return `<div class="falta-rede"><b>Entre de novo no Zernio</b><p>O seu login acabou. Isso acontece quando a Oficina passa 30 dias sem abrir, ou quando você tira a permissão dela por lá. Entre com a mesma conta: ${quem}.</p>${agendados ? `<p>${agendadosEm(agendados, 'nessa conta')}. ${saem(agendados)}, mas a Oficina não consegue mexer ${agendados === 1 ? 'nele' : 'neles'} até você entrar.</p>` : ''}</div>
-    <div class="acoes">${botao('entrar', 'Entrar de novo no Zernio', 'forte')}${botao('sair', 'Sair do Zernio')}</div>`;
-  if (ligado) return `<div class="ok">Conectado</div><div class="quem-entrou">${conta ? `<span>Conta: ${quem}</span>` : ''}${botao('trocar', 'Não é esta conta?', 'link')}</div>${deOutra ? `<div class="aviso-sala">${agendadosEm(deOutra, 'em outra conta do Zernio')}. ${saem(deOutra)}, mas pra cancelar ou mudar a data você precisa entrar nela.</div>` : ''}
+  const recusado = login?.situacao === 'recusado' ? `<div class="falta-rede"><b>Ainda não deu certo</b><p>${esc(login.erro)}</p>${ligado ? `<div class="acoes">${botao('entrar', 'Entrar com o Zernio', 'forte')}${botao('cancelar-login', 'Deixar como está')}</div>` : ''}</div>` : '';
+  if (ligado && acabou) return `${recusado}<div class="falta-rede"><b>Entre de novo no Zernio</b><p>O seu login acabou. Isso acontece quando a Oficina passa 30 dias sem abrir, ou quando você tira a permissão dela por lá. Entre com a mesma conta: ${quem}.</p>${agendados ? `<p>${agendadosEm(agendados, 'nessa conta')}. ${saem(agendados)}, mas a Oficina não consegue mexer ${agendados === 1 ? 'nele' : 'neles'} até você entrar.</p>` : ''}</div>${deOutra}
+    <div class="acoes">${recusado ? '' : botao('entrar', 'Entrar de novo no Zernio', 'forte')}${botao('sair', 'Sair do Zernio')}</div>`;
+  if (ligado) return `${recusado}${redes?.contas ? '<div class="ok">Conectado</div>' : redes ? '' : '<div class="etapa">Conferindo o login…</div>'}<div class="quem-entrou">${conta ? `<span>Conta: ${quem}</span>` : ''}${botao('trocar', 'Não é esta conta?', 'link')}</div>${deOutra}
     <div data-parte="redes">${dasRedes(redes)}</div>${pfm ? '<p class="etapa">Os posts novos saem por aqui. O Post for Me cuida só dos que já foram por ele.</p>' : ''}<div class="acoes">${botao('sair', 'Sair do Zernio')}</div>`;
-  return `<p class="etapa">Publica ou agenda o post nas suas redes e deixa a Análise ler os números.</p><p class="etapa">As duas primeiras redes são grátis. A terceira pede cartão.</p>${pfm ? '<p class="etapa">Se você entrar, os posts novos passam a sair pelo Zernio. Os que você já agendou pelo Post for Me continuam lá.</p>' : ''}
-    ${saiuDe ? `<p class="aviso-sala">Você saiu da conta ${esc(saiuDe)}. Se o Zernio abrir direto nela, saia por lá também, em zernio.com, e entre com a outra.</p>` : ''}<div class="acoes">${botao('entrar', 'Entrar com o Zernio', 'forte')}</div><p class="etapa">Ainda não tem conta? Crie a sua em ${linkDoZernio('zernio.com')} e volte aqui.</p>`;
+  return `<p class="etapa">Publica ou agenda o post nas suas redes e deixa a Análise ler os números.</p><p class="etapa">As duas primeiras redes são grátis. ${PRECO}</p>${pfm ? '<p class="etapa">Se você entrar, os posts novos passam a sair pelo Zernio. Os que você já agendou pelo Post for Me continuam lá.</p>' : ''}
+    ${saiuDe && !recusado ? `<p class="aviso-sala">Você saiu da conta ${esc(saiuDe)}. ${sairDeLa(saiuDe)}, antes de entrar com a outra.</p>` : ''}${recusado}<div class="acoes">${botao('entrar', 'Entrar com o Zernio', 'forte')}</div><p class="etapa">Ainda não tem conta? Crie a sua em ${linkDoZernio('zernio.com')} e volte aqui.</p>`;
 }
 
 // ---- what is on the screen ----
-const LOGIN_VALE_MS = 10 * 60_000, RELER_MS = 10_000; // the first is the time the server waits for her (lib/zernio-login.mjs)
-let indo = null, redes = null, saiuDe = null, deQuem = null, lidas = 0, lendo = false;
+const RELER_MS = 10_000, SE_PERDEU = { situacao: 'recusado', erro: 'O login não terminou, porque a Oficina foi fechada no meio. Clique em Entrar com o Zernio de novo.' };
+let visto = null, abriu = 'sim', perdeu = false; // the login she began, as it was in the last reading; how its tab went; and whether the server forgot it halfway
+let redes = null, saiuDe = null, deQuem = null, lidas = 0, lendo = false;
 const estado = () => window.ESC.ultimoEstado, aVista = () => $('#conexoes').checkVisibility(), ler = () => window.ESC.lerEstado();
+const deOutraConta = ({ videos }) => { const l = videos.filter(v => v.deOutraConta), agendados = l.filter(v => ['publicando', 'agendado'].includes(v.etapa)).length; return { agendados, noAr: l.length - agendados }; };
 function desenhar() {
   const e = estado(); if (!e?.conexoes) return; const { videos, conexoes } = e;
-  pintar($('#con-zernio'), cartaoDoZernio({ ligado: conexoes.zernio, acabou: loginAcabou(e), conta: e.contaDoZernio, pfm: conexoes.postForMe, indo, redes, saiuDe, deOutra: videos.filter(v => v.deOutraConta).length,
-    agendados: videos.filter(v => ['publicando', 'agendado'].includes(v.etapa) && v.publicacao?.servico === 'zernio').length }));
+  pintar($('#con-zernio'), cartaoDoZernio({ ligado: conexoes.zernio, acabou: loginAcabou(e), conta: e.contaDoZernio, pfm: conexoes.postForMe, login: e.loginDoZernio ?? (perdeu ? SE_PERDEU : null), abriu, redes, saiuDe, outra: deOutraConta(e),
+    agendados: videos.filter(v => ['publicando', 'agendado'].includes(v.etapa) && v.publicacao?.servico === 'zernio' && !v.deOutraConta).length }));
 }
-// The networks are connected on their site: with none, or without Instagram, they are asked for again now and then, and when she comes back to this page.
+// The networks are connected on their site: with none they are asked for again now and then, and when she comes back to this page.
 async function lerRedes() {
   if (lendo) return; lendo = true; const de = deQuem; let novas;
   try { novas = await api.get('/api/redes'); } catch (e) { novas = redes?.contas ? redes : { erro: e.message }; } finally { lendo = false; lidas = Date.now(); }
@@ -53,25 +61,26 @@ async function lerRedes() {
 export function atualizarConexoes(e) {
   const dentro = e.conexoes?.zernio && !loginAcabou(e), quem = dentro ? e.contaDoZernio ?? '' : null;
   if (quem !== deQuem) { deQuem = quem; redes = null; lidas = 0; }
-  if (indo && dentro) chegou(e); else if (indo && Date.now() - indo.desde > LOGIN_VALE_MS) indo = null;
-  if (dentro && aVista() && (!lidas || ((redes?.erro || semInstagram(redes)) && Date.now() - lidas > RELER_MS))) lerRedes();
+  const login = e.loginDoZernio, era = visto; visto = login && { id: login.id, situacao: login.situacao }; if (login) perdeu = false; else if (era?.situacao === 'esperando') perdeu = true;
+  if (era?.id === login?.id && era?.situacao === 'esperando' && login.situacao !== 'esperando') { $('#con-zernio-erro').textContent = ''; if (login.situacao === 'entrou') chegou(e, login.naoEsta); }
+  if (dentro && aVista() && (!lidas || ((redes?.erro || semRede(redes)) && Date.now() - lidas > RELER_MS))) lerRedes();
   desenhar();
 }
-// The login worked. With posts scheduled in the account of before, she says which of the two she wants.
-function chegou(e) {
-  indo = saiuDe = null; $('#con-zernio-erro').textContent = ''; const n = e.videos.filter(v => v.deOutraConta).length, conta = e.contaDoZernio || 'outra conta';
-  if (!aVista() || camadaDeCima()?.id !== 'cerebro') return avisar(n ? `Você entrou em outra conta do Zernio. ${agendadosEm(n, 'na de antes')}.` : 'Pronto, você entrou no Zernio.', 'Ver', () => dispatchEvent(new CustomEvent('abrir-chefe', { detail: { aba: 'conexoes' } })));
-  if (n) conferir({ titulo: 'Ficar nesta conta?', botao: 'Ficar nesta conta', desiste: 'Entrar na outra', async aoDesistir() { await entrar({ saindo: true }); return null; },
-    corpo: `<p>Você entrou em outra conta do Zernio: <b>${esc(conta)}</b>.</p><p>${agendadosEm(n, 'na conta de antes')}. ${saem(n)} do mesmo jeito. Mas, daqui, a Oficina não consegue cancelar, mudar a data nem ler os números ${n === 1 ? 'dele' : 'deles'}.</p>` });
+// The login worked. With posts left in the account of before, she says which of the two she wants. `naoEsta`: the one she was trying to leave.
+function chegou(e, naoEsta) {
+  saiuDe = null; const outra = deOutraConta(e), ficaram = daOutra(outra, 'na conta de antes'), conta = e.contaDoZernio || 'outra conta';
+  if (!aVista() || camadaDeCima()?.id !== 'cerebro') return avisar(ficaram.length ? `Você entrou em outra conta do Zernio. ${ficaram[0]}` : 'Pronto, você entrou no Zernio.', 'Ver', () => dispatchEvent(new CustomEvent('abrir-chefe', { detail: { aba: 'conexoes' } })));
+  if (ficaram.length) conferir({ titulo: 'Ficar nesta conta?', botao: 'Ficar nesta conta', desiste: 'Entrar na outra', indoEmbora: 'Abrindo…', sozinha: true, async aoDesistir() { await entrar(e.contaDoZernio); return null; },
+    corpo: `<p>${naoEsta && naoEsta === e.contaDoZernio ? 'O Zernio entrou de novo na mesma conta' : 'Você entrou em outra conta do Zernio'}: <b>${esc(conta)}</b>.</p>${ficaram.map(t => `<p>${t}</p>`).join('')}<p>${sairDeLa(conta)}, antes de clicar em <b>Entrar na outra</b>.</p>` });
 }
 
 // ---- the buttons ----
-// The new tab opens inside the click, still empty, or the browser would hold it. It knows nothing of this page.
-async function entrar({ saindo = false } = {}) {
+// The new tab opens inside the click, still empty, or the browser would hold it. It knows nothing of this page. The account in use, when there is one, stays until the other
+// login works. `naoEsta`: the one she does not want.
+async function entrar(naoEsta = null) {
   const aba = window.open('about:blank', '_blank'); if (aba) { aba.opener = null; aba.document.title = aba.document.body.textContent = 'Abrindo o Zernio…'; }
-  let endereco; try { if (saindo) await api.post('/api/zernio/sair', { mesmoAssim: true }); ({ endereco } = await api.post('/api/zernio/entrar')); } catch (e) { aba?.close(); throw e; }
-  const abriu = !!aba && !aba.closed; if (abriu) aba.location.replace(endereco);
-  await ler(); indo = { endereco, abriu, desde: Date.now() }; desenhar(); // read first: one from before leaving would look like she is back
+  let endereco; try { ({ endereco } = await api.post('/api/zernio/entrar', { naoEsta })); } catch (e) { aba?.close(); throw e; }
+  abriu = !aba ? 'nao' : aba.closed ? 'fechou' : 'sim'; if (abriu === 'sim') aba.location.replace(endereco); await ler();
 }
 async function sair(btn, trocar) {
   const quem = lembrar(btn), conta = estado().contaDoZernio;
@@ -83,8 +92,8 @@ async function sair(btn, trocar) {
   saiuDe = trocar ? conta : null; await ler();
 }
 const DO_ZERNIO = {
-  entrar: () => entrar(), sair: b => sair(b, false), trocar: b => sair(b, true),
-  'cancelar-login': () => { indo = null; }, 'reler-redes': () => { redes = null; desenhar(); return lerRedes(); },
+  entrar: () => entrar(saiuDe), sair: b => sair(b, false), trocar: b => sair(b, true),
+  async 'cancelar-login'() { await api.post('/api/zernio/cancelar-login'); visto = null; perdeu = false; await ler(); }, 'reler-redes': () => { redes = null; desenhar(); return lerRedes(); },
   async colar(b) { const url = b.closest('details').querySelector('input').value.trim(); if (!url) throw new Error('Cole o endereço da página que apareceu no fim.'); await api.post('/api/zernio/colar-volta', { url }); await ler(); },
 };
 async function agirNoZernio(b) {

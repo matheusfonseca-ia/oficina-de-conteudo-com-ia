@@ -105,3 +105,49 @@ test('nenhum outro site põe a Oficina dentro de um quadro, nem a página da vol
   for (const u of ['/', '/oficina.html', '/zernio/volta?code=x&state=y']) { const { cabecalhos } = await pagina(base + u); assert.equal(cabecalhos.get('x-frame-options'), 'DENY', u); assert.match(cabecalhos.get('content-security-policy'), /frame-ancestors 'none'/, u); }
   assert.doesNotMatch((await pagina(base + '/')).cabecalhos.get('content-security-policy'), /default-src|frame-src|script-src/, 'só diz quem pode pôr ela num quadro: o painel da Edição, que é o quadro dela, continua abrindo');
 });
+
+// ---- the login, as it goes ----
+test('o login em andamento: a Oficina sabe se ele espera, se entrou ou se foi recusado, com a mesma frase da outra aba', async t => {
+  const { z, base, post, estado } = await subir(t), login = async () => (await estado()).loginDoZernio; assert.equal(await login(), null);
+  let { id, endereco } = await post('/api/zernio/entrar', { naoEsta: 'Bia' }); assert.deepEqual(await login(), { id, endereco, situacao: 'esperando', erro: null, naoEsta: 'Bia' });
+  let volta = await pagina(z.oauth.autorizar(endereco, { negar: true })); let l = await login(); assert.deepEqual([l.id, l.situacao, l.endereco], [id, 'recusado', null]); assert.match(l.erro, /^Você não autorizou a Oficina no Zernio\. Se foi sem querer, clique em Entrar com o Zernio de novo\.$/); assert.match(volta.texto, /Você não autorizou a Oficina no Zernio/);
+  z.oauth.quem.readOnly = true; ({ id, endereco } = await post('/api/zernio/entrar')); volta = await pagina(z.oauth.autorizar(endereco)); l = await login(); assert.equal(l.situacao, 'recusado'); assert.match(l.erro, /só pode ver os posts/); assert.match(volta.texto, /só pode ver os posts/); assert.equal((await estado()).conexoes.zernio, false);
+  z.oauth.quem.readOnly = false; ({ id, endereco } = await post('/api/zernio/entrar')); await pagina(`${base}/zernio/volta?error=access_denied&state=inventado`); await post('/api/zernio/colar-volta', { url: 'https://exemplo.com/nada' }); assert.equal((await login()).situacao, 'esperando', 'o que não é deste login não diz nada dele');
+  await pagina(z.oauth.autorizar(endereco)); l = await login(); assert.deepEqual([l.id, l.situacao, l.erro], [id, 'entrou', null]);
+});
+test('login que passou de 10 minutos: diz isso', async t => {
+  const { post, estado } = await subir(t); await post('/api/zernio/entrar'); t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 11 * 60_000 }); const l = (await estado()).loginDoZernio; assert.equal(l.situacao, 'recusado'); assert.match(l.erro, /10 minutos.*clique em Entrar com o Zernio de novo/i);
+});
+test('cancelar o login cancela de verdade: quem termina na outra aba não entra', async t => {
+  const { z, post, estado } = await subir(t), { endereco } = await post('/api/zernio/entrar'), url = z.oauth.autorizar(endereco); assert.equal((await post('/api/zernio/cancelar-login')).status, 200); assert.equal((await estado()).loginDoZernio, null);
+  const v = await pagina(url); assert.equal(v.status, 400); assert.match(v.texto, /Você cancelou este login na Oficina/); assert.equal((await estado()).conexoes.zernio, false); assert.equal((await post('/api/zernio/colar-volta', { url })).status, 400);
+});
+test('entrar em outra conta sem sair: até o login novo dar certo, a de antes continua', async t => {
+  const { z, post, estado, autorizar } = await subir(t); await pagina(await autorizar()); const { endereco } = await post('/api/zernio/entrar'); await pagina(z.oauth.autorizar(endereco, { negar: true })); let e = await estado(); assert.deepEqual([e.conexoes.zernio, e.contaDoZernio], [true, 'Ana Teste (Loja da Ana)']);
+  z.oauth.quem = { user: { id: 'usr_2', name: 'Bia' }, workspace: { id: 'wsp_2', name: 'Bia' }, readOnly: false }; await pagina(await autorizar()); e = await estado(); assert.equal(e.contaDoZernio, 'Bia');
+});
+
+// ---- whose posts they are ----
+const agendar = (store, id, chave, mais = {}) => { fs.mkdirSync(store.pasta(id), { recursive: true }); return store.salvar({ ...criarFicha({ id, porta: 'bruto', bruto: 'b.mp4', tema: id }), etapa: 'agendado', publicacao: { servico: 'zernio', chave, pedido: { contas: [], quando: '2099-01-01T12:00:00.000Z' }, postIds: ['p'], contas: { a: { plataforma: 'tiktok', status: 'esperando', postId: 'p' } }, pendentes: [] }, ...mais }); };
+test('sair só pergunta pelos posts da conta em uso, e avisa dos números que ficam sem ler', async t => {
+  const { app, dados, post, estado, autorizar } = await subir(t), { store } = app.orquestrador, { clienteDe } = await import('../lib/servicos.mjs'); await pagina(await autorizar()); const { impressao } = clienteDe(dados, 'zernio');
+  agendar(store, 'de-outra', 'outra'); assert.equal((await post('/api/zernio/sair')).status, 200, 'os da outra conta já não dependiam desta'); await pagina(await autorizar());
+  agendar(store, 'daqui', impressao); let r = await post('/api/zernio/sair'); assert.deepEqual([r.status, r.codigo, r.quantos], [409, 'AGENDADOS', 1]);
+  agendar(store, 'daqui', impressao, { etapa: 'aguardando-numeros' }); r = await post('/api/zernio/sair'); assert.deepEqual([r.status, r.codigo, r.quantos], [409, 'AGENDADOS', 0]); assert.match(r.erro, /ainda vai ler os números de 1 post/); assert.match(r.erro, /mesmo assim/);
+  await post('/api/zernio/sair', { mesmoAssim: true }); void estado;
+});
+test('entrou em outra conta: os que esperam os números também ficam na de antes', async t => {
+  const { z, app, dados, estado, autorizar } = await subir(t), { store } = app.orquestrador, { clienteDe } = await import('../lib/servicos.mjs'); await pagina(await autorizar()); agendar(store, 'no-ar', clienteDe(dados, 'zernio').impressao, { etapa: 'aguardando-numeros' });
+  z.oauth.quem = { user: { id: 'usr_2', name: 'Bia' }, workspace: { id: 'wsp_2', name: 'Bia' }, readOnly: false }; await pagina(await autorizar()); assert.equal((await estado()).videos[0].deOutraConta, true);
+});
+
+// ---- a login that is over ----
+test('login morto continua pedindo pra entrar de novo, mesmo com voltas do relógio que não têm o que perguntar', async t => {
+  const { z, app, estado, autorizar } = await subir(t); await pagina(await autorizar()); z.oauth.vencerAcessos(); for (const c of z.oauth.concessoes) c.revogada = true;
+  app.relogio.sinalizarChaveRecusada('zernio'); await app.relogio.volta(); assert.equal((await estado()).avisos.zernio, 'reconectar'); await app.relogio.volta(); assert.equal((await estado()).avisos.zernio, 'reconectar');
+  await pagina(await autorizar()); assert.equal((await estado()).avisos.zernio, null); await app.relogio.volta(); assert.equal((await estado()).avisos.zernio, null);
+});
+test('login que já se sabe que acabou: o aviso está lá desde a primeira leitura, sem ninguém perguntar ao Zernio', async t => {
+  const { z, estado, autorizar, dados } = await subir(t); await pagina(await autorizar()); const arq = path.join(dados, 'config.json'), c = JSON.parse(fs.readFileSync(arq, 'utf8')); delete c.zernio.acesso; delete c.zernio.renovacao; fs.writeFileSync(arq, JSON.stringify(c)); const n = z.pedidos.length;
+  assert.equal((await estado()).avisos.zernio, 'reconectar'); assert.equal(z.pedidos.length, n);
+});

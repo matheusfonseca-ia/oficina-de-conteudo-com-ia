@@ -19,29 +19,36 @@ const texto = html => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 const PALAVRAS_DE_DENTRO = /\b(OAuth|token|API|login de dispositivo|endpoint|workspace|link de callback)\b/i;
 
 // ---- Conexões ----
-const cartao = mais => cartaoDoZernio({ ligado: false, acabou: false, conta: null, pfm: false, indo: null, redes: null, agendados: 0, deOutra: 0, saiuDe: null, ...mais });
+const cartao = mais => cartaoDoZernio({ ligado: false, acabou: false, conta: null, pfm: false, login: null, abriu: 'sim', redes: null, agendados: 0, outra: { agendados: 0, noAr: 0 }, saiuDe: null, ...mais });
+const ESPERANDO = (mais = {}) => ({ id: 'l1', situacao: 'esperando', endereco: 'https://z', erro: null, naoEsta: null, ...mais }), RECUSADO = { id: 'l1', situacao: 'recusado', endereco: null, erro: 'Você não autorizou.', naoEsta: null };
 const REDES = contas => ({ servico: 'zernio', contas, redes: [] }), IG = { id: 'i', plataforma: 'instagram', usuario: '@ana' }, TT = { id: 't', plataforma: 'tiktok', usuario: '@ana' }, FB = { id: 'f', plataforma: 'facebook', usuario: 'Loja', precisaReligar: true };
 test('Conexões, fora do Zernio: um botão, e o que é grátis', () => {
   const t = texto(cartao()); assert.match(t, /Entrar com o Zernio/); assert.match(t, /duas primeiras redes são grátis. A terceira pede cartão/); assert.doesNotMatch(t, /Post for Me/);
   assert.match(texto(cartao({ pfm: true })), /posts novos passam a sair pelo Zernio.*Post for Me continuam/, 'quem usa o outro sabe o que muda antes de clicar');
 });
 test('Conexões, esperando o login: a página que não abriu tem o link e o campo de colar', () => {
-  const h = cartao({ indo: { endereco: 'https://zernio.com/oauth/authorize?a=1&b="2"', abriu: true } }); assert.match(texto(h), /Esperando você entrar no Zernio/); assert.match(h, /<details><summary>A página não abriu\?/);
+  const h = cartao({ login: ESPERANDO({ endereco: 'https://zernio.com/oauth/authorize?a=1&b="2"' }) }); assert.match(texto(h), /Esperando você entrar no Zernio/); assert.match(h, /<details><summary>A página não abriu\?/);
   assert.match(h, /href="https:\/\/zernio\.com\/oauth\/authorize\?a=1&amp;b=&quot;2&quot;" target="_blank" rel="noopener"/); assert.match(h, /<input type="text"/); assert.doesNotMatch(h, /data-rascunho/, 'o endereço da volta não fica guardado no navegador');
-  assert.match(cartao({ indo: { endereco: 'https://zernio.com/x', abriu: false } }), /<details open>/, 'o navegador segurou a aba: o caminho já aparece aberto');
+  assert.match(cartao({ login: ESPERANDO(), abriu: 'nao' }), /<details open>/, 'o navegador segurou a aba: o caminho já aparece aberto');
 });
 test('Conexões, dentro do Zernio: a conta, as redes, a que precisa ser ligada de novo e a que falta', () => {
   let t = texto(cartao({ ligado: true, conta: 'Ana (Loja)', redes: REDES([IG, TT]) })); for (const re of [/Conectado/, /Ana \(Loja\)/, /Não é esta conta\?/, /Instagram · @ana/, /TikTok · @ana/, /duas redes são grátis. A terceira pede cartão/]) assert.match(t, re); assert.doesNotMatch(t, /Ligue o seu Instagram/);
   t = texto(cartao({ ligado: true, conta: 'Ana', redes: REDES([]) })); assert.match(t, /Ligue o seu Instagram no Zernio.*Criador ou Empresa.*duas redes são grátis. A terceira pede cartão/);
-  t = texto(cartao({ ligado: true, conta: 'Ana', redes: REDES([TT, FB]) })); assert.match(t, /Ligue o seu Instagram no Zernio/, 'há redes, e falta essa'); assert.match(t, /Facebook · Loja Precisa ser ligada de novo/);
-  assert.match(texto(cartao({ ligado: true, conta: 'Ana', redes: REDES([IG]), pfm: true })), /posts novos saem por aqui.*Post for Me/); assert.match(texto(cartao({ ligado: true, conta: 'Ana', redes: REDES([IG]), deOutra: 2 })), /2 posts agendados estão em outra conta/);
+  t = texto(cartao({ ligado: true, conta: 'Ana', redes: REDES([TT, FB]) })); assert.doesNotMatch(t, /Ligue o seu Instagram no Zernio/, 'quem tem outras redes pode não querer essa'); assert.match(t, /O Instagram precisa ser uma conta do tipo Criador ou Empresa/); assert.match(t, /Facebook · Loja Precisa ser ligada de novo/);
+  assert.match(texto(cartao({ ligado: true, conta: 'Ana', redes: REDES([IG]), pfm: true })), /posts novos saem por aqui.*Post for Me/); assert.match(texto(cartao({ ligado: true, conta: 'Ana', redes: REDES([IG]), outra: { agendados: 2, noAr: 1 } })), /2 posts agendados estão em outra conta do Zernio.*1 post que já saiu está em outra conta do Zernio.*ler os números dele/);
   assert.match(cartao({ ligado: true, conta: '<b>x</b>', redes: { erro: 'Não <i>deu</i>' } }), /&lt;b&gt;x&lt;\/b&gt;[\s\S]*Não &lt;i&gt;deu/);
 });
 test('Conexões, com o login acabado: entrar de novo, na mesma conta', () => {
-  const t = texto(cartao({ ligado: true, acabou: true, conta: 'Ana (Loja)', agendados: 2 })); assert.match(t, /Entre de novo no Zernio/); assert.match(t, /Ana \(Loja\)/); assert.match(t, /2 posts agendados/); assert.doesNotMatch(t, /Conectado/);
+  const t = texto(cartao({ ligado: true, acabou: true, conta: 'Ana (Loja)', agendados: 2 })); assert.match(t, /Entre de novo no Zernio/); assert.match(t, /Ana \(Loja\)/); assert.match(t, /2 posts agendados estão nessa conta/); assert.doesNotMatch(t, /Conectado/); assert.match(texto(cartao({ ligado: true, acabou: true, conta: 'Bia', outra: { agendados: 2, noAr: 0 } })), /2 posts agendados estão em outra conta do Zernio/);
 });
+test('Conexões, o login foi recusado: o porquê e um botão pra começar outro, com ou sem uma conta em uso', () => {
+  for (const c of [{}, { ligado: true, conta: 'Ana', redes: REDES([IG]) }, { ligado: true, acabou: true, conta: 'Ana' }]) { const h = cartao({ ...c, login: RECUSADO }); assert.match(texto(h), /Ainda não deu certo Você não autorizou\./); assert.equal(h.match(/data-con="entrar"/g).length, 1); assert.match(texto(h), /Entrar com o Zernio/); assert.doesNotMatch(h, /<details|Esperando/); }
+});
+test('Conexões: quem está trocando de conta lê que precisa sair dela no site do Zernio, e que a de agora continua', () => { const t = texto(cartao({ ligado: true, conta: 'Bia', login: ESPERANDO({ naoEsta: 'Bia' }) })); assert.match(t, /entrar direto na conta Bia, saia dela por lá, em zernio\.com/); assert.match(t, /a Oficina continua na conta Bia/); assert.match(texto(cartao({ saiuDe: 'Ana' })), /Você saiu da conta Ana\. Se o Zernio entrar direto na conta Ana, saia dela por lá/); });
+test('Conexões só diz Conectado depois que o Zernio respondeu', () => { assert.doesNotMatch(texto(cartao({ ligado: true, conta: 'Ana' })), /Conectado/); assert.match(texto(cartao({ ligado: true, conta: 'Ana' })), /Conferindo o login/); assert.doesNotMatch(texto(cartao({ ligado: true, conta: 'Ana', redes: { erro: 'x' } })), /Conectado/); });
+test('Conexões, a aba foi fechada cedo demais: não culpa o navegador', () => { assert.doesNotMatch(texto(cartao({ login: ESPERANDO(), abriu: 'fechou' })), /navegador/); });
 test('nada do que ela lê ali tem palavra de dentro nem travessão', () => {
-  for (const c of [{}, { pfm: true }, { saiuDe: 'Ana' }, { indo: { endereco: 'https://z', abriu: true } }, { indo: { endereco: 'https://z', abriu: false } }, { ligado: true, conta: 'Ana', redes: REDES([]) }, { ligado: true, conta: 'Ana', redes: REDES([FB]) }, { ligado: true, acabou: true, conta: 'Ana', agendados: 1 }]) { const t = texto(cartao(c)); assert.doesNotMatch(t, PALAVRAS_DE_DENTRO, t); assert.doesNotMatch(t, /[—–]/); }
+  for (const c of [{}, { pfm: true }, { saiuDe: 'Ana' }, { login: ESPERANDO({ naoEsta: 'Bia' }) }, { login: ESPERANDO(), abriu: 'nao' }, { login: ESPERANDO(), abriu: 'fechou' }, { login: RECUSADO }, { ligado: true, conta: 'Ana', login: RECUSADO, redes: REDES([IG]) }, { ligado: true, conta: 'Ana', redes: REDES([]) }, { ligado: true, conta: 'Ana', redes: REDES([FB]) }, { ligado: true, acabou: true, conta: 'Ana', agendados: 1 }]) { const t = texto(cartao(c)); assert.doesNotMatch(t, PALAVRAS_DE_DENTRO, t); assert.doesNotMatch(t, /[—–]/); }
 });
 
 // ---- the approval ----
@@ -111,4 +118,9 @@ test('post de um serviço que não está mais ligado: diz qual, e o caminho; com
   const h = foraDoAlcance(v(), noZernio); assert.match(texto(h), /foi pelo Post for Me, que não está ligado aqui.*ligue ele de novo\. Ligar o Post for Me/); assert.match(h, /data-acao="abrir-conexoes" data-servico="postForMe"/);
   assert.equal(foraDoAlcance(v(), { servicoAtivo: null, conexoes: {} }), ''); assert.equal(foraDoAlcance(v(), { servicoAtivo: 'zernio', conexoes: { zernio: true, postForMe: true } }), '', 'ligado e com a chave recusada: quem diz é o topo da sala'); assert.equal(foraDoAlcance(v({ religar: null }), noZernio), '');
   assert.match(texto(foraDoAlcance(v({ religar: 'zernio' }), { servicoAtivo: null, conexoes: {} })), /foi pelo Zernio/); assert.match(texto(foraDoAlcance(v({ religar: null, deOutraConta: true }), noZernio)), /outra conta do Zernio/);
+});
+test('post de outra conta: não oferece cancelar nem mudar a data, e o que diz combina com a hora', () => {
+  const v = (quando, mais = {}) => video('agendado', { deOutraConta: true, publicacao: publicacao({ a: conta('esperando') }, { pedido: { contas: [], quando } }), ...mais }), z = { servicoAtivo: 'zernio', conexoes: { zernio: true } };
+  assert.doesNotMatch(agendado(v(daqui(48 * H))), /cancelar-agendamento/); assert.match(texto(foraDoAlcance(v(daqui(48 * H)), z)), /sai na hora marcada/); assert.doesNotMatch(texto(foraDoAlcance(v(daqui(-5 * H)), z)), /sai na hora marcada/); assert.match(texto(foraDoAlcance(v(daqui(-5 * H)), z)), /não dá pra saber se ele saiu/);
+  assert.match(texto(foraDoAlcance(v(daqui(-50 * H), { etapa: 'aguardando-numeros' }), z)), /só lê os números dele depois que você entrar naquela conta/); assert.doesNotMatch(telaDoCalendario({ videos: [v(daqui(60_000 * 10))] }, { agora: Date.now() }), /data-mudar-data/);
 });
