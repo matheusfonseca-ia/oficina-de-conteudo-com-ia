@@ -20,6 +20,8 @@ export function loadConfig(env = process.env) {
     dados,
     claude: { command: env.OFC_CLAUDE_COMMAND || 'claude', prefixArgs: JSON.parse(env.OFC_CLAUDE_PREFIX_ARGS || '[]') },
     modeloEdicao: local.modeloEdicao || null,
+    // The video is edited on the student's computer, and the Oficina runs somewhere else (lib/computador.mjs). Anything else: everything here.
+    edicaoNoComputador: local.edicao === 'no-computador',
     // Which agent drives the rooms: claude (default), codex or opencode. See lib/motores.mjs.
     motor: idDoMotor(env.OFC_MOTOR || local.motor),
     // Command of the chosen agent when it is not Claude Code. null = find the real program on this computer.

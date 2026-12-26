@@ -13,10 +13,10 @@ import { resumoDasSalas } from './lib/resumo.mjs';
 import { FichasStore } from './lib/fichas-store.mjs';
 import { CaixaDeEntrada, EXTENSOES_VIDEO } from './lib/caixa-de-entrada.mjs';
 import { BATIDA_MS, Orquestrador } from './lib/orquestrador.mjs';
-import { arqPrevia, previaEm } from './lib/previa.mjs';
+import { arqPrevia, fazerPrevia, previaEm } from './lib/previa.mjs';
 import { numerosDaEdicao } from './lib/estimativa.mjs';
 import { PaineisMaquina } from './lib/painel-maquina.mjs';
-import { checarFerramentas } from './lib/checagem.mjs';
+import { checarFerramentas, semAEdicao } from './lib/checagem.mjs';
 import { agenteDaChecagem } from './lib/agente-runner.mjs';
 import { criarFicha, aplicar, ehCarrossel, jaNoYoutube, lerData, nomeDoServico, outraConta, podeCancelar, presoDeVez, semConfirmacao, semServico, servicoDe, servicosDaFicha, siteDoServico, jaSaiu, jaEditado, salaDaEtapa, porQueNaoVira } from './lib/ficha.mjs';
 import { conferirLimites, conferirMidia, legendaDoPost } from './lib/publicar.mjs';
@@ -27,7 +27,7 @@ import { BancoDeIdeias } from './lib/banco-de-ideias.mjs';
 import { Pesquisador } from './lib/pesquisador.mjs';
 import { criarRotasIdeias } from './lib/rotas-ideias.mjs';
 import { BancoDeEstilos } from './lib/banco-de-estilos.mjs';
-import { Estilista } from './lib/estilista.mjs';
+import { Estilista, SEM_APRENDER } from './lib/estilista.mjs';
 import { criarRotasEstilos } from './lib/rotas-estilos.mjs';
 import { Estrategista } from './lib/estrategista.mjs';
 import { criarRotasEstrategia } from './lib/rotas-estrategia.mjs';
@@ -42,6 +42,8 @@ import { temMaterial } from './lib/material-do-video.mjs';
 import { criarRotasCarrossel } from './lib/rotas-carrossel.mjs';
 import { comOpcoes, opcoesDaPostagem } from './lib/postagem.mjs';
 import { Miniaturas, enviarVideo } from './lib/video.mjs';
+import { Computador } from './lib/computador.mjs';
+import { criarRotasComputador, ehDoPrograma, GRAVACAO_FICA_LA, SEM_SENHA } from './lib/rotas-computador.mjs';
 import { estadoConexoes, conectar, desconectar, esquecerApify, nomeNoZernio, redesPreferidas, salvarRedes, SERVICOS } from './lib/conexoes.mjs';
 import { criarPostForMe } from './lib/postforme.mjs';
 import { ErroDoServico } from './lib/erro-do-servico.mjs';
@@ -54,7 +56,7 @@ import { AINDA_GUARDA, cancelarAgendamento, conferirDesistencia, conferirOutroSe
 import { ajustarPronto, gravarTambem, refazerVideo } from './lib/nova-versao.mjs';
 import { registrarAprendizado } from './lib/aprendizados.mjs';
 import { escreverResumo, ultimoResumo, semanasComResumo, resumoDa } from './lib/resumo-da-semana.mjs';
-import { lerEstado } from './lib/runner-edicao.mjs';
+import { lerEstado, rodarEdicao } from './lib/runner-edicao.mjs';
 import { guardarUltimas } from './lib/mesmas-escolhas.mjs';
 
 // What the page may ask for. The system events (`publicou`, `ler-numeros`, `cancelou-agendamento`, `remarcou`, `sumiu`, `cancelando`, `desistiu-de-cancelar`, `varreu`, `conferiu-tardios`, `viu-paradas`, `achou-sem-marca`) are NOT here:
@@ -74,6 +76,7 @@ const TEMPO_CHAMADA_MS = 30_000, TEMPO_DE_DEIXAR_MS = 10_000; // the second: she
 const SEM_QUADRO = { 'x-frame-options': 'DENY', 'content-security-policy': "frame-ancestors 'none'" };
 // The page of the way back from Zernio: its address has the code of the login, so it runs nothing, fits in no other page and is told to nobody.
 const PAGINA_DA_VOLTA = { ...SEM_QUADRO, 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'" };
+const SO_LA = 'A gravação deste vídeo está no seu computador, e a edição nele está desligada na Oficina.';
 const MAIOR_IMAGEM = 20 * 1024 * 1024; // each kind of file has its own limit; this one only stops the absurd before it fills the disk
 const versao = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
 
@@ -81,11 +84,17 @@ const versao = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8
 // relogio: `false` = the clock never starts (tests); an object = options for criarRelogio (interval, clock, client...).
 export function criarServidor({ config = loadConfig(), salas = carregarSalas(), checagem = null, runners, painelScript = null, intervaloCaixa = 2000, relogio: relogioOpcoes, agora } = {}) {
   const store = new FichasStore(config.dados); store.garantirPastas();
-  const checar = checagem || (() => checarFerramentas({ skillsDir: config.skillsDir, maquinaDir: config.maquinaDir, claude: config.claude, agente: agenteDaChecagem(config) }));
+  const conferir = checagem || (() => checarFerramentas({ skillsDir: config.skillsDir, maquinaDir: config.maquinaDir, claude: config.claude, agente: agenteDaChecagem(config) })), checar = () => (config.edicaoNoComputador ? semAEdicao(conferir()) : conferir());
   let ultimaChecagem = { ok: true, mensagem: null, itens: [], conferindo: true };
   // A reading postponed because the service refused the key raises the "reconnect" notice (the relógio clears it after a good lap).
   const banco = new BancoDeIdeias(config.dados);
-  const orquestrador = new Orquestrador({ store, config, cerebroDir: store.cerebroDir, runners, modelos: () => banco.modelos(), aoAdiar: (motivo, servico) => { if (motivo === 'CHAVE') relogio.sinalizarChaveRecusada(servico); } });
+  // Editing on the student's computer: there goes each video whose recording is there. One from before that, with the recording here, goes on here.
+  const computador = config.edicaoNoComputador ? new Computador({ dados: config.dados, versao, maquinaDir: config.maquinaDir }) : null;
+  const ondeEsta = (tipo, daqui) => a => {
+    if (!a.ficha.brutoNoComputador) return daqui(a); if (!computador) throw new Error(SO_LA);
+    return computador.pedir({ fichaId: a.ficha.id, tipo, comando: a.comando, sessao: a.ficha.edicao?.sessao ?? null, pastaVideo: a.pastaVideo, signal: a.signal, aoAndar: a.aoAndar, aoEsperar: a.aoEsperar });
+  };
+  const orquestrador = new Orquestrador({ store, config, cerebroDir: store.cerebroDir, runners: { ...runners, edicao: ondeEsta('edicao', runners?.edicao || rodarEdicao), previa: ondeEsta('previa', runners?.previa || fazerPrevia) }, modelos: () => banco.modelos(), aoAdiar: (motivo, servico) => { if (motivo === 'CHAVE') relogio.sinalizarChaveRecusada(servico); } });
   // The idea bank works on the queues of the Pesquisa and the Roteiro, side by side with the videos.
   const pesquisador = new Pesquisador({ banco, store, config, cerebroDir: store.cerebroDir, limites: orquestrador.limites, runners: runners?.bancoDeIdeias, pular: salasInativas(salas), aoCriarFicha: () => orquestrador.acordar() });
   const rotasIdeias = criarRotasIdeias({ pesquisador, banco, config });
@@ -133,6 +142,7 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
   const galeria = new Galeria({ store, banco: estilos, estilista, config, exportadoEm });
   const rotasEstilos = criarRotasEstilos({ estilista, galeria, store, seguir: (id, estilo) => orquestrador.evento(id, { tipo: 'escolhas-prontas', estilo }),
     ocupado: id => (orquestrador.ocupado(id) ? 'A Edição ainda está trabalhando neste vídeo. Espere terminar.' : paineis.abertos.has(id) ? 'Você abriu a escolha do zero neste vídeo. Termine ou feche ela primeiro.' : null) });
+  const rotasComputador = computador && criarRotasComputador({ computador, store, orquestrador, pular: salasInativas(salas) });
   // Trabalho em segundo plano só começa em iniciar(), depois que a porta foi aberta (uma segunda instância não pode retomar nada)
   let batida = null;
   const iniciar = () => {
@@ -141,7 +151,7 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
     if (estadoConexoes(config.dados).zernio) acessoDoZernio(config.dados)().catch(e => console.error('Login do Zernio:', e.message));
     ultimaChecagem = checar();
     batida = setInterval(() => orquestrador.bater(), BATIDA_MS); batida.unref();
-    if (intervaloCaixa) caixa.iniciar(intervaloCaixa);
+    if (computador) computador.iniciar(); else if (intervaloCaixa) caixa.iniciar(intervaloCaixa); // no recording comes in here with the editing there
     if (relogioOpcoes !== false) relogio.iniciar(); // before the sendings go on: what may have arrived late at the service is looked for first
     orquestrador.retomar();
     pesquisador.retomar();
@@ -225,6 +235,8 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
       if (!hostOk(req)) return json(res, 403, { erro: 'Acesso só por este computador.' });
       if ((req.method === 'POST' || req.method === 'DELETE') && req.headers['x-oficina'] !== '1') return json(res, 403, { erro: 'Requisição recusada.' });
       const url = new URL(req.url, 'http://127.0.0.1');
+      if (req.headers[SEM_SENHA] && !ehDoPrograma(req.method, url.pathname)) return json(res, 403, { erro: 'Requisição recusada.' });
+      if (rotasComputador && await rotasComputador(req, res, url, { corpo, json })) return;
       if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/oficina.html')) {
         const pagina = path.join(ROOT, 'dist', 'oficina.html');
         if (!fs.existsSync(pagina)) return json(res, 500, { erro: 'Página não construída. Rode: npm run build' });
@@ -234,7 +246,9 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
         return res.end(claro ? html.replace('<body class="', '<body class="claro ') : html);
       }
       if (req.method === 'GET' && url.pathname === '/api/estado') {
-        const fichas = store.listar().map(f => (orquestrador.naFila(f.id) ? { ...f, naFila: true } : f)), cerebro = lerCerebro(store.cerebroDir), ideias = pesquisador.resumo(), religar = praReligar(), deOutra = deOutraConta(config.dados), dosEstilos = estilista.resumo(), deCarrossel = desenhista.resumo(), estilosDeCarrossel = desenhista.banco.ler().estilos.filter(e => e.rascunho?.estado !== 'juntando'), semanas = semanasComResumo(store.cerebroDir);
+        // Never saved: how the wait of this video is, for the student's computer (`fila`: it is on, with something else) and whether she can already decide, without the preview.
+        const espera = f => { const s = orquestrador.naFila(f.id) ? 'fila' : computador?.situacao(f.id); return { ...f, ...(s && (s === 'fila' ? { naFila: true } : { esperandoComputador: true })), ...(orquestrador.previaParada(f.id) && { previaParada: true }) }; };
+        const fichas = store.listar().map(espera), cerebro = lerCerebro(store.cerebroDir), ideias = pesquisador.resumo(), religar = praReligar(), deOutra = deOutraConta(config.dados), dosEstilos = estilista.resumo(), deCarrossel = desenhista.resumo(), estilosDeCarrossel = desenhista.banco.ler().estilos.filter(e => e.rascunho?.estado !== 'juntando'), semanas = semanasComResumo(store.cerebroDir);
         ideias.trabalhos.edicao = deCarrossel.trabalho ? 'Desenhando o seu estilo de carrossel' : dosEstilos.trabalho;
         // notaEdicao: o recado da Edição pro dono (ex.: "a gravação não segue o roteiro"), mostrado enquanto ele assiste.
         const videos = fichas.map(f => [f, exportadoEm(f.id)]).map(([f, em]) => ({ ...f, andamento: orquestrador.andamento(f.id), tempo: orquestrador.tempo(f.id), primeiraMedida: orquestrador.primeiraMedida(f.id), painelUrl: paineis.aberto(f.id), trabalhando: orquestrador.ocupado(f.id), exportadoEm: em, religar: religar(f), deOutraConta: deOutra(f), estiloSalvo: estilos.doVideo(f.id)?.id || null, ...doCarrossel(f), podeVirarCarrossel: !porQueNaoVira(f, em) && temMaterial({ pastaVideo: store.pasta(f.id), ficha: f }),
@@ -247,7 +261,7 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
           cerebro: { preenchido: cerebro.preenchido, completo: cerebro.completo }, inicio: inicio(cerebro),
           ideias: { rev: pesquisador.rev, novas: ideias.novas, erros: ideias.pedidosComErro, ideiasComErro: ideias.ideiasComErro }, estilos: { rev: estilista.rev, total: dosEstilos.total, comErro: dosEstilos.comErro }, galeria: { rev: galeria.rev },
           estilosDeCarrossel: { rev: desenhista.rev, total: estilosDeCarrossel.length, aprovados: estilosDeCarrossel.filter(e => e.versao).length, desenhando: deCarrossel.desenhando, praVer: deCarrossel.novas, comErro: deCarrossel.comErro }, fotos: { rev: fotos.rev }, estrategia: estrategista.resumo(), conexoes: estadoConexoes(config.dados), servicoAtivo: servicoAtivo(config.dados), contaDoZernio: nomeNoZernio(config.dados), loginDoZernio: loginEmAndamento(config.dados),
-          avisos: relogio.avisos(), resumo: ultimoResumo(store.cerebroDir)?.semana || null, semanas });
+          avisos: relogio.avisos(), resumo: ultimoResumo(store.cerebroDir)?.semana || null, semanas, ...(computador && { computador: computador.estado(fichas) }) });
       }
       // The networks connected to a service (and the ones ticked last time): of the one new posts go through or, in the older address, of Post for Me. Their ids only
       // exist in that service, so its name, and whose account it is (`deQuem`, that says nothing by itself), go back with the approval. The key never leaves the server.
@@ -272,6 +286,7 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
       }
       if (req.method === 'POST' && url.pathname === '/api/checagem') { ultimaChecagem = checar(); return json(res, 200, ultimaChecagem); }
       if (req.method === 'POST' && url.pathname === '/api/upload') {
+        if (computador) return json(res, 409, { erro: GRAVACAO_FICA_LA });
         const nome = nomeDoVideo(req, res); if (!nome) return;
         const parcial = await receber(req, res, store.caixaDir, nome); if (!parcial) return;
         let destino = path.join(store.caixaDir, nome), n = 2;
@@ -302,6 +317,7 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
       }
       // A reference video sent as a file (the link goes by lib/rotas-estilos.mjs).
       if (req.method === 'POST' && url.pathname === '/api/estilos/arquivo') {
+        if (computador) return json(res, 409, { erro: SEM_APRENDER });
         const nome = nomeDoVideo(req, res); if (!nome) return;
         fs.mkdirSync(estilos.dir, { recursive: true });
         const parcial = await receber(req, res, estilos.dir, nome); if (!parcial) return;
@@ -346,6 +362,7 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
         // The service this post went by, made for this request; without it, what to say.
         const daFicha = f => clienteDaFicha(config.dados, f), desligado = f => json(res, 400, { erro: semLigacao(servicoDe(f.publicacao), servicoAtivo(config.dados)) });
         if (m[2] === 'bruto') {
+          if (computador) return json(res, 409, { erro: GRAVACAO_FICA_LA });
           if (ficha.etapa !== 'aguardando-gravacao' || orquestrador.ocupado(id)) return json(res, 409, { erro: 'Este vídeo não está esperando a gravação.' });
           const nome = nomeDoVideo(req, res); if (!nome) return;
           const parcial = await receber(req, res, pasta, nome); if (!parcial) return;
@@ -371,7 +388,7 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
         // Another version of a finished video; the current one stays in the history (lib/nova-versao.mjs).
         if (m[2] === 'editar-de-novo') {
           let d; try { d = await corpo(req); } catch (e) { return json(res, e.status || 400, { erro: e.message }); }
-          if (orquestrador.ocupado(id) || refazendo.has(id)) return json(res, 409, { erro: 'A sala ainda está trabalhando neste vídeo. Espere terminar.' });
+          if (orquestrador.preso(id) || refazendo.has(id)) return json(res, 409, { erro: 'A sala ainda está trabalhando neste vídeo. Espere terminar.' });
           refazendo.add(id);
           try {
             const atual = store.carregar(id), nova = d.modo === 'ajuste' ? ajustarPronto({ store, ficha: atual, texto: d.texto }) : await refazerVideo({ store, ficha: atual });
@@ -515,11 +532,11 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
   // Para as edições em andamento (o Claude filho não fica órfão) sem marcar erro: o retomar() da próxima abertura continua.
   // Devolve uma promessa que resolve quando os filhos terminaram (ou depois de alguns segundos).
   const fechar = () => {
-    clearInterval(batida); relogio.parar(); // also aborts the lap in progress (and the weekly summary it may be running)
+    clearInterval(batida); computador?.parar(); relogio.parar(); // also aborts the lap in progress (and the weekly summary it may be running)
     caixa.parar(); paineis.fecharTodos(); server.close(); server.closeAllConnections?.();
     return Promise.all([relogio.ocioso(), orquestrador.pararTudo(), pesquisador.pararTudo(), estilista.pararTudo(), desenhista.pararTudo(), estrategista.pararTudo(), fotos.pararTudo(), carrosseis.pararTudo(), miniaturas.parar(), resumoEmAndamento]).then(() => {});
   };
-  return { server, orquestrador, pesquisador, estrategista, estilista, desenhista, carrosseis, fotos, marca, caixa, paineis, relogio, iniciar, fechar };
+  return { server, computador, orquestrador, pesquisador, estrategista, estilista, desenhista, carrosseis, fotos, marca, caixa, paineis, relogio, iniciar, fechar };
 }
 
 function abrirNavegador(url) {
