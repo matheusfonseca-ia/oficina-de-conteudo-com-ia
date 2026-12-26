@@ -6,11 +6,10 @@ import { emDias, subirOficina, TT } from './fixtures/oficina-que-envia.mjs';
 const DIA = 86_400_000;
 test('o sim do "pode sair duas vezes" vale só pro envio em que ela disse: se ele falhou, a próxima vez pergunta de novo', async t => {
   const s = await subirOficina(t, { servico: 'zernio', tambem: 'postForMe', fim: false }); s.por({ envioAnterior: { semResposta: true, em: Date.now() - DIA, contas: ['spc_tt'] } });
-  const aprovar = mais => s.pedir('evento', { tipo: 'aprovou', opcao: 0, publicar: { servico: 'zernio', contas: [TT], quando: emDias(2) }, ...mais });
-  assert.equal((await aprovar({ outro: true })).codigo, 'pode-haver-outro', 'dizer sim sem ter lido a pergunta não vale'); assert.equal((await aprovar()).codigo, 'pode-haver-outro');
-  const falhou = await aprovar({ outro: true, publicar: { servico: 'zernio', contas: [], quando: emDias(2) } }); assert.equal(falhou.status, 409); assert.equal(falhou.codigo, undefined);
+  const aprovar = (sabe = [], contas = [TT]) => s.pedir('evento', { tipo: 'aprovou', opcao: 0, publicar: { servico: 'zernio', contas, quando: emDias(2), sabe } });
+  const { codigo, envio } = await aprovar(); assert.equal(codigo, 'pode-haver-outro'); const falhou = await aprovar([envio], []); assert.equal(falhou.status, 409); assert.equal(falhou.codigo, undefined);
   assert.equal((await aprovar()).codigo, 'pode-haver-outro', 'o que falhou não deixou o sim pra trás'); assert.equal(s.ficha().etapa, 'aprovacao-pacote'); assert.equal(s.falsos.zernio.posts.length, 0);
-  assert.equal((await aprovar({ outro: true })).status, 200); await s.quieto(); assert.equal(s.ficha().etapa, 'agendado'); assert.equal(s.falsos.zernio.posts.length, 1); assert.equal(s.ficha().publicacao.pedido.outro, undefined);
+  assert.equal((await aprovar([envio])).status, 200); await s.quieto(); assert.equal(s.ficha().etapa, 'agendado'); assert.equal(s.falsos.zernio.posts.length, 1);
 });
 test('trocou de conta do Zernio com a lista aberta: nada vai, e a frase diz o que fazer', async t => {
   const s = await subirOficina(t, { servico: 'zernio' }); s.por(); const redes = async () => (await fetch(`${s.base}/api/redes`)).json(), { deQuem } = await redes(); assert.ok(deQuem);

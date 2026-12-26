@@ -119,7 +119,7 @@ test('login que passou de 10 minutos: diz isso', async t => {
   const { post, estado } = await subir(t); await post('/api/zernio/entrar'); t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 11 * 60_000 }); const l = (await estado()).loginDoZernio; assert.equal(l.situacao, 'recusado'); assert.match(l.erro, /10 minutos.*clique em Entrar com o Zernio de novo/i);
 });
 test('cancelar o login cancela de verdade: quem termina na outra aba não entra', async t => {
-  const { z, post, estado } = await subir(t), { endereco } = await post('/api/zernio/entrar'), url = z.oauth.autorizar(endereco); assert.equal((await post('/api/zernio/cancelar-login')).status, 200); assert.equal((await estado()).loginDoZernio, null);
+  const { z, post, estado } = await subir(t), { endereco } = await post('/api/zernio/entrar'), url = z.oauth.autorizar(endereco); assert.equal((await post('/api/zernio/cancelar-login')).status, 200); { const l = (await estado()).loginDoZernio; assert.deepEqual([l.situacao, l.endereco, l.erro], ['cancelado', null, null], 'as outras páginas sabem que foi ela'); }
   const v = await pagina(url); assert.equal(v.status, 400); assert.match(v.texto, /Você cancelou este login na Oficina/); assert.equal((await estado()).conexoes.zernio, false); assert.equal((await post('/api/zernio/colar-volta', { url })).status, 400);
 });
 test('entrar em outra conta sem sair: até o login novo dar certo, a de antes continua', async t => {

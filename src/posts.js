@@ -2,14 +2,14 @@
 // approve, change or refuse. What is on screen is the chosen one. Where and when to post comes right below.
 import { api } from './api.js';
 import { avisosDosSlides, cliqueNoCarrossel, doCarrossel, enviarNoCarrossel, guardarDigitado, imagensFalharam, iniciarCarrossel, oQueAnda, pintarCarrossel } from './carrossel.js';
-import { dataDe, noutraConta } from '../lib/calendario.mjs';
+import { dataDe } from '../lib/calendario.mjs';
 import { CHAMADAS, esperaNaPostagem, horaDePostar, loginAcabou, mudandoSlides, naHora, naoSaiu, redeParada, temFalha } from '../lib/esperando.mjs';
-import { comoEditarDeNovo, ehCarrossel, envioQueSaiu, nomeDoServico, podeCancelar, podeVoltarEMudar, salaDaEtapa, servicoDe, siteDoServico, textoDaEspera } from '../lib/ficha.mjs';
+import { comoEditarDeNovo, ehCarrossel, envioQueSaiu, nomeDoServico, podeCancelar, podeVoltarEMudar, salaDaEtapa, textoDaEspera } from '../lib/ficha.mjs';
 import { escolhidaDaPostagem, opcoesDaPostagem } from '../lib/postagem.mjs';
 import { agir } from './acoes.js';
 import { cliqueNoCalendario, htmlDoCalendario, iniciarCalendario, mudarModo, noCalendario, umaFila } from './calendario.js';
 import { blocoDeErro, comBarra, comecarPor, criarSecao, cuidarDosPlayers, duas, enderecoDaImagem, nadaAberto, pastas, voltar, leitor, grupo, decisao, campo, imagem, paragrafos } from './cartoes.js';
-import { agendado, barraPublicar, blocoPublicar, comoSaiu, foraDoAlcance, levarAoQueFalta, linksDosPosts, mudouPublicar, pintarPublicar, porQueNaoSaiu, quandoCarregarContas, quandoSai, redesDaPublicacao, relerRedes, semAsRedes } from './publicar.js';
+import { agendado, barraPublicar, blocoPublicar, comoSaiu, envioPerdido, foraDoAlcance, levarAoQueFalta, linksDosPosts, mudouPublicar, noSite, pintarPublicar, porQueNaoSaiu, quandoCarregarContas, quandoSai, redesDaPublicacao, relerRedes, semAsRedes } from './publicar.js';
 import { aoAbrirItem } from './janela.js';
 import { abrirMudarData, abrirProgramar, atualizarProgramar, iniciarProgramar } from './programar.js';
 import { esc, avisar, tirarAvisoDe, dois, plural, rascunho, esquecer, horaTexto, diaTexto } from './util.js';
@@ -76,12 +76,9 @@ function descansar(el, v) {
 }
 
 // What is left of a send that got no answer: it went out after all, or the Oficina still does not know (the clock asks).
-const noSite = x => `<a href="https://${siteDoServico(x)}" target="_blank" rel="noopener">${nomeDoServico(x)}</a>`;
-// `ligado(servico)`: the clock can ask it.
 function doEnvioAnterior(v, ligado) {
-  const e = v.envioAnterior, deOutra = noutraConta(v);
-  if (e?.saiu) return `<div class="aviso-sala">O envio anterior ${esc(comoSaiu(e.saiu))} em ${esc(horaTexto(e.saiu.em))}. Veja no ${noSite(e.registro ?? e)}.${v.etapa === 'agendado' && podeCancelar(v.publicacao) ? ' Se não quiser que saia de novo, cancele este agendamento.' : ''}</div>`;
-  return e?.semResposta ? `<div class="aviso-sala">Pode haver um envio antigo no ${noSite(e)}. ${ligado(servicoDe(e)) ? 'A Oficina está conferindo. Antes de postar na mão, veja lá se ele ficou agendado.' : 'Ele não está ligado aqui, então a Oficina não consegue conferir: veja lá se ficou agendado.'}</div>` : deOutra ? `<div class="aviso-sala">Pode haver um envio antigo em outra conta do ${noSite(deOutra)}.</div>` : '';
+  const e = v.envioAnterior; if (!e?.saiu) return envioPerdido(v, ligado);
+  return `<div class="aviso-sala">O envio anterior ${esc(comoSaiu(e.saiu))} em ${esc(horaTexto(e.saiu.em))}. Veja no ${noSite(e.registro ?? e)}.${v.etapa === 'agendado' && podeCancelar(v.publicacao) ? ' Se não quiser que saia de novo, cancele este agendamento.' : ''}</div>`;
 }
 // `servico`: the one new posts go through, or null. `acabou`: its login is over.
 function doPost(s, v, { servico, acabou, conexoes }) {

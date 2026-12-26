@@ -70,14 +70,17 @@ async function naoSaiu(v, base, btn, quem) {
 const publicarMesmoAssim = (v, evento, quem) => { const saiu = envioQueSaiu(v); if (!saiu) return evento({ tipo: 'publicar-mesmo-assim' }); /* the clock heard meanwhile that it was refused */ return conferir({ titulo: 'Publicar mesmo assim?', quem, botao: 'Publicar mesmo assim', desiste: 'Voltar', enviar: () => evento({ tipo: 'publicar-mesmo-assim' }),
   corpo: `<p>O envio anterior já ${esc(comoSaiu(saiu))} em ${esc(horaTexto(saiu.em))}. Se você publicar de novo, o post pode aparecer duas vezes.</p><p>Continuando, você escolhe onde e quando.</p>` }); };
 // The approval. A send that was lost in the service she used before may still go out there, and nobody here can tell: she is asked, and then it is her choice.
-// Her yes goes with the approval: if that one fails, she is asked again.
+// Her yes goes with the approval, and says which send it is about: there may be more than one, each with its question. If the approval fails, she is asked again.
 async function aprovarPraPublicar(aprovou, evento, quem, id) {
-  try { return await evento(aprovou); } catch (e) {
-    if (e.codigo === 'outra-conta') tentarContas(id);
-    if (e.codigo !== 'pode-haver-outro') throw e;
-    return conferir({ titulo: 'Pode sair duas vezes', quem, botao: 'Publicar mesmo assim', indo: 'Enviando…', desiste: 'Voltar', enviar: () => evento({ ...aprovou, outro: true }),
-      corpo: comORisco(e, 'Se você publicar agora e o envio antigo também sair, o post aparece duas vezes.') });
+  const sabe = []; let duvida = null;
+  const mandar = () => { duvida = null; return evento({ ...aprovou, publicar: { ...aprovou.publicar, sabe } }).catch(e => { if (e.codigo === 'outra-conta') tentarContas(id); if (e.codigo !== 'pode-haver-outro') throw e; duvida = e; }); };
+  await mandar();
+  while (duvida) {
+    const { envio } = duvida, mais = sabe.length > 0;
+    if (!await conferir({ titulo: mais ? 'Tem mais um que pode sair' : 'Pode sair duas vezes', quem, botao: 'Publicar mesmo assim', indo: 'Enviando…', desiste: 'Voltar', descansa: mais, enviar: () => { if (!sabe.includes(envio)) sabe.push(envio); return mandar(); },
+      corpo: `${mais ? '<p>Este post tem mais um envio sem resposta, além do que você já viu.</p>' : ''}${comORisco(duvida, 'Se você publicar agora e o envio antigo também sair, o post aparece duas vezes.')}` })) return false;
   }
+  return true;
 }
 // `tentou`: a cancelling was asked for, and nobody may have confirmed it. Then "Deixar como está" is a request too: it forgets the cancelling and asks if the
 // post is still there. The clock may finish it with this window open, so what is said is what the ficha has.

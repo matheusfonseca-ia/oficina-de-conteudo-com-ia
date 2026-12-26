@@ -9,14 +9,14 @@ let desistir = null, enviando = false;
 // window only closes after it works, and says why when it does not; `indo`: what the button says meanwhile. `aoDesistir()`: what the other button does before
 // closing (Esc and the background only close): { titulo, texto }, given back, stays in the window with a single button, Fechar; `indoEmbora`: what it says meanwhile.
 // `sozinha`: nobody asked for the window, it opened by itself. Then `botao` is the way that changes nothing, and has the keyboard; and for a moment no click nor key
-// answers, because they were on their way to what was there. → { ok: true } | { slide } (he wants to see that one first) | null
-export function conferir({ titulo, corpo, botao, desiste = 'Voltar', indo = botao, campo = null, enviar = null, aoDesistir = null, indoEmbora = 'Conferindo…', sozinha = false, quem }) {
+// answers, because they were on their way to what was there. `descansa`: only that last part, for a question that takes the place of another one. → { ok: true } | { slide } (he wants to see that one first) | null
+export function conferir({ titulo, corpo, botao, desiste = 'Voltar', indo = botao, campo = null, enviar = null, aoDesistir = null, indoEmbora = 'Conferindo…', sozinha = false, descansa = sozinha, quem }) {
   return new Promise(resolve => {
     const el = $('#conferir'), sim = $('#conferir-sim'), nao = $('#conferir-nao'), erro = $('#conferir-erro'), texto = $('#conferir-texto'), k = campo?.chave || '';
     $('#conferir-titulo').textContent = titulo; $('#conferir-corpo').innerHTML = corpo; sim.textContent = botao; nao.textContent = desiste; erro.textContent = ''; sim.disabled = sim.hidden = false;
-    const calmo = sozinha ? sim : nao, ate = sozinha ? performance.now() + DESCANSO : 0, cedo = e => e.timeStamp < ate; // when it was pressed, not when a busy page got to it
+    const calmo = sozinha ? sim : nao, ate = descansa ? performance.now() + DESCANSO : 0, cedo = e => e.timeStamp < ate; // when it was pressed, not when a busy page got to it
     for (const b of [sim, nao]) b.toggleAttribute('data-neutro', b === calmo);
-    if (sozinha) { sim.ariaDisabled = nao.ariaDisabled = 'true'; setTimeout(() => { sim.ariaDisabled = nao.ariaDisabled = null; }, DESCANSO); }
+    if (descansa) { sim.ariaDisabled = nao.ariaDisabled = 'true'; setTimeout(() => { sim.ariaDisabled = nao.ariaDisabled = null; }, DESCANSO); }
     $('#conferir-campo').hidden = !campo; texto.dataset.rascunho = k; texto.value = campo ? rascunho(k) : ''; texto.placeholder = campo?.exemplo || ''; $('#conferir-rotulo').textContent = campo?.rotulo || '';
     const fim = valor => { if (enviando) return; el.onsubmit = el.onclick = desistir = null; el.classList.remove('aberta'); aoFechar('conferir'); resolve(valor); };
     desistir = () => fim(null);

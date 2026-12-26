@@ -8,7 +8,7 @@ import { criarFicha } from '../lib/ficha.mjs';
 import { cartaoDoZernio } from '../src/conexoes.js';
 import { linhasDoMes } from '../src/estrategia.js';
 import { praReconectar } from '../src/janela.js';
-import { agendado, aindaPorVir, avisoDaRede, foraDoAlcance, linksDosPosts, motivoDaFalha, porQueNaoSaiu, quandoSai, redesDaPublicacao } from '../src/publicar.js';
+import { agendado, aindaPorVir, avisoDaRede, envioPerdido, foraDoAlcance, linksDosPosts, motivoDaFalha, porQueNaoSaiu, quandoSai, redesDaPublicacao } from '../src/publicar.js';
 import { telaDoCalendario } from '../src/calendario.js';
 
 const H = 3600e3, daqui = ms => new Date(Date.now() + ms).toISOString();
@@ -114,10 +114,15 @@ test('número que ainda não chegou diz isso, no lugar de um zero', () => {
 });
 test('a estratégia sabe que há um serviço ligado, seja qual for', () => { assert.ok(linhasDoMes({ resumoDoMes: { mes: '2026-12', postados: 1 }, atual: null }, true).some(l => /depois que a Análise ler/.test(l))); });
 test('post de um serviço que não está mais ligado: diz qual, e o caminho; com nada ligado, o Post for Me fica como sempre foi', () => {
-  const v = mais => video('agendado', { religar: 'postForMe', publicacao: publicacao({}), ...mais }), noZernio = { servicoAtivo: 'zernio', conexoes: { zernio: true, postForMe: false } };
-  const h = foraDoAlcance(v(), noZernio); assert.match(texto(h), /foi pelo Post for Me, que não está ligado aqui.*ligue ele de novo\. Ligar o Post for Me/); assert.match(h, /data-acao="abrir-conexoes" data-servico="postForMe"/);
-  assert.equal(foraDoAlcance(v(), { servicoAtivo: null, conexoes: {} }), ''); assert.equal(foraDoAlcance(v(), { servicoAtivo: 'zernio', conexoes: { zernio: true, postForMe: true } }), '', 'ligado e com a chave recusada: quem diz é o topo da sala'); assert.equal(foraDoAlcance(v({ religar: null }), noZernio), '');
-  assert.match(texto(foraDoAlcance(v({ religar: 'zernio' }), { servicoAtivo: null, conexoes: {} })), /foi pelo Zernio/); assert.match(texto(foraDoAlcance(v({ religar: null, deOutraConta: true }), noZernio)), /outra conta do Zernio/);
+  const v = (servico, mais = {}) => video('agendado', { publicacao: publicacao({}, { servico }), ...mais }), noZernio = { servicoAtivo: 'zernio', conexoes: { zernio: true, postForMe: false } };
+  const h = foraDoAlcance(v(undefined), noZernio); assert.match(texto(h), /foi pelo Post for Me, que não está ligado aqui.*ligue ele de novo\. Ligar o Post for Me/); assert.match(h, /data-acao="abrir-conexoes" data-servico="postForMe"/);
+  assert.equal(foraDoAlcance(v(undefined), { servicoAtivo: null, conexoes: {} }), ''); assert.equal(foraDoAlcance(v(undefined), { servicoAtivo: 'zernio', conexoes: { zernio: true, postForMe: true } }), '', 'ligado e com a chave recusada: quem diz é o topo da sala');
+  assert.match(texto(foraDoAlcance(v('zernio'), { servicoAtivo: null, conexoes: {} })), /foi pelo Zernio/);
+});
+test('post que saiu pelo Zernio não diz que foi pelo Post for Me, mesmo com um envio perdido lá: ele tem a frase dele', () => {
+  const noZernio = { servicoAtivo: 'zernio', conexoes: { zernio: true, postForMe: false } }, perdido = { nome: 'v1:1', em: 1, contas: [], arriscou: true };
+  for (const etapa of ['agendado', 'aguardando-numeros']) assert.equal(foraDoAlcance(video(etapa, { religar: 'postForMe', tardios: [perdido], publicacao: publicacao({ a: conta('esperando') }) }), noZernio), '', etapa);
+  const v = video('agendado', { tardios: [perdido], publicacao: publicacao({ a: conta('esperando') }) }); assert.match(texto(envioPerdido(v, x => x === 'zernio')), /Pode haver um envio antigo no Post for Me ?\. Ele não está ligado aqui/); assert.equal(envioPerdido(v, () => true), '', 'ligado, o relógio procura sozinho');
 });
 test('post de outra conta: não oferece cancelar nem mudar a data, e o que diz combina com a hora', () => {
   const v = (quando, mais = {}) => video('agendado', { deOutraConta: true, publicacao: publicacao({ a: conta('esperando') }, { pedido: { contas: [], quando } }), ...mais }), z = { servicoAtivo: 'zernio', conexoes: { zernio: true } };

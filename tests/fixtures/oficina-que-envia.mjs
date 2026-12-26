@@ -28,7 +28,13 @@ export async function subirOficina(t, { servico, tambem, modo, fim = true, relog
     const dobras = todos.flatMap(f => f.dobras); if (tambem) contarDobras(todos, dobras, 'tudo'); if (fim) assert.deepEqual(dobras, [], 'dois vivos ao mesmo tempo');
   });
   const base = `http://127.0.0.1:${app.server.address().port}`, id = 'post', ficha = (qual = id) => store.carregar(qual);
-  const pedir = async (acao, corpo = {}, qual = id) => { const r = await fetch(`${base}/api/videos/${qual}/${acao}`, { method: 'POST', headers: { 'x-oficina': '1' }, body: JSON.stringify(corpo) }); return { status: r.status, ...(await r.json()) }; };
+  // "Pode sair duas vezes": the page sends, with the approval, which sends she said yes to. `dizerSim()`: yes to the one of the last question.
+  let sabe = [], pergunta = null; const dizerSim = () => { assert.ok(pergunta, 'ninguém perguntou nada'); sabe.push(pergunta); };
+  const pedir = async (acao, corpo = {}, qual = id) => {
+    const aprova = corpo.tipo === 'aprovou' && corpo.publicar; if (aprova && sabe.length) corpo = { ...corpo, publicar: { sabe, ...corpo.publicar } };
+    const r = await mandar(acao, corpo, qual); if (aprova) { pergunta = r.envio ?? null; if (r.status === 200) sabe = []; } return r;
+  };
+  const mandar = async (acao, corpo, qual) => { const r = await fetch(`${base}/api/videos/${qual}/${acao}`, { method: 'POST', headers: { 'x-oficina': '1' }, body: JSON.stringify(corpo) }); return { status: r.status, ...(await r.json()) }; };
   const quieto = async () => { await app.orquestrador.esperarOcioso(); await app.relogio.ocioso(); }, volta = async () => { await app.relogio.volta(); await quieto(); return ficha(); };
   const ev = async (tipo, mais = {}) => { const r = await pedir('evento', { tipo, ...mais }); assert.equal(r.status, 200, r.erro); await quieto(); return ficha(); };
   const por = (extra = {}, qual = id) => { fs.mkdirSync(path.join(store.pasta(qual), 'edit'), { recursive: true }); fs.writeFileSync(path.join(store.pasta(qual), 'edit', 'final.mp4'), 'mp4'); fs.writeFileSync(path.join(store.pasta(qual), 'bruto.mp4'), 'x'); return store.salvar({ ...criarFicha({ id: qual, porta: 'bruto', bruto: 'bruto.mp4', tema: 'T' }), etapa: 'aprovacao-pacote', postagem: POSTAGEM, ...extra }); };
@@ -44,5 +50,5 @@ export async function subirOficina(t, { servico, tambem, modo, fim = true, relog
   // The send that was done and whose answer never came.
   const perder = async (quando = emDias(2), contas = [TT]) => { pfm.defeito = x => (CRIAR(x) ? 'faz-e-cai' : undefined); const f = await aprovar(quando, contas); assert.ok(f.erro); pfm.defeito = null; return f; };
   const semRede = () => { pfm.defeito = () => 'cai'; }, comRede = () => { pfm.defeito = null; }, estado = async () => (await fetch(`${base}/api/estado`)).json();
-  return { base, falsos, ligar, comChave, app, pfm, store, id, ficha, pedir, ev, por, passar, aprovar, perder, semRede, comRede, status, apagou, quieto, volta, estado };
+  return { dizerSim, base, falsos, ligar, comChave, app, pfm, store, id, ficha, pedir, ev, por, passar, aprovar, perder, semRede, comRede, status, apagou, quieto, volta, estado };
 }

@@ -2,8 +2,8 @@
 // Me); what is said of one that was sent is about the service it went by (`publicacao.servico`).
 import { api } from './api.js';
 import { motivoDaRede } from '../lib/carrossel.mjs';
-import { ehTikTok, soRascunho } from '../lib/calendario.mjs';
-import { ehCarrossel, jaNoYoutube, jaSaiu, nomeDoServico, podeCancelar, semConfirmacao, servicoDe } from '../lib/ficha.mjs';
+import { ehTikTok, noutraConta, soRascunho } from '../lib/calendario.mjs';
+import { ehCarrossel, jaNoYoutube, jaSaiu, nomeDoServico, podeCancelar, semConfirmacao, servicoDe, siteDoServico } from '../lib/ficha.mjs';
 import { loginAcabou } from '../lib/esperando.mjs';
 import { comQuemRecusou } from '../lib/mensagens-erro.mjs';
 import { NOMES_REDE } from '../lib/redes.mjs';
@@ -226,6 +226,12 @@ export function linksDosPosts(v, { copiar = true } = {}) {
   const links = foram.filter(([, c]) => !entregue(c) && (soRascunho(c) || urlSegura(c.link))).map(([, c]) => (soRascunho(c) ? `${esc(rotuloConta(c))} · ${esc(NO_RASCUNHO)}` : linkDaConta(c, rotuloConta(c))));
   return (links.length ? `<div class="links-posts">${links.join(' · ')}</div>` : '') + foram.filter(([, c]) => entregue(c)).map(([id]) => entregueNoTikTok(v, id, copiar)).join('');
 }
+// A send that was lost somewhere nobody can ask now. The post itself may be going out by another service, and that is another subject (foraDoAlcance). `ligado(servico)`.
+export const noSite = x => `<a href="https://${siteDoServico(x)}" target="_blank" rel="noopener">${nomeDoServico(x)}</a>`;
+export function envioPerdido(v, ligado) {
+  const deOutra = noutraConta(v), x = v.envioAnterior?.semResposta ? v.envioAnterior : v.tardios?.find(t => !t.outraConta && !ligado(servicoDe(t))); if (!x) return deOutra ? `<div class="aviso-sala">Pode haver um envio antigo em outra conta do ${noSite(deOutra)}.</div>` : '';
+  return `<div class="aviso-sala">Pode haver um envio antigo no ${noSite(x)}. ${ligado(servicoDe(x)) ? 'A Oficina está conferindo. Antes de postar na mão, veja lá se ele ficou agendado.' : 'Ele não está ligado aqui, então a Oficina não consegue conferir: veja lá se ficou agendado.'}</div>`;
+}
 // It went by a service that is not on, or by another account of Zernio: what cannot be done with it from here. A refused login is said on top of the room
 // (mostrarReparo). The second is the state, or that part of it.
 export function foraDoAlcance(v, { servicoAtivo, conexoes = {} }) {
@@ -234,9 +240,9 @@ export function foraDoAlcance(v, { servicoAtivo, conexoes = {} }) {
       : ['agendado', 'publicando'].includes(v.etapa) ? 'Este post está em outra conta do Zernio. Ele sai na hora marcada. Pra cancelar ou mudar a data, entre naquela conta.' : 'Este post saiu por outra conta do Zernio. A Análise só lê os números dele depois que você entrar naquela conta.';
     return `<div class="aviso-sala">${diz}<div class="acoes"><button data-acao="abrir-conexoes" data-servico="zernio">Abrir Conexões</button></div></div>`;
   }
-  if (!v.religar || conexoes[v.religar] || (!servicoAtivo && v.religar === 'postForMe') || !['agendado', 'aguardando-numeros'].includes(v.etapa)) return '';
-  const nome = nomeDoServico({ servico: v.religar }), falta = v.etapa === 'agendado' ? 'cancelar, mudar a data ou ler os números' : 'ler os números dele';
-  return `<div class="aviso-sala">Este post foi pelo ${nome}, que não está ligado aqui. Pra ${falta}, ligue ele de novo.<div class="acoes"><button data-acao="abrir-conexoes" data-servico="${v.religar}">Ligar o ${nome}</button></div></div>`;
+  const servico = servicoDe(v.publicacao); if (conexoes[servico] || (!servicoAtivo && servico === 'postForMe') || !['agendado', 'aguardando-numeros'].includes(v.etapa)) return '';
+  const nome = nomeDoServico({ servico }), falta = v.etapa === 'agendado' ? 'cancelar, mudar a data ou ler os números' : 'ler os números dele';
+  return `<div class="aviso-sala">Este post foi pelo ${nome}, que não está ligado aqui. Pra ${falta}, ligue ele de novo.<div class="acoes"><button data-acao="abrir-conexoes" data-servico="${servico}">Ligar o ${nome}</button></div></div>`;
 }
 // What each network has not told yet (`aindaNao`, in the numbers of a reading): said, because a zero, or nothing, would look like the result. `campos`: [key, name] of all of them.
 export const aindaPorVir = (aindaNao, campos) => Object.entries(aindaNao || {}).map(([rede, faltam]) => {

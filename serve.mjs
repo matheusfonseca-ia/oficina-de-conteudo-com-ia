@@ -467,12 +467,12 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
           // It goes by the service that is on now. The networks she ticked are of the one the page showed.
           const servico = servicoAtivo(config.dados) ?? undefined;
           if (ev.publicar.servico && ev.publicar.servico !== servico) return json(res, 409, { erro: servico ? `Agora os seus posts saem pelo ${nomeDoServico({ servico })}. Escolha de novo onde postar.` : `O ${nomeDoServico(ev.publicar)} não está mais ligado. Ligue ele de novo em Conexões.` });
-          const outro = ev.outro === true; ev.publicar = { ...ev.publicar, servico, outro };
+          const sabe = Array.isArray(ev.publicar.sabe) ? ev.publicar.sabe : []; ev.publicar = { ...ev.publicar, servico, sabe };
           // Another account of it has other networks. (Another key of Post for Me may be of the same one.)
           if (servico === 'zernio' && ev.publicar.deQuem && ev.publicar.deQuem !== clienteDe(config.dados, servico).impressao) return json(res, 409, { erro: 'Agora você está em outra conta do Zernio. Escolha de novo onde postar.', codigo: 'outra-conta' });
           try {
             conferirLimites(legendaDoPost(postagem), contas, { servico, carrossel: ehCarrossel(ficha) }); conferirMidia({ ficha, pastaVideo: pasta, carrosseis });
-            const { impede, aqui } = await conferirOutroServico({ store, orquestrador, clienteDe: s => clienteDe(config.dados, s), id, servico, contas, outro, signal: AbortSignal.timeout(TEMPO_CHAMADA_MS) }); if (impede) return json(res, 409, impede);
+            const { impede, aqui } = await conferirOutroServico({ store, orquestrador, clienteDe: s => clienteDe(config.dados, s), id, servico, contas, sabe, signal: AbortSignal.timeout(TEMPO_CHAMADA_MS) }); if (impede) return json(res, 409, impede);
             Object.assign(ev.publicar, { chave: aqui.chave, visiveis: aqui.visiveis });
           } catch (e) { return json(res, 409, { erro: e.message }); }
         }
@@ -487,7 +487,7 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
           try { banco.guardarModelo({ roteiro, videoId: id }); } catch (e) { return json(res, 500, { erro: `Não consegui guardar o estilo: ${e.message}` }); }
         }
         try {
-          const nova = orquestrador.evento(id, { tipo: ev.tipo, texto: ev.texto, sala: ev.sala, indice: ev.indice, publicar: ev.publicar, conta: ev.conta, opcao: ev.opcao, marco: ev.marco, decisao: ev.decisao, angulo: ev.angulo, agora: ev.agora === true, outro: ev.outro === true });
+          const nova = orquestrador.evento(id, { tipo: ev.tipo, texto: ev.texto, sala: ev.sala, indice: ev.indice, publicar: ev.publicar, conta: ev.conta, opcao: ev.opcao, marco: ev.marco, decisao: ev.decisao, angulo: ev.angulo, agora: ev.agora === true });
           if (ev.tipo === 'cancelou-edicao') paineis.fechar(id); // a panel left open has nothing to choose for anymore
           // Approving the post for publishing: the ticked networks are the starting point of the next video.
           if (ev.tipo === 'aprovou' && nova.etapa === 'publicando') {
