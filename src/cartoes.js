@@ -9,6 +9,7 @@ import { NOMES, ORDEM } from './layout.js';
 import { camadaDeCima } from './camadas.js';
 import { segurarSegundoClique } from './cliques.js';
 import { aoMudarSala, mostrarSala, podeAbrirSala, salaAberta } from './janela.js';
+import { paradoNoComputador } from './no-computador.js';
 
 export const campo = (rotulo, html) => (html ? `<div class="campo"><dt>${rotulo}</dt><dd>${html}</dd></div>` : '');
 export const grupo = (nome, html) => (html ? `<div class="grupo">${nome}</div>${html}` : '');
@@ -73,7 +74,7 @@ export function trilha(v) {
 // Working without saying how much is done (a carousel, or a step that just began) is not zero: the bar only moves.
 export const barra = v => (v.andamento ? (v.andamento.progresso ? `<div class="barra"><b style="width:${Math.round(v.andamento.progresso * 100)}%"></b></div>` : '<div class="barra sem-conta"><b></b></div>') : '');
 export const ajuste = (v, dica) => `<textarea data-campo="revisao" data-rascunho="revisao-${esc(v.id)}" placeholder="${dica}" aria-label="O que mudar"></textarea>`;
-export const situacaoDe = v => v.andamento?.mensagem || (textoDosAngulos(v) ?? textoDaEspera(v)); // what is being done with it, or what it waits for
+export const situacaoDe = v => (!paradoNoComputador(v) && v.andamento?.mensagem) || (textoDosAngulos(v) ?? textoDaEspera(v)); // what is being done with it, or what it waits for
 export const trabalho = v => `<div class="trabalho">${esc(situacaoDe(v))}…</div>${barra(v)}`;
 // The scripts from before the request that failed are still on the ficha. A first writing has none to go back to.
 const podeFicarComOQueTinha = v => v.etapa === 'roteiro' && (!!v.maisAngulos || (!!v.revisao && roteirosDe(v).length > 0));

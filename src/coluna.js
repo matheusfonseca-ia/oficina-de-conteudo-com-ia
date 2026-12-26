@@ -5,6 +5,7 @@ import { resumoVisto } from './analise.js';
 import { barra, grupo, selo, seloDoTipo, situacaoDe } from './cartoes.js';
 import { abrirHistorico, prontos } from './historico.js';
 import { abrirSala } from './janela.js';
+import { edicaoNoComputador, oQueFaltaFazer, paradoNoComputador } from './no-computador.js';
 import { nomeDoMes } from '../lib/mes-da-estrategia.mjs';
 import { $, comeco, esc, pintar } from './util.js';
 
@@ -17,7 +18,9 @@ const PARADOS = ['agendado', 'aguardando-numeros', 'concluido', 'cancelado'];
 const linha = ({ sala, item = null, chave, nome, resto, espera = false, foco = chave }) => `<button class="linha${espera ? ' espera' : ''}" data-abrir="${sala}"${item ? ` data-item="${esc(item)}"` : ''} data-chave="${esc(chave)}" data-foco="coluna-${esc(foco)}"><b>${esc(comeco(nome))}</b>${resto}</button>`;
 const esperando = i => linha({ ...i, espera: true, resto: `<span class="o-que">${i.tipo ? selo(i.tipo) : ''}<span class="${i.erro ? 'erro' : 'falta'}">${esc(i.falta)}</span></span>` });
 const trabalhando = (v, estado) => linha({ sala: salaDoVideo(v), item: v.id, chave: `andando:${v.id}`, nome: v.tema || v.id,
-  resto: `<span class="o-que">${seloDoTipo(v)}<span>${esc(estiloSaindo(v, estado) ? 'A Edição está desenhando o seu estilo' : situacaoDe(v))}</span></span>${barra(v)}${v.tempo ? `<small>${esc(v.tempo.texto)}</small>` : ''}` });
+  resto: `<span class="o-que">${seloDoTipo(v)}<span>${esc(estiloSaindo(v, estado) ? 'A Edição está desenhando o seu estilo' : situacaoDe(v))}</span></span>${paradoNoComputador(v) ? '' : barra(v)}${v.tempo ? `<small>${esc(v.tempo.texto)}</small>` : ''}` });
+// Nobody is working on it until her computer is on.
+const noComputador = v => linha({ sala: salaDoVideo(v), item: v.id, chave: `andando:${v.id}`, nome: v.tema || v.id, resto: `<span class="o-que">${seloDoTipo(v)}<span>${esc(oQueFaltaFazer(v))}</span></span>` });
 
 const salaTrabalhando = s => linha({ sala: s.chave, chave: 'lista', foco: `sala:${s.chave}`, nome: s.nome, resto: `<span class="o-que"><span>${esc(s.texto)}</span></span>` });
 const chefePensando = ({ mes }) => linha({ sala: 'chefe', chave: 'estrategia-pensando', nome: `Plano de ${nomeDoMes(mes)}`, resto: '<span class="o-que"><span>O chefe está montando o plano</span></span>' });
@@ -26,15 +29,15 @@ const chefePensando = ({ mes }) => linha({ sala: 'chefe', chave: 'estrategia-pen
 export function desenharColuna(estado) {
   const itens = itensDaColuna(estado), feitos = prontos(estado).length, cancelados = estado.videos.filter(v => v.etapa === 'cancelado').length;
   const andando = estado.videos.filter(v => !PARADOS.includes(v.etapa) && !v.erro && !esperandoVoce(v, estado)), salas = salasSemVideo(estado.salas, andando), pensando = estado.estrategia?.pensando ? chefePensando(estado.estrategia) : '';
-  pintar($('#lista'), grupo('Esperando você', itens.map(esperando).join('')) + grupo('Trabalhando', andando.map(v => trabalhando(v, estado)).join('') + salas.map(salaTrabalhando).join('') + pensando)
-    + (estado.videos.length || itens.length || salas.length || pensando ? '' : '<p class="etapa">Nada por aqui ainda. Clique em <b>Tenho uma ideia</b> ou em <b>Já gravei</b>, solte uma gravação em qualquer lugar da tela ou comece um <b>Novo carrossel</b>.</p>')
+  pintar($('#lista'), grupo('Esperando você', itens.map(esperando).join('')) + grupo('Esperando o seu computador', andando.filter(v => v.esperandoComputador).map(noComputador).join('')) + grupo('Trabalhando', andando.filter(v => !v.esperandoComputador).map(v => trabalhando(v, estado)).join('') + salas.map(salaTrabalhando).join('') + pensando)
+    + (estado.videos.length || itens.length || salas.length || pensando ? '' : `<p class="etapa">Nada por aqui ainda. Clique em <b>Tenho uma ideia</b> ou em <b>Já gravei</b>${edicaoNoComputador() ? '' : ', solte uma gravação em qualquer lugar da tela'} ou comece um <b>Novo carrossel</b>.</p>`)
     + (feitos || cancelados ? `<div class="guardados">${feitos ? `<button class="linha" data-acao-lista="historico"><b>Prontos (${feitos})</b></button>` : ''}${cancelados ? linha({ sala: 'edicao', chave: 'cancelados', nome: `Cancelados (${cancelados})`, resto: '' }) : ''}</div>` : ''));
 }
 export function iniciarColuna() {
   $('#lista').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.acaoLista === 'historico') abrirHistorico();
-    else if (b.dataset.abrir === 'chefe') dispatchEvent(new CustomEvent('abrir-chefe', { detail: b.dataset.chave === 'login-do-zernio' ? { aba: 'conexoes', servico: 'zernio' } : { aba: 'estrategia' } })); // not a room: src/formularios.js
+    else if (b.dataset.abrir === 'chefe') dispatchEvent(new CustomEvent('abrir-chefe', { detail: b.dataset.chave === 'login-do-zernio' ? { aba: 'conexoes', servico: 'zernio' } : b.dataset.chave === 'computador' ? { aba: 'conexoes', servico: 'computador' } : { aba: 'estrategia' } })); // not a room: src/formularios.js
     else if (b.dataset.abrir) abrirSala(b.dataset.abrir, { item: b.dataset.item || null, chave: b.dataset.chave });
   });
 }

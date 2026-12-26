@@ -4,6 +4,7 @@ import { api } from './api.js';
 import { loginAcabou } from '../lib/esperando.mjs';
 import { camadaDeCima, cuidarDoFoco, lembrar } from './camadas.js';
 import { segurarSegundoClique } from './cliques.js';
+import { mostrarComputador } from './computador.js';
 import { conferir } from './conferir.js';
 import { abrirSala } from './janela.js';
 import { oQueFica, postsNoServico } from '../lib/sair-do-servico.mjs';
@@ -134,7 +135,7 @@ async function agirNoPostForMe(btn) {
 
 // `servico`: the one that was asked for. The keyboard begins on the name of the tab, because a second Enter there opens nothing, or in the field of the key.
 export async function abrirConexoes(servico) {
-  const aba = $('#cerebro .aba.ativa'), n = vez; $('#conexoes-erro').textContent = $('#con-zernio-erro').textContent = ''; lidas = 0; pintarPostForMe(estado()?.conexoes || {}); aba.focus({ preventScroll: true });
+  const aba = $('#cerebro .aba.ativa'), n = vez; $('#conexoes-erro').textContent = $('#con-zernio-erro').textContent = ''; lidas = 0; pintarPostForMe(estado()?.conexoes || {}); aba.focus({ preventScroll: true }); if (servico === 'computador') mostrarComputador();
   await ler(); if (n === vez) pintarPostForMe(estado()?.conexoes || {});
   const campo = doPostForMe().querySelector('.desligada:not([hidden]) input'); if (servico === 'postForMe' && campo && document.activeElement === aba) campo.focus(); // unless she is already somewhere else
 }

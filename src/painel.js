@@ -22,7 +22,9 @@ import { diaDaGravacao, fecharProgramar } from './programar.js';
 import { iniciarAnalise } from './analise.js';
 import { iniciarHistorico, atualizarHistorico, abrirHistorico, fecharHistorico } from './historico.js';
 import { iniciarDuvidas } from './duvidas.js';
+import { abrirGravacoes, atualizarComputador, iniciarComputador } from './computador.js';
 import { atualizarConexoes } from './conexoes.js';
+import { edicaoNoComputador } from './no-computador.js';
 import { atualizarEstrategia, vendoEstrategia } from './estrategia.js';
 import { nomeDoMes } from '../lib/mes-da-estrategia.mjs';
 import { iniciarTema } from './tema.js';
@@ -264,7 +266,7 @@ export function iniciarPainel(ESC) {
   aoMudarSala(sala => { if (sala) { fecharHistorico(); fecharPrevia(); fecharEstilo(); } });
   iniciarPerfilDoTweet(); iniciarNovoCarrossel(); iniciarConferir(); iniciarFormularios(); const pesquisa = iniciarIdeias({ verVideo }), roteiro = iniciarRoteiro(); iniciarDuvidas(); iniciarTema(ESC); iniciarPrevia(); iniciarHistorico();
   const posts = iniciarPosts(), dasSalas = [pesquisa, roteiro, iniciarEdicao(), posts, iniciarAnalise()];
-  iniciarOnboarding(); iniciarGuia(); iniciarColuna(); convite = iniciarConvite(ESC);
+  iniciarComputador({ escolherDestino, verVideo }); iniciarOnboarding(); iniciarGuia(); iniciarColuna(); convite = iniciarConvite(ESC);
   olhandoOPost = posts.vendo; olhandoORoteiro = roteiro.vendo;
   ligarCaminhos({ estiloDeCarrossel: abrirEstilosDeCarrossel, historico: abrirHistorico, video: verVideo, previa: abrirPrevia, estilo: irProEstilo });
   $('#novidade').addEventListener('click', e => {
@@ -280,13 +282,14 @@ export function iniciarPainel(ESC) {
     avisar(`${tempoDoCarrossel(pedido)} Eu aviso quando ficar pronto.`);
     await ESC.lerEstado(); // the column shows it
   });
-  campoDeArquivo('video', { aceita: 'video/*', enviar: arquivos => enviarArquivos(arquivos) }); // "Já gravei" and, in the Edição, "Mandar gravação"
-  campoDeArquivo('gravacao-do-dia', { aceita: 'video/*', alvo: diaDaGravacao, enviar(arquivos, em) { fecharProgramar(); return enviarArquivos(arquivos, em); } });
+  const noComputador = edicaoNoComputador, vem = f => (alvo, b) => noComputador() && (abrirGravacoes(f(alvo, b)), true); // the recording is there, and not in a file that goes up
+  campoDeArquivo('video', { aceita: 'video/*', emVez: vem((_, quem) => ({ quem })), enviar: arquivos => enviarArquivos(arquivos) }); // "Já gravei" and, in the Edição, "Mandar gravação"
+  campoDeArquivo('gravacao-do-dia', { aceita: 'video/*', alvo: diaDaGravacao, emVez: vem((em, quem) => ({ em, quem, usou: fecharProgramar })), enviar(arquivos, em) { fecharProgramar(); return enviarArquivos(arquivos, em); } });
   const arquivos = e => [...(e.dataTransfer?.types || [])].includes('Files');
   const noPalco = () => document.body.classList.contains('palco'); // first visit: a dropped file is ignored (and never opened by the browser)
-  addEventListener('dragover', e => { if (!arquivos(e)) return; e.preventDefault(); if (noPalco() || document.body.classList.contains('soltando')) return; $('#soltar').textContent = quemRecebe()?.texto || 'Solte o vídeo bruto aqui'; document.body.classList.add('soltando'); });
+  addEventListener('dragover', e => { if (!arquivos(e)) return; e.preventDefault(); if (noPalco() || document.body.classList.contains('soltando')) return; $('#soltar').textContent = quemRecebe()?.texto || (noComputador() ? 'A gravação fica no seu computador. Solte pra ver onde pôr.' : 'Solte o vídeo bruto aqui'); document.body.classList.add('soltando'); });
   addEventListener('dragleave', e => { if (!e.relatedTarget) document.body.classList.remove('soltando'); });
-  addEventListener('drop', async e => { if (!arquivos(e)) return; e.preventDefault(); document.body.classList.remove('soltando'); if (noPalco()) return; const soltos = [...e.dataTransfer.files], outro = quemRecebe(), gravacoes = outro ? outro.enviar(soltos) : soltos; if (gravacoes?.length) await enviarArquivos(gravacoes); });
+  addEventListener('drop', async e => { if (!arquivos(e)) return; e.preventDefault(); document.body.classList.remove('soltando'); if (noPalco()) return; const soltos = [...e.dataTransfer.files], outro = quemRecebe(), gravacoes = outro ? outro.enviar(soltos) : soltos; if (gravacoes?.length) { if (noComputador()) abrirGravacoes({ soltou: gravacoes }); else await enviarArquivos(gravacoes); } });
   $('#modal-fechar').addEventListener('click', fecharModal);
   addEventListener('keydown', e => { if (e.key.toLowerCase() === 'l' && !noPalco() && !camadaDeCima() && !e.ctrlKey && !e.metaKey && !e.altKey && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) && !document.activeElement?.isContentEditable) { document.body.classList.toggle('limpo'); ESC.enquadrar(); } });
   // A room on the scene opens its window (the centre is the boss's: src/main.js opens it).
@@ -303,7 +306,7 @@ export function iniciarPainel(ESC) {
     aplicarEstado(ESC, e, pacotes); ESC.aoEstado?.(e); placas(e, itens); convite.desenhar(e, itens);
     $('#novidade').hidden = novidadeVista || !e.inicio?.novidade;
     cuidarDasContas(e); avisarProntos(e); avisarHora(e);
-    mostrarReparo(); desenharColuna(e); for (const s of dasSalas) s.desenhar(); atualizarHistorico(e); atualizarPrevia(e); atualizarEstilo(); atualizarEstrategia(e); atualizarConexoes(e); cuidarDoFoco();
+    mostrarReparo(); desenharColuna(e); for (const s of dasSalas) s.desenhar(); atualizarHistorico(e); atualizarPrevia(e); atualizarEstilo(); atualizarEstrategia(e); atualizarConexoes(e); atualizarComputador(e); cuidarDoFoco();
     document.body.classList.remove('carregando');
     primeiraVisita(ESC, e);
     contarSalas(contarPorSala(itensDaColuna(e)));

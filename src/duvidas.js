@@ -1,6 +1,7 @@
 // The frequent questions: a small button next to "Ver o guia" opens them. The answers are ours (never typed by anyone), so they
 // can carry HTML. When something of the Oficina changes, the answer changes here too.
 import { registrarCamada, aoAbrir, aoFechar } from './camadas.js';
+import { edicaoNoComputador } from './no-computador.js';
 import { $, esc } from './util.js';
 
 export const DUVIDAS = [
@@ -65,11 +66,23 @@ export const DUVIDAS = [
   ]],
 ];
 
-const abrir = () => { $('#duvidas').classList.add('aberta'); aoAbrir('duvidas'); };
+// Only for whose Oficina edits on her own computer, right after how to begin.
+export const DO_COMPUTADOR = ['Edição no seu computador', [
+  ['Onde eu ponho a gravação?', 'No computador que está ligado na Oficina, na pasta <code>Oficina de Conteudo/Gravacoes</code>, dentro da pasta do seu usuário. Pra abrir a pasta, aperte Enter na janela da edição, no Terminal. Depois clique em <b>Já gravei</b> e em <b>Usar esta</b>.'],
+  ['A minha gravação sai do meu computador?', 'Não. Ela é editada aí mesmo. Vão pra Oficina a prévia, o vídeo final e os textos da edição, como o plano e a transcrição.'],
+  ['O que é Esperando o seu computador?', 'É um vídeo que só anda com a edição aberta no seu computador, e ela está fechada agora. Abra ele e deixe a janela da edição aberta. O vídeo continua de onde parou, e pode esperar o tempo que for. Pra ver como abrir, clique no chefe, no meio da Oficina, e abra <b>Conexões</b>.'],
+  ['Posso fechar o computador no meio da edição?', 'Pode. A edição para e volta quando você abrir ele de novo, com a janela da edição aberta. Se ele só ficar sem internet, a edição continua, e o resultado chega quando a internet voltar.'],
+  ['Dá pra usar a Oficina pelo celular?', 'Dá. Você pode pedir ideias, escolher roteiro, gravação e estilo, assistir e aprovar de qualquer aparelho. Só a edição precisa do computador aberto. O que você pedir com ele fechado fica guardado.'],
+  ['Posso trocar de computador?', 'Pode, em <b>Conexões</b>, em <b>Ligar outro computador</b>. Só um fica ligado por vez. Os vídeos que já começaram precisam da gravação que está no computador de antes: termine eles primeiro.'],
+  ['E se eu quiser que a edição rode em outro lugar?', 'Quem cuida da sua Oficina muda isso na instalação, a qualquer hora, e nada se perde. Os vídeos com a gravação no seu computador esperam até a edição nele ser ligada de novo. Os que têm a gravação no servidor continuam sendo editados lá.'],
+]];
+
+const abrir = () => { $('#duvidas-do-computador').hidden = !edicaoNoComputador(); $('#duvidas').classList.add('aberta'); aoAbrir('duvidas'); };
 const fechar = () => { $('#duvidas').classList.remove('aberta'); aoFechar('duvidas'); };
 export function iniciarDuvidas() {
   // `name`: opening one closes the one that was open.
-  $('#duvidas-lista').innerHTML = DUVIDAS.map(([grupo, itens]) => `<div class="grupo">${esc(grupo)}</div>${itens.map(([p, r]) => `<details name="duvida"><summary>${esc(p)}</summary><p>${r}</p></details>`).join('')}`).join('');
+  const grupos = l => l.map(([grupo, itens]) => `<div class="grupo">${esc(grupo)}</div>${itens.map(([p, r]) => `<details name="duvida"><summary>${esc(p)}</summary><p>${r}</p></details>`).join('')}`).join('');
+  $('#duvidas-lista').innerHTML = `${grupos(DUVIDAS.slice(0, 1))}<div id="duvidas-do-computador" hidden>${grupos([DO_COMPUTADOR])}</div>${grupos(DUVIDAS.slice(1))}`;
   $('#ver-duvidas').addEventListener('click', abrir);
   $('#duvidas-fechar').addEventListener('click', fechar);
   $('#duvidas').addEventListener('click', e => { if (e.target === e.currentTarget) fechar(); });

@@ -8,7 +8,8 @@ import { abrirSala, antesDeAbrirSala } from './janela.js';
 import { COMECOU_A_ESCREVER } from './angulos.js';
 import { iniciarEstrategia, lerEstrategia } from './estrategia.js';
 import { abrirConexoes, iniciarConexoes } from './conexoes.js';
-import { loginAcabou } from '../lib/esperando.mjs';
+import { faltaNoComputador, loginAcabou } from '../lib/esperando.mjs';
+import { vaiEsperar } from './no-computador.js';
 import { coresDaSala } from './layout.js';
 import { registrarCamada, aoAbrir, aoFechar, camadaDeCima } from './camadas.js';
 import { cliqueNoFundo, cliqueSemQuerer } from './cliques.js';
@@ -25,7 +26,7 @@ const podeSair = () => agora() === comoEstava || confirm('Sair sem salvar?\n\nO 
 const sairDoChefe = () => { if (podeSair()) fechar('#cerebro'); };
 
 // What he waits for, when he does: the tab of it.
-const chefeEspera = () => { const e = window.ESC.ultimoEstado, { convite, pronta, erro } = e?.estrategia || {}; return loginAcabou(e) ? 'conexoes' : convite || pronta || erro ? 'estrategia' : null; };
+const chefeEspera = () => { const e = window.ESC.ultimoEstado, { convite, pronta, erro } = e?.estrategia || {}; return loginAcabou(e) || (e && faltaNoComputador(e)) ? 'conexoes' : convite || pronta || erro ? 'estrategia' : null; };
 
 export const textoDoRoteiro = r => r ? [r.gancho, ...r.desenvolvimento, r.cta].filter(Boolean).join('\n\n') : '';
 
@@ -157,6 +158,7 @@ export function pedirOutraVersao(v, quem) {
   const como = comoEditarDeNovo(v), texto = $('#versao-texto'), aviso = $('#versao-aviso'); texto.dataset.rascunho = rascunhoDaVersao(v.id); texto.value = como.ajuste ? '' : rascunho(rascunhoDaVersao(v.id)); aviso.textContent = como.ajuste || '';
   $('#versao-ajuste').hidden = v.etapa === 'aprovacao-video'; texto.disabled = $('#versao-pedir').disabled = !!como.ajuste; $('#versao-refazer').disabled = !!como.refazer;
   $('#versao-fica').textContent = v.etapa === 'aprovacao-video' ? 'A tentativa de agora vai pra Cancelados.' : 'O vídeo de agora, a legenda e os números dele continuam em Prontos.';
+  const espera = vaiEsperar(v, window.ESC.ultimoEstado); $('#versao-espera').hidden = !espera; $('#versao-espera').textContent = espera;
   const r = perguntar('#outra-versao', botao => {
     if (botao?.id === 'versao-refazer') return { modo: 'refazer' };
     if (texto.value.trim()) return { modo: 'ajuste', texto: texto.value.trim() };

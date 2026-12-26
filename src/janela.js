@@ -3,6 +3,7 @@
 import { registrarCamada, aoAbrir, aoFechar, camadaDeCima } from './camadas.js';
 import { coresDaSala, NOMES, ORDEM } from './layout.js';
 import { loginAcabou } from '../lib/esperando.mjs';
+import { reparoDoComputador } from './no-computador.js';
 import { $, esc, pintar } from './util.js';
 
 let ESC = null, atual = null, contas = {}, faltavam = 0, acabou = false, abertaEm = 0, noFundo = false;
@@ -60,6 +61,7 @@ export function fecharSala() {
 const REPARO = { postagem: 'publicar nem agendar por aqui', analise: 'ler os números dos seus posts' };
 function reparoDa(sala, e) {
   if (sala === 'edicao' && e?.checagem?.ok === false) return { titulo: 'Falta uma coisa pra Edição funcionar', texto: e.checagem.mensagem, botao: '<button type="button" class="forte" data-acao="checar" data-foco="reparo">Conferir de novo</button>' };
+  if (sala === 'edicao') return reparoDoComputador(e);
   const servico = REPARO[sala] && praReconectar(e), botao = texto => `<button type="button" class="forte" data-acao="conectar" data-servico="${servico}" data-foco="reparo">${texto}</button>`;
   if (servico === 'zernio') return { titulo: 'Entre de novo no Zernio', texto: `O seu login no Zernio acabou. Até você entrar de novo, não dá pra ${REPARO[sala]}. O que já está agendado sai na hora marcada, e o resto espera por você.`, botao: botao('Entrar de novo') };
   if (servico) return { titulo: 'Reconecte o Post for Me', texto: `O Post for Me não aceitou mais a sua chave. Até você colar a chave de novo, não dá pra ${e.conexoes.zernio ? 'mexer nos posts que já foram por ele nem ler os números deles' : REPARO[sala]}.`, botao: botao('Reconectar') };

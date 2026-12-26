@@ -2,15 +2,17 @@
 // reading of the state never stops what is playing.
 import { agir } from './acoes.js';
 import { registrarCamada, aoAbrir, aoFechar, cuidarDoFoco } from './camadas.js';
+import { vaiEsperar } from './no-computador.js';
 import { $, comeco, esc, guardarRascunhos, pintar } from './util.js';
 
 let aberto = null, tocando = null; // the video on screen; "<id>-<when>" of the preview in the player
 
 function dados(v) {
+  const espera = vaiEsperar(v, window.ESC.ultimoEstado);
   return `${v.notaEdicao ? `<div class="grupo">Recado da Edição</div><div class="etapa">${esc(v.notaEdicao)}</div>` : ''}
     <div class="grupo">Modificar</div><textarea data-campo="revisao" data-rascunho="revisao-${esc(v.id)}" placeholder="Ex.: legenda maior, tira a música" aria-label="O que mudar no vídeo"></textarea>
     <div class="acoes"><button data-acao="revisar">Pedir a mudança</button><button class="forte" data-acao="aprovar">Aprovar e exportar</button></div>
-    <div class="etapa explica">Esta é uma prévia mais leve. Aprovar gera o vídeo final, na qualidade que você escolheu.</div>`;
+    <div class="etapa explica">Esta é uma prévia mais leve. Aprovar gera o vídeo final, na qualidade que você escolheu.${espera && ` ${espera}`}</div>`;
 }
 function tocar(v) {
   const chave = `${v.id}-${v.previaEm}`; if (chave === tocando) return;

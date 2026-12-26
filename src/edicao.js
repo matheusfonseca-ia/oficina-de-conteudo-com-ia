@@ -13,6 +13,7 @@ import { barra, blocoDeErro, comBarra, comecarPor, criarSecao, cuidarDosPlayers,
 import { telaQueMuda } from './cliques.js';
 import { cliqueNosEstilosDeCarrossel, dosEstilosDeCarrossel, estiloAndando, estiloQuePede, htmlDosEstilosDeCarrossel, iniciarEstilosDeCarrossel, pastaDosEstilosDeCarrossel, PASTA as CARROSSEL } from './estilos-de-carrossel.js';
 import { podeAbrirSala, aoAbrirItem, salaAberta } from './janela.js';
+import { edicaoNoComputador, esperandoOComputador, oQueFalta, oQueFaltaFazer, oQueFazer, reparoDoComputador, vaiEsperar } from './no-computador.js';
 import { aoMudarPerfil, pedirFoto, pintarRetratos } from './perfil-do-tweet.js';
 import { comAviso, comeco, esc, avisar, plural, rascunho, esquecer, preencherRascunho } from './util.js';
 import { abrirEstilo, amostra, atualizarEstilo, comoFica, iniciarVerEstilo, videoDo } from './ver-estilo.js';
@@ -61,11 +62,12 @@ const irPara = id => `data-pasta="${esc(id)}" data-foco="agora-${esc(id)}"`;
 const oQueFaz = (v, s) => umTrabalho({ nome: v.tema || v.id, tipo: ehCarrossel(v) ? 'Carrossel' : '', fazendo: v.andamento?.mensagem || textoDaEspera(v), andamento: v.andamento, tempo: v.tempo, aqui: v.id === s.aberta,
   ir: daEdicao(v) ? irPara(v.id) : `data-abrir="${salaDoVideo(v)}" data-item="${esc(v.id)}" data-foco="agora-${esc(v.id)}"`, primeira: v.primeiraMedida, completa: edicaoCompleta(v), comTempo: !ehCarrossel(v) });
 // `aoLado`: with something else open, the message keeps to one line.
-function doAgora(s, e, fazendo, { espera, livre, aoLado }) {
+function doAgora(s, e, fazendo, { espera, livre, aoLado, parados }) {
+  const la = !!e.computador; // the recordings are on her computer
   const estilo = banco.pedidos.find(p => p.estado !== 'erro' && p.passo), slides = estiloAndando();
   const lista = [...fazendo.map(v => oQueFaz(v, s)), ...(estilo ? [umTrabalho({ ir: irPara(ESTILOS), nome: nomeDoPedido(estilo), tipo: 'Estilo de vídeo', fazendo: estilo.passo, aqui: s.aberta === ESTILOS })] : []), ...(slides ? [umTrabalho({ ir: irPara(slides.id), nome: slides.nome, tipo: 'Estilo de carrossel', fazendo: slides.passo, aqui: s.aberta === slides.id })] : [])];
-  const mandar = `<button${livre ? ' class="forte"' : ''} data-arquivo="video" data-foco="mandar-gravacao">Mandar gravação</button>`;
-  const parado = `<div class="parado"><div><b>${espera ? 'Nada em edição agora' : 'Mande uma gravação'}</b><span>${espera ? 'O próximo passo é seu: veja o que está esperando você.' : 'Você escolhe o estilo e aprova no fim. O resto é com a Edição.'}</span></div>${mandar}</div>`;
+  const mandar = `<button${livre ? ' class="forte"' : ''} data-arquivo="video" data-foco="mandar-gravacao">${la ? 'Escolher gravação' : 'Mandar gravação'}</button>`;
+  const parado = `<div class="parado"><div><b>${espera || parados ? 'Nada em edição agora' : la ? 'Escolha uma gravação' : 'Mande uma gravação'}</b><span>${espera ? 'O próximo passo é seu: veja o que está esperando você.' : parados ? `${plural(parados, 'vídeo espera', 'vídeos esperam')} o seu computador.` : 'Você escolhe o estilo e aprova no fim. O resto é com a Edição.'}</span></div>${mandar}</div>`;
   const { noMes, naFila, porVideoMs } = e.edicao, porVideo = textoPorVideo(porVideoMs), numero = (n, texto) => `<p><b>${n || '–'}</b> ${texto}</p>`;
   return `<div class="agora-na-sala${lista.length ? '' : ' sem-nada'}${aoLado ? ' ao-lado' : ''}" data-parte="agora"><div class="trabalhos" data-parte="trabalhos">${lista.join('') || parado}</div><div class="tres-numeros" data-parte="numeros">${numero(noMes, noMes === 1 ? 'editado no mês' : 'editados no mês')}${numero(naFila, 'na fila')}${numero(porVideo, porVideo ? 'por vídeo' : 'min por vídeo')}</div></div>`;
 }
@@ -74,7 +76,7 @@ function doAgora(s, e, fazendo, { espera, livre, aoLado }) {
 const cancelarEdicao = texto => `<button class="link" data-acao="cancelar-edicao">${texto}</button>`;
 const daBarra = (recado, botoes, guardada = false) => `<div${guardada ? ' class="guardada"' : ''}>${recado ? `<span>${recado}</span>` : ''}${botoes}</div>`;
 // Nothing to do about it now: what comes next, without anyone asking.
-const semFazerNada = (v, depois, mais = '') => `<div class="ficha"><h3>${v.naFila ? 'Esperando a vez' : 'Você não precisa fazer nada agora'}</h3><div class="etapa explica">${v.naFila ? 'Começa sozinho quando a sala terminar o que está fazendo.' : depois}</div>${mais}</div>`;
+const semFazerNada = (v, depois, mais = '') => `<div class="ficha"><h3>${v.naFila ? 'Esperando a vez' : 'Você não precisa fazer nada agora'}</h3><div class="etapa explica">${v.naFila ? `Começa sozinho quando ${v.brutoNoComputador ? 'o seu computador' : 'a sala'} terminar o que está fazendo.` : depois}</div>${mais}</div>`;
 function doCarrossel(v, e) {
   const cancelar = cancelarEdicao('Cancelar este carrossel'), topo = sobre => voltar(v.tema || v.id, sobre);
   if (v.erro) return `<div data-id="${esc(v.id)}">${topo('Precisa de você')}<div class="ficha">${blocoDeErro(v)}</div>${cancelar}</div>`;
@@ -92,7 +94,8 @@ const proximaSala = v => (v.pular.includes('postagem') ? 'guarda em Prontos' : '
 function doVideo(s, v, e) {
   const topo = sobre => `<div data-parte="topo">${voltar(v.tema || v.id, sobre)}</div>`, cancelar = cancelarEdicao('Cancelar a edição'), pular = pularPostagem(v);
   if (v.erro) return `<div data-id="${esc(v.id)}">${topo('Precisa de você')}<div class="ficha">${blocoDeErro(v)}</div>${cancelar}</div>`;
-  if (v.trabalhando || TRABALHO.includes(v.etapa)) {
+  if (v.esperandoComputador && !v.previaParada) return `<div data-id="${esc(v.id)}">${topo(oQueFalta(v))}${esperandoOComputador(v, e)}${cancelar}</div>`;
+  if ((v.trabalhando && !v.previaParada) || TRABALHO.includes(v.etapa)) {
     const depois = v.etapa === 'bruto-recebido' ? 'Já já eu peço pra você escolher o formato e o estilo.' : v.etapa === 'exportando' ? `Quando o vídeo final ficar pronto, a Edição ${proximaSala(v)}.` : 'Eu aviso quando der pra assistir.';
     return `<div data-id="${esc(v.id)}">${topo(v.trabalhando ? '' : textoDaEspera(v))}${semFazerNada(v, depois, v.estiloUsado ? `<div class="etapa">Estilo: <b>${esc(comeco(v.estiloUsado.nome))}</b></div>` : '')}${cancelar}</div>`;
   }
@@ -106,26 +109,30 @@ function doVideo(s, v, e) {
       n ? daBarra('Quer um jeito diferente destes?', '<button data-acao="painel">Escolher do zero</button>') : daBarra('A edição começa assim que você escolher.', `<button${g ? ' class="forte"' : ''} data-acao="painel">Escolher do zero</button>`));
   }
   // To watch and approve. The player is a piece of its own: neither the field of the change nor a new reading touches it.
-  const mudando = s.modificando.has(v.id);
-  const midia = v.previaEm ? `<video controls playsinline preload="metadata" src="/api/videos/${encodeURIComponent(v.id)}/previa.mp4?v=${v.previaEm}"></video><div class="acoes"><button data-acao="previa">Ver maior</button></div>` : '<div class="sem-video">Não consegui montar a prévia pra você assistir.</div>';
+  const mudando = s.modificando.has(v.id), espera = oQueFazer(e), depois = vaiEsperar(v, e);
+  const midia = v.previaEm ? `<video controls playsinline preload="metadata" src="/api/videos/${encodeURIComponent(v.id)}/previa.mp4?v=${v.previaEm}"></video><div class="acoes"><button data-acao="previa">Ver maior</button></div>` : v.previaParada ? `<div class="sem-video"><div>${v.esperandoComputador ? `A prévia espera o seu computador. ${espera.texto}` : 'A prévia está na fila do seu computador. Ela aparece aqui sozinha.'}</div></div>${v.esperandoComputador && espera.botao ? `<div class="acoes">${espera.botao}</div>` : ''}` : '<div class="sem-video">Não consegui montar a prévia pra você assistir.</div>';
   const mexer = mudando ? `<div class="mudanca"><textarea data-campo="revisao" data-rascunho="revisao-${esc(v.id)}" rows="4" placeholder="O que mudar? Ex.: legenda maior, tira a música" aria-label="O que mudar no vídeo"></textarea><div class="acoes"><button data-desistir="${esc(v.id)}">Cancelar</button><button class="forte" data-acao="revisar">Pedir a mudança</button></div></div>`
     : decisao([`<button data-modificar="${esc(v.id)}">Modificar</button>`, '<button data-acao="cancelar-edicao">Recusar</button>']);
   return comBarra(v.id, `${topo(textoDaEspera(v))}<div class="post-lados"><div class="post-midia" data-parte="midia">${midia}</div><div data-parte="texto"><article class="ficha ideia"><header><h3>Vídeo editado</h3></header><dl>${campo('Recado da Edição', esc(v.notaEdicao || ''))}${campo('Estilo', esc(comeco(v.estiloUsado?.nome)))}</dl>${mexer}</article>
-    <div class="etapa explica">Aprovar gera o vídeo final e ${proximaSala(v)}. Recusar para a edição e guarda o vídeo em Cancelados.</div><button class="link" data-acao="editar-de-novo">Começar de novo com outro formato ou estilo</button>${pular}</div></div>`,
+    <div class="etapa explica">Aprovar gera o vídeo final e ${proximaSala(v)}. Recusar para a edição e guarda o vídeo em Cancelados.</div>${depois && `<p class="aviso-sala">${depois}</p>`}<button class="link" data-acao="editar-de-novo">Começar de novo com outro formato ou estilo</button>${pular}</div></div>`,
   // Out of the way while a change is being written, but still there for caber() to count with.
-  v.previaEm ? daBarra('Assistiu e gostou?', '<button class="forte" data-acao="aprovar">Aprovar e exportar</button>', mudando) : daBarra('', '<button data-acao="aprovar">Aprovar sem assistir</button><button class="forte" data-acao="montar-previa">Tentar montar de novo</button>', mudando));
+  v.previaEm ? daBarra('Assistiu e gostou?', '<button class="forte" data-acao="aprovar">Aprovar e exportar</button>', mudando) : v.previaParada ? daBarra('Dá pra decidir sem esperar a prévia.', '<button data-acao="aprovar">Aprovar sem assistir</button>', mudando) : daBarra('', '<button data-acao="aprovar">Aprovar sem assistir</button><button class="forte" data-acao="montar-previa">Tentar montar de novo</button>', mudando));
 }
 
 // ---- the styles of video ----
 const nomeDoPedido = p => comeco(p.nome || (p.link ? p.link.replace(/^https?:\/\/(www\.)?/i, '').replace(/\?.*$/, '') : 'Vídeo que você mandou'));
+// Studying a video that is not hers is not something the computer does yet: said before the click, and not after.
+const SEM_APRENDER = 'Com a edição no seu computador, isso ainda não funciona. Pra repetir um jeito de editar, use o estilo de um vídeo seu que já ficou pronto.';
 function pedidos() {
+  const la = edicaoNoComputador();
   return banco.pedidos.map(p => {
     const id = `data-pedido-id="${esc(p.id)}"`, nome = nomeDoPedido(p);
-    return p.estado === 'erro' ? `<div class="ficha pedido"><div class="etapa">${esc(nome)}</div><div class="erro">${esc(p.erro)}</div><div class="acoes"><button data-pedido="tentar" ${id}>Tentar de novo</button><button data-pedido="dispensar" ${id}>Deixar pra lá</button></div></div>`
+    return p.estado === 'erro' ? `<div class="ficha pedido"><div class="etapa">${esc(nome)}</div><div class="erro">${esc(p.erro)}</div>${la ? `<div class="etapa" id="sem-tentar">${SEM_APRENDER}</div>` : ''}<div class="acoes"><button data-pedido="tentar" ${id}${la ? ' disabled aria-describedby="sem-tentar"' : ''}>Tentar de novo</button><button data-pedido="dispensar" ${id}>Deixar pra lá</button></div></div>`
       : `<div class="ficha pedido andando"><div class="etapa">${esc(nome)}</div><div class="trabalho">${esc(p.passo || 'Na fila da Edição')}…</div><button class="link" data-pedido="dispensar" ${id}>Cancelar</button></div>`;
   }).join('');
 }
 function novoEstilo(titulo, sobre, forte = false) {
+  if (edicaoNoComputador()) return `<div class="ficha"><h3>${titulo}</h3><div class="etapa explica" id="sem-aprender">${SEM_APRENDER}</div><div class="acoes"><button type="button" disabled aria-describedby="sem-aprender">Aprender este estilo</button></div></div>`;
   const usadas = new Set([...banco.estilos, ...banco.pedidos].map(x => x.link).filter(Boolean)), sugestoes = referencias.filter(l => !usadas.has(l)).slice(0, 3);
   return `<form class="ficha" data-novo-estilo><h3>${titulo}</h3><div class="etapa">${sobre}</div>
       <input type="text" inputmode="url" data-rascunho="estilo-link" placeholder="Link do vídeo" aria-label="Link do vídeo de referência (Reels, TikTok ou YouTube)" autocomplete="off" spellcheck="false">
@@ -140,7 +147,7 @@ function osEstilos() {
 }
 function pastaDosEstilos(s) {
   const g = galeriaDe(GERAL), n = g?.cartoes.length, erro = banco.pedidos.some(p => p.estado === 'erro'), andando = banco.pedidos.some(p => p.estado !== 'erro');
-  return pastas([{ id: ESTILOS, nome: 'Estilos de vídeo', espera: erro, aqui: s.aberta === ESTILOS, etapa: erro ? 'Precisa de você' : andando ? 'Aprendendo um estilo' : n ? plural(n, 'estilo', 'estilos') : g ? 'Aprenda um com o link de um vídeo' : '' }]);
+  return pastas([{ id: ESTILOS, nome: 'Estilos de vídeo', espera: erro, aqui: s.aberta === ESTILOS, etapa: erro ? 'Precisa de você' : andando ? 'Aprendendo um estilo' : n ? plural(n, 'estilo', 'estilos') : g ? (edicaoNoComputador() ? 'Cada vídeo exportado vira um' : 'Aprenda um com o link de um vídeo') : '' }]);
 }
 
 // Where what waits without being a video is solved (`chave` of lib/esperando.mjs).
@@ -170,7 +177,7 @@ function html(s, e, foi) {
   const daqui = e.videos.filter(x => daEdicao(x) && !cancelado(x)), cancelados = e.videos.filter(cancelado), fazendo = fazendoNaEdicao(e.videos);
   // Everything that waits here, the same that the column and the count of the room say. The styles have their own place on the list.
   const faltam = itensEsperando(e).filter(i => i.sala === 'edicao'), total = faltam.reduce((n, i) => n + i.quantos, 0), espera = daqui.filter(x => faltam.some(i => i.item === x.id)), lugares = [...espera.map(x => x.id), ...faltam.filter(i => !i.item).map(i => lugarDe(i.chave))].filter(Boolean);
-  const resto = daqui.filter(x => !espera.includes(x) && !fazendo.includes(x)), slides = resto.filter(ehCarrossel), fila = resto.filter(x => x.naFila && !ehCarrossel(x));
+  const resto = daqui.filter(x => !espera.includes(x) && !fazendo.includes(x)), slides = resto.filter(ehCarrossel), fila = resto.filter(x => x.naFila && !ehCarrossel(x)), parados = resto.filter(x => x.esperandoComputador), reparo = reparoDoComputador(e);
   const existe = s.aberta === ESTILOS || (s.aberta === CANCELADOS && cancelados.length) || dosEstilosDeCarrossel(s.aberta) || [...daqui, ...cancelados].some(x => x.id === s.aberta);
   // Alone, it opens by itself. Two styles of carousel are two things; the styles of video that failed are all on the same screen.
   const soUm = faltam.length === 1 && (faltam[0].quantos === 1 || faltam[0].chave === 'erro-estilo');
@@ -178,14 +185,16 @@ function html(s, e, foi) {
   const v = [...daqui, ...cancelados].find(x => x.id === s.aberta), lista = (l, sim = false) => pastas(l.map(x => ({ ...pastaDoVideo(x, sim), aqui: x === v, ...(x.naFila ? { etapa: ehCarrossel(x) ? 'Na fila' : '' } : estiloSaindo(x, e) && !x.erro ? { etapa: 'A Edição está desenhando o seu estilo' } : {}) })));
   const livres = esperandoEscolha(e).length, emTodos = livres > 1 && usaveis(galeriaDe(GERAL)).length ? `<button class="largo" data-acao-lista="estilo-pra-todos">Usar um estilo em todos (${livres})</button>` : '';
   const nada = () => (total ? nadaAberto(total === 1 ? 'Um estilo espera você' : `${total} esperam você`, 'Abra um por vez: o que falta em cada um aparece aqui.', lugares.length ? comecarPor(lugares.map(id => ({ id })), total === 1 ? 'Abrir' : 'Começar pelo primeiro') : '')
+    : reparo && (fazendo.length || fila.length || parados.length) ? nadaAberto(reparo.titulo, 'Veja o aviso no topo desta janela. Depois disso, a edição continua sozinha.')
     : fazendo.length || fila.length ? nadaAberto('Você não precisa fazer nada agora', 'A Edição está cuidando de tudo. Quando precisar de você, aparece aqui e eu aviso na tela.')
-    : nadaAberto('Como funciona', '<ol><li><b>Mande a gravação</b>, do jeito que saiu da câmera.</li><li><b>Escolha o estilo</b> da edição.</li><li><b>Assista e aprove.</b> Se quiser mudar algo, é só pedir.</li></ol>'));
+    : parados.length ? nadaAberto(e.computador ? 'Esperando o seu computador' : 'A edição no seu computador está desligada', e.computador ? oQueFazer(e).texto : 'Os vídeos que têm a gravação nele esperam ela ser ligada de novo. Nada se perde.', e.computador ? oQueFazer(e).botao : '')
+    : nadaAberto('Como funciona', `<ol><li>${e.computador ? '<b>Ponha a gravação</b> na pasta do seu computador e escolha ela aqui.' : '<b>Mande a gravação</b>, do jeito que saiu da câmera.'}</li><li><b>Escolha o estilo</b> da edição.</li><li><b>Assista e aprove.</b> Se quiser mudar algo, é só pedir.</li></ol>`));
   const detalhe = foi || (v ? (cancelado(v) ? `${voltar('Cancelados', '', CANCELADOS)}${cartaoCancelado(v)}` : ehCarrossel(v) ? doCarrossel(v, e) : doVideo(s, v, e))
     : s.aberta === ESTILOS ? osEstilos() : s.aberta === CANCELADOS ? voltar('Cancelados', 'Nada foi apagado. Dá pra voltar de onde parou.') + cancelados.map(cartaoCancelado).join('') : htmlDosEstilosDeCarrossel() || nada());
   const aoLado = !!s.aberta && !fazendo.some(x => x.id === s.aberta), estilos = [banco.pedidos.find(p => p.estado !== 'erro' && p.passo)?.id, estiloAndando()?.id];
-  situacao = JSON.stringify([s.aberta, s.naLista, !!foi, v?.etapa, !!v?.previaEm, !!v?.erro, !!v?.trabalhando, total > 0, estilos, fazendo.map(x => [x.id, x.etapa, edicaoCompleta(x), !!x.primeiraMedida])]);
-  return doAgora(s, e, fazendo, { espera: total, livre: !foi && !s.aberta && !total, aoLado }) + duas({ aberto: !s.naLista && !!s.aberta, detalhe,
-    lista: grupo('Esperando você', (l => l && l + emTodos)(lista(espera, true))) + grupo('Na fila', lista(fila)) + grupo('Parados', lista(resto.filter(x => !slides.includes(x) && !fila.includes(x)))) + grupo('Estilos', pastaDosEstilos(s)) + grupo('Carrosséis', lista(slides) + pastaDosEstilosDeCarrossel())
+  situacao = JSON.stringify([s.aberta, s.naLista, !!foi, v?.etapa, !!v?.previaEm, !!v?.erro, !!v?.trabalhando, !!v?.esperandoComputador, !!v?.previaParada, total > 0, parados.length > 0, estilos, fazendo.map(x => [x.id, x.etapa, edicaoCompleta(x), !!x.primeiraMedida])]);
+  return doAgora(s, e, fazendo, { espera: total, livre: !foi && !s.aberta && !total && !parados.length && !reparo, aoLado, parados: parados.length }) + duas({ aberto: !s.naLista && !!s.aberta, detalhe,
+    lista: grupo('Esperando você', (l => l && l + emTodos)(lista(espera, true))) + grupo('Na fila', lista(fila)) + grupo('Esperando o seu computador', pastas(parados.map(x => ({ ...pastaDoVideo(x), etapa: oQueFaltaFazer(x), aqui: x === v })))) + grupo('Parados', lista(resto.filter(x => !slides.includes(x) && !fila.includes(x) && !parados.includes(x)))) + grupo('Estilos', pastaDosEstilos(s)) + grupo('Carrosséis', lista(slides) + pastaDosEstilosDeCarrossel())
       + (cancelados.length ? grupo('Cancelados', pastas([{ id: CANCELADOS, nome: plural(cancelados.length, 'conteúdo cancelado', 'conteúdos cancelados'), etapa: 'Dá pra voltar de onde parou', aqui: s.aberta === CANCELADOS || (!!v && cancelado(v)) }])) : '') });
 }
 

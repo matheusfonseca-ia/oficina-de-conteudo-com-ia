@@ -12,6 +12,7 @@ import { ehCarrossel, envioQueSaiu, jaSaiu, outrosAngulos, podeVoltarPraAprovaca
 import { nomeDoAngulo, roteiroNaFrase, roteirosDe } from '../lib/angulos.mjs';
 import { irmaoDe, rascunhoDoAngulo, rascunhosDe } from './angulos.js';
 import { perguntarCarrossel, tempoDoCarrossel } from './novo-carrossel.js';
+import { vaiEsperar } from './no-computador.js';
 import { perfilGuardado } from './perfil-do-tweet.js';
 import { ehTikTok } from '../lib/calendario.mjs';
 import { comoSaiu, nomesDasRedes, ondeVai, pedidoDePublicacao, tentarContas } from './publicar.js';
@@ -196,7 +197,7 @@ export async function agir(btn) {
       const pedido = await pedirOutraVersao(v, quem); if (!pedido) return;
       const nova = await api.post(base + '/editar-de-novo', pedido); esquecer(rascunhoDaVersao(id));
       await window.ESC.lerEstado(); abrirSala('edicao', { item: nova.id });
-      avisar(pedido.modo === 'ajuste' ? 'A Edição já está mudando. A versão atual continua em Prontos.' : 'Preparando a gravação de novo. Já já dá pra escolher outro formato e estilo.');
+      avisar(vaiEsperar(nova, window.ESC.ultimoEstado) ? `Pedido guardado. Ele começa sozinho quando o seu computador puder trabalhar.${v.etapa === 'aprovacao-video' ? '' : ' A versão atual continua em Prontos.'}` : pedido.modo === 'ajuste' ? 'A Edição já está mudando. A versão atual continua em Prontos.' : 'Preparando a gravação de novo. Já já dá pra escolher outro formato e estilo.');
     }
     // Of several scripts, a request ends only its own draft; the choice of one ends them all.
     if (LIMPAM.includes(acao)) for (const chave of !varios ? ['revisao-' + id] : acao === 'revisar' ? [rascunhoDoAngulo(v, angulo)] : rascunhosDe(v)) esquecer(chave);

@@ -625,6 +625,15 @@
   #programar-novo { padding: 14px 20px 18px; border-top: 1px solid var(--hairline); background: var(--surface-soft); } #programar-novo h3 { margin: 0 0 10px; font-size: 15px; } #programar-jeitos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; } #programar-jeitos button { padding: 14px 8px; border-radius: 10px; border-color: var(--sala); background: color-mix(in srgb, var(--sala) 12%, var(--surface)); font-size: 14px; } #programar-jeitos button:hover:not(:disabled) { background: color-mix(in srgb, var(--sala) 24%, var(--surface)); } #programar-ideia label { margin: 0; } #programar-ideia .acoes { justify-content: flex-end; } #programar-erro:not(:empty) { margin: 10px 0 0; }
   @media (max-width: 520px) { #programar-jeitos { grid-template-columns: minmax(0, 1fr); } }
   #mudar-data .caixa { width: min(440px, 94vw); padding: 22px; } #mudar-data h2 { font-size: 19px; } #mudar-data-nome { font-size: 15px; color: var(--ink-suave); } #mudar-data label { margin-top: 16px; font-size: 14px; font-weight: 600; color: var(--ink); } #mudar-data input { display: block; width: 100%; margin-top: 6px; } #mudar-data-explica { margin: 10px 0 0; font-size: 14px; line-height: 1.45; color: var(--grey); } #mudar-data .acoes { justify-content: flex-end; margin-top: 18px; } #mudar-data .acoes button { padding: 11px 16px; } #mudar-data .acoes .link { margin: 0 auto 0 0; padding: 11px 0; font-size: 14px; }
+  /* the student's computer (src/computador.js): linking it, and the recordings that are there */
+  #con-computador { margin-bottom: 16px; } #con-computador :is(p, li) { font-size: 14px; line-height: 1.5; } #con-computador p.etapa, #con-computador .aviso-sala { font-size: 14px; } #con-computador .aviso-rede { font-weight: 600; } #con-computador-erro:empty, #gravacoes-erro:empty { display: none; }
+  .passos-pra-ligar { margin: 12px 0 0; padding-left: 22px; } .passos-pra-ligar li { padding-left: 4px; } .passos-pra-ligar li + li { margin-top: 14px; } #conexoes .passos-pra-ligar details { margin-top: 4px; } #conexoes .passos-pra-ligar summary { font-weight: 500; color: var(--grey); }
+  .copiavel { display: flex; align-items: center; gap: 10px; margin-top: 7px; padding: 6px 6px 6px 12px; border-radius: 9px; background: var(--poco); } .copiavel code { flex: 1; min-width: 0; font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; user-select: all; } .copiavel button { flex-shrink: 0; min-width: 82px; text-align: center; } .passos-pra-ligar :is(button, button.link) { font-size: 14px; } .copiavel.codigo code { font-size: 25px; font-weight: 700; letter-spacing: .1em; }
+  :is(#con-computador, #gravacoes) p code { font-size: 14px; color: var(--ink); background: var(--poco); border-radius: 5px; padding: 2px 5px; display: inline-block; max-width: 100%; line-height: 1.35; overflow-wrap: anywhere; } @media (max-width: 520px) { .copiavel:not(.codigo) { flex-direction: column; align-items: stretch; padding: 10px 10px 8px; } }
+  #gravacoes .caixa { width: min(580px, 94vw); padding: 0; display: flex; flex-direction: column; overflow: hidden; } #gravacoes-topo { display: flex; align-items: center; gap: 10px; padding: 14px 20px; border-bottom: 1px solid var(--hairline); } #gravacoes-topo h2 { flex: 1; margin: 0; font-size: 19px; outline: none; } #gravacoes .rolar { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 14px 20px 20px; } #gravacoes-erro { margin: 0; padding: 10px 20px 14px; border-top: 1px solid var(--hairline); }
+  #gravacoes p { margin: 6px 0 0; font-size: 14px; line-height: 1.5; } .pra-qual { overflow-wrap: anywhere; } #gravacoes .rolar > .falta-rede:first-child { margin-top: 0; } .gravacoes { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 7px; } .gravacoes li { display: flex; align-items: center; gap: 12px; padding: 10px 10px 10px 14px; border: 1px solid var(--hairline); border-radius: 11px; background: var(--surface-soft); } .gravacoes span { flex: 1; min-width: 0; } .gravacoes b { display: block; font-size: 15px; line-height: 1.35; overflow-wrap: anywhere; } .gravacoes small { font-size: 14px; color: var(--grey); } .gravacoes button { flex-shrink: 0; padding: 10px 14px; font-size: 14px; } body.claro .gravacoes li > * { --surface-soft: var(--surface); }
+  .sem-gravacao { margin-top: 12px; padding: 20px 14px; border: 1px dashed var(--linha-botao); border-radius: 11px; text-align: center; font-size: 15px; } .onde-por { margin-top: 20px; } .onde-por h3 { margin: 0; font-size: 15px; } .onde-por details { margin-top: 10px; } .onde-por summary { font-size: 14px; font-weight: 600; }
+  .pedido-guardado { margin: 0; } .pedido-guardado dt { font-size: 13px; color: var(--grey); } .pedido-guardado dd { margin: 2px 0 0; font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; white-space: pre-wrap; } #sala-reparo-botao:empty { display: none; }
   @keyframes entrar { from { opacity: 0; transform: translateX(14px); } to { opacity: 1; transform: none; } }
   .janela label.checar { display: flex; gap: 8px; align-items: center; color: var(--ink); }
   .janela label.checar input { width: auto; margin: 0; } .janela label.checar input:focus-visible { outline: 2px solid var(--realce); outline-offset: 2px; box-shadow: none; }
@@ -709,6 +718,7 @@
   </form>
   <div id="conexoes" data-painel="conexoes" role="group" aria-label="Conexões" hidden>
     <h2>Conexões</h2>
+    <div class="conexao" id="con-computador" data-servico="computador" hidden><h3>Seu computador</h3><div id="con-computador-corpo"></div><div class="erro" id="con-computador-erro" role="alert"></div></div>
     <div class="etapa">Ligue as suas redes pra Oficina publicar, agendar e ler os números. O seu login fica só no computador onde a Oficina está.</div>
     <div class="conexao" data-servico="zernio"><h3>Zernio</h3><div id="con-zernio"></div><div class="erro" id="con-zernio-erro" role="alert"></div></div>
     <h3 class="ja-usa">Já usa o Post for Me?</h3>
@@ -755,6 +765,10 @@
   <div class="erro" id="mudar-data-erro" role="alert"></div>
   <div class="acoes"><button type="button" class="link" id="mudar-data-tirar">Tirar a data</button><button type="button" data-cancelar>Cancelar</button><button class="forte">Salvar</button></div>
 </form></div>
+<div id="gravacoes" class="janela da-sala" role="dialog" aria-modal="true" aria-labelledby="gravacoes-titulo"><div class="caixa">
+  <div id="gravacoes-topo"><h2 id="gravacoes-titulo" tabindex="-1">Gravações no seu computador</h2><button type="button" data-fechar>Fechar</button></div>
+  <div class="rolar" id="gravacoes-corpo"></div><div class="erro" id="gravacoes-erro" role="alert"></div>
+</div></div>
 <div id="pedir-carrossel" class="janela" role="dialog" aria-modal="true" aria-labelledby="nc-titulo"><form class="caixa perguntas" novalidate>
   <h2 id="nc-titulo"></h2><p class="dica" id="nc-sobre"></p>
   <div id="nc-do-visual"><div class="titulo-campo" id="nc-qual-visual">Como ele vai ser?</div>
@@ -786,7 +800,7 @@
   <div class="acoes"><button type="button" data-cancelar>Cancelar</button><button class="forte">Guardar</button></div>
 </form></div>
 <div id="outra-versao" class="janela" role="dialog" aria-modal="true" aria-labelledby="versao-titulo"><form class="caixa">
-  <h2 id="versao-titulo">Editar de novo</h2><div class="etapa" id="versao-fica"></div>
+  <h2 id="versao-titulo">Editar de novo</h2><div class="etapa" id="versao-fica"></div><p class="aviso-sala" id="versao-espera" hidden></p>
   <div class="jeito" id="versao-ajuste"><h3>Mudar só uma coisa</h3><div class="etapa">A Edição continua deste mesmo vídeo e mexe só no que você pedir.</div><textarea id="versao-texto" rows="3" placeholder="Ex.: legenda maior, tira a música do final" aria-label="O que mudar"></textarea><div class="erro" id="versao-aviso" role="alert"></div><div class="acoes"><button class="forte" id="versao-pedir">Pedir a mudança</button></div></div>
   <div class="jeito"><h3>Fazer de outro jeito</h3><div class="etapa">Volta pra sua gravação. Você escolhe outro formato, outro visual ou o estilo de outro vídeo.</div><div class="acoes"><button id="versao-refazer">Escolher outro jeito</button></div></div>
   <div class="acoes"><button type="button" data-cancelar>Deixar como está</button></div>

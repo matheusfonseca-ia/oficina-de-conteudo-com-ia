@@ -5,14 +5,15 @@
 import { avisar, esc } from './util.js';
 
 const campos = {};
-// `alvo(button)`: what the file is for. `sumiu(alvo)`: when it arrives, the name of what is not there any more (the file is not sent), or null.
-export const campoDeArquivo = (nome, { aceita, varios = false, alvo = () => null, sumiu = () => null, enviar }) => { campos[nome] = { aceita, varios, alvo, sumiu, enviar }; };
+// `alvo(button)`: what the file is for. `emVez(alvo, button)`: true when something else took the place of the window of the system (the recordings that are on the
+// student's computer: src/computador.js). `sumiu(alvo)`: when it arrives, the name of what is not there any more (the file is not sent), or null.
+export const campoDeArquivo = (nome, { aceita, varios = false, alvo = () => null, sumiu = () => null, emVez = () => false, enviar }) => { campos[nome] = { aceita, varios, alvo, sumiu, emVez, enviar }; };
 export const botaoDeArquivo = (nome, texto, { classe = '', ocupado = false } = {}) => `<button type="button" class="${classe}${ocupado ? ' ocupado' : ''}" data-arquivo="${nome}" data-foco="arquivo-${nome}"${ocupado ? ' aria-disabled="true"' : ''}>${esc(texto)}</button>`;
 
 addEventListener('click', e => {
   const b = e.target.closest?.('[data-arquivo]'); if (!b || b.disabled || b.ariaDisabled === 'true') return;
   if (e.detail > 1) return; // the second click of a hurried hand (the keyboard has 0): one window is enough
-  const c = campos[b.dataset.arquivo], alvo = c.alvo(b), input = document.createElement('input');
+  const c = campos[b.dataset.arquivo], alvo = c.alvo(b), input = document.createElement('input'); if (c.emVez(alvo, b)) return;
   Object.assign(input, { type: 'file', accept: c.aceita, multiple: c.varios, hidden: true });
   // It leaves the page only when its own window is over. Where nobody tells that it was closed (older Safari) it stays, hidden and empty: taking
   // it away could lose the file of a window that is still open.
