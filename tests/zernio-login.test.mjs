@@ -266,12 +266,23 @@ test('uma aba velha com o registro esquecido não derruba o login novo', async t
 
 test('registro esquecido pelo Zernio: o clique faz outro, nunca tendo entrado, depois de sair ou com o login acabado', async t => {
   const { z, dados, comecar, entrar } = await cena(t); await comecar(); z.oauth.registros.clear(); await entrar();
-  await sairDoZernio(dados); z.oauth.registros.clear(); await entrar(); z.oauth.registros.clear(); await entrar(); assert.equal(estadoConexoes(dados).zernio, true);
-  assert.equal(z.oauth.registros.size, 1); await comecar(); assert.equal(z.oauth.registros.size, 1, 'o que vale continua sendo usado');
+  await sairDoZernio(dados); z.oauth.registros.clear(); await entrar(); z.oauth.registros.clear(); await assert.rejects(acessoDoZernio(dados)({ renovar: true }), codigo('CHAVE')); await entrar(); assert.equal(estadoConexoes(dados).zernio, true);
+  assert.equal(z.oauth.registros.size, 1); await sairDoZernio(dados); await comecar(); assert.equal(z.oauth.registros.size, 1, 'o que vale continua sendo usado');
   z.falhar(TOKEN); await comecar(); assert.equal(z.oauth.registros.size, 1, 'sem saber, segue com ele');
 });
 
+test('clicar em Entrar já estando dentro não pergunta pelo registro nem desliga ninguém', async t => {
+  const { z, dados, comecar, entrar } = await cena(t); await entrar(); const antes = lerConfig(dados), n = z.pedidos.length;
+  z.falhar(TOKEN, { status: 401, texto: '{"error":"invalid_client"}' }); await comecar(); assert.deepEqual(lerConfig(dados), antes); assert.equal(z.pedidos.length, n);
+});
+
 // ---- the file ----
+test('config.json com o login e aberto pra outros (gravado pela 0.11.0) volta a ser só do dono ao abrir', { skip: process.platform === 'win32' }, async t => {
+  const { dados, entrar } = await cena(t), arq = path.join(dados, 'config.json'), modo = () => fs.statSync(arq).mode & 0o777; await entrar(); const texto = fs.readFileSync(arq, 'utf8');
+  fs.chmodSync(arq, 0o644); await acessoDoZernio(dados)(); assert.equal(modo(), 0o600); assert.equal(fs.readFileSync(arq, 'utf8'), texto);
+  await sairDoZernio(dados); fs.chmodSync(arq, 0o644); acessoDoZernio(dados); assert.equal(modo(), 0o644, 'sem login, não mexe');
+});
+
 test('config.json com defeito: entrar não apaga nada nem se registra, e diz qual arquivo consertar', async t => {
   const { z, dados, comecar } = await cena(t), arq = path.join(dados, 'config.json'), texto = '{ "postForMe": "pfm_chave_de_teste_123", "motor": "codex", }'; fs.writeFileSync(arq, texto);
   await assert.rejects(comecar(), e => e instanceof ErroDoServico && e.message.includes(arq) && !e.message.includes('pfm_')); assert.equal(fs.readFileSync(arq, 'utf8'), texto); assert.equal(z.pedidos.length, 0);
