@@ -17,7 +17,7 @@ import { acabarCom, daEdicao, lerCim, lerPs, MARCA } from '../lib/arvore.mjs';
 import { sha } from './fixtures/computador-falso.mjs';
 
 const FIX = path.join(import.meta.dirname, 'fixtures'), MB = 1024 * 1024, dormir = ms => new Promise(r => setTimeout(r, ms));
-const pastaNova = (t, nome = 'ajudante') => { const p = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), `ofc-${nome}-`))); t.after(() => fs.rmSync(p, { recursive: true, force: true, maxRetries: 5 })); return p; };
+const pastaNova = t => { const p = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ofc-ajudante-'))); t.after(() => fs.rmSync(p, { recursive: true, force: true, maxRetries: 5 })); return p; };
 const escrever = (p, conteudo = '') => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, conteudo); return p; };
 const vivo = pid => { try { process.kill(pid, 0); return true; } catch { return false; } };
 async function ate(cond, oQue, ms = 20_000) { for (const fim = Date.now() + ms; Date.now() < fim;) { const r = await cond(); if (r) return r; await dormir(30); } throw new Error(`não aconteceu: ${oQue}`); }
@@ -52,7 +52,7 @@ class Rede {
 
 // ---- the two sides ----
 async function cenario(t, { mp4 = randomBytes(300_000) } = {}) {
-  const raiz = pastaNova(t, 'cena'), p = n => path.join(raiz, n), diario = p('diario'), relogio = escrever(p('relogio'), '0'); fs.mkdirSync(diario);
+  const raiz = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ofc-cena-'))), p = n => path.join(raiz, n), diario = p('diario'), relogio = escrever(p('relogio'), '0'); fs.mkdirSync(diario);
   // The program, as if the installer had been here: fake tools, and a HyperFrames of ours in the place where npx keeps the real one.
   for (const s of ['maquina-de-edicao/SKILL.md', 'oficina-de-conteudo-motor/referencias/modo-escritorio.md']) escrever(p(`skills/${s}`), 'x'); fs.mkdirSync(p('maquina/earshot'), { recursive: true });
   escrever(p('npm/_npx/a/node_modules/hyperframes/package.json'), JSON.stringify({ name: 'hyperframes', version: '9.9.9', bin: 'hf.mjs', type: 'module' }));
@@ -63,7 +63,7 @@ async function cenario(t, { mp4 = randomBytes(300_000) } = {}) {
   const porta = await portaLivre(), rede = new Rede(porta), filhos = new Set(); await rede.abrir(t);
   const env = { ...process.env, OFC_TEST_RELOGIO: relogio, OFC_TEST_DIARIO: diario, OFC_TEST_MP4: p('final.mp4'), OFC_CLAUDE_COMMAND: process.execPath, OFC_SKILLS: p('skills'), OFC_MAQUINA: p('maquina'), npm_config_cache: p('npm'), OFC_MOTOR: '' };
   const abrir = (arquivo, mais) => { const f = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', arquivo], { env: { ...env, ...mais }, stdio: ['pipe', 'pipe', 'pipe'] }); f.texto = ''; for (const s of [f.stdout, f.stderr]) s.setEncoding('utf8').on('data', d => { f.texto += d; }); f.stdin.on('error', () => {}); f.saiu = new Promise(r => f.on('exit', r)); filhos.add(f); return f; };
-  t.after(async () => { for (const f of filhos) { f.kill('SIGCONT'); f.kill('SIGKILL'); } await dormir(100); for (const l of c.diario()) for (const pid of [l.pid, l.neto, l.laco]) if (pid && vivo(pid)) try { process.kill(pid, 'SIGKILL'); } catch {} });
+  t.after(async () => { for (const f of filhos) { f.kill('SIGCONT'); f.kill('SIGKILL'); } await dormir(100); for (const l of c.diario()) for (const pid of [l.pid, l.neto, l.laco]) if (pid && vivo(pid)) try { process.kill(pid, 'SIGKILL'); } catch {} fs.rmSync(raiz, { recursive: true, force: true, maxRetries: 5 }); }); // the folder last: it says who to look for
   const c = {
     raiz, p, rede, ambiente: {}, ondeGrava: p('casa/Oficina de Conteudo/Gravacoes'), diario: () => { try { return fs.readFileSync(path.join(diario, 'diario.jsonl'), 'utf8').trim().split('\n').map(l => JSON.parse(l)); } catch { return []; } }, segurar: () => escrever(path.join(diario, 'segura')), soltar: () => fs.rmSync(path.join(diario, 'segura'), { force: true }),
     registro: () => { try { return fs.readFileSync(p('computador/registro.txt'), 'utf8').split('\n'); } catch { return []; } }, marcar: (nome, texto = '') => escrever(path.join(diario, nome), texto), desmarcar: nome => fs.rmSync(path.join(diario, nome), { force: true }), passarTempo: ms => fs.writeFileSync(relogio, String((Number(fs.readFileSync(relogio, 'utf8')) || 0) + ms)),
