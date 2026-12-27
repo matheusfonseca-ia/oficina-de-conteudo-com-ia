@@ -35,6 +35,9 @@ escritório quando a pasta do vídeo tem `edit/escritorio.json`. Fora disso, nad
   chamada do Bash): nunca com `&`, `nohup` ou `--background`, nem em segundo plano, onde ele para no meio. Antes de começar, diga na `mensagem` que leva
   alguns minutos.
 - **Comando que pode passar de uns 2 minutos roda em segundo plano, menos o render.** Guarde o PID e, enquanto espera, atualize a `mensagem` do estado.
+- **Antes de transcrever, veja se o modelo já está no computador**: `~/.cache/hyperframes/whisper/models/ggml-<modelo>.bin` (ex.: `ggml-large-v3.bin`).
+  Se não estiver, o `npx hyperframes transcribe` baixa ele antes de começar, e isso leva minutos. Antes de rodar o comando, grave a `mensagem`
+  "Baixando o modelo que transcreve a fala (só na primeira vez)". Quando esse arquivo aparecer, volte pra "Transcrevendo a fala".
 - **Termine a execução** depois de gravar o estado final de cada comando. Não fique esperando resposta.
 - Erro em qualquer comando: grave `{"etapa":"erro","erro":"<o que aconteceu, em linguagem simples>", ...}`
   e termine. Exemplo: "Falta instalar o FFmpeg. No Windows: winget install ffmpeg". Não tente instalar

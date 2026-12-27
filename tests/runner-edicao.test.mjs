@@ -181,3 +181,8 @@ test('o motor sabe que só encerra o que abriu, só procura nas pastas dele e n�
   const regras = fs.readFileSync(path.join(import.meta.dirname, '..', 'motor', 'oficina-de-conteudo-motor', 'referencias', 'modo-escritorio.md'), 'utf8').split('## Comandos')[0];
   for (const x of [/pelo número \(PID\)/, /pkill/, /killall/, /taskkill \/IM/, /nunca no computador inteiro/, /2 minutos roda em segundo plano/]) assert.match(regras, x);
 });
+
+test('o motor sabe avisar que a primeira transcrição ainda baixa o modelo, com a frase inteira numa linha', () => {
+  const regras = fs.readFileSync(path.join(import.meta.dirname, '..', 'motor', 'oficina-de-conteudo-motor', 'referencias', 'modo-escritorio.md'), 'utf8').split('## Comandos')[0], regra = regras.slice(regras.indexOf('- **Antes de transcrever'));
+  for (const diz of ['~/.cache/hyperframes/whisper/models/', '"Baixando o modelo que transcreve a fala (só na primeira vez)"', 'volte pra "Transcrevendo a fala"']) assert.ok(regra.includes(diz), diz);
+});

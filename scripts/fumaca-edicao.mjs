@@ -61,6 +61,11 @@ try {
   andar({ passo: 'legendas', progresso: 0.6, mensagem: 'Voltando pras legendas' }); await naTela('Voltando pras legendas'); ok(/Gráficos:feito Legendas:agora/.test(await passos()), 'e de volta');
   { const antes = await tv(); await p.waitForTimeout(3300); ok(await tv() === antes, 'duas leituras iguais não redesenham a TV'); }
 
+  passo = 'a primeira transcrição, que baixa o modelo'; // some minutes: the sentence of the engine (modo-escritorio.md) has to be read whole
+  { const BAIXANDO = 'Baixando o modelo que transcreve a fala (só na primeira vez)'; andar({ passo: 'transcricao', passos: undefined, progresso: 0.02, mensagem: BAIXANDO }); await p.waitForFunction(m => window.ESC.ultimoEstado.videos.some(v => v.andamento?.mensagem === m), BAIXANDO, { timeout: 8000 });
+    for (const [w, h] of TAMANHOS) { await p.setViewportSize({ width: w, height: h }); await p.waitForTimeout(150); const r = await p.evaluate(s => { const l = [...document.querySelectorAll(`${s} :is(.mensagem, .curto)`)].filter(x => x.checkVisibility()); return l.map(x => [x.textContent, x.scrollWidth <= x.clientWidth]); }, agora); ok(r.some(([t, cabe]) => t.startsWith(BAIXANDO) && cabe), `baixando o modelo, em ${w}x${h}: a frase inteira (${JSON.stringify(r)})`); }
+    await p.setViewportSize({ width: 1440, height: 900 }); ok(JSON.parse(await daTv()).linha === BAIXANDO, 'e na TV da sala'); andar({ passo: 'legendas', progresso: 0.6, mensagem: 'Voltando pras legendas' }); await naTela('Voltando pras legendas'); }
+
   passo = 'com o tempo';
   amostras(22 * 60e3, 22 * 60e3); await ate(naTela('Faltam uns 9 min'), 'com amostras, diz quanto falta: a parte que a barra ainda não andou, contando do ponto mais longe'); ok(!/primeira edição/.test(await texto(agora)), 'e a frase da primeira edição some');
   ok(JSON.parse(await daTv()).tempo === 'Faltam uns 9 min', 'a TV também'); ok(/22 min por vídeo/.test(await numeros()), `o tempo médio em palavras (${await numeros()})`);
