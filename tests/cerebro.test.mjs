@@ -76,7 +76,7 @@ test('the guide is seen once and stays seen', () => {
 });
 
 test('aprendizados: one dated line per adjustment, only for rooms that learn, last N read back', () => {
-  const d = tmp(); const dia = new Date('2026-11-12T12:00:00Z');
+  const d = tmp(); const dia = new Date(2026, 10, 12, 12);
   assert.equal(registrarAprendizado(d, 'roteiro', '  gancho  mais\n curto ', dia), true);
   assert.equal(registrarAprendizado(d, 'edicao', 'x', dia), false);
   assert.equal(registrarAprendizado(d, 'roteiro', '   ', dia), false);

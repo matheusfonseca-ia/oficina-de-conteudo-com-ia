@@ -7,7 +7,7 @@ import { FichasStore } from '../lib/fichas-store.mjs';
 import { criarFicha } from '../lib/ficha.mjs';
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'esc-store-'));
-const DIA = Date.UTC(2026, 10, 5, 12);
+const DIA = +new Date(2026, 10, 5, 12);
 
 test('novoId: date + slug, accents and spaces cleaned, unique on collision', () => {
   const s = new FichasStore(tmp()); s.garantirPastas();
