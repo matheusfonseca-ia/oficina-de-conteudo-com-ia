@@ -185,13 +185,18 @@ const entregueNoTikTok = (v, id, copiar = true) => `<div class="entregue"><b>Che
 const rascunhoNoTikTok = (id, nome) => `${esc(nome)} · chegou como rascunho: no app do TikTok, falta você publicar<div class="acoes">${publiquei(id)}</div>`;
 // What became of a post that went out: when, and what is still for her to do. "" when nothing was sent from here.
 export function quandoFoi(v) {
-  if (semAcompanhar(v)) return aindaMarcado(v) ? `Agendado pra ${horaTexto(v.publicacao.pedido.quando)}, fora da Oficina` : 'Confira nas suas redes';
+  if (semAcompanhar(v)) return aindaMarcado(v) ? `${v.publicacao.talvez ? 'Pode estar agendado' : 'Agendado'} pra ${horaTexto(v.publicacao.pedido.quando)}, fora da Oficina` : 'Confira nas suas redes';
   const { publicadoEm, contas = {} } = v.publicacao || {}, foram = Object.values(contas).filter(c => ['publicado', 'manual'].includes(c.status)), rascunhos = foram.filter(c => soRascunho(c, v)).length; if (!publicadoEm) return '';
   const quando = `Publicado em ${diaTexto(publicadoEm)} às ${new Date(publicadoEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`; const pede = aindaPede(v);
   return !rascunhos ? quando : rascunhos === foram.length ? (pede ? FALTA_NO_TIKTOK : `Enviado pro TikTok em ${diaTexto(publicadoEm)}`) : pede ? `${quando} · ${FALTA_NO_TIKTOK}` : quando;
 }
 // What the Oficina has to say of a post she cannot do anything with from here anymore (`nota`, lib/servico-antigo.mjs).
-export const notaDoPost = v => (v.nota ? `<div class="aviso-sala">${esc(v.nota)}</div>` : '');
+// Under it, each network that did not take the post: there is no sending it again from here, only posting it by hand.
+const naoFoi = (id, c, p) => `<li>${esc(rotuloConta(c))} · não saiu nesta rede<div class="erro">${esc(motivoDaFalha(c.erro, p))}</div><div class="acoes"><button data-acao="postar-na-mao" data-conta="${esc(id)}" data-foco="na-mao-${esc(id)}">Postar na mão</button></div></li>`;
+export function notaDoPost(v) {
+  const falhas = v.etapa === 'concluido' && v.publicacao?.por ? Object.entries(v.publicacao.contas || {}).filter(([, c]) => c.status === 'falhou') : [];
+  return (v.nota ? `<div class="aviso-sala">${esc(v.nota)}</div>` : '') + (falhas.length ? `<ul class="redes-agendadas">${falhas.map(([id, c]) => naoFoi(id, c, v.publicacao)).join('')}</ul>` : '');
+}
 // In Prontos and in the post: said by hand that it went out, and it did not.
 export const naoPostei = v => (podeDizerQueNaoPostou(v) ? '<div class="etapa nao-postou">Marcado como postado na mão. Não postou?</div><div class="acoes"><button data-acao="nao-postei">Voltar pra aprovação</button></div>' : '');
 export const faltaNoTikTok = v => jaSaiu(v) && aindaPede(v) && Object.values(v.publicacao?.contas || {}).some(c => soRascunho(c, v));
