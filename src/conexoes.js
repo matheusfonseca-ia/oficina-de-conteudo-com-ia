@@ -1,13 +1,14 @@
-// The tab Conexões of the boss: signing in to Zernio with a button, the networks connected there, and the key of Post for Me for who already uses it. The page
-// never sees a key: only whether each service is on, the name of the account and its networks.
+// The tab Conexões of the boss: signing in to Zernio with a button, and the networks connected there. The page never sees the login: only whether it is on, the
+// name of the account and its networks.
 import { api } from './api.js';
 import { loginAcabou } from '../lib/esperando.mjs';
+import { doZernio } from '../lib/ficha.mjs';
 import { camadaDeCima, cuidarDoFoco, lembrar } from './camadas.js';
 import { segurarSegundoClique } from './cliques.js';
 import { mostrarComputador } from './computador.js';
 import { conferir } from './conferir.js';
 import { abrirSala } from './janela.js';
-import { oQueFica, postsNoServico } from '../lib/sair-do-servico.mjs';
+import { postsNoZernio } from '../lib/sair-do-servico.mjs';
 import { COMO_LIGAR, linkDoZernio, rotuloConta } from './publicar.js';
 import { $, avisar, comeco, esc, horaTexto, pintar } from './util.js';
 
@@ -30,8 +31,8 @@ const COMO_ABRIU = { sim: 'A página dele abriu em outra aba. Entre na sua conta
 // The Oficina on another computer (a server): the way back is an address of hers, where there is nothing, and it has to be brought here by hand.
 const LONGE = 'No fim, a última página não vai abrir. É assim mesmo: copie o endereço inteiro dela, no alto do navegador, antes de fechar, e cole aqui.', COLAR = `<input type="text" placeholder="Cole o endereço aqui" aria-label="Endereço da página que apareceu no fim" autocomplete="off" spellcheck="false"><div class="acoes">${botao('colar', 'Continuar')}</div>`;
 // `login`: the one she began, as the server tells it (loginEmAndamento, lib/zernio-login.mjs), or null. `abriu`: how its tab went ('sim', 'nao': the browser held it, 'fechou'). `acabou`: the login in
-// use is over. `agendados`: posts scheduled in this account; `outra`, what is of another one. `saiuDe`: the account she left, to sign in to another. `pfm`: Post for Me is on too. `longe`: she sees the Oficina from another computer.
-export function cartaoDoZernio({ ligado, acabou, conta, pfm, login, abriu, redes, agendados, outra, saiuDe, longe = false }) {
+// use is over. `agendados`: posts scheduled in this account; `outra`, what is of another one. `saiuDe`: the account she left, to sign in to another. `longe`: she sees the Oficina from another computer.
+export function cartaoDoZernio({ ligado, acabou, conta, login, abriu, redes, agendados, outra, saiuDe, longe = false }) {
   const quem = conta ? `<b>${esc(conta)}</b>` : 'a sua conta', deOutra = daOutra(outra, 'em outra conta do Zernio').map(t => `<p class="aviso-sala">${t}</p>`).join('');
   if (login?.situacao === 'esperando') return `<div class="trabalho">Esperando você entrar no Zernio…</div><p class="etapa">${longe ? COMO_ABRIU[abriu].replace(/ Depois volte pra cá:.*/, '') : COMO_ABRIU[abriu]}</p>${longe ? `<div class="falta-rede"><b>Falta trazer o endereço pra cá</b><p>${LONGE}</p>${COLAR}</div>` : ''}${login.naoEsta ? `<p class="aviso-sala">${sairDeLa(login.naoEsta)}, e abra a página de novo por <b>A página fechou ou não abriu?</b></p>` : ''}${ligado && !acabou ? `<p class="etapa">Enquanto isso, a Oficina continua na conta ${quem}.</p>` : ''}
     <details${abriu === 'sim' ? '' : ' open'}><summary>A página fechou ou não abriu?</summary><div class="acoes"><a class="botao" href="${esc(login.endereco)}" target="_blank" rel="noopener">Abrir a página do Zernio</a></div>
@@ -40,8 +41,8 @@ export function cartaoDoZernio({ ligado, acabou, conta, pfm, login, abriu, redes
   if (ligado && acabou) return `${recusado}<div class="falta-rede"><b>Entre de novo no Zernio</b><p>O seu login no Zernio acabou. Pode ser porque a Oficina ficou 30 dias sem abrir ou sem internet, porque a permissão dela foi tirada por lá, ou por algum motivo do próprio Zernio. Entre com a mesma conta: ${quem}.</p>${agendados ? `<p>${agendadosEm(agendados, 'nessa conta')}. ${saem(agendados)}, mas a Oficina não consegue mexer ${agendados === 1 ? 'nele' : 'neles'} até você entrar.</p>` : ''}</div>${deOutra}
     <div class="acoes">${recusado ? '' : botao('entrar', 'Entrar de novo no Zernio', 'forte')}${botao('sair', 'Sair do Zernio')}</div>`;
   if (ligado) return `${recusado}${semRede(redes) ? '<div class="aviso-rede">Falta ligar uma rede</div>' : redes?.contas ? '<div class="ok">Conectado</div>' : redes ? '' : '<div class="etapa">Conferindo o login…</div>'}<div class="quem-entrou">${conta ? `<span>Conta: ${quem}</span>` : ''}${botao('trocar', 'Não é esta conta?', 'link')}</div>${deOutra}
-    <div data-parte="redes">${dasRedes(redes)}</div>${pfm ? '<p class="etapa">Os posts novos saem por aqui. O Post for Me cuida só dos que já foram por ele.</p>' : ''}<div class="acoes">${botao('sair', 'Sair do Zernio')}</div>`;
-  return `<p class="etapa">Publica ou agenda o post nas suas redes e deixa a Análise ler os números.</p><p class="etapa">As duas primeiras redes são grátis. ${PRECO}</p>${pfm ? '<p class="etapa">Se você entrar, os posts novos passam a sair pelo Zernio. Os que você já agendou pelo Post for Me continuam lá.</p>' : ''}
+    <div data-parte="redes">${dasRedes(redes)}</div><div class="acoes">${botao('sair', 'Sair do Zernio')}</div>`;
+  return `<p class="etapa">Publica ou agenda o post nas suas redes e deixa a Análise ler os números.</p><p class="etapa">As duas primeiras redes são grátis. ${PRECO}</p>
     ${saiuDe && !recusado ? `<p class="aviso-sala">Você saiu da conta ${esc(saiuDe)}. ${sairDeLa(saiuDe)}, antes de entrar com a outra.</p>` : ''}${recusado}${longe ? `<p class="etapa">${LONGE}</p>` : ''}<div class="acoes">${botao('entrar', recusado ? 'Tentar de novo' : 'Entrar com o Zernio', 'forte')}</div><p class="etapa">Ainda não tem conta? Crie a sua em ${linkDoZernio('zernio.com')} e volte aqui.</p>`;
 }
 
@@ -54,14 +55,14 @@ const estado = () => window.ESC.ultimoEstado, aVista = () => $('#conexoes').chec
 const deOutraConta = ({ videos }) => { const l = videos.filter(v => v.deOutraConta), agendados = l.filter(v => ['publicando', 'agendado'].includes(v.etapa)).length; return { agendados, noAr: l.length - agendados }; };
 function desenhar() {
   const e = estado(); if (!e?.conexoes) return; const { videos, conexoes } = e;
-  pintar($('#con-zernio'), cartaoDoZernio({ ligado: conexoes.zernio, acabou: loginAcabou(e), conta: e.contaDoZernio, pfm: conexoes.postForMe, login: e.loginDoZernio ?? (perdeu ? SE_PERDEU : null), abriu, redes, saiuDe, longe: longe(), outra: deOutraConta(e),
-    agendados: videos.filter(v => ['publicando', 'agendado'].includes(v.etapa) && v.publicacao?.servico === 'zernio' && !v.deOutraConta).length }));
+  pintar($('#con-zernio'), cartaoDoZernio({ ligado: conexoes.zernio, acabou: loginAcabou(e), conta: e.contaDoZernio, login: e.loginDoZernio ?? (perdeu ? SE_PERDEU : null), abriu, redes, saiuDe, longe: longe(), outra: deOutraConta(e),
+    agendados: videos.filter(v => ['publicando', 'agendado'].includes(v.etapa) && doZernio(v.publicacao) && !v.deOutraConta).length }));
 }
 // The networks are connected on their site: with none they are asked for again now and then, and when she comes back to this page.
 async function lerRedes() {
   if (lendo) return; lendo = true; const de = deQuem; let novas;
   try { novas = await api.get('/api/redes'); } catch (e) { novas = redes?.contas ? redes : { erro: e.message }; } finally { lendo = false; lidas = Date.now(); }
-  if (de === deQuem && (novas.erro || novas.servico === 'zernio')) { redes = novas; desenhar(); cuidarDoFoco(); }
+  if (de === deQuem) { redes = novas; desenhar(); cuidarDoFoco(); }
 }
 // Every reading of the state.
 export function atualizarConexoes(e) {
@@ -89,21 +90,18 @@ async function entrar(naoEsta = null) {
   let endereco; try { ({ endereco } = await api.post('/api/zernio/entrar', { naoEsta })); } catch (e) { aba?.close(); throw e; }
   abriu = !aba ? 'nao' : aba.closed ? 'fechou' : 'sim'; if (abriu === 'sim') aba.location.replace(endereco); await ler();
 }
-// Before leaving a service with something still to happen there: which posts, and the way to cancel each one first. The strong button stays. → true when she left
-async function perguntarSaida({ servico, aviso, titulo, sair: sairDeVez, fica, vai, indo, quem }) {
-  const { agendados, semResposta, semNumeros } = postsNoServico(estado().videos.filter(v => !v.deOutraConta), servico), hora = v => Date.parse(v.publicacao.pedido?.quando ?? '') || 0, comHora = [...agendados].sort((a, b) => hora(a) - hora(b)), quais = agendados.length || semResposta.length ? [...comHora, ...semResposta] : semNumeros; let saiu = false;
+// Before leaving with something still to happen there: which posts, and the way to cancel each one first. The strong button stays. → true when she left
+async function perguntarSaida(aviso, quem) {
+  const { agendados, semResposta, semNumeros } = postsNoZernio(estado().videos.filter(v => !v.deOutraConta)), hora = v => Date.parse(v.publicacao.pedido?.quando ?? '') || 0, comHora = [...agendados].sort((a, b) => hora(a) - hora(b)), quais = agendados.length || semResposta.length ? [...comHora, ...semResposta] : semNumeros; let saiu = false;
   const linha = v => `<li>“${esc(comeco(v.tema || v.id, 60))}”${semResposta.includes(v) ? ' · sem resposta' : agendados.includes(v) && hora(v) ? ` · ${esc(horaTexto(v.publicacao.pedido.quando))}` : ''}</li>`, resto = quais.length - 3;
-  const r = await conferir({ titulo, botao: fica, desiste: vai, indoEmbora: indo, cautela: true, quem, async aoDesistir() { await sairDeVez(); saiu = true; return null; },
+  const r = await conferir({ titulo: 'Sair do Zernio?', botao: 'Continuar no Zernio', desiste: 'Sair mesmo assim', indoEmbora: 'Saindo…', cautela: true, quem, async aoDesistir() { await api.post('/api/zernio/sair', { mesmoAssim: true }); saiu = true; return null; },
     corpo: `<p>${esc(aviso)}</p><ul class="quais-posts">${quais.slice(0, 3).map(linha).join('')}${resto > 0 ? `<li>e mais ${resto}</li>` : ''}</ul>${agendados.length ? '<div class="acoes"><button type="button" data-resposta="agendados">Ver os agendados</button></div>' : ''}` });
   if (r?.resposta) abrirSala('postagem', { item: comHora[0].id }); return saiu;
 }
 async function sair(btn, trocar) {
   const quem = lembrar(btn), conta = estado().contaDoZernio;
   try { await api.post('/api/zernio/sair'); }
-  catch (e) {
-    if (e.codigo !== 'AGENDADOS') throw e;
-    if (!await perguntarSaida({ servico: 'zernio', aviso: e.message, titulo: 'Sair do Zernio?', fica: 'Continuar no Zernio', vai: 'Sair mesmo assim', indo: 'Saindo…', quem, sair: () => api.post('/api/zernio/sair', { mesmoAssim: true }) })) return;
-  }
+  catch (e) { if (e.codigo !== 'AGENDADOS') throw e; if (!await perguntarSaida(e.message, quem)) return; }
   saiuDe = trocar ? conta : null; await ler();
 }
 const DO_ZERNIO = {
@@ -117,32 +115,15 @@ async function agirNoZernio(b) {
   finally { b.disabled = false; if (b.isConnected) b.textContent = era; desenhar(); cuidarDoFoco(); }
 }
 
-// ---- Post for Me: a pasted key ----
-let vez = 0; // a reading asked for before a click has nothing to say about it
-const doPostForMe = () => $('#conexoes [data-servico="postForMe"]');
-function pintarPostForMe({ postForMe: ligada }) {
-  const c = doPostForMe(); c.querySelector('.ligada').hidden = !ligada; c.querySelector('.desligada').hidden = !!ligada; if (ligada) c.querySelector('input').value = '';
-}
-async function agirNoPostForMe(btn) {
-  const quem = lembrar(btn); vez++; btn.disabled = true; $('#conexoes-erro').textContent = '';
-  try {
-    if (btn.dataset.con === 'conectar') return pintarPostForMe((await api.post('/api/conexoes', { servico: 'postForMe', chave: doPostForMe().querySelector('input').value })).conexoes);
-    await ler(); const aviso = oQueFica('postForMe', postsNoServico(estado().videos, 'postForMe')), desconectar = async () => pintarPostForMe((await api.del('/api/conexoes/postForMe')).conexoes);
-    if (!aviso) await desconectar(); else await perguntarSaida({ servico: 'postForMe', aviso, titulo: 'Desconectar o Post for Me?', fica: 'Continuar conectado', vai: 'Desconectar mesmo assim', indo: 'Desconectando…', quem, sair: desconectar });
-  } catch (e) { $('#conexoes-erro').textContent = e.message; }
-  finally { btn.disabled = false; ler(); } // the card of Zernio says what changes for who uses both
-}
-
-// `servico`: the one that was asked for. The keyboard begins on the name of the tab, because a second Enter there opens nothing, or in the field of the key.
-export async function abrirConexoes(servico) {
-  const aba = $('#cerebro .aba.ativa'), n = vez; $('#conexoes-erro').textContent = $('#con-zernio-erro').textContent = ''; lidas = 0; pintarPostForMe(estado()?.conexoes || {}); aba.focus({ preventScroll: true }); mostrarComputador(servico === 'computador');
-  await ler(); if (n === vez) pintarPostForMe(estado()?.conexoes || {});
-  const campo = doPostForMe().querySelector('.desligada:not([hidden]) input'); if (servico === 'postForMe' && campo && document.activeElement === aba) campo.focus(); // unless she is already somewhere else
+// `qual`: 'computador' opens the card of her computer. The keyboard begins on the name of the tab, because a second Enter there opens nothing.
+export async function abrirConexoes(qual) {
+  $('#con-zernio-erro').textContent = ''; lidas = 0; $('#cerebro .aba.ativa').focus({ preventScroll: true }); mostrarComputador(qual === 'computador');
+  await ler();
 }
 export function iniciarConexoes() {
   const el = $('#conexoes'); segurarSegundoClique(el);
-  el.addEventListener('click', e => { const b = e.target.closest('[data-con]'); if (b) (b.closest('[data-servico="zernio"]') ? agirNoZernio : agirNoPostForMe)(b); });
-  el.addEventListener('keydown', e => { if (e.key !== 'Enter' || !e.target.matches('input')) return; e.preventDefault(); const b = e.target.closest('.conexao').querySelector('[data-con="conectar"], [data-con="colar"]'); if (!b.disabled) b.click(); });
+  el.addEventListener('click', e => { const b = e.target.closest('[data-con]'); if (b) agirNoZernio(b); });
+  el.addEventListener('keydown', e => { if (e.key !== 'Enter' || !e.target.matches('input')) return; e.preventDefault(); const b = e.target.closest('.conexao').querySelector('[data-con="colar"]'); if (!b.disabled) b.click(); });
   const voltou = () => { if (deQuem !== null && document.visibilityState === 'visible' && aVista() && Date.now() - lidas > 2000) lerRedes(); };
   addEventListener('focus', voltou); document.addEventListener('visibilitychange', voltou);
 }

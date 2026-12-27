@@ -159,7 +159,7 @@ test('atualizarFicha: um vídeo que ficou parado na sala de Capa segue o caminho
   const outra = { ...velha, etapa: 'postagem' }; assert.equal(atualizarFicha(outra), outra);
 });
 
-// ---------- Etapa 4: publicação pelo Post for Me, espera dos números e leituras ----------
+// ---------- Etapa 4: publicação pelo Zernio, espera dos números e leituras ----------
 const AGORA = Date.parse('2026-11-20T12:00:00Z');
 const CONTAS = [{ id: 'spc_tt', plataforma: 'tiktok', usuario: '@a' }, { id: 'spc_yt', plataforma: 'youtube', usuario: 'A' }];
 const FUTURO = '2026-11-21T18:00:00Z';
@@ -192,9 +192,9 @@ const TT_ERRO = { conta: 'spc_tt', ok: false, idNaRede: null, link: null, erro: 
 const YT_ERRO = { conta: 'spc_yt', ok: false, idNaRede: null, link: null, erro: 'YouTube recusou' };
 
 test('as etapas novas existem e ficam fora do caminho normal', () => {
-  assert.deepEqual(ETAPAS.publicando, { sala: 'postagem', tipo: 'trabalho', texto: 'Enviando pro Post for Me' });
+  assert.deepEqual(ETAPAS.publicando, { sala: 'postagem', tipo: 'trabalho', texto: 'Enviando pro Zernio' });
   assert.deepEqual(ETAPAS['aguardando-numeros'], { sala: 'analise', tipo: 'espera', texto: 'Esperando os números' });
-  assert.equal(ETAPAS.agendado.texto, 'Agendado no Post for Me');
+  assert.equal(ETAPAS.agendado.texto, 'Agendado no Zernio');
   assert.deepEqual(ETAPAS_POR_EVENTO, ['publicando', 'agendado', 'aguardando-numeros', 'analise']);
   assert.deepEqual(SEQUENCIA.slice(-7), ['aprovacao-pacote', 'pronto-pra-postar', 'publicando', 'agendado', 'aguardando-numeros', 'analise', 'concluido']);
 });
@@ -257,7 +257,7 @@ test('publicou com as duas ok vai pra aguardando-numeros', () => {
 test('publicou com tudo falhando volta pra aprovacao-pacote com o erro', () => {
   const f = aplicar(emAgendado({ spc_tt: 'esperando', spc_yt: 'esperando' }), { tipo: 'publicou', resultados: [TT_ERRO, YT_ERRO] }, AGORA);
   assert.equal(f.etapa, 'aprovacao-pacote');
-  assert.match(f.publicacao.erro, /^O Post for Me não conseguiu postar: /);
+  assert.match(f.publicacao.erro, /^O Zernio não conseguiu postar: /);
   assert.match(f.publicacao.erro, /TikTok recusou/); assert.match(f.publicacao.erro, /YouTube recusou/);
 });
 
@@ -319,7 +319,7 @@ test('ler-numeros e leituras: 48h, depois 7d, depois concluído', () => {
 
 test('textoDaEspera fora da espera usa o texto da etapa', () => {
   assert.equal(textoDaEspera(noPacote(), AGORA), 'Aprove o post');
-  assert.equal(textoDaEspera(emAgendado({ spc_tt: 'esperando', spc_yt: 'esperando' }), AGORA), 'Agendado no Post for Me');
+  assert.equal(textoDaEspera(emAgendado({ spc_tt: 'esperando', spc_yt: 'esperando' }), AGORA), 'Agendado no Zernio');
 });
 
 test('ler-numeros só vale na espera dos números', () => {
@@ -395,11 +395,11 @@ test('segundo aprovou em publicando ou agendado é recusado (clique duplo)', () 
 test('voltar-pra-aprovacao: envio com erro volta pra aprovação do post com o erro e as mesmas tentativas', () => {
   let f = aplicar(comTentativas(1), { tipo: 'publicou', resultados: [TT_ERRO, YT_ERRO] }, AGORA);
   f = aplicar(f, { tipo: 'aprovou', publicar: { contas: CONTAS, quando: null } }, AGORA);
-  f = aplicar(f, { tipo: 'falhou', mensagem: 'O Post for Me recusou o pedido.' }, AGORA);
+  f = aplicar(f, { tipo: 'falhou', mensagem: 'O Zernio recusou o pedido.' }, AGORA);
   assert.equal(f.etapa, 'publicando'); assert.ok(f.erro);
   const g = aplicar(f, { tipo: 'voltar-pra-aprovacao' }, AGORA);
   assert.equal(g.etapa, 'aprovacao-pacote'); assert.equal(g.erro, null);
-  assert.equal(g.publicacao.tentativas, 1); assert.equal(g.publicacao.erro, 'O Post for Me recusou o pedido.');
+  assert.equal(g.publicacao.tentativas, 1); assert.equal(g.publicacao.erro, 'O Zernio recusou o pedido.');
   assert.equal(g.historico.at(-1).nota, 'voltou pra aprovação');
   // aprovar de novo repete o mesmo número de tentativa (o mesmo external_id: nunca um segundo post)
   const h = aplicar(g, { tipo: 'aprovou', publicar: { contas: CONTAS, quando: null } }, AGORA);
@@ -417,7 +417,7 @@ test('voltar-pra-aprovacao é recusado fora de publicando com erro', () => {
   // "Tentar de novo" numa rede depois que outra já saiu: voltar pra aprovação postaria de novo na que saiu
   let r = aplicar(emAgendado({ spc_tt: 'esperando', spc_yt: 'esperando' }), { tipo: 'publicou', resultados: [TT_OK, YT_ERRO] }, AGORA);
   r = aplicar(aplicar(r, { tipo: 'republicar', conta: 'spc_yt' }, AGORA), { tipo: 'falhou', mensagem: 'x' }, AGORA);
-  assert.throws(() => aplicar(r, { tipo: 'voltar-pra-aprovacao' }, AGORA), /já foi criado no Post for Me/);
+  assert.throws(() => aplicar(r, { tipo: 'voltar-pra-aprovacao' }, AGORA), /já foi criado no Zernio/);
   assert.equal(podeVoltarPraAprovacao(r.publicacao), false);
 });
 
@@ -427,11 +427,11 @@ test('voltar-pra-aprovacao recusa quando outra rede ainda espera num post já cr
   r = aplicar(r, { tipo: 'falhou', mensagem: 'x' }, AGORA);
   assert.equal(r.etapa, 'publicando'); assert.equal(r.publicacao.contas.spc_tt.postId, 'pst_1');
   assert.equal(podeVoltarPraAprovacao(r.publicacao), false);
-  assert.throws(() => aplicar(r, { tipo: 'voltar-pra-aprovacao' }, AGORA), /já foi criado no Post for Me/);
+  assert.throws(() => aplicar(r, { tipo: 'voltar-pra-aprovacao' }, AGORA), /já foi criado no Zernio/);
   // só postIds guardado (sem postId nas contas) também conta como post criado
   const s = structuredClone(r);
   for (const c of Object.values(s.publicacao.contas)) c.postId = null;
-  assert.throws(() => aplicar(s, { tipo: 'voltar-pra-aprovacao' }, AGORA), /já foi criado no Post for Me/);
+  assert.throws(() => aplicar(s, { tipo: 'voltar-pra-aprovacao' }, AGORA), /já foi criado no Zernio/);
   // primeira tentativa que falhou: nenhum post criado, a volta vale
   const p = aplicar(aplicar(noPacote(), { tipo: 'aprovou', publicar: { contas: CONTAS, quando: null } }, AGORA), { tipo: 'falhou', mensagem: 'x' }, AGORA);
   assert.equal(podeVoltarPraAprovacao(p.publicacao), true);

@@ -286,9 +286,9 @@ test('publicando: o runner de publicar recebe a ficha e o registro volta pra fic
 
 test('publicando: falha do runner marca erro na ficha e tentar-de-novo roda de novo', async () => {
   let vezes = 0;
-  const { store, o } = montar({ publicar: async args => { vezes++; if (vezes === 1) throw new Error('Conecte o Post for Me'); return registro(args.ficha); } });
+  const { store, o } = montar({ publicar: async args => { vezes++; if (vezes === 1) throw new Error('Entre no Zernio'); return registro(args.ficha); } });
   publicando(store); o.acordar(); await o.esperarOcioso();
-  let f = store.carregar('p'); assert.equal(f.etapa, 'publicando'); assert.match(f.erro.mensagem, /Conecte o Post for Me/);
+  let f = store.carregar('p'); assert.equal(f.etapa, 'publicando'); assert.match(f.erro.mensagem, /Entre no Zernio/);
   o.evento('p', { tipo: 'tentar-de-novo' }); await o.esperarOcioso();
   assert.equal(store.carregar('p').etapa, 'agendado'); assert.equal(vezes, 2);
 });
@@ -333,7 +333,7 @@ test('analise: { adiar: true } volta pra aguardando-numeros, sem leitura e sem e
   assert.deepEqual(avisos, ['CHAVE', 'SEM_CONEXAO']);
 });
 
-test('analise: sem runner injetado usa a leitura de verdade, que sem chave do Post for Me adia sem erro', async () => {
+test('analise: sem runner injetado usa a leitura de verdade, que sem ninguém no Zernio adia sem erro', async () => {
   const dados = fs.mkdtempSync(path.join(os.tmpdir(), 'esc-orq-dados-'));
   const motivos = [];
   const { store, o } = montar({}, { dados }, { aoAdiar: m => motivos.push(m) });

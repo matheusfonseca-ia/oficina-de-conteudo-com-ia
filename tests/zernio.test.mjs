@@ -5,7 +5,6 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { baseZernio, criarZernio, montarCorpoZernio } from '../lib/zernio.mjs';
-import { criarPostForMe, ErroPostForMe } from '../lib/postforme.mjs';
 import { cancelarAgendamento, conferirSeSaiu, voltarSemConfirmacao } from '../lib/envios.mjs';
 import { criarFicha } from '../lib/ficha.mjs';
 import { FichasStore } from '../lib/fichas-store.mjs';
@@ -50,13 +49,11 @@ test('corpo de cada rede, inteiro', () => {
   assert.deepEqual(de(CARROSSEL, conta('fb', 'facebook'), { ...slides, segundos: 10 }), fotos([{ platform: 'facebook', accountId: 'fb' }]));
 });
 
-test('o corpo leva sempre scheduledFor ou publishNow, nunca os dois, e nada do formato do Post for Me', () => {
+test('o corpo leva sempre scheduledFor ou publishNow, nunca os dois', () => {
   const agora = corpo(), depois = corpo({ quando: '2027-01-05T12:00:00.000Z' });
   assert.equal(agora.publishNow, true); assert.ok(!('scheduledFor' in agora));
   assert.equal(depois.scheduledFor, '2027-01-05T12:00:00.000Z'); assert.ok(!('publishNow' in depois));
   for (const quando of [undefined, null, '']) assert.equal(corpo({ quando }).publishNow, true);
-  const texto = JSON.stringify(corpo({ contas: [TT, YT, IG, conta('fb', 'facebook')], segundos: 10 }));
-  for (const campo of ['caption', 'social_accounts', '"media"', 'scheduled_at', 'external_id', 'platform_configurations', 'is_draft', 'auto_add_music', 'privacy_status', 'placement', 'made_for_kids', 'isDraft']) assert.ok(!texto.includes(campo), campo);
 });
 
 test('criarPost não manda corpo sem data nem publishNow, ou com os dois', async t => {
@@ -75,12 +72,10 @@ test('o falso é rigoroso como o de verdade: campo desconhecido, falta de chave 
 });
 
 // ---------- who it is ----------
-test('baseZernio lê a variável na hora; os dois serviços dizem quem são', () => {
+test('baseZernio lê a variável na hora', () => {
   const antes = process.env.OFC_ZERNIO_URL;
   try { delete process.env.OFC_ZERNIO_URL; assert.equal(baseZernio(), 'https://api.zernio.com/v2'); process.env.OFC_ZERNIO_URL = 'http://127.0.0.1:9/v2'; assert.equal(baseZernio(), 'http://127.0.0.1:9/v2'); }
   finally { if (antes === undefined) delete process.env.OFC_ZERNIO_URL; else process.env.OFC_ZERNIO_URL = antes; }
-  const z = criarZernio({ acesso: async () => 't', conta: 'u:w' }), p = criarPostForMe({ chave: 'k' });
-  assert.equal(z.servico, 'zernio'); assert.equal(p.servico, 'postForMe'); assert.deepEqual(Object.keys(z).sort(), Object.keys(p).sort());
 });
 
 test('impressao vem da conta, e não do token, que muda a cada hora', () => {
@@ -105,7 +100,7 @@ test('cada resposta de erro vira o código certo', async () => {
     [402, 'payment_required', 'COBRANCA'], [402, 'insufficient_balance', 'COBRANCA'], [403, 'payment_required', 'COBRANCA'], [403, 'usage_limit_reached', 'COBRANCA'], [402, 'invalid_resource_state', 'COBRANCA'],
     [403, 'platform_api_error', 'RECUSADO'], [403, 'account_not_enabled_for_posting', 'RECUSADO'], [403, 'profile_over_limit', 'RECUSADO'], [403, 'invalid_resource_state', 'RECUSADO'], [403, 'account_suspended', 'RECUSADO'], [403, 'um_novo', 'RECUSADO'], [403, undefined, 'RECUSADO'], [400, 'unknown_field', 'RECUSADO'], [422, 'account_restricted', 'RECUSADO'], [429, 'rate_limited', 'RECUSADO'], [500, 'internal_error', 'RECUSADO'], [503, 'temporarily_unavailable', 'RECUSADO'],
   ];
-  for (const [status, code, esperado] of casos) await assert.rejects(comResposta(status, erroDe(code)).contas(), e => { assert.ok(e instanceof ErroDoServico && e instanceof ErroPostForMe); assert.equal(e.code, esperado, `${status} ${code}`); assert.equal(e.status, status); return true; });
+  for (const [status, code, esperado] of casos) await assert.rejects(comResposta(status, erroDe(code)).contas(), e => { assert.ok(e instanceof ErroDoServico); assert.equal(e.code, esperado, `${status} ${code}`); assert.equal(e.status, status); return true; });
   await assert.rejects(comResposta(401, 'pane').contas(), { code: 'CHAVE' });
   await assert.rejects(comResposta(502, '<html>').contas(), { code: 'RECUSADO', status: 502, message: 'O Zernio está instável agora. Tente de novo daqui a pouco.' });
   await assert.rejects(comResposta(429, erroDe('rate_limited')).contas(), { message: 'O Zernio pediu pra esperar um pouco. Tente de novo daqui a pouco.' });
@@ -329,7 +324,7 @@ test('cancelar: só com oQueFalta apaga o que já saiu em parte, e só se o rest
   assert.equal(apagados(), 0); z.posts[0].platforms.pop(); await c.cancelar('post_1', undefined, tudo); assert.equal(z.vivos().length, 0);
 });
 
-test('sem rede parada, conferirSeSaiu chama o cancelar como sempre chamou (Post for Me)', async () => {
+test('sem rede parada, conferirSeSaiu chama o cancelar como sempre chamou', async () => {
   const pedidos = [], post = status => ({ id: 'p', status, social_accounts: [] }); let agora = 'scheduled';
   const cliente = { impressao: 'k', resultados: async () => [], lerPost: async () => post(agora), cancelar: async (...x) => { pedidos.push(x); } }, ficha = { id: 'f1', etapa: 'agendado', historico: [], publicacao: { chave: 'k', pedido: { quando: new Date(Date.now() - 25 * 60 * MIN).toISOString() }, contas: { a: { status: 'esperando', postId: 'p' } } } };
   const sair = mesmoAssim => conferirSeSaiu({ store: { carregar: () => ficha }, cliente, id: 'f1', mesmoAssim }); await assert.rejects(sair(false), { code: 'ainda-guarda' }); agora = 'processing'; await assert.rejects(sair(false), { code: 'ainda-guarda' }); assert.deepEqual(pedidos, [['p', undefined]]);

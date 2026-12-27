@@ -65,13 +65,9 @@ export function reparoDa(sala, e) {
   const aviso = sala === 'edicao' && !e?.computador && e?.checagem?.aviso;
   if (aviso) return { leve: true, titulo: 'O motor de edição é de outra versão', texto: 'A edição continua funcionando, com o motor de antes. Quando nenhum vídeo estiver sendo editado, cole este comando no Terminal:', comando: aviso.split('\n').slice(1).join('\n').trim(), botao: '<button type="button" data-acao="checar" data-foco="reparo">Conferir de novo</button>' };
   if (sala === 'edicao') return reparoDoComputador(e);
-  const servico = REPARO[sala] && praReconectar(e), botao = texto => `<button type="button" class="forte" data-acao="conectar" data-servico="${servico}" data-foco="reparo">${texto}</button>`;
-  if (servico === 'zernio') return { titulo: 'Entre de novo no Zernio', texto: `O seu login no Zernio acabou. Até você entrar de novo, não dá pra ${REPARO[sala]}. O que já está agendado sai na hora marcada, e o resto espera por você.`, botao: botao('Entrar de novo') };
-  if (servico) return { titulo: 'Reconecte o Post for Me', texto: `O Post for Me não aceitou mais a sua chave. Até você colar a chave de novo, não dá pra ${e.conexoes.zernio ? 'mexer nos posts que já foram por ele nem ler os números deles' : REPARO[sala]}.`, botao: botao('Reconectar') };
+  if (REPARO[sala] && loginAcabou(e)) return { titulo: 'Entre de novo no Zernio', texto: `O seu login no Zernio acabou. Até você entrar de novo, não dá pra ${REPARO[sala]}. O que já está agendado sai na hora marcada, e o resto espera por você.`, botao: '<button type="button" class="forte" data-acao="conectar" data-foco="reparo">Entrar de novo</button>' };
   return null;
 }
-// The service that refuses the login, when something needs it, or null. Post for Me next to Zernio is only for the posts that already went by it.
-export const praReconectar = e => (loginAcabou(e) ? 'zernio' : e?.conexoes?.postForMe && e.avisos?.postForMe === 'reconectar' && (!e.conexoes.zernio || e.videos.some(v => v.religar === 'postForMe')) ? 'postForMe' : null);
 export function mostrarReparo() {
   const el = $('#sala-reparo'), dela = reparoDa(atual, ESC.ultimoEstado), tinhaFoco = el.contains(document.activeElement); el.hidden = !dela; el.classList.toggle('leve', !!dela?.leve);
   const mudou = pintar($('#sala-reparo-texto'), dela ? `<h3>${esc(dela.titulo)}</h3><p>${esc(dela.texto).replace(/https:\/\/[^\s)]*[^\s).,]/g, u => `<a href="${u}" target="_blank" rel="noopener">${u}</a>`)}</p>${dela.comando ? copiavel(dela.comando, 'o comando') : ''}` : '');

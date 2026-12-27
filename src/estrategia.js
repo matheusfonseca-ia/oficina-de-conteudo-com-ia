@@ -86,14 +86,14 @@ async function perguntar(fn) { const n = ++perguntas, d = await fn(); if (n > re
 const reler = () => perguntar(() => api.get('/api/estrategia'));
 // Before the tab shows up. A field left empty is closed again, and one with something written is as it was.
 export async function lerEstrategia() {
-  await reler(); erro = ''; ligado = !!window.ESC.ultimoEstado?.servicoAtivo;
+  await reler(); erro = ''; ligado = !!window.ESC.ultimoEstado?.conexoes?.zernio;
   if (campo && !rascunho(CAMPOS[campo].chave).trim()) campo = null;
   desenhar();
 }
 // Every reading of the state: the tab only asks again when `rev` says that something changed.
-export function atualizarEstrategia({ estrategia, servicoAtivo }) {
+export function atualizarEstrategia({ estrategia, conexoes }) {
   if (!vendoEstrategia()) return;
-  ligado = !!servicoAtivo; const mostrar = () => { if (vendoEstrategia() && desenhar()) mudouSozinha.mudou(); };
+  ligado = !!conexoes?.zernio; const mostrar = () => { if (vendoEstrategia() && desenhar()) mudouSozinha.mudou(); };
   if (dados.rev === estrategia.rev) mostrar(); else reler().then(mostrar, e => console.warn('estratégia:', e.message));
 }
 

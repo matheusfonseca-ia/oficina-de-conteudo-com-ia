@@ -5,14 +5,14 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { comoEsta } from '../lib/calendario.mjs';
 import { DA_PASTA } from '../lib/comando-pra-abrir.mjs';
-import { comoEstaOComputador, faltaNoComputador, fazendoNaEdicao, itensEsperando } from '../lib/esperando.mjs';
+import { comoEstaOComputador, faltaNoComputador, fazendoNaEdicao, itensEsperando, loginAcabou } from '../lib/esperando.mjs';
 import { criarFicha } from '../lib/ficha.mjs';
 import { abertas, cartaoDoComputador, dependemDele, duracaoTexto, esperandoOComputador, gravacoesHtml, haQuanto, oQueFaltaFazer, noOutro, paradoNoComputador, qualGravacao, reparoDoComputador, tamanhoTexto, vaiEsperar } from '../src/no-computador.js';
 import { aplicar, podeTirarGravacao } from '../lib/ficha.mjs';
 import { blocoDeErro, situacaoDe } from '../src/cartoes.js';
 import { DUVIDAS, duvidasDe } from '../src/duvidas.js';
 import { PASSOS } from '../src/guia.js';
-import { praReconectar, reparoDa } from '../src/janela.js';
+import { reparoDa } from '../src/janela.js';
 
 const DESLIGADO = { ligado: false, nome: null, visto: null, online: false, versao: null, atualizar: null, codigoVenceEm: null, semEspaco: false, naCaixa: [], gravacoes: [] }, LIGADO = { ...DESLIGADO, ligado: true, nome: 'Mac da Ana', visto: Date.now(), online: true, versao: '0.13.0' };
 const G = { id: 'g1', nome: 'aula.MOV', tamanho: 4e9, duracao: 61.5 }, FECHADO = { ...LIGADO, online: false, visto: Date.now() - 3 * 3600e3 };
@@ -45,7 +45,7 @@ test('antes de pedir algo que só começa depois, a tela diz', () => {
 });
 test('o topo da Edição: cada caso com o seu botão, e nada quando ela só está fechada', () => {
   assert.equal(reparoDoComputador(undefined), null); assert.equal(reparoDoComputador(estado(FECHADO, [espera('editando')])), null); assert.equal(reparoDoComputador(estado(undefined)), null);
-  assert.match(reparoDoComputador(estado(DESLIGADO)).botao, /data-servico="computador"/); assert.equal(reparoDoComputador(estado({ ...LIGADO, semEspaco: true })).botao, ''); assert.equal(praReconectar(estado(DESLIGADO)), null);
+  assert.match(reparoDoComputador(estado(DESLIGADO)).botao, /data-servico="computador"/); assert.equal(reparoDoComputador(estado({ ...LIGADO, semEspaco: true })).botao, ''); assert.equal(loginAcabou(estado(DESLIGADO)), false);
 });
 test('o cartão de Conexões em cada estado, sem palavra de dentro', () => {
   const casos = [cartao(DESLIGADO), cartao(DESLIGADO, [], { codigo: { codigo: 'ABCD2345', valeu: true } }), cartao(DESLIGADO, [], { codigo: { codigo: 'ABCD2345', valeu: false } }), cartao(LIGADO), cartao(FECHADO, [espera('editando')]), cartao({ ...LIGADO, atualizar: 'computador', versao: '0.12.0' }), cartao({ ...LIGADO, atualizar: 'oficina' }), cartao({ ...LIGADO, semEspaco: true }), cartao(LIGADO, [video('editando')], { trocando: true })].map(texto);

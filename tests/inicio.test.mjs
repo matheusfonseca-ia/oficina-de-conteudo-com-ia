@@ -79,7 +79,7 @@ test('Dúvidas: as perguntas dos carrosséis da 0.9.0, com os números do códig
 test('Dúvidas: o que a revisão achou de falso ou incompleto não volta', () => {
   const diz = (p, ...res) => { for (const re of res) assert.match(resposta(p), re, p); };
   diz('Quanto tempo leva e quanto gasta?', /levou de 5 a 12 minutos\. Com um texto colado ou um vídeo, de 2 a 5\./); diz('Como eu atualizo a Oficina?', /^Feche a Oficina antes de atualizar/); assert.doesNotMatch(resposta('Quanto tempo leva e quanto gasta?'), /uma vez só/);
-  diz('Os meus dados vão pra algum lugar?', /respondeu no perfil, com o seu @/, /vídeo inteiro só sai daqui se você publicar pela Oficina: aí ele vai pro Zernio ou pro Post for Me/);
+  diz('Os meus dados vão pra algum lugar?', /respondeu no perfil, com o seu @/, /vídeo inteiro só sai daqui se você publicar pela Oficina: aí ele vai pro Zernio\./);
   for (const p of ['De onde vem a história do Tweet?', 'Posso usar qualquer imagem da internet?']) diz(p, /Antes de aprovar, .*<b>De onde veio<\/b>/); // the approved carousel does not show it any more
   diz('De onde vem a história do Tweet?', /o carrossel fica como estava/, /saiu melhor quando a pessoa colou uma história dela, em <b>Colar um texto<\/b>/); diz('Posso usar qualquer imagem da internet?', /<b>Colar um link<\/b>/);
   diz('Posso usar a minha fonte, o meu logo e as minhas fotos?', /A fonte entra no próximo estilo/, /O logo novo já entra no próximo carrossel, se o estilo tiver lugar pra ele/);
@@ -88,7 +88,7 @@ test('Dúvidas: o que a revisão achou de falso ou incompleto não volta', () =>
 // ---- since the 0.10.0 ----
 test('o aviso da 0.12.0: até cinco linhas, com as redes primeiro e o que a 0.11.0 trouxe, pra quem pulou ela', () => {
   const linhas = [...AVISO.matchAll(/<li>(.*?)<\/li>/g)].map(([, l]) => l); assert.ok(linhas.length >= 3 && linhas.length <= 5, `${linhas.length} linhas`);
-  assert.match(linhas[0], /chefe.*<b>Conexões<\/b>.*<b>Entrar com o Zernio<\/b>.*duas primeiras são grátis, e a terceira pede cartão.*Post for Me.*continua/); assert.match(linhas[1], /^Calendário.*<b>Postagem<\/b>.*<b>Calendário<\/b>/); assert.match(linhas[2], /^Três roteiros/);
+  assert.match(linhas[0], /chefe.*<b>Conexões<\/b>.*<b>Entrar com o Zernio<\/b>.*duas primeiras são grátis, e a terceira pede cartão/); assert.match(linhas[1], /^Calendário.*<b>Postagem<\/b>.*<b>Calendário<\/b>/); assert.match(linhas[2], /^Três roteiros/);
   for (const re of [/^Três roteiros/, /chefe.*<b>Estratégia<\/b>/, /não usa mais o Apify/, /chave.*foi apagada deste computador/]) assert.ok(linhas.some(l => re.test(l)), String(re));
   for (const [, nome] of AVISO.matchAll(/<b>(.*?)<\/b>/g)) assert.ok(naTela(nome, TELA.replace(AVISO, '')), `“${nome}” não está na tela`);
 });
@@ -112,8 +112,8 @@ test('Dúvidas: o calendário, o que publica de verdade e o que passou do dia', 
 });
 test('Dúvidas: ligar as redes, o preço de cada serviço, o login que acaba, a rede parada e o TikTok sem legenda', () => {
   const diz = (p, ...res) => { for (const re of res) assert.match(resposta(p), re, p); };
-  diz('Preciso pagar alguma coisa a mais?', /duas primeiras redes são grátis/, /terceira pede cartão/, /No X, ele cobra cada post/, /Post for Me.*US\$ 10 por mês/); diz('Como eu ligo as minhas redes?', /<b>Entrar com o Zernio<\/b>/, /Criador ou Empresa/, /Connections/, /<b>A página fechou ou não abriu\?<\/b>/, /servidor/);
-  diz('Já uso o Post for Me. Preciso trocar?', /^Não\./, /deixe os dois ligados/); diz('A Oficina pediu pra entrar de novo no Zernio. Por quê?', /30 dias/, /mesma conta/); diz('O vídeo chegou no TikTok sem a legenda. É assim mesmo?', /<b>Copiar legenda<\/b>/, /carrossel chega com a legenda/);
+  diz('Preciso pagar alguma coisa a mais?', /duas primeiras redes são grátis/, /terceira pede cartão/, /No X, ele cobra cada post/); diz('Como eu ligo as minhas redes?', /<b>Entrar com o Zernio<\/b>/, /Criador ou Empresa/, /Connections/, /<b>A página fechou ou não abriu\?<\/b>/, /servidor/);
+  diz('Eu publicava por outro serviço. E agora?', /só pelo Zernio/, /continua marcado lá/, /<b>Prontos<\/b>/, /<b>Entrar com o Zernio<\/b>/); diz('A Oficina pediu pra entrar de novo no Zernio. Por quê?', /30 dias/, /mesma conta/); diz('O vídeo chegou no TikTok sem a legenda. É assim mesmo?', /<b>Copiar legenda<\/b>/, /carrossel chega com a legenda/);
   assert.ok(naTela('Ligar a rede de novo')); assert.equal(MARGEM_YOUTUBE_MS, 20 * 60_000); diz('Marcar um dia publica sozinho?', /até 20 minutos antes/);
 });
 test('o aviso, o guia e as Dúvidas: sem travessão e sem promessa', () => {

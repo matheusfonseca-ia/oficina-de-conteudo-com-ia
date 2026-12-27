@@ -19,7 +19,7 @@ import { PaineisMaquina } from './lib/painel-maquina.mjs';
 import { checarFerramentas, semAEdicao } from './lib/checagem.mjs';
 import { SO_CLAUDE } from './lib/motores.mjs';
 import { agenteDaChecagem } from './lib/agente-runner.mjs';
-import { criarFicha, aplicar, ehCarrossel, jaNoYoutube, lerData, nomeDoServico, outraConta, podeCancelar, presoDeVez, semConfirmacao, semServico, servicoDe, servicosDaFicha, siteDoServico, jaSaiu, jaEditado, salaDaEtapa, porQueNaoVira } from './lib/ficha.mjs';
+import { criarFicha, aplicar, ehCarrossel, jaNoYoutube, lerData, outraConta, podeCancelar, presoDeVez, semConfirmacao, semServico, siteDoServico, jaSaiu, jaEditado, salaDaEtapa, porQueNaoVira } from './lib/ficha.mjs';
 import { conferirLimites, conferirMidia, legendaDoPost } from './lib/publicar.mjs';
 import { lerCerebro, salvarPerfil } from './lib/cerebro.mjs';
 import { perfilParaFormulario } from './lib/perfil.mjs';
@@ -45,15 +45,15 @@ import { comOpcoes, opcoesDaPostagem } from './lib/postagem.mjs';
 import { Miniaturas, enviarVideo } from './lib/video.mjs';
 import { Computador, esperarOModo } from './lib/computador.mjs';
 import { criarRotasComputador, ehDoPrograma, GRAVACAO_FICA_LA, SEM_SENHA } from './lib/rotas-computador.mjs';
-import { estadoConexoes, conectar, desconectar, esquecerApify, nomeNoZernio, redesPreferidas, salvarRedes, SERVICOS } from './lib/conexoes.mjs';
-import { criarPostForMe } from './lib/postforme.mjs';
+import { estadoConexoes, esquecerApify, nomeNoZernio, redesPreferidas, salvarRedes } from './lib/conexoes.mjs';
 import { ErroDoServico } from './lib/erro-do-servico.mjs';
-import { clienteDaFicha, clienteDe, deOutraConta, servicoAtivo } from './lib/servicos.mjs';
+import { clienteDe, deOutraConta } from './lib/cliente-do-zernio.mjs';
+import { aposentarServicoAntigo } from './lib/servico-antigo.mjs';
 import { acessoDoZernio, loginEmAndamento } from './lib/zernio-login.mjs';
 import { criarRotasZernio } from './lib/rotas-zernio.mjs';
 import { criarRelogio } from './lib/relogio.mjs';
 import { acertarData, postsQueEsperam, remarcar } from './lib/remarcar.mjs';
-import { AINDA_GUARDA, cancelarAgendamento, conferirDesistencia, conferirOutroServico, SAI_DUAS_VEZES, voltarSemConfirmacao } from './lib/envios.mjs';
+import { AINDA_GUARDA, cancelarAgendamento, conferirDesistencia, conferirOutraConta, SAI_DUAS_VEZES, voltarSemConfirmacao } from './lib/envios.mjs';
 import { ajustarPronto, gravarTambem, refazerVideo } from './lib/nova-versao.mjs';
 import { registrarAprendizado } from './lib/aprendizados.mjs';
 import { escreverResumo, ultimoResumo, semanasComResumo, resumoDa } from './lib/resumo-da-semana.mjs';
@@ -61,17 +61,14 @@ import { lerEstado, rodarEdicao } from './lib/runner-edicao.mjs';
 import { guardarUltimas } from './lib/mesmas-escolhas.mjs';
 import { travar } from './lib/trava.mjs';
 
-// What the page may ask for. The system events (`publicou`, `ler-numeros`, `cancelou-agendamento`, `remarcou`, `sumiu`, `cancelando`, `desistiu-de-cancelar`, `varreu`, `conferiu-tardios`, `viu-paradas`, `achou-sem-marca`) are NOT here:
-// only the clock and the routes that talk to the service of the post send them. Cancelling is the route POST /api/videos/:id/cancelar, and the day of
-// a content (`mudou-data`) is POST /api/videos/:id/data, which knows when the service has to hear it first.
+// What the page may ask for. The system events (`publicou`, `ler-numeros`, `cancelou-agendamento`, `remarcou`, `sumiu`, `cancelando`, `desistiu-de-cancelar`, `varreu`, `conferiu-tardios`, `viu-paradas`) are NOT here:
+// only the clock and the routes that talk to Zernio send them. Cancelling is the route POST /api/videos/:id/cancelar, and the day of
+// a content (`mudou-data`) is POST /api/videos/:id/data, which knows when Zernio has to hear it first.
 const EVENTOS_DO_DONO = new Set(['aprovou', 'revisar', 'tentar-de-novo', 'postado', 'desfazer-postado', 'nao-postei', 'publicou-no-tiktok', 'ja-saiu', 'publicar-mesmo-assim', 'pular', 'escolheu-referencia', 'republicar', 'postar-na-mao', 'voltar-pra-aprovacao', 'cancelou-edicao', 'voltar-pra-edicao',
   'escolheu-legenda', 'recusou-legenda', 'recuperou-legenda', 'decidiu-aprendizado', 'recusou-carrossel', 'trocou-angulo', 'mais-angulos', 'desistiu-dos-angulos']);
-// How each connection checks a key before saving it.
-const TESTAR_CHAVE = { postForMe: chave => criarPostForMe({ chave }).testar() };
-// The post is of a service that is not connected, and another one may be on: which one to turn on again.
-const semLigacao = (servico, ativo) => (ativo && ativo !== servico ? `Este post foi agendado pelo ${nomeDoServico({ servico })}. Ligue o ${nomeDoServico({ servico })} de novo em Conexões pra mexer nele por aqui, ou entre em ${siteDoServico({ servico })}.` : servico === 'zernio' ? 'Entre no Zernio primeiro.' : 'Conecte o Post for Me primeiro.');
+const SEM_LOGIN = 'Entre no Zernio primeiro.';
 const AINDA_PODE_SAIR = 'Esse post ainda pode sair sozinho. Espere mais um pouco.';
-// A call to the service that hangs must not hold a page request forever (the client reads a timeout as "no connection").
+// A call to Zernio that hangs must not hold a page request forever (the client reads a timeout as "no connection").
 const TEMPO_CHAMADA_MS = 30_000, TEMPO_DE_DEIXAR_MS = 10_000; // the second: she is waiting to close a window, and the clock goes on with it
 // No other site puts a page of the Oficina inside its own, to have her click there without knowing. What the Oficina itself has in a frame (the panel of the
 // Edição, src/acoes.js) is not in this: it only says who may hold this page.
@@ -87,7 +84,7 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
   const store = new FichasStore(config.dados); store.garantirPastas();
   const conferir = checagem || (() => checarFerramentas({ skillsDir: config.skillsDir, maquinaDir: config.maquinaDir, claude: config.claude, agente: agenteDaChecagem(config) })), checar = () => (!config.edicaoNoComputador ? conferir() : config.motor === 'claude' ? semAEdicao(conferir()) : { ok: false, mensagem: SO_CLAUDE, itens: [{ nome: 'Claude Code', ok: false, comoInstalar: SO_CLAUDE }] });
   let ultimaChecagem = { ok: true, mensagem: null, itens: [], conferindo: true };
-  // A reading postponed because the service refused the key raises the "reconnect" notice (the relógio clears it after a good lap).
+  // A reading postponed because Zernio refused the login raises the "reconnect" notice (the relógio clears it after a good lap).
   const banco = new BancoDeIdeias(config.dados);
   // Editing on the student's computer: there goes each video whose recording is there. One from before that, with the recording here, goes on here.
   const computador = config.edicaoNoComputador ? new Computador({ dados: config.dados, versao, maquinaDir: config.maquinaDir }) : null;
@@ -95,7 +92,7 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
     if (!a.ficha.brutoNoComputador) return daqui(a); if (!computador) return esperarOModo(a);
     return computador.pedir({ fichaId: a.ficha.id, tipo, comando: a.comando, sessao: a.ficha.edicao?.sessao ?? null, pastaVideo: a.pastaVideo, signal: a.signal, aoAndar: a.aoAndar, aoEsperar: a.aoEsperar });
   };
-  const orquestrador = new Orquestrador({ store, config, cerebroDir: store.cerebroDir, runners: { ...runners, edicao: ondeEsta('edicao', runners?.edicao || rodarEdicao), previa: ondeEsta('previa', runners?.previa || fazerPrevia) }, modelos: () => banco.modelos(), aoAdiar: (motivo, servico) => { if (motivo === 'CHAVE') relogio.sinalizarChaveRecusada(servico); } });
+  const orquestrador = new Orquestrador({ store, config, cerebroDir: store.cerebroDir, runners: { ...runners, edicao: ondeEsta('edicao', runners?.edicao || rodarEdicao), previa: ondeEsta('previa', runners?.previa || fazerPrevia) }, modelos: () => banco.modelos(), aoAdiar: motivo => { if (motivo === 'CHAVE') relogio.sinalizarChaveRecusada(); } });
   // The idea bank works on the queues of the Pesquisa and the Roteiro, side by side with the videos.
   const pesquisador = new Pesquisador({ banco, store, config, cerebroDir: store.cerebroDir, limites: orquestrador.limites, runners: runners?.bancoDeIdeias, pular: salasInativas(salas), aoCriarFicha: () => orquestrador.acordar() });
   const rotasIdeias = criarRotasIdeias({ pesquisador, banco, config });
@@ -119,8 +116,6 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
       return { capa: capa ? c.slides[0].id : null, capaEm: capa?.digital || null, imagens: f.etapa === 'aprovacao-pacote' ? { pendente: carrosseis.pendente(f.id, c), erro: carrosseis.erroDasImagens(f.id) } : null };
     } catch (e) { console.error(`carrossel ${f.id}:`, e.message); return { capa: null, capaEm: null, imagens: null }; }
   };
-  // The service that this content needs and that does not answer for it (not connected, or with the login refused), or null.
-  const praReligar = () => { const ligados = estadoConexoes(config.dados), avisos = relogio.avisos(); return f => servicosDaFicha(f).find(s => !ligados[s] || avisos[s] === 'reconectar') ?? null; };
   const miniaturas = new Miniaturas();
   const mp4Final = id => path.join(store.pasta(id), 'edit', 'final.mp4');
   // When the video of this ficha was exported (null: there is none yet). The page uses it to ask for the right version of the picture.
@@ -147,13 +142,14 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
   // Trabalho em segundo plano só começa em iniciar(), depois que a porta foi aberta (uma segunda instância não pode retomar nada)
   let batida = null;
   const iniciar = () => {
+    aposentarServicoAntigo({ dados: config.dados, store }); // before the clock and before the sendings go on: nothing of it is asked about nor sent again
     try { esquecerApify(config.dados); } catch (e) { console.error('Não consegui apagar a chave antiga do Apify:', e.message); } // tried again the next time it opens
     // Zernio forgets a login that goes 30 days without being renewed: opening the Oficina is enough to keep it.
     if (estadoConexoes(config.dados).zernio) acessoDoZernio(config.dados)().catch(e => console.error('Login do Zernio:', e.message));
     ultimaChecagem = checar();
     batida = setInterval(() => orquestrador.bater(), BATIDA_MS); batida.unref();
     if (computador) computador.iniciar(); else if (intervaloCaixa) caixa.iniciar(intervaloCaixa); // no recording comes in here with the editing there
-    if (relogioOpcoes !== false) relogio.iniciar(); // before the sendings go on: what may have arrived late at the service is looked for first
+    if (relogioOpcoes !== false) relogio.iniciar(); // before the sendings go on: what may have arrived late at Zernio is looked for first
     orquestrador.retomar();
     pesquisador.retomar();
     estilista.retomar();
@@ -217,7 +213,7 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
     let nome = ''; try { nome = nomeSeguro(decodeURIComponent(req.headers['x-nome-arquivo'] || '')); } catch {}
     const arquivo = await receber(req, res, pasta, 'envio', 'do arquivo'); return arquivo && { arquivo, nome };
   };
-  const rotasZernio = criarRotasZernio({ dados: config.dados, store, porta: () => server.address().port, aoEntrar: () => relogio.entrouDeNovo('zernio') });
+  const rotasZernio = criarRotasZernio({ dados: config.dados, store, porta: () => server.address().port, aoEntrar: () => relogio.entrouDeNovo() });
   // Só a porta em que este servidor está escutando (outro serviço local não pode se passar por ele).
   const hostOk = req => {
     const porta = server.address()?.port;
@@ -251,10 +247,10 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
       if (req.method === 'GET' && url.pathname === '/api/estado') {
         // Never saved: how the wait of this video is, for the student's computer (`fila`: it is on, with something else) and whether she can already decide, without the preview.
         const espera = f => { const s = orquestrador.naFila(f.id) ? 'fila' : computador ? computador.situacao(f.id) : orquestrador.semComputador.has(f.id) && 'modo'; return { ...f, ...(s && (s === 'fila' ? { naFila: true } : { esperandoComputador: true })), ...(s === 'modo' && { modoDesligado: true }), ...(orquestrador.previaParada(f.id) && { previaParada: true }) }; };
-        const fichas = store.listar().map(espera), cerebro = lerCerebro(store.cerebroDir), ideias = pesquisador.resumo(), religar = praReligar(), deOutra = deOutraConta(config.dados), dosEstilos = estilista.resumo(), deCarrossel = desenhista.resumo(), estilosDeCarrossel = desenhista.banco.ler().estilos.filter(e => e.rascunho?.estado !== 'juntando'), semanas = semanasComResumo(store.cerebroDir);
+        const fichas = store.listar().map(espera), cerebro = lerCerebro(store.cerebroDir), ideias = pesquisador.resumo(), deOutra = deOutraConta(config.dados), dosEstilos = estilista.resumo(), deCarrossel = desenhista.resumo(), estilosDeCarrossel = desenhista.banco.ler().estilos.filter(e => e.rascunho?.estado !== 'juntando'), semanas = semanasComResumo(store.cerebroDir);
         ideias.trabalhos.edicao = deCarrossel.trabalho ? 'Desenhando o seu estilo de carrossel' : dosEstilos.trabalho;
         // notaEdicao: o recado da Edição pro dono (ex.: "a gravação não segue o roteiro"), mostrado enquanto ele assiste.
-        const videos = fichas.map(f => [f, exportadoEm(f.id)]).map(([f, em]) => ({ ...f, andamento: orquestrador.andamento(f.id), tempo: orquestrador.tempo(f.id), primeiraMedida: orquestrador.primeiraMedida(f.id), painelUrl: paineis.aberto(f.id), trabalhando: orquestrador.ocupado(f.id), exportadoEm: em, religar: religar(f), deOutraConta: deOutra(f), estiloSalvo: estilos.doVideo(f.id)?.id || null, ...doCarrossel(f), podeVirarCarrossel: !porQueNaoVira(f, em) && temMaterial({ pastaVideo: store.pasta(f.id), ficha: f }),
+        const videos = fichas.map(f => [f, exportadoEm(f.id)]).map(([f, em]) => ({ ...f, andamento: orquestrador.andamento(f.id), tempo: orquestrador.tempo(f.id), primeiraMedida: orquestrador.primeiraMedida(f.id), painelUrl: paineis.aberto(f.id), trabalhando: orquestrador.ocupado(f.id), exportadoEm: em, deOutraConta: deOutra(f), estiloSalvo: estilos.doVideo(f.id)?.id || null, ...doCarrossel(f), podeVirarCarrossel: !porQueNaoVira(f, em) && temMaterial({ pastaVideo: store.pasta(f.id), ficha: f }),
           previaEm: f.etapa === 'aprovacao-video' ? previaEm(store.pasta(f.id)) : null,
           notaEdicao: f.etapa === 'aprovacao-video' ? (lerEstado(store.pasta(f.id))?.mensagem || null) : null }));
         galeria.ver(videos);
@@ -263,30 +259,18 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
         return json(res, 200, { versao, edicao, salas: resumoDasSalas(salas, fichas.map(f => (orquestrador.previas.has(f.id) ? { ...f, etapa: 'editando' } : f)), ultimaChecagem, { resumos: semanas.length, ideias }), videos, checagem: ultimaChecagem,
           cerebro: { preenchido: cerebro.preenchido, completo: cerebro.completo }, inicio: inicio(cerebro),
           ideias: { rev: pesquisador.rev, novas: ideias.novas, erros: ideias.pedidosComErro, ideiasComErro: ideias.ideiasComErro }, estilos: { rev: estilista.rev, total: dosEstilos.total, comErro: dosEstilos.comErro }, galeria: { rev: galeria.rev },
-          estilosDeCarrossel: { rev: desenhista.rev, total: estilosDeCarrossel.length, aprovados: estilosDeCarrossel.filter(e => e.versao).length, desenhando: deCarrossel.desenhando, praVer: deCarrossel.novas, comErro: deCarrossel.comErro }, fotos: { rev: fotos.rev }, estrategia: estrategista.resumo(), conexoes: estadoConexoes(config.dados), servicoAtivo: servicoAtivo(config.dados), contaDoZernio: nomeNoZernio(config.dados), loginDoZernio: loginEmAndamento(config.dados),
+          estilosDeCarrossel: { rev: desenhista.rev, total: estilosDeCarrossel.length, aprovados: estilosDeCarrossel.filter(e => e.versao).length, desenhando: deCarrossel.desenhando, praVer: deCarrossel.novas, comErro: deCarrossel.comErro }, fotos: { rev: fotos.rev }, estrategia: estrategista.resumo(), conexoes: estadoConexoes(config.dados), contaDoZernio: nomeNoZernio(config.dados), loginDoZernio: loginEmAndamento(config.dados),
           avisos: relogio.avisos(), resumo: ultimoResumo(store.cerebroDir)?.semana || null, semanas, ...(computador && { computador: computador.estado(fichas) }) });
       }
-      // The networks connected to a service (and the ones ticked last time): of the one new posts go through or, in the older address, of Post for Me. Their ids only
-      // exist in that service, so its name, and whose account it is (`deQuem`, that says nothing by itself), go back with the approval. The key never leaves the server.
-      if (req.method === 'GET' && ['/api/redes', '/api/postforme/contas'].includes(url.pathname)) {
-        const servico = url.pathname === '/api/redes' ? servicoAtivo(config.dados) : 'postForMe', cliente = servico && clienteDe(config.dados, servico);
-        if (!cliente) return json(res, 400, { erro: servico ? semLigacao(servico) : 'Ligue o Zernio ou o Post for Me primeiro.' });
-        try { return json(res, 200, { servico, deQuem: cliente.impressao, contas: await cliente.contas(AbortSignal.timeout(TEMPO_CHAMADA_MS)), redes: redesPreferidas(config.dados, servico) }); }
-        catch (e) { if (servico === 'zernio' && e.code === 'CHAVE' && e.motivo !== 'outra_conta') relogio.sinalizarChaveRecusada(servico); return json(res, 502, { erro: e.message }); }
+      // The networks connected to Zernio (and the ones ticked last time). Their ids only exist in that account, so whose it is (`deQuem`, that says nothing by itself) goes
+      // back with the approval. The login never leaves the server.
+      if (req.method === 'GET' && url.pathname === '/api/redes') {
+        const cliente = clienteDe(config.dados); if (!cliente) return json(res, 400, { erro: SEM_LOGIN });
+        try { return json(res, 200, { deQuem: cliente.impressao, contas: await cliente.contas(AbortSignal.timeout(TEMPO_CHAMADA_MS)), redes: redesPreferidas(config.dados) }); }
+        catch (e) { if (e.code === 'CHAVE' && e.motivo !== 'outra_conta') relogio.sinalizarChaveRecusada(); return json(res, 502, { erro: e.message }); }
       }
       const ms = url.pathname.match(/^\/api\/resumos\/(\d{4}-\d{2}-\d{2})$/);
       if (req.method === 'GET' && ms) { const r = resumoDa(store.cerebroDir, ms[1]); return r ? json(res, 200, r) : json(res, 404, { erro: 'Não achei o resumo dessa semana.' }); }
-      if (req.method === 'POST' && url.pathname === '/api/conexoes') {
-        let dados; try { dados = await corpo(req); } catch (e) { return json(res, e.status || 400, { erro: e.message }); }
-        if (!SERVICOS.includes(dados?.servico)) return json(res, 400, { erro: 'Essa conexão eu não conheço.' });
-        try { return json(res, 200, { conexoes: await conectar(config.dados, dados.servico, dados.chave, { testar: TESTAR_CHAVE[dados.servico] }) }); }
-        catch (e) { return json(res, 400, { erro: e.message }); }
-      }
-      const mc = url.pathname.match(/^\/api\/conexoes\/([^/]+)$/);
-      if (req.method === 'DELETE' && mc) {
-        if (!SERVICOS.includes(mc[1])) return json(res, 400, { erro: 'Essa conexão eu não conheço.' });
-        return json(res, 200, { conexoes: desconectar(config.dados, mc[1]) });
-      }
       if (req.method === 'POST' && url.pathname === '/api/checagem') { ultimaChecagem = checar(); return json(res, 200, ultimaChecagem); }
       if (req.method === 'POST' && url.pathname === '/api/upload') {
         if (computador) return naoSobe(res);
@@ -362,8 +346,7 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
           return previaEm(pasta) === null ? json(res, 404, { erro: 'A prévia ainda não está pronta.' }) : enviarVideo(req, res, arqPrevia(pasta));
         }
         if (req.method !== 'POST') return json(res, 405, { erro: 'Método não permitido.' });
-        // The service this post went by, made for this request; without it, what to say.
-        const daFicha = f => clienteDaFicha(config.dados, f), desligado = f => json(res, 400, { erro: semLigacao(servicoDe(f.publicacao), servicoAtivo(config.dados)) });
+        const semLogin = () => json(res, 400, { erro: SEM_LOGIN });
         if (m[2] === 'bruto') {
           if (computador) return naoSobe(res);
           if (ficha.etapa !== 'aguardando-gravacao' || orquestrador.ocupado(id)) return json(res, 409, { erro: 'Este vídeo não está esperando a gravação.' });
@@ -420,23 +403,23 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
           if (ficha.etapa !== 'aprovacao-video') return json(res, 409, { erro: 'Este vídeo não está esperando revisão.' });
           orquestrador.refazerPrevia(id); return json(res, 200, { ok: true });
         }
-        // The day of this content; `em: null` takes it out. A scheduled post changes at its service first (lib/remarcar.mjs).
+        // The day of this content; `em: null` takes it out. A scheduled post changes at Zernio first (lib/remarcar.mjs).
         if (m[2] === 'data') {
           let em, desfazer; try { ({ em, desfazer } = await corpo(req)); desfazer = desfazer === true; em = lerData(em, Date.now(), desfazer); } catch (e) { return json(res, e.status || 400, { erro: e.message }); }
           try {
             const atual = store.carregar(id); if (em === null || atual.etapa !== 'agendado') return json(res, 200, orquestrador.evento(id, { tipo: 'mudou-data', em, desfazer }));
-            const cliente = daFicha(atual); if (!cliente) return desligado(atual);
+            const cliente = clienteDe(config.dados); if (!cliente) return semLogin();
             return json(res, 200, await orquestrador.reservar(id, signal => remarcar({ store, orquestrador, cliente, id, em, signal })));
           } catch (e) { return json(res, e instanceof ErroDoServico && e.code !== 'RECUSADO' ? 502 : 409, { erro: e.message }); }
         }
-        // "Voltar pra aprovação" of a post without confirmation (lib/envios.mjs). What the service says now may also be that it went out.
+        // "Voltar pra aprovação" of a post without confirmation (lib/envios.mjs). What Zernio says now may also be that it went out.
         if (m[2] === 'nao-saiu') {
           let mesmoAssim; try { mesmoAssim = (await corpo(req)).mesmoAssim === true; } catch (e) { return json(res, e.status || 400, { erro: e.message }); }
           if (jaSaiu(ficha) || ficha.etapa === 'aprovacao-pacote') return json(res, 200, ficha); // the clock found out before the click
           if (!semConfirmacao(ficha)) return json(res, 409, { erro: ficha.etapa === 'agendado' ? AINDA_PODE_SAIR : 'Este vídeo não está agendado.' });
-          const cliente = daFicha(ficha), preso = presoDeVez(ficha);
-          // Its service is not connected, and maybe never will be again: a day after its hour she decides, as with a post that is held over there (lib/envios.mjs).
-          if (!cliente && !preso) return desligado(ficha);
+          const cliente = clienteDe(config.dados), preso = presoDeVez(ficha);
+          // Nobody is signed in, and maybe never will be again: a day after its hour she decides, as with a post that is held over there (lib/envios.mjs).
+          if (!cliente && !preso) return semLogin();
           try {
             if (!cliente) return mesmoAssim ? json(res, 200, orquestrador.evento(id, { tipo: 'sumiu', postIds: postsQueEsperam(ficha.publicacao), desligado: true })) : json(res, 409, { erro: `${semServico(ficha.publicacao)} Ligue ele de novo em Conexões, ou confira nas suas redes e em ${siteDoServico(ficha.publicacao)}. ${SAI_DUAS_VEZES}`, codigo: AINDA_GUARDA });
             return json(res, 200, await voltarSemConfirmacao({ store, orquestrador, cliente, id, mesmoAssim, antes: async signal => {
@@ -446,16 +429,16 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
             } }));
           } catch (e) {
             if (!(e instanceof ErroDoServico)) return json(res, 409, { erro: e.message, codigo: e.code });
-            return json(res, 502, { erro: ['CHAVE', 'COBRANCA'].includes(e.code) ? e.message : `O ${nomeDoServico(cliente)} não respondeu, então não dá pra saber se esse post saiu. Tente de novo daqui a pouco.` });
+            return json(res, 502, { erro: ['CHAVE', 'COBRANCA'].includes(e.code) ? e.message : 'O Zernio não respondeu, então não dá pra saber se esse post saiu. Tente de novo daqui a pouco.' });
           }
         }
-        // "Deixar como está", after a cancelling that nobody confirmed. It counts at once, also with the clock in the middle of it; then the service is asked if the
+        // "Deixar como está", after a cancelling that nobody confirmed. It counts at once, also with the clock in the middle of it; then Zernio is asked if the
         // post is still there. The answer is the ficha: `agendado` with `desistiu.visto` false, nobody knows yet; another step, the cancelling had been done.
         if (m[2] === 'deixar-agendado') {
           const atual = () => json(res, 200, store.carregar(id)); if (!ficha.publicacao?.cancelando) return atual();
           try {
             orquestrador.evento(id, { tipo: 'desistiu-de-cancelar', em: Date.now() });
-            const cliente = daFicha(ficha), tempo = AbortSignal.timeout(TEMPO_DE_DEIXAR_MS); await Promise.race([orquestrador.quandoLivre(id), new Promise(r => tempo.addEventListener('abort', r))]);
+            const cliente = clienteDe(config.dados), tempo = AbortSignal.timeout(TEMPO_DE_DEIXAR_MS); await Promise.race([orquestrador.quandoLivre(id), new Promise(r => tempo.addEventListener('abort', r))]);
             if (cliente && !orquestrador.ocupado(id) && store.carregar(id).publicacao?.desistiu) await orquestrador.reservar(id, signal => conferirDesistencia({ store, orquestrador, cliente, id, signal: AbortSignal.any([signal, tempo]) }));
           } catch (e) { if (!(e instanceof ErroDoServico)) console.error(`deixar agendado (${id}):`, e.message); } // nobody knows, and the clock asks again
           return atual();
@@ -463,15 +446,15 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
         if (m[2] === 'cancelar') {
           if (ficha.etapa !== 'agendado') return json(res, 409, { erro: 'Este vídeo não está agendado.' });
           if (orquestrador.ocupado(id)) return json(res, 409, { erro: 'A sala ainda está trabalhando neste vídeo. Espere terminar.' });
-          const cliente = daFicha(ficha);
+          const cliente = clienteDe(config.dados);
           let atual = ficha;
           // The date may be another one over there: it decides whether this can still be cancelled.
           if (cliente && ficha.publicacao?.conferirData) try { await orquestrador.reservar(id, signal => acertarData({ store, orquestrador, cliente, id, signal })); atual = store.carregar(id); } catch (e) { return json(res, 502, { erro: e.message }); }
-          // The ficha's own rules first (e.g. "já saiu em alguma rede"): nothing is deleted at the service if the ficha would refuse.
+          // The ficha's own rules first (e.g. "já saiu em alguma rede"): nothing is deleted at Zernio if the ficha would refuse.
           try { aplicar(atual, { tipo: 'cancelou-agendamento' }); } catch (e) { return json(res, 409, { erro: e.message }); }
-          // "Publicar agora", or a time that has come: the service is already pushing it to the networks.
+          // "Publicar agora", or a time that has come: Zernio is already pushing it to the networks.
           if (!podeCancelar(atual.publicacao)) return json(res, 409, { erro: jaNoYoutube(atual.publicacao) ?? 'Esse post já está sendo publicado e não dá mais pra cancelar por aqui.' });
-          if (!cliente) return desligado(atual);
+          if (!cliente) return semLogin();
           // A clear refusal leaves the ficha as it was: the student can try again. Without an answer, the clock goes on (lib/envios.mjs).
           try {
             return json(res, 200, await orquestrador.reservar(id, signal => cancelarAgendamento({ store, orquestrador, cliente, id, signal })));
@@ -486,20 +469,18 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
         if (ev.tipo === 'aprovou' && ev.publicar && ficha.etapa === 'aprovacao-pacote') {
           const contas = Array.isArray(ev.publicar.contas) ? ev.publicar.contas.filter(c => c && typeof c.id === 'string') : [];
           const lista = opcoesDaPostagem(ficha.postagem), postagem = lista[ev.opcao] && !lista[ev.opcao].recusada ? comOpcoes(ficha.postagem, lista, ev.opcao) : ficha.postagem;
-          // It goes by the service that is on now. The networks she ticked are of the one the page showed.
-          const servico = servicoAtivo(config.dados) ?? undefined;
-          if (ev.publicar.servico && ev.publicar.servico !== servico) return json(res, 409, { erro: servico ? `Agora os seus posts saem pelo ${nomeDoServico({ servico })}. Escolha de novo onde postar.` : `O ${nomeDoServico(ev.publicar)} não está mais ligado. Ligue ele de novo em Conexões.` });
-          const sabe = Array.isArray(ev.publicar.sabe) ? ev.publicar.sabe : []; ev.publicar = { ...ev.publicar, servico, sabe };
-          // Another account of it has other networks. (Another key of Post for Me may be of the same one.)
-          if (servico === 'zernio' && ev.publicar.deQuem && ev.publicar.deQuem !== clienteDe(config.dados, servico).impressao) return json(res, 409, { erro: 'Agora você está em outra conta do Zernio. Escolha de novo onde postar.', codigo: 'outra-conta' });
+          const cliente = clienteDe(config.dados); if (!cliente) return json(res, 409, { erro: 'O Zernio não está mais ligado. Ligue ele de novo em Conexões.' });
+          const sabe = Array.isArray(ev.publicar.sabe) ? ev.publicar.sabe : [];
+          // The networks she ticked are of the account the page showed. Another one has others.
+          if (ev.publicar.deQuem && ev.publicar.deQuem !== cliente.impressao) return json(res, 409, { erro: 'Agora você está em outra conta do Zernio. Escolha de novo onde postar.', codigo: 'outra-conta' });
           try {
-            conferirLimites(legendaDoPost(postagem), contas, { servico, carrossel: ehCarrossel(ficha) }); conferirMidia({ ficha, pastaVideo: pasta, carrosseis });
-            const { impede, aqui } = await conferirOutroServico({ store, orquestrador, clienteDe: s => clienteDe(config.dados, s), id, servico, contas, sabe, signal: AbortSignal.timeout(TEMPO_CHAMADA_MS) }); if (impede) return json(res, 409, impede);
-            Object.assign(ev.publicar, { chave: aqui.chave, visiveis: aqui.visiveis });
+            conferirLimites(legendaDoPost(postagem), contas, { carrossel: ehCarrossel(ficha) }); conferirMidia({ ficha, pastaVideo: pasta, carrosseis });
+            const { impede, aqui } = await conferirOutraConta({ ficha: store.carregar(id), cliente, contas, sabe, signal: AbortSignal.timeout(TEMPO_CHAMADA_MS) }); if (impede) return json(res, 409, impede);
+            ev.publicar = { ...ev.publicar, sabe, chave: aqui.chave, visiveis: aqui.visiveis };
           } catch (e) { return json(res, 409, { erro: e.message }); }
         }
-        // There is no approval to go back to from here: it would stop on an error until that service is on again, and nobody would read the numbers of the other networks.
-        if (ev.tipo === 'republicar' && ['agendado', 'aguardando-numeros'].includes(ficha.etapa) && !daFicha(ficha)) return desligado(ficha);
+        // There is no approval to go back to from here: it would stop on an error until she signs in again, and nobody would read the numbers of the other networks.
+        if (ev.tipo === 'republicar' && ['agendado', 'aguardando-numeros'].includes(ficha.etapa) && !clienteDe(config.dados)) return semLogin();
         // "Aprovar e usar como estilo": the script is kept as a model first, so a failure here approves nothing. The ficha is read again: another
         // click may have chosen a script while this one was arriving, and the model has to be the one that will be recorded.
         if (ev.tipo === 'aprovou' && ev.comoEstilo === true) {
@@ -513,7 +494,7 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
           if (ev.tipo === 'cancelou-edicao') paineis.fechar(id); // a panel left open has nothing to choose for anymore
           // Approving the post for publishing: the ticked networks are the starting point of the next video.
           if (ev.tipo === 'aprovou' && nova.etapa === 'publicando') {
-            try { salvarRedes(config.dados, (nova.publicacao?.pedido?.contas || []).map(c => c.id), servicoDe(nova.publicacao)); } catch (e) { console.error('redes:', e.message); }
+            try { salvarRedes(config.dados, (nova.publicacao?.pedido?.contas || []).map(c => c.id)); } catch (e) { console.error('redes:', e.message); }
           }
           return json(res, 200, nova);
         } catch (e) { return json(res, 409, { erro: e.message }); }

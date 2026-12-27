@@ -12,7 +12,7 @@ import { criarFicha } from '../lib/ficha.mjs';
 import { contarPorSala, itensEsperando, salasComoEstao } from '../lib/esperando.mjs';
 import { guardarUltimas } from '../lib/mesmas-escolhas.mjs';
 import { PERFIL } from './fixtures/perfil.mjs';
-import { iniciarPostForMeFalso, CHAVE_PFM } from './fixtures/postforme-falso.mjs';
+import { config as daConta, criarLa, iniciar as iniciarZernio } from './fixtures/zernio-de-envios.mjs';
 
 const FAKE = path.resolve('tests/fixtures/claude-falso.mjs');
 // The room as the page shows it.
@@ -247,20 +247,20 @@ async function ateAprovacaoDoPost(t, opcoes) {
   return { ...s, id };
 }
 
-// ---------- Etapa 4: Post for Me, relógio e Análise ----------
+// ---------- Etapa 4: publicar, relógio e Análise ----------
 
-// Post for Me falso e OFC_POSTFORME_URL apontando pra ele durante o teste.
-async function comPostForMe(t, opcoes) {
-  const pfm = await iniciarPostForMeFalso(opcoes); t.after(() => pfm.fechar());
-  const antes = process.env.OFC_POSTFORME_URL; process.env.OFC_POSTFORME_URL = pfm.base;
-  t.after(() => { if (antes === undefined) delete process.env.OFC_POSTFORME_URL; else process.env.OFC_POSTFORME_URL = antes; });
-  return pfm;
+// Zernio falso, com as variáveis apontando pra ele durante o teste.
+async function comZernio(t, opcoes) {
+  const zernio = await iniciarZernio(opcoes), antes = {}; t.after(() => zernio.fechar());
+  for (const [k, v] of Object.entries({ OFC_ZERNIO_URL: zernio.base, OFC_ZERNIO_LOGIN_URL: zernio.z.login })) { antes[k] = process.env[k]; process.env[k] = v; }
+  t.after(() => { for (const [k, v] of Object.entries(antes)) if (v === undefined) delete process.env[k]; else process.env[k] = v; });
+  return zernio;
 }
-const conectarPostForMe = (post, chave = CHAVE_PFM) => post('/api/conexoes', { servico: 'postForMe', chave });
-// Como ateAprovacaoDoPost, mas com o Post for Me já conectado (a chave certa do falso).
-async function ateAprovacaoDoPostComPfm(t, opcoes) {
+const ligar = (dados, quem = 'a') => fs.writeFileSync(path.join(dados, 'config.json'), JSON.stringify(quem ? daConta(quem) : {})), SEGREDO = /zat_|zrt_/;
+// Como ateAprovacaoDoPost, mas já dentro do Zernio falso.
+async function ateAprovacaoDoPostLigado(t, opcoes) {
   const s = await ateAprovacaoDoPost(t, opcoes);
-  assert.equal((await conectarPostForMe(s.post)).status, 200);
+  ligar(s.dados);
   return s;
 }
 const TT = { id: 'spc_tt', plataforma: 'tiktok', usuario: '@teste' };
@@ -269,43 +269,37 @@ const lerJson = arq => JSON.parse(fs.readFileSync(arq, 'utf8'));
 // Agendado pra amanhã: só um agendamento com horário longe ainda pode ser cancelado.
 const amanha = () => new Date(Date.now() + 86_400_000).toISOString();
 
-test('conexões: conectar o Post for Me testa a chave, o estado nunca mostra a chave e traz os avisos e o último resumo', { timeout: 20000 }, async t => {
-  await comPostForMe(t);
-  const { post, estado, base } = await subir(t);
+test('conexões: o estado diz se está ligado e nunca mostra o acesso, e traz os avisos e o último resumo; as rotas de colar chave não existem mais', { timeout: 20000 }, async t => {
+  await comZernio(t);
+  const { post, estado, base, dados } = await subir(t);
   const e0 = await estado();
-  assert.deepEqual(e0.conexoes, { postForMe: false, zernio: false });
-  assert.deepEqual(e0.avisos, { postForMe: null, zernio: null }); assert.equal(e0.resumo, null);
-  const errada = await conectarPostForMe(post, 'chave-errada-1234567');
-  assert.equal(errada.status, 400); assert.match((await errada.json()).erro, /não funcionou/);
-  const certa = await conectarPostForMe(post);
-  assert.equal(certa.status, 200); assert.deepEqual((await certa.json()).conexoes, { postForMe: true, zernio: false });
-  const texto = await (await fetch(base + '/api/estado')).text();
-  assert.ok(texto.includes('"postForMe":true') && !texto.includes(CHAVE_PFM));
-  const sai = await fetch(base + '/api/conexoes/postForMe', { method: 'DELETE', headers: { 'x-oficina': '1' } });
-  assert.deepEqual((await sai.json()).conexoes, { postForMe: false, zernio: false });
+  assert.deepEqual(e0.conexoes, { zernio: false });
+  assert.deepEqual(e0.avisos, { zernio: null }); assert.equal(e0.resumo, null); assert.equal('servicoAtivo' in e0, false);
+  ligar(dados); const texto = await (await fetch(base + '/api/estado')).text(); assert.ok(texto.includes('"conexoes":{"zernio":true}')); assert.doesNotMatch(texto, SEGREDO);
+  assert.equal((await post('/api/conexoes', { servico: 'zernio', chave: 'x'.repeat(20) })).status, 404); assert.equal((await fetch(base + '/api/conexoes/zernio', { method: 'DELETE', headers: { 'x-oficina': '1' } })).status, 404); assert.equal((await estado()).conexoes.zernio, true);
 });
 
-test('GET /api/postforme/contas: sem chave é 400; com chave traz as 3 contas e as redes do último post; sem internet é 502', { timeout: 20000 }, async t => {
-  const pfm = await comPostForMe(t);
-  const { post, base, dados } = await subir(t);
-  const sem = await fetch(base + '/api/postforme/contas');
-  assert.equal(sem.status, 400); assert.equal((await sem.json()).erro, 'Conecte o Post for Me primeiro.');
-  await conectarPostForMe(post);
-  let r = await (await fetch(base + '/api/postforme/contas')).json();
-  assert.deepEqual(r.contas.map(c => c.id), ['spc_tt', 'spc_yt', 'spc_ig']);
-  assert.deepEqual(r.contas[0], TT); assert.deepEqual(r.redes, []);
-  assert.ok(!JSON.stringify(r).includes(CHAVE_PFM));
-  const cfg = lerJson(path.join(dados, 'config.json')); cfg.redes = ['spc_yt']; fs.writeFileSync(path.join(dados, 'config.json'), JSON.stringify(cfg));
-  r = await (await fetch(base + '/api/postforme/contas')).json();
+test('GET /api/redes: sem ninguém no Zernio é 400; dentro, traz as contas, de quem são e as redes do último post; sem internet é 502', { timeout: 20000 }, async t => {
+  const zernio = await comZernio(t);
+  const { base, dados } = await subir(t);
+  const sem = await fetch(base + '/api/redes');
+  assert.equal(sem.status, 400); assert.equal((await sem.json()).erro, 'Entre no Zernio primeiro.');
+  ligar(dados);
+  let r = await (await fetch(base + '/api/redes')).json();
+  assert.deepEqual(r.contas.map(c => c.id), ['spc_tt', 'spc_yt', 'spc_ig', 'spc_fb']);
+  assert.deepEqual(r.contas[0], TT); assert.deepEqual(r.redes, []); assert.match(r.deQuem, /^[0-9a-f]{16}$/);
+  assert.doesNotMatch(JSON.stringify(r), SEGREDO);
+  const cfg = lerJson(path.join(dados, 'config.json')); cfg.zernio.redes = ['spc_yt']; fs.writeFileSync(path.join(dados, 'config.json'), JSON.stringify(cfg));
+  r = await (await fetch(base + '/api/redes')).json();
   assert.deepEqual(r.redes, ['spc_yt']);
-  await pfm.fechar();
-  const fora = await fetch(base + '/api/postforme/contas');
-  assert.equal(fora.status, 502); assert.match((await fora.json()).erro, /Não consegui falar com o Post for Me/);
+  await zernio.fechar();
+  const fora = await fetch(base + '/api/redes');
+  assert.equal(fora.status, 502); assert.match((await fora.json()).erro, /Não consegui falar com o Zernio/);
 });
 
-test('aprovar com publicar: a ficha vai pra agendado pelo Post for Me, as redes ficam guardadas e a chave nunca aparece', { timeout: 30000 }, async t => {
-  const pfm = await comPostForMe(t);
-  const { post, base, dados, app, id } = await ateAprovacaoDoPostComPfm(t);
+test('aprovar com publicar: a ficha vai pra agendado, as redes ficam guardadas e o acesso nunca aparece', { timeout: 30000 }, async t => {
+  const zernio = await comZernio(t);
+  const { post, base, dados, app, id } = await ateAprovacaoDoPostLigado(t);
   const r = await post(`/api/videos/${id}/evento`, { tipo: 'aprovou', publicar: { contas: [TT], quando: null } });
   assert.equal(r.status, 200);
   await app.orquestrador.esperarOcioso();
@@ -314,34 +308,34 @@ test('aprovar com publicar: a ficha vai pra agendado pelo Post for Me, as redes 
   assert.equal(v.etapa, 'agendado'); assert.equal(v.erro, null);
   assert.equal(v.publicacao.contas.spc_tt.status, 'esperando'); assert.equal(v.publicacao.contas.spc_tt.postId, 'sp_1');
   assert.equal(v.analise, null); // a ficha completa sai em videos[]: publicacao e analise (ainda vazia)
-  assert.deepEqual(lerJson(path.join(dados, 'config.json')).redes, ['spc_tt']);
-  assert.equal(pfm.posts.length, 1); assert.deepEqual(pfm.posts[0].social_accounts, ['spc_tt']); assert.equal(pfm.posts[0].external_id, `${id}:1`);
-  assert.ok(!JSON.stringify(e).includes(CHAVE_PFM));
-  assert.deepEqual([naTela(e, 'postagem').estado, naTela(e, 'postagem').texto], ['ocioso', 'Agendado no Post for Me']); // it waits for the network, not for the student
+  assert.deepEqual(lerJson(path.join(dados, 'config.json')).zernio.redes, ['spc_tt']);
+  assert.equal(zernio.posts.length, 1); assert.deepEqual(zernio.posts[0].social_accounts, ['spc_tt']); assert.equal(zernio.posts[0].external_id, `${id}:1`);
+  assert.doesNotMatch(JSON.stringify(e), SEGREDO);
+  assert.deepEqual([naTela(e, 'postagem').estado, naTela(e, 'postagem').texto], ['ocioso', 'Agendado no Zernio']); // it waits for the network, not for the student
   assert.equal(e.salas.find(s => s.chave === 'analise').ativa, true);
 });
 
 test('aprovar com publicar sem nenhuma rede marcada é 409 e não grava as redes', { timeout: 30000 }, async t => {
-  await comPostForMe(t);
-  const { post, dados, id, estado } = await ateAprovacaoDoPostComPfm(t);
+  await comZernio(t);
+  const { post, dados, id, estado } = await ateAprovacaoDoPostLigado(t);
   const r = await post(`/api/videos/${id}/evento`, { tipo: 'aprovou', publicar: { contas: [], quando: null } });
   assert.equal(r.status, 409); assert.match((await r.json()).erro, /pelo menos uma rede/);
   const cfg = lerJson(path.join(dados, 'config.json'));
-  assert.equal('redes' in cfg, false);
+  assert.equal('redes' in cfg.zernio, false);
   assert.equal((await estado()).videos[0].etapa, 'aprovacao-pacote');
 });
 
-test('aprovar sem publicar continua levando ao "Postar na mão" e não toca no Post for Me', { timeout: 30000 }, async t => {
-  const pfm = await comPostForMe(t);
-  const { post, ate, id } = await ateAprovacaoDoPostComPfm(t);
+test('aprovar sem publicar continua levando ao "Postar na mão" e não toca no Zernio', { timeout: 30000 }, async t => {
+  const zernio = await comZernio(t);
+  const { post, ate, id } = await ateAprovacaoDoPostLigado(t);
   assert.equal((await post(`/api/videos/${id}/evento`, { tipo: 'aprovou' })).status, 200);
   await ate(e => e.videos[0].etapa === 'pronto-pra-postar');
-  assert.equal(pfm.posts.length, 0);
+  assert.equal(zernio.posts.length, 0);
 });
 
-test('cancelar o agendamento apaga o post no Post for Me e a ficha volta pra aprovação do post', { timeout: 30000 }, async t => {
-  const pfm = await comPostForMe(t);
-  const { post, ate, app, id, base } = await ateAprovacaoDoPostComPfm(t);
+test('cancelar o agendamento apaga o post no Zernio e a ficha volta pra aprovação do post', { timeout: 30000 }, async t => {
+  const zernio = await comZernio(t);
+  const { post, ate, app, id, base } = await ateAprovacaoDoPostLigado(t);
   // fora de agendado: 409
   const antes = await post(`/api/videos/${id}/cancelar`);
   assert.equal(antes.status, 409); assert.equal((await antes.json()).erro, 'Este vídeo não está agendado.');
@@ -353,20 +347,20 @@ test('cancelar o agendamento apaga o post no Post for Me e a ficha volta pra apr
   assert.equal(r.status, 200);
   const e = await ate(e => e.videos[0].etapa === 'aprovacao-pacote');
   assert.equal(e.videos[0].publicacao, null);
-  const apagados = pfm.chamadas.filter(c => c.metodo === 'DELETE');
-  assert.deepEqual(apagados.map(c => c.caminho), ['/v1/social-posts/sp_1']); // um post só, mesmo com duas redes
+  const apagados = zernio.chamadas.filter(c => c.metodo === 'DELETE');
+  assert.deepEqual(apagados.map(c => c.caminho), ['/v2/posts/sp_1']); // um post só, mesmo com duas redes
   // aprovar de novo depois de cancelar não repete o external_id
   await post(`/api/videos/${id}/evento`, { tipo: 'aprovou', publicar: { contas: [TT], quando: null } });
   await app.orquestrador.esperarOcioso();
-  assert.equal(pfm.posts.length, 2); assert.equal(pfm.posts[1].external_id, `${id}:2`);
+  assert.equal(zernio.posts.length, 2); assert.equal(zernio.posts[1].external_id, `${id}:2`);
 });
 
-test('cancelar com o Post for Me fora do ar é 502 e a ficha continua agendada', { timeout: 30000 }, async t => {
-  const pfm = await comPostForMe(t);
-  const { post, app, id, base } = await ateAprovacaoDoPostComPfm(t);
+test('cancelar com o Zernio fora do ar é 502 e a ficha continua agendada', { timeout: 30000 }, async t => {
+  const zernio = await comZernio(t);
+  const { post, app, id, base } = await ateAprovacaoDoPostLigado(t);
   await post(`/api/videos/${id}/evento`, { tipo: 'aprovou', publicar: { contas: [TT], quando: amanha() } });
   await app.orquestrador.esperarOcioso();
-  await pfm.fechar();
+  await zernio.fechar();
   const r = await post(`/api/videos/${id}/cancelar`);
   assert.equal(r.status, 502); assert.match((await r.json()).erro, /Não consegui confirmar o cancelamento/);
   const v = (await (await fetch(base + '/api/estado')).json()).videos[0];
@@ -374,25 +368,25 @@ test('cancelar com o Post for Me fora do ar é 502 e a ficha continua agendada',
 });
 
 test('cancelar um post que já saiu em alguma rede é 409 e não apaga nada', { timeout: 30000 }, async t => {
-  const pfm = await comPostForMe(t);
-  const { post, app, id } = await ateAprovacaoDoPostComPfm(t);
+  const zernio = await comZernio(t);
+  const { post, app, id } = await ateAprovacaoDoPostLigado(t);
   await post(`/api/videos/${id}/evento`, { tipo: 'aprovou', publicar: { contas: [TT, YT], quando: null } });
   await app.orquestrador.esperarOcioso();
   const store = app.orquestrador.store;
   const f = store.carregar(id); f.publicacao.contas.spc_tt.status = 'publicado'; store.salvar(f);
   const r = await post(`/api/videos/${id}/cancelar`);
   assert.equal(r.status, 409); assert.match((await r.json()).erro, /já saiu/);
-  assert.equal(pfm.chamadas.filter(c => c.metodo === 'DELETE').length, 0);
+  assert.equal(zernio.chamadas.filter(c => c.metodo === 'DELETE').length, 0);
 });
 
-test('cancelar sem a chave do Post for Me guardada é 400 com o aviso pra conectar', { timeout: 30000 }, async t => {
-  await comPostForMe(t);
-  const { post, app, id, base } = await ateAprovacaoDoPostComPfm(t);
+test('cancelar sem ninguém no Zernio é 400 com o aviso pra entrar', { timeout: 30000 }, async t => {
+  await comZernio(t);
+  const { post, app, id, dados } = await ateAprovacaoDoPostLigado(t);
   await post(`/api/videos/${id}/evento`, { tipo: 'aprovou', publicar: { contas: [TT], quando: amanha() } });
   await app.orquestrador.esperarOcioso();
-  await fetch(base + '/api/conexoes/postForMe', { method: 'DELETE', headers: { 'x-oficina': '1' } });
+  ligar(dados, null);
   const r = await post(`/api/videos/${id}/cancelar`);
-  assert.equal(r.status, 400); assert.equal((await r.json()).erro, 'Conecte o Post for Me primeiro.');
+  assert.equal(r.status, 400); assert.equal((await r.json()).erro, 'Entre no Zernio primeiro.');
 });
 
 test('eventos de sistema (publicou, ler-numeros, cancelou-agendamento) não vêm da página: 400 Ação desconhecida', { timeout: 30000 }, async t => {
@@ -404,8 +398,8 @@ test('eventos de sistema (publicou, ler-numeros, cancelou-agendamento) não vêm
 });
 
 test('Tentar de novo e Postar na mão numa rede que falhou passam pela página com a conta', { timeout: 40000 }, async t => {
-  const pfm = await comPostForMe(t, { modo: 'falha-youtube' });
-  const { post, app, id, base } = await ateAprovacaoDoPostComPfm(t);
+  const zernio = await comZernio(t, { modo: 'falha-youtube' });
+  const { post, app, id, base } = await ateAprovacaoDoPostLigado(t);
   await post(`/api/videos/${id}/evento`, { tipo: 'aprovou', publicar: { contas: [TT, YT], quando: null } });
   await app.orquestrador.esperarOcioso();
   await app.relogio.volta(); // o relógio confere o resultado: tiktok saiu, youtube falhou
@@ -419,21 +413,21 @@ test('Tentar de novo e Postar na mão numa rede que falhou passam pela página c
   await app.orquestrador.esperarOcioso();
   v = await video();
   assert.equal(v.etapa, 'agendado'); assert.equal(v.publicacao.contas.spc_yt.status, 'esperando'); assert.equal(v.publicacao.contas.spc_tt.status, 'publicado');
-  assert.equal(pfm.posts.length, 2); assert.deepEqual(pfm.posts[1].social_accounts, ['spc_yt']); assert.equal(pfm.posts[1].external_id, `${id}:2`);
+  assert.equal(zernio.posts.length, 2); assert.deepEqual(zernio.posts[1].social_accounts, ['spc_yt']); assert.equal(zernio.posts[1].external_id, `${id}:2`);
   await app.relogio.volta(); // falha de novo (o falso sempre falha o youtube)
   assert.equal((await post(`/api/videos/${id}/evento`, { tipo: 'postar-na-mao', conta: 'spc_yt' })).status, 200);
   v = await video();
   assert.equal(v.publicacao.contas.spc_yt.status, 'manual'); assert.equal(v.etapa, 'aguardando-numeros');
 });
 
-test('Análise que adia por chave recusada liga o aviso "reconectar" na página, sem erro na ficha', { timeout: 20000 }, async t => {
+test('Análise que adia por login recusado liga o aviso "reconectar" na página, sem erro na ficha', { timeout: 20000 }, async t => {
   const { app, estado, ate } = await subir(t, { runners: { analise: async () => ({ adiar: true, motivo: 'CHAVE' }) } });
-  assert.deepEqual((await estado()).avisos, { postForMe: null, zernio: null });
+  assert.deepEqual((await estado()).avisos, { zernio: null });
   const store = app.orquestrador.store; fs.mkdirSync(store.pasta('x'));
   store.salvar({ ...criarFicha({ id: 'x', porta: 'bruto', bruto: 'b.mp4', agora: 1 }), etapa: 'analise',
-    publicacao: { publicadoEm: '2026-11-15T12:00:00.000Z', contas: {} }, analise: { proxima: '48h', leituras: [] } });
+    publicacao: { servico: 'zernio', publicadoEm: '2026-11-15T12:00:00.000Z', contas: {} }, analise: { proxima: '48h', leituras: [] } });
   app.orquestrador.acordar(); await app.orquestrador.esperarOcioso();
-  const e = await ate(e => e.avisos.postForMe === 'reconectar');
+  const e = await ate(e => e.avisos.zernio === 'reconectar');
   assert.equal(e.videos[0].etapa, 'aguardando-numeros'); assert.equal(e.videos[0].erro, null); assert.equal(e.videos[0].analise.leituras.length, 0);
 });
 
@@ -453,13 +447,13 @@ test('GET /api/resumos/<semana>: 404 sem resumo; com resumo traz a semana e o te
 });
 
 test('o relógio do servidor escreve o resumo da semana pelo Claude falso e a rota entrega', { timeout: 30000 }, async t => {
-  await comPostForMe(t);
-  const { post, app, base } = await subir(t, { relogio: { agora: () => new Date(2026, 10, 23, 8, 0) } });
+  await comZernio(t);
+  const { app, base, dados } = await subir(t, { relogio: { agora: () => new Date(2026, 10, 23, 8, 0) } });
   const store = app.orquestrador.store; fs.mkdirSync(store.pasta('r1'));
   store.salvar({ ...criarFicha({ id: 'r1', porta: 'bruto', bruto: 'b.mp4', agora: 1 }), etapa: 'concluido', tema: 'IA no varejo',
     analise: { proxima: null, leituras: [{ marco: '7d', em: new Date(2026, 10, 18, 12).toISOString(), numeros: { porRede: {}, total: { visualizacoes: 10 } }, links: {}, resumo: 'ok', funcionou: [], melhorar: [], nota: 4 }] } });
   assert.equal((await fetch(base + '/api/resumos/2026-11-16')).status, 404);
-  await conectarPostForMe(post); // sem a chave guardada o relógio nem sai de casa
+  ligar(dados); // sem ninguém no Zernio o relógio nem sai de casa
   await app.relogio.volta();
   const r = await (await fetch(base + '/api/resumos/2026-11-16')).json();
   assert.equal(r.semana, '2026-11-16'); assert.match(r.texto, /Post A/);
@@ -489,50 +483,46 @@ test('o relógio só anda depois de iniciar() e para em fechar(); criarServidor(
   assert.equal(voltas, parou);
 });
 
-// Apaga no falso (como se tivesse sido apagado no painel do Post for Me) o post `postId`.
-const apagarNoFalso = postId => fetch(`${process.env.OFC_POSTFORME_URL}/v1/social-posts/${postId}`, { method: 'DELETE', headers: { authorization: `Bearer ${CHAVE_PFM}` } });
-
-test('cancelar um post que o Post for Me já não tem (404) conta como cancelado: a ficha volta pra aprovação do post', { timeout: 30000 }, async t => {
-  const pfm = await comPostForMe(t);
-  const { post, app, id, base } = await ateAprovacaoDoPostComPfm(t);
+test('cancelar um post que o Zernio já não tem (404) conta como cancelado: a ficha volta pra aprovação do post', { timeout: 30000 }, async t => {
+  const zernio = await comZernio(t);
+  const { post, app, id, base } = await ateAprovacaoDoPostLigado(t);
   await post(`/api/videos/${id}/evento`, { tipo: 'aprovou', publicar: { contas: [TT], quando: amanha() } });
   await app.orquestrador.esperarOcioso();
-  assert.equal((await apagarNoFalso('sp_1')).status, 200); // apagado direto no Post for Me
+  zernio.apagar('sp_1'); // apagado direto no Zernio
   const r = await post(`/api/videos/${id}/cancelar`);
   assert.equal(r.status, 200);
-  assert.equal(pfm.chamadas.filter(c => c.metodo === 'DELETE').length, 2); // o do teste e o do cancelar (que levou 404)
   const v = (await (await fetch(base + '/api/estado')).json()).videos[0];
   assert.equal(v.etapa, 'aprovacao-pacote'); assert.equal(v.publicacao, null); assert.equal(v.erro, null);
 });
 
 test('cancelar com dois posts, o primeiro já apagado: apaga o segundo e a ficha volta pra aprovação do post', { timeout: 40000 }, async t => {
-  const pfm = await comPostForMe(t, { modo: 'falha-youtube' });
-  const { post, app, id, base } = await ateAprovacaoDoPostComPfm(t);
+  const zernio = await comZernio(t, { modo: 'falha-youtube' });
+  const { post, app, id, base } = await ateAprovacaoDoPostLigado(t);
   await post(`/api/videos/${id}/evento`, { tipo: 'aprovou', publicar: { contas: [TT, YT], quando: amanha() } });
   await app.orquestrador.esperarOcioso();
-  pfm.mudarPost('sp_1', { status: 'processed' }); await app.relogio.volta(); // tiktok saiu, youtube falhou
+  zernio.mudarPost('sp_1', { status: 'processed' }); await app.relogio.volta(); // tiktok saiu, youtube falhou
   await post(`/api/videos/${id}/evento`, { tipo: 'republicar', conta: 'spc_yt' }); // segundo post (sp_2), spc_yt esperando
   await app.orquestrador.esperarOcioso();
   // agora: spc_tt publicado (sp_1) e spc_yt esperando (sp_2); com um publicado o cancelamento é recusado, então desfaz o publicado
   const store = app.orquestrador.store;
   const f = store.carregar(id); f.publicacao.contas.spc_tt = { ...f.publicacao.contas.spc_tt, status: 'esperando', postId: 'sp_1' }; store.salvar(f);
-  assert.equal((await apagarNoFalso('sp_1')).status, 200); // o primeiro já foi apagado lá
+  zernio.apagar('sp_1'); // o primeiro já foi apagado lá
   const r = await post(`/api/videos/${id}/cancelar`);
   assert.equal(r.status, 200);
-  assert.deepEqual(pfm.chamadas.filter(c => c.metodo === 'DELETE').map(c => c.caminho), ['/v1/social-posts/sp_1', '/v1/social-posts/sp_1', '/v1/social-posts/sp_2']);
+  assert.deepEqual(zernio.chamadas.filter(c => c.metodo === 'DELETE').map(c => c.caminho), ['/v2/posts/sp_2']);
   const v = (await (await fetch(base + '/api/estado')).json()).videos[0];
   assert.equal(v.etapa, 'aprovacao-pacote'); assert.equal(v.publicacao, null);
 });
 
-test('cancelar com outra recusa do Post for Me (não 404) continua sendo 502 com a ficha intacta', { timeout: 30000 }, async t => {
-  await comPostForMe(t);
-  const { post, app, id, base } = await ateAprovacaoDoPostComPfm(t);
+test('cancelar com outra recusa do Zernio (não 404) continua sendo 502 com a ficha intacta', { timeout: 30000 }, async t => {
+  await comZernio(t);
+  const { post, app, id, base } = await ateAprovacaoDoPostLigado(t);
   await post(`/api/videos/${id}/evento`, { tipo: 'aprovou', publicar: { contas: [TT], quando: amanha() } });
   await app.orquestrador.esperarOcioso();
-  // chave trocada por uma recusada: o DELETE volta 401 (CHAVE), que não é "post já apagado"
-  fs.writeFileSync(path.join(app.orquestrador.config.dados, 'config.json'), JSON.stringify({ postForMe: 'chave-que-o-falso-recusa-123', redes: ['spc_tt'] }));
+  // o login foi recusado: 401 (CHAVE), que não é "post já apagado"
+  ligar(app.orquestrador.config.dados, 'recusada');
   const r = await post(`/api/videos/${id}/cancelar`);
-  assert.equal(r.status, 502); assert.match((await r.json()).erro, /chave do Post for Me não funcionou/);
+  assert.equal(r.status, 502); assert.match((await r.json()).erro, /Zernio/);
   assert.equal((await (await fetch(base + '/api/estado')).json()).videos[0].etapa, 'agendado');
 });
 
@@ -540,8 +530,8 @@ test('cancelar com outra recusa do Post for Me (não 404) continua sendo 502 com
 const NAO_CANCELA = 'Esse post já está sendo publicado e não dá mais pra cancelar por aqui.';
 
 test('cancelar é recusado em "Publicar agora" e com o horário vencido ou a menos de 2 minutos; nada é apagado', { timeout: 30000 }, async t => {
-  const pfm = await comPostForMe(t);
-  const { post, app, id, base } = await ateAprovacaoDoPostComPfm(t);
+  const zernio = await comZernio(t);
+  const { post, app, id, base } = await ateAprovacaoDoPostLigado(t);
   await post(`/api/videos/${id}/evento`, { tipo: 'aprovou', publicar: { contas: [TT], quando: null } });
   await app.orquestrador.esperarOcioso();
   let r = await post(`/api/videos/${id}/cancelar`);
@@ -552,16 +542,16 @@ test('cancelar é recusado em "Publicar agora" e com o horário vencido ou a men
     r = await post(`/api/videos/${id}/cancelar`);
     assert.equal(r.status, 409, String(daquiMs)); assert.equal((await r.json()).erro, NAO_CANCELA);
   }
-  assert.equal(pfm.chamadas.filter(c => c.metodo === 'DELETE').length, 0);
+  assert.equal(zernio.chamadas.filter(c => c.metodo === 'DELETE').length, 0);
   assert.equal((await (await fetch(base + '/api/estado')).json()).videos[0].etapa, 'agendado');
   // com o horário longe, cancela
-  const f = store.carregar(id); f.publicacao.pedido.quando = amanha(); store.salvar(f);
+  const f = store.carregar(id); f.publicacao.pedido.quando = amanha(); store.salvar(f); zernio.mudarPost('sp_1', { status: 'scheduled', scheduled_at: amanha() });
   assert.equal((await post(`/api/videos/${id}/cancelar`)).status, 200);
 });
 
 test('aprovar pra publicar com a legenda acima do limite de uma rede marcada é 409 antes de mudar a ficha', { timeout: 30000 }, async t => {
-  const pfm = await comPostForMe(t);
-  const { post, app, id, dados, estado } = await ateAprovacaoDoPostComPfm(t);
+  const zernio = await comZernio(t);
+  const { post, app, id, dados, estado } = await ateAprovacaoDoPostLigado(t);
   const store = app.orquestrador.store;
   const f = store.carregar(id); f.postagem.legenda = 'a'.repeat(300); store.salvar(f);
   const X = { id: 'spc_x', plataforma: 'x', usuario: '@x' };
@@ -570,40 +560,40 @@ test('aprovar pra publicar com a legenda acima do limite de uma rede marcada é 
   assert.equal((await r.json()).erro, 'A legenda passa do limite do X (280 caracteres). Desmarque essa rede ou peça uma legenda mais curta.');
   const v = (await estado()).videos[0];
   assert.equal(v.etapa, 'aprovacao-pacote'); assert.equal(v.publicacao, null); assert.equal(v.erro, null);
-  assert.equal('redes' in lerJson(path.join(dados, 'config.json')), false);
-  assert.equal(pfm.chamadas.length, 1); // só o teste da chave ao conectar
+  assert.equal('redes' in lerJson(path.join(dados, 'config.json')).zernio, false);
+  assert.equal(zernio.chamadas.length, 0);
   // sem o X, passa
   assert.equal((await post(`/api/videos/${id}/evento`, { tipo: 'aprovou', publicar: { contas: [TT], quando: null } })).status, 200);
 });
 
 test('aprovar pra publicar sem o edit/final.mp4 é 409 antes de mudar a ficha', { timeout: 30000 }, async t => {
-  const pfm = await comPostForMe(t);
-  const { post, app, id, estado } = await ateAprovacaoDoPostComPfm(t);
+  const zernio = await comZernio(t);
+  const { post, app, id, estado } = await ateAprovacaoDoPostLigado(t);
   fs.rmSync(path.join(app.orquestrador.store.pasta(id), 'edit', 'final.mp4'));
   const r = await post(`/api/videos/${id}/evento`, { tipo: 'aprovou', publicar: { contas: [TT], quando: null } });
   assert.equal(r.status, 409);
   assert.equal((await r.json()).erro, 'Não achei o vídeo exportado (edit/final.mp4). Exporte de novo na sala de Edição.');
   const v = (await estado()).videos[0];
   assert.equal(v.etapa, 'aprovacao-pacote'); assert.equal(v.publicacao, null);
-  assert.equal(pfm.posts.length, 0);
+  assert.equal(zernio.posts.length, 0);
   // "Postar na mão" (sem publicar) não depende disso
   assert.equal((await post(`/api/videos/${id}/evento`, { tipo: 'aprovou' })).status, 200);
 });
 
 test('envio que falhou: "Voltar pra aprovação" leva a ficha de volta com o erro e as tentativas', { timeout: 30000 }, async t => {
-  await comPostForMe(t);
-  const publicar = async () => { throw new Error('O Post for Me recusou o pedido.'); };
-  const { post, app, id, estado } = await ateAprovacaoDoPostComPfm(t, { runners: { publicar } });
+  await comZernio(t);
+  const publicar = async () => { throw new Error('O Zernio recusou o pedido.'); };
+  const { post, app, id, estado } = await ateAprovacaoDoPostLigado(t, { runners: { publicar } });
   assert.equal((await post(`/api/videos/${id}/evento`, { tipo: 'voltar-pra-aprovacao' })).status, 409); // ainda não enviou
   await post(`/api/videos/${id}/evento`, { tipo: 'aprovou', publicar: { contas: [TT], quando: null } });
   await app.orquestrador.esperarOcioso();
   let v = (await estado()).videos[0];
-  assert.equal(v.etapa, 'publicando'); assert.equal(v.erro.mensagem, 'O Post for Me recusou o pedido.');
+  assert.equal(v.etapa, 'publicando'); assert.equal(v.erro.mensagem, 'O Zernio recusou o pedido.');
   const r = await post(`/api/videos/${id}/evento`, { tipo: 'voltar-pra-aprovacao' });
   assert.equal(r.status, 200);
   v = (await estado()).videos[0];
   assert.equal(v.etapa, 'aprovacao-pacote'); assert.equal(v.erro, null);
-  assert.equal(v.publicacao.erro, 'O Post for Me recusou o pedido.'); assert.equal(v.publicacao.tentativas, 0);
+  assert.equal(v.publicacao.erro, 'O Zernio recusou o pedido.'); assert.equal(v.publicacao.tentativas, 0);
 });
 
 // A escolha feita no painel de um vídeo vale pros outros que esperam: é o cartão "Último" da galeria.
@@ -896,15 +886,15 @@ const emDias = (d, h = 18) => { const x = new Date(); return new Date(x.getFullY
 const lerCorpo = async r => ({ status: r.status, ...(await r.json()) });
 // Um post já agendado no falso; `redes`: um post por item, cada um com as suas contas.
 async function agendadoNoFalso(t, { redes = [[TT]], quando = emDias(2), opcoes } = {}) {
-  const pfm = await comPostForMe(t), s = await subir(t, opcoes), store = s.app.orquestrador.store, id = 'agendado', contas = {}; await conectarPostForMe(s.post);
+  const zernio = await comZernio(t), s = await subir(t, opcoes), store = s.app.orquestrador.store, id = 'agendado', contas = {}; ligar(s.dados);
   for (const [i, lista] of redes.entries()) {
-    await fetch(`${pfm.base}/v1/social-posts`, { method: 'POST', headers: { authorization: `Bearer ${CHAVE_PFM}` }, body: JSON.stringify({ caption: 'Oi', social_accounts: lista.map(c => c.id), media: [{ url: 'http://x/1' }], scheduled_at: quando, external_id: `${id}:${i + 1}`, platform_configurations: Object.fromEntries(lista.map(c => [c.plataforma, c === TT ? { is_draft: true } : { title: 'T' }])) }) });
+    await criarLa(zernio, lista, `${id}:${i + 1}`, { scheduledFor: quando });
     for (const c of lista) contas[c.id] = { plataforma: c.plataforma, usuario: c.usuario, status: 'esperando', postId: `sp_${i + 1}`, idNaRede: null, link: null, erro: null };
   }
-  fs.mkdirSync(store.pasta(id)); store.salvar({ ...criarFicha({ id, porta: 'bruto', bruto: 'b.mp4', tema: 'T' }), etapa: 'agendado', postagem: { legenda: 'Oi', hashtags: [], horario: quando }, publicacao: { pedido: { contas: redes.flat(), quando }, tentativas: redes.length, postIds: redes.map((_, i) => `sp_${i + 1}`), contas, pendentes: [], publicadoEm: null, erro: null } });
+  fs.mkdirSync(store.pasta(id)); store.salvar({ ...criarFicha({ id, porta: 'bruto', bruto: 'b.mp4', tema: 'T' }), etapa: 'agendado', postagem: { legenda: 'Oi', hashtags: [], horario: quando }, publicacao: { servico: 'zernio', pedido: { contas: redes.flat(), quando }, tentativas: redes.length, postIds: redes.map((_, i) => `sp_${i + 1}`), contas, pendentes: [], publicadoEm: null, erro: null } });
   const semResultados = ({ caminho }) => (caminho.includes('results') ? { status: 200, corpo: { data: [] } } : undefined);
-  const mudar = async em => lerCorpo(await s.post(`/api/videos/${id}/data`, { em })), ficha = () => store.carregar(id), datas = () => pfm.posts.map(p => p.scheduled_at);
-  return { ...s, pfm, store, id, quando, semResultados, mudar, ficha, datas, puts: () => pfm.chamadas.filter(c => c.metodo === 'PUT').length };
+  const mudar = async em => lerCorpo(await s.post(`/api/videos/${id}/data`, { em })), ficha = () => store.carregar(id), datas = () => zernio.posts.map(p => p.scheduled_at);
+  return { ...s, zernio, store, id, quando, semResultados, mudar, ficha, datas, puts: () => zernio.chamadas.filter(c => c.metodo === 'PATCH').length };
 }
 
 test('POST data: marca, muda e tira o dia de quem não está agendado; data inválida é 400', async t => {
@@ -932,7 +922,7 @@ test('criar já com data: ideia e gravação; inválida é 400 na ideia e não p
 
 test('agendado: a data muda no serviço primeiro, com tudo que o post tinha, e só depois na ficha', async t => {
   const s = await agendadoNoFalso(t), novo = emDias(6, 9), r = await s.mudar(novo); assert.equal(r.status, 200); assert.equal(r.publicacao.pedido.quando, novo); assert.equal(r.etapa, 'agendado');
-  assert.deepEqual(s.datas(), [novo]); assert.deepEqual(s.pfm.posts[0].platform_configurations, { tiktok: { is_draft: true } }); assert.equal(s.pfm.posts[0].external_id, 'agendado:1'); assert.deepEqual(s.pfm.publicadosNaHora, []); assert.equal('conferirData' in s.ficha().publicacao, false);
+  assert.deepEqual(s.datas(), [novo]); assert.deepEqual([s.zernio.posts[0].caption, s.zernio.posts[0].social_accounts], ['Oi', ['spc_tt']]); assert.equal(s.zernio.posts[0].external_id, 'agendado:1'); assert.deepEqual(s.zernio.publicadosNaHora, []); assert.equal('conferirData' in s.ficha().publicacao, false);
   const tirar = await s.mudar(null); assert.deepEqual([tirar.status, tirar.erro], [409, 'Cancele o agendamento primeiro.']); assert.equal(s.puts(), 1);
   const c = await lerCorpo(await s.post(`/api/videos/${s.id}/cancelar`)); assert.deepEqual([c.etapa, c.dataPlanejada], ['aprovacao-pacote', novo]);
 });
@@ -944,68 +934,68 @@ test('agendado: a menos de 2 minutos, numa ponta ou na outra, nada é mandado', 
 });
 
 test('agendado: o serviço recusa, ou está sem internet: a data continua a mesma nos dois', async t => {
-  const s = await agendadoNoFalso(t); s.pfm.defeito = ({ metodo }) => (metodo === 'PUT' ? { status: 400, corpo: { error: ['nada feito'] } } : undefined);
+  const s = await agendadoNoFalso(t); s.zernio.defeito = ({ metodo }) => (metodo === 'PATCH' ? { status: 400, corpo: { error: ['nada feito'] } } : undefined);
   const r = await s.mudar(emDias(5)); assert.deepEqual([r.status, r.erro], [409, 'nada feito']); assert.equal(s.ficha().publicacao.pedido.quando, s.quando); assert.deepEqual(s.datas(), [s.quando]);
-  s.pfm.defeito = () => 'cai'; const semRede = await s.mudar(emDias(5)); assert.deepEqual([semRede.status, semRede.erro], [502, 'Não consegui falar com o Post for Me.']); assert.equal(s.ficha().publicacao.pedido.quando, s.quando);
-  s.pfm.defeito = null; assert.equal((await s.mudar(emDias(5))).status, 200); assert.deepEqual([s.ficha().publicacao.pedido.quando, s.datas()[0]], [emDias(5), emDias(5)]);
+  s.zernio.defeito = () => 'cai'; const semRede = await s.mudar(emDias(5)); assert.deepEqual([semRede.status, semRede.erro], [502, 'Não consegui falar com o Zernio. Confira a internet.']); assert.equal(s.ficha().publicacao.pedido.quando, s.quando);
+  s.zernio.defeito = null; assert.equal((await s.mudar(emDias(5))).status, 200); assert.deepEqual([s.ficha().publicacao.pedido.quando, s.datas()[0]], [emDias(5), emDias(5)]);
 });
 
 test('agendado: a internet caiu no meio e ninguém sabe: a volta seguinte do relógio acerta a ficha', async t => {
-  let daqui = 0; const s = await agendadoNoFalso(t, { opcoes: { relogio: { agora: () => new Date(Date.now() + daqui), intervaloMs: 1e9 } } }), novo = emDias(5), so = s.app.orquestrador; let caiu = false; s.pfm.defeito = ({ metodo }) => { if (metodo === 'PUT') { caiu = true; return 'faz-e-cai'; } return caiu ? 'cai' : undefined; };
+  let daqui = 0; const s = await agendadoNoFalso(t, { opcoes: { relogio: { agora: () => new Date(Date.now() + daqui), intervaloMs: 1e9 } } }), novo = emDias(5), so = s.app.orquestrador; let caiu = false; s.zernio.defeito = ({ metodo }) => { if (metodo === 'PATCH') { caiu = true; return 'faz-e-cai'; } return caiu ? 'cai' : undefined; };
   const r = await s.mudar(novo); assert.equal(r.status, 502); assert.match(r.erro, /Não consegui confirmar/); assert.deepEqual([s.ficha().publicacao.pedido.quando, s.ficha().publicacao.conferirData], [s.quando, s.ficha().publicacao.conferirData]); assert.ok(s.ficha().publicacao.conferirData > Date.now() - 5000); assert.deepEqual(s.datas(), [novo]);
-  await s.app.relogio.volta(); assert.equal(s.ficha().publicacao.pedido.quando, s.quando, 'ainda sem internet'); s.pfm.defeito = s.semResultados;
+  await s.app.relogio.volta(); assert.equal(s.ficha().publicacao.pedido.quando, s.quando, 'ainda sem internet'); s.zernio.defeito = null;
   await s.app.relogio.volta(); assert.equal(s.ficha().publicacao.pedido.quando, novo); assert.ok(s.ficha().publicacao.conferirData, 'cedo demais: o que foi mandado ainda pode chegar'); daqui = 3 * 60_000;
   await s.app.relogio.volta(); assert.equal('conferirData' in s.ficha().publicacao, false); assert.equal(so.ocupado(s.id), false); assert.equal(s.ficha().etapa, 'agendado');
 });
 
 test('agendado: a Oficina fechou no meio da troca: a próxima abertura acerta', async t => {
-  const s = await agendadoNoFalso(t), novo = emDias(5); s.app.orquestrador.evento(s.id, { tipo: 'remarcou', em: s.quando, conferir: 1 }); s.pfm.mudarPost('sp_1', { scheduled_at: novo }); // sent, and never written down
-  s.pfm.defeito = ({ caminho }) => (caminho.includes('results') ? { status: 200, corpo: { data: [] } } : undefined); await s.app.relogio.volta(); assert.equal(s.ficha().publicacao.pedido.quando, novo);
+  const s = await agendadoNoFalso(t), novo = emDias(5); s.app.orquestrador.evento(s.id, { tipo: 'remarcou', em: s.quando, conferir: 1 }); s.zernio.mudarPost('sp_1', { scheduled_at: novo }); // sent, and never written down
+  await s.app.relogio.volta(); assert.equal(s.ficha().publicacao.pedido.quando, novo);
 });
 
 test('cancelar com a data por conferir pergunta ao serviço antes: o que está saindo agora não é cancelado', async t => {
-  const s = await agendadoNoFalso(t); s.app.orquestrador.evento(s.id, { tipo: 'remarcou', em: s.quando, conferir: 1 }); s.pfm.mudarPost('sp_1', { scheduled_at: new Date(Date.now() + 60_000).toISOString() });
-  const r = await lerCorpo(await s.post(`/api/videos/${s.id}/cancelar`)); assert.deepEqual([r.status, r.erro], [409, NAO_CANCELA]); assert.equal(s.pfm.chamadas.some(c => c.metodo === 'DELETE'), false);
+  const s = await agendadoNoFalso(t); s.app.orquestrador.evento(s.id, { tipo: 'remarcou', em: s.quando, conferir: 1 }); s.zernio.mudarPost('sp_1', { scheduled_at: new Date(Date.now() + 60_000).toISOString() });
+  const r = await lerCorpo(await s.post(`/api/videos/${s.id}/cancelar`)); assert.deepEqual([r.status, r.erro], [409, NAO_CANCELA]); assert.equal(s.zernio.chamadas.some(c => c.metodo === 'DELETE'), false);
 });
 
 test('vários posts: um falha, e os que mudaram voltam pra data antiga', async t => {
-  const s = await agendadoNoFalso(t, { redes: [[TT], [YT]] }); s.pfm.defeito = ({ metodo, caminho }) => (metodo === 'PUT' && caminho.endsWith('sp_2') ? { status: 400, corpo: { error: ['YouTube não deixa'] } } : undefined);
-  const r = await s.mudar(emDias(5)); assert.deepEqual([r.status, r.erro], [409, 'YouTube não deixa']); assert.deepEqual(s.datas(), [s.quando, s.quando]); assert.equal(s.puts(), 3); assert.equal(s.ficha().publicacao.pedido.quando, s.quando); assert.deepEqual(s.pfm.publicadosNaHora, []);
-  s.pfm.defeito = null; assert.equal((await s.mudar(emDias(5))).status, 200); assert.deepEqual(s.datas(), [emDias(5), emDias(5)]);
+  const s = await agendadoNoFalso(t, { redes: [[TT], [YT]] }); s.zernio.defeito = ({ metodo, caminho }) => (metodo === 'PATCH' && caminho.endsWith('sp_2') ? { status: 400, corpo: { error: ['YouTube não deixa'] } } : undefined);
+  const r = await s.mudar(emDias(5)); assert.deepEqual([r.status, r.erro], [409, 'YouTube não deixa']); assert.deepEqual(s.datas(), [s.quando, s.quando]); assert.equal(s.puts(), 3); assert.equal(s.ficha().publicacao.pedido.quando, s.quando); assert.deepEqual(s.zernio.publicadosNaHora, []);
+  s.zernio.defeito = null; assert.equal((await s.mudar(emDias(5))).status, 200); assert.deepEqual(s.datas(), [emDias(5), emDias(5)]);
 });
 
 test('vários posts: um falha e o outro não volta: a mensagem diz cada rede com a sua data, e a ficha fica com a mais cedo', async t => {
-  const s = await agendadoNoFalso(t, { redes: [[TT], [YT]] }), novo = emDias(1); let n = 0; s.pfm.defeito = ({ metodo, caminho }) => (metodo === 'PUT' && (caminho.endsWith('sp_2') || ++n > 1) ? { status: 400, corpo: { error: ['não'] } } : undefined);
+  const s = await agendadoNoFalso(t, { redes: [[TT], [YT]] }), novo = emDias(1); let n = 0; s.zernio.defeito = ({ metodo, caminho }) => (metodo === 'PATCH' && (caminho.endsWith('sp_2') || ++n > 1) ? { status: 400, corpo: { error: ['não'] } } : undefined);
   const r = await s.mudar(novo), dia = iso => new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }); assert.equal(r.status, 409);
   assert.match(r.erro, new RegExp(`TikTok · @teste: [^;]*${dia(novo)}.*YouTube · Teste: [^;]*${dia(s.quando)}`)); assert.deepEqual(s.datas(), [novo, s.quando]); assert.deepEqual([s.ficha().publicacao.pedido.quando, !!s.ficha().publicacao.conferirData], [novo, true]); assert.deepEqual(Object.values(s.ficha().publicacao.contas).map(c => c.quando), [novo, s.quando], 'e a ficha guarda a de cada rede');
-  s.pfm.defeito = null; assert.equal((await s.mudar(emDias(4))).status, 200); assert.deepEqual(s.datas(), [emDias(4), emDias(4)]); assert.ok(Object.values(s.ficha().publicacao.contas).every(c => !('quando' in c)));
+  s.zernio.defeito = null; assert.equal((await s.mudar(emDias(4))).status, 200); assert.deepEqual(s.datas(), [emDias(4), emDias(4)]); assert.ok(Object.values(s.ficha().publicacao.contas).every(c => !('quando' in c)));
 });
 
 test('enquanto a data muda no serviço, nem outro arrastar, nem cancelar, nem o relógio mexem na ficha', { timeout: 20000 }, async t => {
   const s = await agendadoNoFalso(t); let soltar; const antes = globalThis.fetch, espera = new Promise(r => { soltar = r; }); let chegou; const noMeio = new Promise(r => { chegou = r; });
-  globalThis.fetch = async (u, o) => { if (o?.method === 'PUT') { chegou(); await espera; } return antes(u, o); }; t.after(() => { globalThis.fetch = antes; });
+  globalThis.fetch = async (u, o) => { if (o?.method === 'PATCH') { chegou(); await espera; } return antes(u, o); }; t.after(() => { globalThis.fetch = antes; });
   const primeira = s.mudar(emDias(5)); await noMeio; const outra = await s.mudar(emDias(6)); assert.equal(outra.status, 409); assert.match(outra.erro, /Espere terminar/);
-  assert.equal((await s.post(`/api/videos/${s.id}/cancelar`)).status, 409); const lidas = s.pfm.chamadas.length; await s.app.relogio.volta(); assert.equal(s.pfm.chamadas.length, lidas); assert.equal(s.ficha().publicacao.pedido.quando, s.quando, 'só depois de o serviço confirmar');
+  assert.equal((await s.post(`/api/videos/${s.id}/cancelar`)).status, 409); const lidas = s.zernio.chamadas.length; await s.app.relogio.volta(); assert.equal(s.zernio.chamadas.length, lidas); assert.equal(s.ficha().publicacao.pedido.quando, s.quando, 'só depois de o serviço confirmar');
   soltar(); assert.equal((await primeira).status, 200); assert.equal(s.ficha().publicacao.pedido.quando, emDias(5)); assert.deepEqual(s.datas(), [emDias(5)]);
 });
 
 test('fechar a Oficina com a troca no ar: ela espera, e a ficha guarda que a data precisa ser conferida', { timeout: 20000 }, async t => {
   const s = await agendadoNoFalso(t), antes = globalThis.fetch; let chegou; const noMeio = new Promise(r => { chegou = r; });
-  globalThis.fetch = async (u, o) => { if (o?.method !== 'PUT') return antes(u, o); await antes(u, o); chegou(); return new Promise((_, no) => o.signal.addEventListener('abort', () => no(o.signal.reason))); }; t.after(() => { globalThis.fetch = antes; }); // it changed over there, and the answer never came
+  globalThis.fetch = async (u, o) => { if (o?.method !== 'PATCH') return antes(u, o); await antes(u, o); chegou(); return new Promise((_, no) => o.signal.addEventListener('abort', () => no(o.signal.reason))); }; t.after(() => { globalThis.fetch = antes; }); // it changed over there, and the answer never came
   const troca = s.mudar(emDias(5)).catch(() => {}); await noMeio; await s.app.fechar(); await troca; const f = s.ficha(); assert.deepEqual([f.etapa, f.erro, f.publicacao.pedido.quando, !!f.publicacao.conferirData], ['agendado', null, s.quando, true]); assert.deepEqual(s.datas(), [emDias(5)]);
 });
 
 test('vários posts: o que ninguém sabe também entra no "Ficou assim", e o relógio não esconde datas diferentes', async t => {
   let daqui = 0; const s = await agendadoNoFalso(t, { redes: [[TT], [YT]], opcoes: { relogio: { agora: () => new Date(Date.now() + daqui), intervaloMs: 1e9 } } }), novo = emDias(5); let caiu = false;
-  s.pfm.defeito = ({ metodo, caminho }) => { if (!caminho.endsWith('sp_2')) return undefined; if (metodo === 'PUT') { caiu = true; return 'faz-e-cai'; } return caiu ? 'cai' : undefined; };
+  s.zernio.defeito = ({ metodo, caminho }) => { if (!caminho.endsWith('sp_2')) return undefined; if (metodo === 'PATCH') { caiu = true; return 'faz-e-cai'; } return caiu ? 'cai' : undefined; };
   const r = await s.mudar(novo); assert.match(r.erro, /Ficou assim: TikTok · @teste: [^;]+; YouTube · Teste: data por confirmar/); assert.deepEqual(s.datas(), [s.quando, novo]); assert.deepEqual(Object.values(s.ficha().publicacao.contas).map(c => c.quando), [s.quando, null]);
-  s.pfm.defeito = s.semResultados; daqui = 3 * 60_000; await s.app.relogio.volta(); const p = s.ficha().publicacao; assert.equal(p.pedido.quando, s.quando); assert.ok(p.conferirData, 'enquanto as redes têm datas diferentes'); assert.deepEqual(Object.values(p.contas).map(c => c.quando), [s.quando, novo]);
-  s.pfm.mudarPost('sp_1', { scheduled_at: null }); await s.app.relogio.volta(); assert.ok(s.ficha().publicacao.conferirData); assert.deepEqual(Object.values(s.ficha().publicacao.contas).map(c => c.quando), [null, novo], 'uma delas sem data também é diferente');
+  s.zernio.defeito = null; daqui = 3 * 60_000; await s.app.relogio.volta(); const p = s.ficha().publicacao; assert.equal(p.pedido.quando, s.quando); assert.ok(p.conferirData, 'enquanto as redes têm datas diferentes'); assert.deepEqual(Object.values(p.contas).map(c => c.quando), [s.quando, novo]);
+  s.zernio.mudarPost('sp_1', { scheduled_at: null }); await s.app.relogio.volta(); assert.ok(s.ficha().publicacao.conferirData); assert.deepEqual(Object.values(s.ficha().publicacao.contas).map(c => c.quando), [null, novo], 'uma delas sem data também é diferente');
 });
 
 test('a troca que se perdeu pode chegar depois da seguinte: a data continua por conferir mesmo dando certo', async t => {
-  let daqui = 0; const s = await agendadoNoFalso(t, { opcoes: { relogio: { agora: () => new Date(Date.now() + daqui), intervaloMs: 1e9 } } }); s.pfm.defeito = ({ metodo }) => (metodo === 'PUT' ? 'cai' : undefined); assert.equal((await s.mudar(emDias(5))).status, 502);
-  s.pfm.defeito = s.semResultados; assert.equal((await s.mudar(emDias(6))).status, 200); assert.ok(s.ficha().publicacao.conferirData); s.pfm.mudarPost('sp_1', { scheduled_at: emDias(5) }); // the first one lands now
+  let daqui = 0; const s = await agendadoNoFalso(t, { opcoes: { relogio: { agora: () => new Date(Date.now() + daqui), intervaloMs: 1e9 } } }); s.zernio.defeito = ({ metodo }) => (metodo === 'PATCH' ? 'cai' : undefined); assert.equal((await s.mudar(emDias(5))).status, 502);
+  s.zernio.defeito = null; assert.equal((await s.mudar(emDias(6))).status, 200); assert.ok(s.ficha().publicacao.conferirData); s.zernio.mudarPost('sp_1', { scheduled_at: emDias(5) }); // the first one lands now
   daqui = 3 * 60_000; await s.app.relogio.volta(); assert.equal(s.ficha().publicacao.pedido.quando, emDias(5)); assert.equal('conferirData' in s.ficha().publicacao, false);
 });
 
@@ -1014,145 +1004,141 @@ test('agendado sem nenhum post pra mudar: recusa e não escreve nada', async t =
 });
 
 test('a conferência da data recusada pelo serviço não segura o resultado do post', async t => {
-  const s = await agendadoNoFalso(t); s.app.orquestrador.evento(s.id, { tipo: 'remarcou', em: s.quando, conferir: 1 }); s.pfm.mudarPost('sp_1', { status: 'processed' }); s.pfm.defeito = ({ caminho }) => (caminho.endsWith('/sp_1') ? { status: 500 } : undefined);
-  await s.app.relogio.volta(); assert.equal(s.ficha().etapa, 'aguardando-numeros');
+  const s = await agendadoNoFalso(t); s.app.orquestrador.evento(s.id, { tipo: 'remarcou', em: s.quando, conferir: 1 }); s.zernio.mudarPost('sp_1', { status: 'processed' }); let leu = 0; s.zernio.defeito = ({ caminho }) => (caminho.endsWith('/sp_1') && ++leu === 1 ? { status: 500 } : undefined);
+  await s.app.relogio.volta(); assert.equal(s.ficha().etapa, 'aguardando-numeros'); assert.equal(leu, 2);
 });
 
 // ---------- O envio que foi feito e não foi anotado ----------
 // Answer lost on the first send, back to the approval; then `mudar(ficha)` and the new approval. Never two posts alive. The search in the background
 // (tests/envios.test.mjs) is off here: this is what the sending does by itself.
 async function envioPerdido(t, { quando = emDias(2), contas = [TT] } = {}) {
-  const pfm = await comPostForMe(t), s = await ateAprovacaoDoPostComPfm(t), { orquestrador } = s.app, ev = async (tipo, mais) => { const r = await lerCorpo(await s.post(`/api/videos/${s.id}/evento`, { tipo, ...mais })); assert.equal(r.status, 200, r.erro); await orquestrador.esperarOcioso(); return orquestrador.store.carregar(s.id); };
-  pfm.defeito = ({ metodo, caminho }) => (metodo === 'POST' && caminho === '/v1/social-posts' ? 'faz-e-cai' : undefined); const f = await ev('aprovou', { publicar: { contas, quando } }); assert.ok(f.erro); pfm.defeito = null; assert.equal(pfm.vivos().length, 1); orquestrador.aoSobrarEnvio = null;
-  return { ...s, pfm, ev, quando, voltar: () => ev('voltar-pra-aprovacao'), aprovar: (quando, contas = [TT]) => ev('aprovou', { publicar: { contas, quando } }), ficha: () => orquestrador.store.carregar(s.id), apagou: () => pfm.chamadas.filter(c => c.metodo === 'DELETE').length };
+  const zernio = await comZernio(t), s = await ateAprovacaoDoPostLigado(t), { orquestrador } = s.app, ev = async (tipo, mais) => { const r = await lerCorpo(await s.post(`/api/videos/${s.id}/evento`, { tipo, ...mais })); assert.equal(r.status, 200, r.erro); await orquestrador.esperarOcioso(); return orquestrador.store.carregar(s.id); };
+  zernio.defeito = ({ metodo, caminho }) => (metodo === 'POST' && caminho === '/v2/posts' ? 'faz-e-cai' : undefined); const f = await ev('aprovou', { publicar: { contas, quando } }); assert.ok(f.erro); zernio.defeito = null; assert.equal(zernio.vivos().length, 1); orquestrador.aoSobrarEnvio = null;
+  return { ...s, zernio, ev, quando, voltar: () => ev('voltar-pra-aprovacao'), aprovar: (quando, contas = [TT]) => ev('aprovou', { publicar: { contas, quando } }), ficha: () => orquestrador.store.carregar(s.id), apagou: () => zernio.chamadas.filter(c => c.metodo === 'DELETE').length };
 }
 const deGrupo = p => [p.id, p.scheduled_at ?? null];
 
 test('envio perdido e aprovado pra outro dia: o de antes é apagado e fica um só, no dia novo', { timeout: 30000 }, async t => {
-  const s = await envioPerdido(t); await s.voltar(); const f = await s.aprovar(emDias(6)); assert.equal(f.etapa, 'agendado'); assert.deepEqual(s.pfm.vivos().map(deGrupo), [['sp_2', emDias(6)]]); assert.equal(f.publicacao.contas.spc_tt.postId, 'sp_2'); assert.equal(f.publicacao.pedido.quando, emDias(6)); assert.deepEqual(s.pfm.publicadosNaHora, []);
+  const s = await envioPerdido(t); await s.voltar(); const f = await s.aprovar(emDias(6)); assert.equal(f.etapa, 'agendado'); assert.deepEqual(s.zernio.vivos().map(deGrupo), [['sp_2', emDias(6)]]); assert.equal(f.publicacao.contas.spc_tt.postId, 'sp_2'); assert.equal(f.publicacao.pedido.quando, emDias(6)); assert.deepEqual(s.zernio.publicadosNaHora, []);
 });
 test('envio perdido e "Publicar agora", outra legenda ou outras redes: também fica um só, o de agora', { timeout: 60000 }, async t => {
-  await t.test('publicar agora', async t => { const s = await envioPerdido(t); await s.voltar(); await s.aprovar(null); assert.deepEqual(s.pfm.vivos().map(deGrupo), [['sp_2', null]]); assert.deepEqual(s.pfm.publicadosNaHora, ['sp_2']); });
-  await t.test('legenda', async t => { const s = await envioPerdido(t); await s.voltar(); const store = s.app.orquestrador.store, f = s.ficha(); f.postagem.legenda = 'Outra'; if (f.postagem.opcoes) f.postagem.opcoes[f.postagem.escolhida].legenda = 'Outra'; store.salvar(f); await s.aprovar(s.quando); assert.deepEqual(s.pfm.vivos().map(p => [p.id, p.caption.slice(0, 5)]), [['sp_2', 'Outra']]); });
-  await t.test('redes', async t => { const s = await envioPerdido(t, { contas: [TT, YT] }); await s.voltar(); await s.aprovar(s.quando, [TT]); assert.deepEqual(s.pfm.vivos().map(p => [p.id, p.social_accounts]), [['sp_2', ['spc_tt']]]); });
+  await t.test('publicar agora', async t => { const s = await envioPerdido(t); await s.voltar(); await s.aprovar(null); assert.deepEqual(s.zernio.vivos().map(deGrupo), [['sp_2', null]]); assert.deepEqual(s.zernio.publicadosNaHora, ['sp_2']); });
+  await t.test('legenda', async t => { const s = await envioPerdido(t); await s.voltar(); const store = s.app.orquestrador.store, f = s.ficha(); f.postagem.legenda = 'Outra'; if (f.postagem.opcoes) f.postagem.opcoes[f.postagem.escolhida].legenda = 'Outra'; store.salvar(f); await s.aprovar(s.quando); assert.deepEqual(s.zernio.vivos().map(p => [p.id, p.caption.slice(0, 5)]), [['sp_2', 'Outra']]); });
+  await t.test('redes', async t => { const s = await envioPerdido(t, { contas: [TT, YT] }); await s.voltar(); await s.aprovar(s.quando, [TT]); assert.deepEqual(s.zernio.vivos().map(p => [p.id, p.social_accounts]), [['sp_2', ['spc_tt']]]); });
 });
 test('envio perdido, de volta na aprovação e aprovado igual: é outra aprovação, e o de antes sai do caminho com o que tiver dentro', { timeout: 60000 }, async t => {
-  await t.test('nada mudou', async t => { const s = await envioPerdido(t); await s.voltar(); const f = await s.aprovar(s.quando); assert.equal(f.etapa, 'agendado'); assert.deepEqual(s.pfm.vivos().map(deGrupo), [['sp_2', s.quando]]); assert.equal('envioAnterior' in f, false); assert.equal('semResposta' in f.publicacao, false); });
-  await t.test('só o título', async t => { const s = await envioPerdido(t); await s.voltar(); const f = s.ficha(); f.postagem.titulo = 'Título novo'; s.app.orquestrador.store.salvar(f); await s.aprovar(s.quando); assert.deepEqual(s.pfm.vivos().map(p => [p.id, p.platform_configurations.tiktok.title]), [['sp_2', 'Título novo']]); });
+  await t.test('nada mudou', async t => { const s = await envioPerdido(t); await s.voltar(); const f = await s.aprovar(s.quando); assert.equal(f.etapa, 'agendado'); assert.deepEqual(s.zernio.vivos().map(deGrupo), [['sp_2', s.quando]]); assert.equal('envioAnterior' in f, false); assert.equal('semResposta' in f.publicacao, false); });
+  await t.test('só o título', async t => { const s = await envioPerdido(t, { contas: [YT] }); await s.voltar(); const f = s.ficha(); f.postagem.titulo = 'Título novo'; s.app.orquestrador.store.salvar(f); await s.aprovar(s.quando, [YT]); assert.deepEqual(s.zernio.z.vivos().map(p => [p.id, p.platforms[0].platformOptions.title]), [['sp_2', 'Título novo']]); });
   await t.test('perdeu de novo', async t => {
-    const s = await envioPerdido(t); await s.voltar(); s.pfm.defeito = ({ metodo, caminho }) => (metodo === 'POST' && caminho === '/v1/social-posts' ? 'faz-e-cai' : undefined); assert.ok((await s.aprovar(emDias(6))).erro); assert.equal(s.pfm.vivos().length, 1);
-    s.pfm.defeito = null; const f = await s.ev('tentar-de-novo'); assert.equal(f.etapa, 'agendado'); assert.deepEqual(s.pfm.vivos().map(p => p.scheduled_at), [emDias(6)]); assert.equal(s.pfm.vivos()[0].id, f.publicacao.contas.spc_tt.postId);
+    const s = await envioPerdido(t); await s.voltar(); s.zernio.defeito = ({ metodo, caminho }) => (metodo === 'POST' && caminho === '/v2/posts' ? 'faz-e-cai' : undefined); assert.ok((await s.aprovar(emDias(6))).erro); assert.equal(s.zernio.vivos().length, 1);
+    s.zernio.defeito = null; const f = await s.ev('tentar-de-novo'); assert.equal(f.etapa, 'agendado'); assert.deepEqual(s.zernio.vivos().map(p => p.scheduled_at), [emDias(6)]); assert.equal(s.zernio.vivos()[0].id, f.publicacao.contas.spc_tt.postId);
   });
-  await t.test('aprovado na mão no meio', async t => { const s = await envioPerdido(t); await s.voltar(); let f = await s.ev('aprovou'); assert.equal(f.etapa, 'pronto-pra-postar'); assert.equal(f.envioAnterior.semResposta, true); s.app.orquestrador.store.salvar({ ...f, etapa: 'aprovacao-pacote' }); f = await s.aprovar(s.quando); assert.deepEqual(s.pfm.vivos().map(p => p.id), ['sp_2']); });
-  await t.test('ficha que voltou antes desta versão, sem a marca', async t => { const s = await envioPerdido(t), f = await s.voltar(); delete f.envioAnterior; delete f.publicacao.semResposta; s.app.orquestrador.store.salvar(f); await s.aprovar(s.quando); assert.deepEqual(s.pfm.vivos().map(p => p.id), ['sp_2']); });
+  await t.test('aprovado na mão no meio', async t => { const s = await envioPerdido(t); await s.voltar(); let f = await s.ev('aprovou'); assert.equal(f.etapa, 'pronto-pra-postar'); assert.equal(f.envioAnterior.semResposta, true); s.app.orquestrador.store.salvar({ ...f, etapa: 'aprovacao-pacote' }); f = await s.aprovar(s.quando); assert.deepEqual(s.zernio.vivos().map(p => p.id), ['sp_2']); });
+  await t.test('ficha que voltou antes desta versão, sem a marca', async t => { const s = await envioPerdido(t), f = await s.voltar(); delete f.envioAnterior; delete f.publicacao.semResposta; s.app.orquestrador.store.salvar(f); await s.aprovar(s.quando); assert.deepEqual(s.zernio.vivos().map(p => p.id), ['sp_2']); });
 });
 test('o que se sabe do envio que falhou: sem resposta, com o de antes ainda lá, ou recusado com clareza', { timeout: 60000 }, async t => {
-  const pfm = await comPostForMe(t), s = await ateAprovacaoDoPostComPfm(t), { orquestrador } = s.app, ev = async (tipo, mais) => { await s.post(`/api/videos/${s.id}/evento`, { tipo, ...mais }); await orquestrador.esperarOcioso(); return orquestrador.store.carregar(s.id); };
-  const falhar = async defeito => { pfm.defeito = defeito; const f = await ev('aprovou', { publicar: { contas: [TT], quando: emDias(2) } }); assert.ok(f.erro); return (await ev('voltar-pra-aprovacao')).envioAnterior.semResposta; }, criando = r => ({ metodo, caminho }) => (metodo === 'POST' && caminho === '/v1/social-posts' ? r : undefined);
+  const zernio = await comZernio(t), s = await ateAprovacaoDoPostLigado(t), { orquestrador } = s.app, ev = async (tipo, mais) => { await s.post(`/api/videos/${s.id}/evento`, { tipo, ...mais }); await orquestrador.esperarOcioso(); return orquestrador.store.carregar(s.id); };
+  const falhar = async defeito => { zernio.defeito = defeito; const f = await ev('aprovou', { publicar: { contas: [TT], quando: emDias(2) } }); assert.ok(f.erro); return (await ev('voltar-pra-aprovacao')).envioAnterior.semResposta; }, criando = r => ({ metodo, caminho }) => (metodo === 'POST' && caminho === '/v2/posts' ? r : undefined);
   assert.equal(await falhar(criando({ status: 400, corpo: { error: ['não'] } })), false, 'recusado: não há nada lá'); assert.equal(await falhar(({ caminho }) => (caminho.includes('upload') ? 'cai' : undefined)), false, 'caiu antes de criar');
-  assert.equal(await falhar(criando({ status: 504 })), true); assert.equal(await falhar(({ caminho }) => (caminho.includes('external_id') ? { status: 401 } : undefined)), true, 'a chave recusada não diz nada do que se perdeu antes');
+  assert.equal(await falhar(criando({ status: 504 })), true); assert.equal(await falhar(({ caminho }) => (caminho.includes('externalId') ? { status: 401 } : undefined)), true, 'o login recusado não diz nada do que se perdeu antes'); ligar(s.dados);
   assert.equal(await falhar(criando({ status: 400 })), true, 'procurou e não achou, mas o que se perdeu ainda pode chegar'); { const f = orquestrador.store.carregar(s.id); f.envioAnterior.em -= 10 * 60_000; orquestrador.store.salvar(f); }
   assert.equal(await falhar(criando({ status: 400 })), false, 'procurou, não achou, e foi recusado: resolvido'); assert.equal(await falhar(criando('faz-e-cai')), true);
-  assert.equal(await falhar(({ metodo }) => (metodo === 'DELETE' ? 'cai' : undefined)), true, 'não deu pra apagar: ele está lá'); assert.equal(pfm.vivos().length, 1);
-  pfm.defeito = null; const f = await ev('aprovou', { publicar: { contas: [TT], quando: emDias(3) } }); assert.equal(f.etapa, 'agendado'); assert.equal('envioAnterior' in f, false); assert.equal(pfm.vivos().length, 1);
+  assert.equal(await falhar(({ metodo }) => (metodo === 'DELETE' ? 'cai' : undefined)), true, 'não deu pra apagar: ele está lá'); assert.equal(zernio.vivos().length, 1);
+  zernio.defeito = null; const f = await ev('aprovou', { publicar: { contas: [TT], quando: emDias(3) } }); assert.equal(f.etapa, 'agendado'); assert.equal('envioAnterior' in f, false); assert.equal(zernio.vivos().length, 1);
 });
 test('envio perdido e o mesmo pedido de novo: troca o que ficou lá, e continua um só', { timeout: 40000 }, async t => {
-  const s = await envioPerdido(t); await s.ev('tentar-de-novo'); assert.equal(s.ficha().etapa, 'agendado'); assert.deepEqual(s.pfm.vivos().map(deGrupo), [['sp_2', s.quando]]); assert.equal(s.apagou(), 1); assert.deepEqual(s.pfm.dobras, []);
+  const s = await envioPerdido(t); await s.ev('tentar-de-novo'); assert.equal(s.ficha().etapa, 'agendado'); assert.deepEqual(s.zernio.vivos().map(deGrupo), [['sp_2', s.quando]]); assert.equal(s.apagou(), 1); assert.deepEqual(s.zernio.dobras, []);
 });
 test('envio perdido que já está saindo ou saiu: aproveita, e os resultados dizem', { timeout: 40000 }, async t => {
-  const s = await envioPerdido(t); s.pfm.mudarPost('sp_1', { status: 'processed' }); await s.voltar(); const f = await s.aprovar(emDias(6)); assert.equal(f.publicacao.contas.spc_tt.postId, 'sp_1'); assert.equal(s.pfm.vivos().length, 1); assert.equal(s.apagou(), 0);
+  const s = await envioPerdido(t); s.zernio.mudarPost('sp_1', { status: 'processed' }); await s.voltar(); const f = await s.aprovar(emDias(6)); assert.equal(f.publicacao.contas.spc_tt.postId, 'sp_1'); assert.equal(s.zernio.vivos().length, 1); assert.equal(s.apagou(), 0);
 });
 test('envio perdido que já saiu com outras redes: cada uma fica com o que aconteceu com ela', { timeout: 60000 }, async t => {
   const JA_TINHA = 'O envio anterior já tinha saído sem esta rede.', status = f => Object.fromEntries(Object.entries(f.publicacao.contas).map(([id, c]) => [id, c.status]));
   await t.test('uma rede a mais agora: falhou, e dá pra tentar de novo só nela', async t => {
-    const s = await envioPerdido(t, { quando: null }); await s.voltar(); let f = await s.aprovar(emDias(6), [TT, YT]); assert.deepEqual(status(f), { spc_tt: 'esperando', spc_yt: 'falhou' }); assert.equal(f.publicacao.contas.spc_yt.erro, JA_TINHA); assert.equal(f.publicacao.pedido.quando, null, 'saiu na hora, e não no dia pedido agora');
-    await s.app.relogio.volta(); f = s.ficha(); assert.equal(f.etapa, 'aguardando-numeros'); assert.deepEqual(status(f), { spc_tt: 'publicado', spc_yt: 'falhou' }); assert.equal(s.pfm.vivos().length, 1);
-    f = await s.ev('republicar', { conta: 'spc_yt' }); assert.deepEqual(status(f), { spc_tt: 'publicado', spc_yt: 'esperando' }); assert.deepEqual(s.pfm.vivos().map(p => p.social_accounts), [['spc_tt'], ['spc_yt']]);
+    const s = await envioPerdido(t, { quando: null }); await s.voltar(); let f = await s.aprovar(emDias(6), [TT, YT]); assert.deepEqual(status(f), { spc_tt: 'esperando', spc_yt: 'falhou' }); assert.equal(f.publicacao.contas.spc_yt.erro, JA_TINHA); assert.ok(Math.abs(Date.parse(f.publicacao.pedido.quando) - Date.now()) < 60_000, 'saiu na hora, e não no dia pedido agora');
+    await s.app.relogio.volta(); f = s.ficha(); assert.equal(f.etapa, 'aguardando-numeros'); assert.deepEqual(status(f), { spc_tt: 'publicado', spc_yt: 'falhou' }); assert.equal(s.zernio.vivos().length, 1);
+    f = await s.ev('republicar', { conta: 'spc_yt' }); assert.deepEqual(status(f), { spc_tt: 'publicado', spc_yt: 'esperando' }); assert.deepEqual(s.zernio.vivos().map(p => p.social_accounts), [['spc_tt'], ['spc_yt']]);
   });
   await t.test('uma rede a menos agora: saiu mesmo assim, e fica registrada', async t => {
-    const s = await envioPerdido(t, { contas: [TT, YT] }); s.pfm.mudarPost('sp_1', { status: 'processed' }); await s.voltar(); const f = await s.aprovar(emDias(6), [TT]), yt = f.publicacao.contas.spc_yt;
-    assert.deepEqual(status(f), { spc_tt: 'esperando', spc_yt: 'esperando' }); assert.deepEqual([yt.plataforma, yt.usuario, yt.postId], ['youtube', 'Teste', 'sp_1']); assert.deepEqual(f.publicacao.pedido.contas.map(c => c.id), ['spc_tt', 'spc_yt']); assert.equal(f.publicacao.pedido.quando, s.quando, 'o dia que ele tinha lá');
+    const s = await envioPerdido(t, { contas: [TT, YT] }); s.zernio.mudarPost('sp_1', { status: 'processed' }); await s.voltar(); const f = await s.aprovar(emDias(6), [TT]), yt = f.publicacao.contas.spc_yt;
+    assert.deepEqual(status(f), { spc_tt: 'esperando', spc_yt: 'esperando' }); assert.deepEqual([yt.plataforma, yt.usuario, yt.postId], ['youtube', 'Teste', 'sp_1']); assert.deepEqual(f.publicacao.pedido.contas.map(c => c.id), ['spc_tt', 'spc_yt']); assert.equal(f.publicacao.pedido.quando, s.zernio.vivos()[0].scheduled_at, 'o dia que ele tinha lá');
   });
   await t.test('só redes diferentes', async t => {
-    const s = await envioPerdido(t, { quando: null }); await s.voltar(); const f = await s.aprovar(null, [YT]); assert.deepEqual(status(f), { spc_yt: 'falhou', spc_tt: 'esperando' }); assert.equal(s.pfm.vivos().length, 1);
-  });
-  await t.test('as contas do post vêm só com o id: o nome vem da lista de contas', async t => {
-    const s = await envioPerdido(t, { contas: [TT, YT], quando: null }); await s.voltar(); s.pfm.defeito = ({ metodo, caminho }) => (metodo === 'GET' && caminho.endsWith('/sp_1') ? { status: 200, corpo: { id: 'sp_1', status: 'processed', scheduled_at: null, social_accounts: ['spc_tt', 'spc_yt'] } } : undefined);
-    const c = (await s.aprovar(null, [TT])).publicacao.contas.spc_yt; assert.deepEqual([c.status, c.plataforma, c.usuario], ['esperando', 'youtube', 'Teste']);
+    const s = await envioPerdido(t, { quando: null }); await s.voltar(); const f = await s.aprovar(null, [YT]); assert.deepEqual(status(f), { spc_yt: 'falhou', spc_tt: 'esperando' }); assert.equal(s.zernio.vivos().length, 1);
   });
 });
 // Another post with the same external_id, as two losses in a row could leave.
-const outroIgual = (pfm, mais = {}) => fetch(`${pfm.base}/v1/social-posts`, { method: 'POST', headers: { authorization: `Bearer ${CHAVE_PFM}` }, body: JSON.stringify({ ...pfm.posts[0], ...mais }) });
+const outroIgual = (zernio, { contas = [TT], quando = zernio.posts[0].scheduled_at } = {}) => criarLa(zernio, contas, zernio.posts[0].external_id, { scheduledFor: quando });
 test('dois envios perdidos com o mesmo nome: a regra vale pra todos, e só se cria quando não sobrou nenhum', { timeout: 60000 }, async t => {
-  await t.test('os dois agendados saem do caminho', async t => { const s = await envioPerdido(t); await outroIgual(s.pfm); await s.voltar(); await s.aprovar(emDias(6)); assert.deepEqual(s.pfm.vivos().map(deGrupo), [['sp_3', emDias(6)]]); });
-  await t.test('um já saiu: o agendado é apagado e nada novo é criado', async t => { const s = await envioPerdido(t); await outroIgual(s.pfm); s.pfm.mudarPost('sp_2', { status: 'processed' }); await s.voltar(); const f = await s.aprovar(emDias(6)); assert.deepEqual(s.pfm.vivos().map(p => p.id), ['sp_2']); assert.equal(f.publicacao.contas.spc_tt.postId, 'sp_2'); });
-  await t.test('os dois saíram, cada um numa rede', async t => { const s = await envioPerdido(t); await outroIgual(s.pfm, { social_accounts: ['spc_yt'] }); for (const id of ['sp_1', 'sp_2']) s.pfm.mudarPost(id, { status: 'processed' }); await s.voltar(); const { contas, postIds } = (await s.aprovar(null, [TT, YT])).publicacao; assert.deepEqual([contas.spc_tt.postId, contas.spc_yt.postId, contas.spc_yt.status], ['sp_1', 'sp_2', 'esperando']); assert.deepEqual(postIds, ['sp_1', 'sp_2']); });
-  await t.test('na mesma aprovação fica um só', async t => { const s = await envioPerdido(t); await outroIgual(s.pfm); await s.ev('tentar-de-novo'); assert.equal(s.pfm.vivos().length, 1); });
-  await t.test('um deles saindo agora: nenhum é apagado', async t => { const s = await envioPerdido(t); await outroIgual(s.pfm, { scheduled_at: new Date(Date.now() + 60_000).toISOString() }); await s.voltar(); assert.match((await s.aprovar(emDias(6))).erro.mensagem, /está saindo agora/); assert.equal(s.apagou(), 0); });
-  await t.test('o segundo não dá pra apagar: não cria', async t => { const s = await envioPerdido(t); await outroIgual(s.pfm); await s.voltar(); s.pfm.defeito = ({ metodo, caminho }) => (metodo === 'DELETE' && caminho.endsWith('sp_2') ? 'cai' : undefined); assert.match((await s.aprovar(emDias(6))).erro.mensagem, /Não consegui apagar/); assert.deepEqual(s.pfm.vivos().map(p => p.id), ['sp_2']); s.pfm.defeito = null; await s.ev('tentar-de-novo'); assert.equal(s.pfm.vivos().length, 1); assert.equal(s.pfm.vivos()[0].id, 'sp_3'); });
+  await t.test('os dois agendados saem do caminho', async t => { const s = await envioPerdido(t); await outroIgual(s.zernio); await s.voltar(); await s.aprovar(emDias(6)); assert.deepEqual(s.zernio.vivos().map(deGrupo), [['sp_3', emDias(6)]]); });
+  await t.test('um já saiu: o agendado é apagado e nada novo é criado', async t => { const s = await envioPerdido(t); await outroIgual(s.zernio); s.zernio.mudarPost('sp_2', { status: 'processed' }); await s.voltar(); const f = await s.aprovar(emDias(6)); assert.deepEqual(s.zernio.vivos().map(p => p.id), ['sp_2']); assert.equal(f.publicacao.contas.spc_tt.postId, 'sp_2'); });
+  await t.test('os dois saíram, cada um numa rede', async t => { const s = await envioPerdido(t); await outroIgual(s.zernio, { contas: [YT] }); for (const id of ['sp_1', 'sp_2']) s.zernio.mudarPost(id, { status: 'processed' }); await s.voltar(); const { contas, postIds } = (await s.aprovar(null, [TT, YT])).publicacao; assert.deepEqual([contas.spc_tt.postId, contas.spc_yt.postId, contas.spc_yt.status], ['sp_1', 'sp_2', 'esperando']); assert.deepEqual(postIds, ['sp_1', 'sp_2']); });
+  await t.test('na mesma aprovação fica um só', async t => { const s = await envioPerdido(t); await outroIgual(s.zernio); await s.ev('tentar-de-novo'); assert.equal(s.zernio.vivos().length, 1); });
+  await t.test('um deles saindo agora: nenhum é apagado', async t => { const s = await envioPerdido(t); await outroIgual(s.zernio, { quando: new Date(Date.now() + 60_000).toISOString() }); await s.voltar(); assert.match((await s.aprovar(emDias(6))).erro.mensagem, /está saindo agora/); assert.equal(s.apagou(), 0); });
+  await t.test('o segundo não dá pra apagar: não cria', async t => { const s = await envioPerdido(t); await outroIgual(s.zernio); await s.voltar(); s.zernio.defeito = ({ metodo, caminho }) => (metodo === 'DELETE' && caminho.endsWith('sp_2') ? 'cai' : undefined); assert.match((await s.aprovar(emDias(6))).erro.mensagem, /Não consegui apagar/); assert.deepEqual(s.zernio.vivos().map(p => p.id), ['sp_2']); s.zernio.defeito = null; await s.ev('tentar-de-novo'); assert.equal(s.zernio.vivos().length, 1); assert.equal(s.zernio.vivos()[0].id, 'sp_3'); });
 });
 test('envio perdido e o DELETE não dá certo: erro claro e nada mais muda; depois, tenta de novo e fica um só', { timeout: 60000 }, async t => {
   for (const defeito of [{ status: 409, corpo: { message: 'cannot delete' } }, 'cai', 'faz-e-cai']) await t.test(JSON.stringify(defeito), async t => {
-    const s = await envioPerdido(t); await s.voltar(); const mandados = s.pfm.posts.length; s.pfm.defeito = ({ metodo }) => (metodo === 'DELETE' ? defeito : undefined);
-    const f = await s.aprovar(emDias(6)); assert.equal(f.etapa, 'publicando'); assert.match(f.erro.mensagem, /Não consegui apagar o envio anterior/); assert.equal(s.pfm.posts.length, mandados); assert.equal(s.pfm.chamadas.some(c => c.metodo === 'POST' && c.caminho.includes('upload') && s.pfm.chamadas.indexOf(c) > s.pfm.chamadas.findLastIndex(x => x.metodo === 'DELETE')), false);
+    const s = await envioPerdido(t); await s.voltar(); const mandados = s.zernio.posts.length; s.zernio.defeito = ({ metodo }) => (metodo === 'DELETE' ? defeito : undefined);
+    const f = await s.aprovar(emDias(6)); assert.equal(f.etapa, 'publicando'); assert.match(f.erro.mensagem, /Não consegui apagar o envio anterior/); assert.equal(s.zernio.posts.length, mandados); assert.equal(s.zernio.chamadas.some(c => c.metodo === 'POST' && c.caminho.includes('upload') && s.zernio.chamadas.indexOf(c) > s.zernio.chamadas.findLastIndex(x => x.metodo === 'DELETE')), false);
     // Taken out with the answer lost: from here it is only one that is not there, and it may still be arriving. A while later it goes.
-    s.pfm.defeito = null; if (defeito === 'faz-e-cai') { assert.match((await s.ev('tentar-de-novo')).erro.mensagem, /Espere uns 3 minutos/); const g = s.ficha(); g.envioAnterior.em -= 3 * MINUTO; s.app.orquestrador.store.salvar(g); }
-    await s.ev('tentar-de-novo'); assert.deepEqual(s.pfm.vivos().map(deGrupo), [['sp_2', emDias(6)]]);
+    s.zernio.defeito = null; if (defeito === 'faz-e-cai') { assert.match((await s.ev('tentar-de-novo')).erro.mensagem, /Espere uns 3 minutos/); const g = s.ficha(); g.envioAnterior.em -= 3 * MINUTO; s.app.orquestrador.store.salvar(g); }
+    await s.ev('tentar-de-novo'); assert.deepEqual(s.zernio.vivos().map(deGrupo), [['sp_2', emDias(6)]]);
   });
 });
 test('envio perdido, apagado lá por fora: cria o novo', { timeout: 30000 }, async t => {
-  const s = await envioPerdido(t); await s.voltar(); s.pfm.defeito = ({ metodo }) => (metodo === 'DELETE' ? { status: 404 } : undefined); await s.aprovar(emDias(6)); assert.equal(s.ficha().publicacao.contas.spc_tt.postId, 'sp_2');
+  const s = await envioPerdido(t); await s.voltar(); s.zernio.defeito = ({ metodo }) => { if (metodo === 'DELETE') s.zernio.apagar('sp_1'); }; await s.aprovar(emDias(6)); assert.equal(s.ficha().publicacao.contas.spc_tt.postId, 'sp_2');
 });
 test('envio perdido com a hora de antes chegando: não apaga nem manda outro por cima', { timeout: 30000 }, async t => {
-  const s = await envioPerdido(t); await s.voltar(); s.pfm.mudarPost('sp_1', { scheduled_at: new Date(Date.now() + 60_000).toISOString() }); const f = await s.aprovar(emDias(6)); assert.match(f.erro.mensagem, /está saindo agora/); assert.equal(s.apagou(), 0); assert.equal(s.pfm.vivos().length, 1);
-  s.pfm.mudarPost('sp_1', { status: 'processed' }); await s.ev('tentar-de-novo'); assert.equal(s.ficha().publicacao.contas.spc_tt.postId, 'sp_1'); assert.equal(s.pfm.vivos().length, 1);
+  const s = await envioPerdido(t); await s.voltar(); s.zernio.mudarPost('sp_1', { scheduled_at: new Date(Date.now() + 60_000).toISOString() }); const f = await s.aprovar(emDias(6)); assert.match(f.erro.mensagem, /está saindo agora/); assert.equal(s.apagou(), 0); assert.equal(s.zernio.vivos().length, 1);
+  s.zernio.mudarPost('sp_1', { status: 'processed' }); await s.ev('tentar-de-novo'); assert.equal(s.ficha().publicacao.contas.spc_tt.postId, 'sp_1'); assert.equal(s.zernio.vivos().length, 1);
 });
 
 // ---------- A hora marcada que passou antes do envio ----------
 // An approved schedule stopped before anything was created (the upload fell), and then its hour is `atras` ms ago.
-const MINUTO = 60_000, PASSOU = 'A hora marcada já passou. Volte pra aprovação e escolha outra.', subindo = ({ caminho }) => (caminho.includes('create-upload-url') ? 'cai' : undefined);
+const MINUTO = 60_000, PASSOU = 'A hora marcada já passou. Volte pra aprovação e escolha outra.', subindo = ({ caminho }) => (caminho.endsWith('/media/uploads') ? 'cai' : undefined);
 async function paradoNoEnvio(t) {
-  const pfm = await comPostForMe(t), s = await ateAprovacaoDoPostComPfm(t), { orquestrador } = s.app, ficha = () => orquestrador.store.carregar(s.id), ev = async (tipo, mais) => { const r = await lerCorpo(await s.post(`/api/videos/${s.id}/evento`, { tipo, ...mais })); assert.equal(r.status, 200, r.erro); await orquestrador.esperarOcioso(); return ficha(); };
-  pfm.defeito = subindo; assert.ok((await ev('aprovou', { publicar: { contas: [TT], quando: emDias(2) } })).erro); pfm.defeito = null;
+  const zernio = await comZernio(t), s = await ateAprovacaoDoPostLigado(t), { orquestrador } = s.app, ficha = () => orquestrador.store.carregar(s.id), ev = async (tipo, mais) => { const r = await lerCorpo(await s.post(`/api/videos/${s.id}/evento`, { tipo, ...mais })); assert.equal(r.status, 200, r.erro); await orquestrador.esperarOcioso(); return ficha(); };
+  zernio.defeito = subindo; assert.ok((await ev('aprovou', { publicar: { contas: [TT], quando: emDias(2) } })).erro); zernio.defeito = null;
   const passar = atras => { const f = ficha(); f.publicacao.pedido.quando = new Date(Date.now() - atras).toISOString(); orquestrador.store.salvar(f); return f.publicacao.pedido.quando; };
-  return { ...s, pfm, ev, ficha, passar, subidas: () => pfm.chamadas.filter(c => c.caminho.includes('create-upload-url')).length };
+  return { ...s, zernio, ev, ficha, passar, subidas: () => zernio.chamadas.filter(c => c.caminho.endsWith('/media/uploads')).length };
 }
 test('a Oficina reaberta dias depois da hora marcada: não publica nem sobe nada, e volta pra aprovação pra escolher outra', { timeout: 40000 }, async t => {
   const s = await paradoNoEnvio(t), antes = s.subidas(), era = s.passar(2 * 86_400_000), { store } = s.app.orquestrador; await s.app.fechar(); store.salvar({ ...s.ficha(), erro: null });
-  const de = await subir(t, { env: { OFC_DATA: s.dados } }); await de.app.orquestrador.esperarOcioso(); let f = s.ficha(); assert.deepEqual([f.etapa, f.erro?.mensagem], ['publicando', PASSOU]); assert.deepEqual([s.pfm.posts.length, s.subidas()], [0, antes]);
+  const de = await subir(t, { env: { OFC_DATA: s.dados } }); await de.app.orquestrador.esperarOcioso(); let f = s.ficha(); assert.deepEqual([f.etapa, f.erro?.mensagem], ['publicando', PASSOU]); assert.deepEqual([s.zernio.posts.length, s.subidas()], [0, antes]);
   const ev = async (tipo, mais) => { await de.post(`/api/videos/${s.id}/evento`, { tipo, ...mais }); await de.app.orquestrador.esperarOcioso(); return s.ficha(); };
-  f = await ev('tentar-de-novo', { agora: true }); assert.equal(f.erro?.mensagem, PASSOU, 'no primeiro envio, só a aprovação escolhe outra hora'); assert.equal(s.pfm.posts.length, 0);
+  f = await ev('tentar-de-novo', { agora: true }); assert.equal(f.erro?.mensagem, PASSOU, 'no primeiro envio, só a aprovação escolhe outra hora'); assert.equal(s.zernio.posts.length, 0);
   f = await ev('voltar-pra-aprovacao'); assert.deepEqual([f.etapa, f.erro, f.dataPlanejada, f.publicacao.erro, f.envioAnterior.semResposta], ['aprovacao-pacote', null, era, 'A hora marcada já passou. Escolha outra.', false]);
-  f = await ev('aprovou', { publicar: { contas: [TT], quando: emDias(3) } }); assert.equal(f.etapa, 'agendado'); assert.deepEqual(s.pfm.vivos().map(p => p.scheduled_at), [emDias(3)]); assert.deepEqual(s.pfm.publicadosNaHora, []);
+  f = await ev('aprovou', { publicar: { contas: [TT], quando: emDias(3) } }); assert.equal(f.etapa, 'agendado'); assert.deepEqual(s.zernio.vivos().map(p => p.scheduled_at), [emDias(3)]); assert.deepEqual(s.zernio.publicadosNaHora, []);
 });
 test('até 10 minutos de atraso sai na hora; passou disso, não', { timeout: 60000 }, async t => {
-  await t.test('9 minutos', async t => { const s = await paradoNoEnvio(t); s.passar(9 * MINUTO); assert.equal((await s.ev('tentar-de-novo')).etapa, 'agendado'); assert.deepEqual(s.pfm.publicadosNaHora, ['sp_1']); });
-  await t.test('11 minutos', async t => { const s = await paradoNoEnvio(t), antes = s.subidas(); s.passar(11 * MINUTO); assert.equal((await s.ev('tentar-de-novo')).erro?.mensagem, PASSOU); assert.deepEqual([s.pfm.posts.length, s.subidas()], [0, antes]); });
+  await t.test('9 minutos', async t => { const s = await paradoNoEnvio(t); s.passar(9 * MINUTO); assert.equal((await s.ev('tentar-de-novo')).etapa, 'agendado'); assert.deepEqual(s.zernio.publicadosNaHora, ['sp_1']); });
+  await t.test('11 minutos', async t => { const s = await paradoNoEnvio(t), antes = s.subidas(); s.passar(11 * MINUTO); assert.equal((await s.ev('tentar-de-novo')).erro?.mensagem, PASSOU); assert.deepEqual([s.zernio.posts.length, s.subidas()], [0, antes]); });
 });
 test('o arquivo demora pra subir: a hora vale a de quando ele termina', { timeout: 60000 }, async t => {
   for (const [demora, sai] of [[12, true], [20, false]]) await t.test(`${demora} minutos, pra um post marcado pra daqui a 5`, async t => {
     const s = await paradoNoEnvio(t); s.passar(-5 * MINUTO); const de = Date.now(); t.mock.timers.enable({ apis: ['Date'], now: de });
-    s.pfm.defeito = ({ metodo, caminho }) => { if (metodo === 'PUT' && caminho.startsWith('/upload/')) t.mock.timers.setTime(de + demora * MINUTO); };
-    const f = await s.ev('tentar-de-novo'); assert.deepEqual([f.etapa, f.erro?.mensagem, s.pfm.publicadosNaHora.length, s.pfm.posts.length], sai ? ['agendado', undefined, 1, 1] : ['publicando', PASSOU, 0, 0]);
+    s.zernio.defeito = ({ metodo, caminho }) => { if (metodo === 'PUT' && caminho.startsWith('/arquivo/')) t.mock.timers.setTime(de + demora * MINUTO); };
+    const f = await s.ev('tentar-de-novo'); assert.deepEqual([f.etapa, f.erro?.mensagem, s.zernio.publicadosNaHora.length, s.zernio.posts.length], sai ? ['agendado', undefined, 1, 1] : ['publicando', PASSOU, 0, 0]);
   });
 });
 test('a hora passou e havia um envio perdido: o que já existe é achado antes, e o que foi trocado sai do caminho', { timeout: 60000 }, async t => {
   const passar = s => { const f = s.ficha(); f.publicacao.pedido.quando = emDias(-1); s.app.orquestrador.store.salvar(f); };
-  await t.test('na mesma aprovação, ele já tinha saído: é ele, sem outro e sem erro', async t => { const s = await envioPerdido(t); passar(s); s.pfm.mudarPost('sp_1', { status: 'processed' }); const f = await s.ev('tentar-de-novo'); assert.deepEqual([f.etapa, f.publicacao.contas.spc_tt.postId, s.pfm.posts.length], ['agendado', 'sp_1', 1]); });
+  await t.test('na mesma aprovação, ele já tinha saído: é ele, sem outro e sem erro', async t => { const s = await envioPerdido(t); passar(s); s.zernio.mudarPost('sp_1', { status: 'processed' }); const f = await s.ev('tentar-de-novo'); assert.deepEqual([f.etapa, f.publicacao.contas.spc_tt.postId, s.zernio.posts.length], ['agendado', 'sp_1', 1]); });
   await t.test('depois de voltar: o de antes é apagado, e nada fica marcado sem ela saber', async t => {
-    const s = await envioPerdido(t); await s.voltar(); s.pfm.defeito = ({ caminho }) => (caminho.includes('external_id') ? 'cai' : undefined); assert.ok((await s.aprovar(emDias(6))).erro); s.pfm.defeito = null; passar(s);
-    assert.equal((await s.ev('tentar-de-novo')).erro?.mensagem, PASSOU); assert.deepEqual(s.pfm.vivos(), []); assert.equal((await s.voltar()).envioAnterior.semResposta, false); await s.aprovar(emDias(4)); assert.deepEqual(s.pfm.vivos().map(deGrupo), [['sp_2', emDias(4)]]);
+    const s = await envioPerdido(t); await s.voltar(); s.zernio.defeito = ({ caminho }) => (caminho.includes('externalId') ? 'cai' : undefined); assert.ok((await s.aprovar(emDias(6))).erro); s.zernio.defeito = null; passar(s);
+    assert.equal((await s.ev('tentar-de-novo')).erro?.mensagem, PASSOU); assert.deepEqual(s.zernio.vivos(), []); assert.equal((await s.voltar()).envioAnterior.semResposta, false); await s.aprovar(emDias(4)); assert.deepEqual(s.zernio.vivos().map(deGrupo), [['sp_2', emDias(4)]]);
   });
 });
 test('Tentar de novo numa rede, com a hora já passada: só sai com a confirmação, e na hora', { timeout: 60000 }, async t => {
   const umaFalhou = async t => {
-    const pfm = await comPostForMe(t, { modo: 'falha-youtube' }), s = await ateAprovacaoDoPostComPfm(t), { orquestrador } = s.app, ficha = () => orquestrador.store.carregar(s.id), ev = async (tipo, mais) => { const r = await lerCorpo(await s.post(`/api/videos/${s.id}/evento`, { tipo, ...mais })); assert.equal(r.status, 200, r.erro); await orquestrador.esperarOcioso(); return ficha(); };
-    await ev('aprovou', { publicar: { contas: [TT, YT], quando: emDias(2) } }); pfm.mudarPost('sp_1', { status: 'processed' }); await s.app.relogio.volta(); const f = ficha(), era = emDias(-1); f.publicacao.pedido.quando = era; orquestrador.store.salvar(f); assert.equal(f.publicacao.contas.spc_yt.status, 'falhou'); return { ...s, pfm, ev, era };
+    const zernio = await comZernio(t, { modo: 'falha-youtube' }), s = await ateAprovacaoDoPostLigado(t), { orquestrador } = s.app, ficha = () => orquestrador.store.carregar(s.id), ev = async (tipo, mais) => { const r = await lerCorpo(await s.post(`/api/videos/${s.id}/evento`, { tipo, ...mais })); assert.equal(r.status, 200, r.erro); await orquestrador.esperarOcioso(); return ficha(); };
+    await ev('aprovou', { publicar: { contas: [TT, YT], quando: emDias(2) } }); zernio.mudarPost('sp_1', { status: 'processed' }); await s.app.relogio.volta(); const f = ficha(), era = emDias(-1); f.publicacao.pedido.quando = era; orquestrador.store.salvar(f); assert.equal(f.publicacao.contas.spc_yt.status, 'falhou'); return { ...s, zernio, ev, era };
   };
-  await t.test('confirmou', async t => { const s = await umaFalhou(t), f = await s.ev('republicar', { conta: 'spc_yt', agora: true }); assert.deepEqual([f.etapa, f.publicacao.contas.spc_yt.status, f.publicacao.pedido.quando, 'publicarAgora' in f.publicacao], ['agendado', 'esperando', s.era, false]); assert.deepEqual([s.pfm.publicadosNaHora, s.pfm.posts[1].social_accounts], [['sp_2'], ['spc_yt']]); });
+  await t.test('confirmou', async t => { const s = await umaFalhou(t), f = await s.ev('republicar', { conta: 'spc_yt', agora: true }); assert.deepEqual([f.etapa, f.publicacao.contas.spc_yt.status, f.publicacao.pedido.quando, 'publicarAgora' in f.publicacao], ['agendado', 'esperando', s.era, false]); assert.deepEqual([s.zernio.publicadosNaHora, s.zernio.posts[1].social_accounts], [['sp_2'], ['spc_yt']]); });
   await t.test('não confirmou: nada sai, e o Tentar de novo do erro confirma', async t => {
-    const s = await umaFalhou(t); for (const [tipo, mais] of [['republicar', { conta: 'spc_yt' }], ['tentar-de-novo']]) { const f = await s.ev(tipo, mais); assert.deepEqual([f.etapa, f.erro?.mensagem, s.pfm.posts.length], ['publicando', 'A hora marcada já passou. Se tentar de novo, vai publicar agora.', 1]); }
-    assert.equal((await s.ev('tentar-de-novo', { agora: true })).etapa, 'agendado'); assert.deepEqual(s.pfm.publicadosNaHora, ['sp_2']);
+    const s = await umaFalhou(t); for (const [tipo, mais] of [['republicar', { conta: 'spc_yt' }], ['tentar-de-novo']]) { const f = await s.ev(tipo, mais); assert.deepEqual([f.etapa, f.erro?.mensagem, s.zernio.posts.length], ['publicando', 'A hora marcada já passou. Se tentar de novo, vai publicar agora.', 1]); }
+    assert.equal((await s.ev('tentar-de-novo', { agora: true })).etapa, 'agendado'); assert.deepEqual(s.zernio.publicadosNaHora, ['sp_2']);
   });
 });
 test('"Publicar agora" interrompido: retomado mais de 10 minutos depois não sai sozinho; o clique dela é outra permissão', { timeout: 60000 }, async t => {
@@ -1163,27 +1149,27 @@ test('"Publicar agora" interrompido: retomado mais de 10 minutos depois não sai
     const antes = s.subidas(), de = await subir(t, { env: { OFC_DATA: s.dados } }), ev = async (tipo, mais) => { await de.post(`/api/videos/${s.id}/evento`, { tipo, ...mais }); await de.app.orquestrador.esperarOcioso(); return s.ficha(); }; await de.app.orquestrador.esperarOcioso(); return { ...s, ev, subiu: () => s.subidas() - antes };
   };
   await t.test('dias depois: nada sai nem sobe, e volta pra aprovação', async t => {
-    const s = await reaberta(t, 2 * 86_400_000); assert.deepEqual([s.ficha().etapa, s.ficha().erro?.mensagem, s.pfm.posts.length, s.subiu()], ['publicando', INTERROMPIDO, 0, 0]);
-    const f = await s.ev('voltar-pra-aprovacao'); assert.deepEqual([f.publicacao.erro, f.envioAnterior.semResposta], ['Este envio foi interrompido. Aprove de novo.', false]); assert.equal((await s.ev('aprovou', { publicar: { contas: [TT], quando: null } })).etapa, 'agendado'); assert.deepEqual(s.pfm.publicadosNaHora, ['sp_1']);
+    const s = await reaberta(t, 2 * 86_400_000); assert.deepEqual([s.ficha().etapa, s.ficha().erro?.mensagem, s.zernio.posts.length, s.subiu()], ['publicando', INTERROMPIDO, 0, 0]);
+    const f = await s.ev('voltar-pra-aprovacao'); assert.deepEqual([f.publicacao.erro, f.envioAnterior.semResposta], ['Este envio foi interrompido. Aprove de novo.', false]); assert.equal((await s.ev('aprovou', { publicar: { contas: [TT], quando: null } })).etapa, 'agendado'); assert.deepEqual(s.zernio.publicadosNaHora, ['sp_1']);
   });
-  await t.test('dias depois, e ela clica em Tentar de novo: sai', async t => { const s = await reaberta(t, 2 * 86_400_000); assert.equal(s.pfm.posts.length, 0); assert.equal((await s.ev('tentar-de-novo')).etapa, 'agendado'); assert.deepEqual(s.pfm.publicadosNaHora, ['sp_1']); });
-  await t.test('9 minutos depois: continua', async t => { const s = await reaberta(t, 9 * MINUTO); assert.equal(s.ficha().etapa, 'agendado'); assert.deepEqual(s.pfm.publicadosNaHora, ['sp_1']); });
+  await t.test('dias depois, e ela clica em Tentar de novo: sai', async t => { const s = await reaberta(t, 2 * 86_400_000); assert.equal(s.zernio.posts.length, 0); assert.equal((await s.ev('tentar-de-novo')).etapa, 'agendado'); assert.deepEqual(s.zernio.publicadosNaHora, ['sp_1']); });
+  await t.test('9 minutos depois: continua', async t => { const s = await reaberta(t, 9 * MINUTO); assert.equal(s.ficha().etapa, 'agendado'); assert.deepEqual(s.zernio.publicadosNaHora, ['sp_1']); });
   await t.test('o post já tinha sido criado: é ele, sem outro e sem erro', async t => {
-    const s = await reaberta(t, 2 * 86_400_000, s => fetch(`${s.pfm.base}/v1/social-posts`, { method: 'POST', headers: { authorization: `Bearer ${CHAVE_PFM}` }, body: JSON.stringify({ caption: 'Oi', social_accounts: ['spc_tt'], external_id: `${s.id}:1` }) })); assert.deepEqual([s.ficha().etapa, s.ficha().publicacao.contas.spc_tt.postId, s.pfm.posts.length], ['agendado', 'sp_1', 1]);
+    const s = await reaberta(t, 2 * 86_400_000, s => criarLa(s.zernio, [TT], `${s.id}:1`)); assert.deepEqual([s.ficha().etapa, s.ficha().publicacao.contas.spc_tt.postId, s.zernio.posts.length], ['agendado', 'sp_1', 1]);
   });
   await t.test('começou a tempo e o arquivo demorou: não é cortado no meio', async t => {
     const s = await paradoNoEnvio(t), f = s.ficha(); f.publicacao.pedido.quando = null; s.app.orquestrador.store.salvar(f); const de = Date.now(); t.mock.timers.enable({ apis: ['Date'], now: de });
-    s.pfm.defeito = ({ metodo, caminho }) => { if (metodo === 'PUT' && caminho.startsWith('/upload/')) t.mock.timers.setTime(de + 40 * MINUTO); }; assert.equal((await s.ev('tentar-de-novo')).etapa, 'agendado'); assert.deepEqual(s.pfm.publicadosNaHora, ['sp_1']);
+    s.zernio.defeito = ({ metodo, caminho }) => { if (metodo === 'PUT' && caminho.startsWith('/arquivo/')) t.mock.timers.setTime(de + 40 * MINUTO); }; assert.equal((await s.ev('tentar-de-novo')).etapa, 'agendado'); assert.deepEqual(s.zernio.publicadosNaHora, ['sp_1']);
   });
 });
 test('uma rede confirmada pra agora e interrompida: também não sai sozinha dias depois', { timeout: 30000 }, async t => {
   const s = await paradoNoEnvio(t), { store } = s.app.orquestrador, f = s.ficha(); await s.app.fechar(); Object.assign(f.publicacao, { postIds: ['sp_0'], publicarAgora: true }); f.publicacao.pedido.quando = emDias(-3); f.publicacao.contas.spc_yt = { plataforma: 'youtube', status: 'publicado', postId: 'sp_0' }; f.historico.push({ em: Date.now() - 2 * 86_400_000, etapa: 'publicando', nota: 'tentar de novo numa rede' }); store.salvar({ ...f, erro: null });
-  const de = await subir(t, { env: { OFC_DATA: s.dados } }); await de.app.orquestrador.esperarOcioso(); assert.equal(s.ficha().erro?.mensagem, 'Este envio foi interrompido. Se tentar de novo, vai publicar agora.'); assert.equal(s.pfm.posts.length, 0);
-  await de.post(`/api/videos/${s.id}/evento`, { tipo: 'tentar-de-novo', agora: true }); await de.app.orquestrador.esperarOcioso(); assert.equal(s.ficha().etapa, 'agendado'); assert.deepEqual(s.pfm.publicadosNaHora, ['sp_1']);
+  const de = await subir(t, { env: { OFC_DATA: s.dados } }); await de.app.orquestrador.esperarOcioso(); assert.equal(s.ficha().erro?.mensagem, 'Este envio foi interrompido. Se tentar de novo, vai publicar agora.'); assert.equal(s.zernio.posts.length, 0);
+  await de.post(`/api/videos/${s.id}/evento`, { tipo: 'tentar-de-novo', agora: true }); await de.app.orquestrador.esperarOcioso(); assert.equal(s.ficha().etapa, 'agendado'); assert.deepEqual(s.zernio.publicadosNaHora, ['sp_1']);
 });
 
-test('agendado sem o Post for Me conectado: pede pra conectar e nada muda', async t => {
-  const s = await agendadoNoFalso(t); await fetch(`${s.base}/api/conexoes/postForMe`, { method: 'DELETE', headers: { 'x-oficina': '1' } }); const r = await s.mudar(emDias(5)); assert.deepEqual([r.status, r.erro], [400, 'Conecte o Post for Me primeiro.']); assert.equal(s.ficha().publicacao.pedido.quando, s.quando);
+test('agendado, e ela saiu do Zernio: pede pra entrar e nada muda', async t => {
+  const s = await agendadoNoFalso(t); ligar(s.dados, null); const r = await s.mudar(emDias(5)); assert.deepEqual([r.status, r.erro], [400, 'Entre no Zernio primeiro.']); assert.equal(s.ficha().publicacao.pedido.quando, s.quando);
 });
 
 test('Editar de novo, da gravação: quem ainda não foi aprovado passa a data pra versão nova e perde a dele', { timeout: 20000 }, async t => {

@@ -13,7 +13,7 @@
 // with the caption `legenda`).
 // `prefixo`: how the ids of the posts begin, and `contas`, the networks connected. More than one account of the service: `donos` (token → whose it is; without it, everybody is
 // the same) and `contas[].dono`; each one only sees its own posts and networks.
-// The vocabulary of postforme-falso.mjs, for the tests that run against both (dois-servicos.mjs): `defeito`, `segurar` / `soltar`, `recusarEm(id, conta, texto)`, `chegar`,
+// For the tests of sends (zernio-de-envios.mjs): `defeito`, `segurar` / `soltar` (that network has not answered yet; `segurarTudo(conta)`: in every post), `recusarEm(id, conta, texto)`, `chegar`,
 // and `travado` in a post, which never goes out by itself.
 // `login`: the address people sign in at, and `oauth`, what goes on there (zernio-login-falso.mjs).
 import http from 'node:http';
@@ -56,7 +56,7 @@ export async function criarZernioFalso({ prefixo = 'post_', contas = [conta('acc
   function andar() {
     for (const p of vivos()) {
       if (p.travado || !(['scheduled', 'publishing'].includes(p.status) || p.esperaRede)) continue;
-      for (const l of p.platforms) if (['pending', 'uploading'].includes(l.status) && !l.hold && Date.parse(l.scheduledFor ?? p.scheduledFor) - agora() <= (l.platform === 'youtube' ? CEDO_DO_YOUTUBE_MS : 0)) { if (seguras.has(`${p.id} ${l.accountId}`)) { l.status = 'uploading'; p.status = 'publishing'; } else sair(p, l); }
+      for (const l of p.platforms) if (['pending', 'uploading'].includes(l.status) && !l.hold && Date.parse(l.scheduledFor ?? p.scheduledFor) - agora() <= (l.platform === 'youtube' ? CEDO_DO_YOUTUBE_MS : 0)) { if (seguras.has(`${p.id} ${l.accountId}`) || seguras.has(l.accountId)) { l.status = 'uploading'; p.status = 'publishing'; } else sair(p, l); }
       const como = p.platforms.map(l => l.status), acabou = s => ['published', 'failed'].includes(s); if (!como.some(acabou) || p.platforms.some(l => !acabou(l.status) && !l.hold)) continue; p.esperaRede = !como.every(acabou); // a held network leaves the post `partial`, and still goes out later
       p.status = como.every(s => s === 'published') ? 'published' : como.every(s => s === 'failed') ? 'failed' : 'partial';
     }
@@ -76,7 +76,7 @@ export async function criarZernioFalso({ prefixo = 'post_', contas = [conta('acc
       if (como === 'fora') { fora.push({ dono: p.dono, postId: null, externalPostId: `ext_${fora.length + 1}`, accountId: l.accountId, platform: l.platform, platformPostId: `739${fora.length + 1}`, platformPostUrl: `https://www.tiktok.com/@teste/video/739${fora.length + 1}`, publishedAt: iso(em), syncStatus: 'synced', metrics: METRICAS.tiktok, content: legenda ?? p.content, tipo: tipo ?? p.mediaItems[0]?.type ?? null }); continue; }
       l.noRascunho = false; l.publishedAt = iso(em); if (como === 'mesmo') l.platformPostId = `rede_${l.accountId}_${id}`; } },
     // The requests of one route, as 'METODO caminho' without the query, or all of them.
-    donos, defeito: null, segurar(id, conta) { seguras.add(`${id} ${conta}`); }, soltar(id, conta) { seguras.delete(`${id} ${conta}`); }, recusarEm(id, conta, message) { recusas.set(`${id} ${conta}`, { message }); },
+    donos, defeito: null, segurarTudo(conta) { seguras.add(conta); }, segurar(id, conta) { seguras.add(`${id} ${conta}`); }, soltar(id, conta) { seguras.delete(`${id} ${conta}`); }, recusarEm(id, conta, message) { recusas.set(`${id} ${conta}`, { message }); },
     chegar() { for (const [corpo, quem] of atrasadas.splice(0)) { de = quem; criar(corpo); } },
     feitos: rota => pedidos.filter(p => !rota || rotaDe(p.metodo, p.caminho) === rota) };
   const oauth = criarLoginFalso({ tokens, origem: () => falso.login });

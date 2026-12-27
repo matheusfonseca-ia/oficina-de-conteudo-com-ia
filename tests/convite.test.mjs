@@ -55,7 +55,7 @@ test('a sala na cena espera a pessoa só quando a lista diz que espera', () => {
   assert.deepEqual([ideia.estado, ideia.falta, ideia.texto], ['problema', 'Resolver', '1 ideia que deu errado']);
   // Waiting for the networks or for the clock is not waiting for the student.
   const parado = cena(estado([video('agendado'), video('aguardando-numeros')]));
-  assert.deepEqual([parado.postagem.estado, parado.postagem.texto], ['ocioso', 'Agendado no Post for Me']);
+  assert.deepEqual([parado.postagem.estado, parado.postagem.texto], ['ocioso', 'Agendado no Zernio']);
   assert.deepEqual([parado.analise.estado, parado.analise.texto], ['ocioso', 'Esperando 48 horas']);
   // The recording is asked for by the Roteiro.
   assert.deepEqual([cena(estado([video('aguardando-gravacao')])).roteiro].map(s => [s.estado, s.fila])[0], ['esperando', 1]);

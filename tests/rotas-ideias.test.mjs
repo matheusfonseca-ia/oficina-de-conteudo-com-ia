@@ -97,8 +97,8 @@ test('the old Apify key leaves the computer when the Oficina opens, and the conn
   fs.writeFileSync(arq, JSON.stringify({ apify: 'apify_api_' + 'x'.repeat(30), modelo: 'm' }));
   const { post, chamar, estado } = await subir(t, dados);
   assert.deepEqual(JSON.parse(fs.readFileSync(arq, 'utf8')), { modelo: 'm' });
-  assert.deepEqual((await estado()).conexoes, { postForMe: false, zernio: false });
-  for (const r of [await post('/api/conexoes', { servico: 'apify', chave: 'apify_api_' + 'x'.repeat(30) }), await chamar('DELETE', '/api/conexoes/apify')]) { assert.equal(r.status, 400); assert.equal(r.corpo.erro, 'Essa conexão eu não conheço.'); }
+  assert.deepEqual((await estado()).conexoes, { zernio: false });
+  for (const r of [await post('/api/conexoes', { servico: 'apify', chave: 'apify_api_' + 'x'.repeat(30) }), await chamar('DELETE', '/api/conexoes/apify')]) assert.equal(r.status, 404);
   assert.deepEqual(JSON.parse(fs.readFileSync(arq, 'utf8')), { modelo: 'm' });
 });
 

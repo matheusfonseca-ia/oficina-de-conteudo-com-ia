@@ -4,11 +4,11 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { criarPostForMe, ErroPostForMe } from '../lib/postforme.mjs';
+import { ErroDoServico } from '../lib/erro-do-servico.mjs';
 import { legendaDoPost } from '../lib/publicar.mjs';
-import { normalizarMetricas, somar, mediaDasLeituras, acharPost, montarPromptAnalise, lerRespostaAnalise, registrarOQueFuncionou, rodarAnalise } from '../lib/runner-analise.mjs';
-import { iniciarPostForMeFalso, CHAVE_PFM } from './fixtures/postforme-falso.mjs';
-import { H, rede, subirOficina, YT } from './fixtures/oficina-que-envia.mjs';
+import { normalizarMetricas, somar, mediaDasLeituras, montarPromptAnalise, lerRespostaAnalise, registrarOQueFuncionou, rodarAnalise } from '../lib/runner-analise.mjs';
+import { clienteDe, criarLa, iniciar } from './fixtures/zernio-de-envios.mjs';
+import { H, IG as INSTA, subirOficina, TT as TIKTOK, YT } from './fixtures/oficina-que-envia.mjs';
 import { marcoDevido, PRAZOS } from '../lib/relogio.mjs';
 import { separarVersao } from '../lib/ficha.mjs';
 
@@ -25,7 +25,7 @@ function ficha({ marco = '48h', contas, leituras = [], publicadoEm = PUBLICADO_E
   return {
     id: 'v1', etapa: 'analise', analise: { proxima: marco, leituras }, postagem: POSTAGEM, roteiro: ROT,
     publicacao: {
-      pedido: { contas: [], quando: null }, publicadoEm,
+      servico: 'zernio', pedido: { contas: [], quando: null }, publicadoEm,
       contas: contas ?? {
         spc_tt: { plataforma: 'tiktok', usuario: '@teste', status: 'publicado', postId: 'sp_1', idNaRede: 'rede_spc_tt_sp_1', link: 'https://exemplo.com/spc_tt/sp_1', erro: null },
         spc_yt: { plataforma: 'youtube', usuario: 'Teste', status: 'publicado', postId: 'sp_1', idNaRede: 'rede_spc_yt_sp_1', link: 'https://exemplo.com/spc_yt/sp_1', erro: null },
@@ -35,17 +35,17 @@ function ficha({ marco = '48h', contas, leituras = [], publicadoEm = PUBLICADO_E
   };
 }
 
-// Post for Me falso com o post já criado (sp_1, nas contas spc_tt e spc_yt) e pastas temporárias.
-async function cenario(t, { modo = 'ok', chave = CHAVE_PFM, run } = {}) {
-  const pfm = await iniciarPostForMeFalso({ modo });
-  t.after(() => pfm.fechar());
-  const cliente = criarPostForMe({ chave, base: pfm.base });
-  await criarPostForMe({ chave: CHAVE_PFM, base: pfm.base }).criarPost({ caption: LEGENDA, social_accounts: ['spc_tt', 'spc_yt'] });
+// Zernio falso com o post já criado (sp_1, nas contas spc_tt e spc_yt) e pastas temporárias.
+async function cenario(t, { token, run } = {}) {
+  const zernio = await iniciar();
+  t.after(() => zernio.fechar());
+  const cliente = clienteDe(zernio, { token });
+  await criarLa(zernio, [TIKTOK, YT], 'v1:1', { content: LEGENDA, publishNow: true });
   const cerebroDir = tmp(), pastaVideo = tmp();
   const config = { dados: tmp(), claude: { command: process.execPath, prefixArgs: [FAKE] } };
   t.after(() => { for (const d of [cerebroDir, pastaVideo, config.dados]) fs.rmSync(d, { recursive: true, force: true }); });
   return {
-    pfm, cliente, cerebroDir, pastaVideo, config,
+    zernio, cliente, cerebroDir, pastaVideo, config,
     rodar: (f, extra = {}) => rodarAnalise({ pastaVideo, ficha: f, cerebroDir, config, run, deps: { cliente, fichas: () => [] }, agora: new Date('2026-11-22T12:00:00Z'), ...extra }),
   };
 }
@@ -139,32 +139,6 @@ test('montarPromptAnalise: começa pela sala, leva números por rede, média, co
   assert.ok(sem.includes('7 dias'));
 });
 
-test('acharPost: pelo id da rede; senão pela legenda (60 primeiros caracteres) entre os 20 mais recentes, depois da publicação', async () => {
-  const conta = { id: 'spc_tt', plataforma: 'tiktok', idNaRede: 'rascunho_1' };
-  const publicacao = { publicadoEm: '2026-11-20T12:00:00.000Z' };
-  const item = (extra = {}) => ({ idNaRede: 'real_9', link: 'https://x/9', legenda: LEGENDA, postadoEm: '2026-11-20T13:00:00Z', metricas: { view_count: 5 }, ...extra });
-  const cliente = (itens, { porId = null } = {}) => ({
-    chamadas: [],
-    async metricas(c, id) { this.chamadas.push(['metricas', c, id]); return porId; },
-    async feed(c, limite) { this.chamadas.push(['feed', c, limite]); return itens; },
-  });
-
-  const c1 = cliente([], { porId: item({ idNaRede: 'rascunho_1' }) });
-  assert.equal((await acharPost(c1, conta, publicacao, LEGENDA)).idNaRede, 'rascunho_1');
-  assert.deepEqual(c1.chamadas, [['metricas', 'spc_tt', 'rascunho_1']]);
-
-  const c2 = cliente([item({ legenda: 'outra coisa', idNaRede: 'a' }), item()]);
-  assert.equal((await acharPost(c2, conta, publicacao, LEGENDA)).idNaRede, 'real_9');
-  assert.deepEqual(c2.chamadas[1], ['feed', 'spc_tt', 20]);
-  // só os 60 primeiros caracteres contam (a rede pode cortar ou mudar o fim)
-  assert.equal((await acharPost(cliente([item({ legenda: LEGENDA.replace(/\s+/g, ' ').slice(0, 60) + ' o fim mudou' })]), conta, publicacao, LEGENDA)).idNaRede, 'real_9');
-  // saiu antes da aprovação: é outro post com a mesma legenda
-  assert.equal(await acharPost(cliente([item({ postadoEm: '2026-11-19T13:00:00Z' })]), conta, publicacao, LEGENDA), null);
-  assert.equal(await acharPost(cliente([item({ legenda: 'Totalmente diferente' })]), conta, publicacao, LEGENDA), null);
-  // sem id da rede nem legenda não dá pra procurar
-  assert.equal(await acharPost(cliente([item()]), { ...conta, idNaRede: null }, publicacao, ''), null);
-});
-
 test('rodarAnalise 48h com o Claude falso: números somados, nota, e o Cérebro fica de fora', async t => {
   const c = await cenario(t);
   const { leitura } = await c.rodar(ficha());
@@ -204,50 +178,27 @@ test('rodarAnalise: a leitura traz um aprendizado esperando o dono, e nada vai p
   assert.ok(!fs.existsSync(arqCerebro(c)));
 });
 
-test('Review Focus 4: sem o post no feed vira naoAchou, sem chamar o Claude', async t => {
-  const c = await cenario(t, { modo: 'sem-feed', run: naoChama });
-  const r = await c.rodar(ficha({ marco: '7d' }));
+test('Review Focus 4: o post não está mais lá: vira naoAchou, sem chamar o Claude', async t => {
+  const c = await cenario(t, { run: naoChama }), f = ficha({ marco: '7d' }); c.zernio.apagar('sp_1'); delete f.publicacao.contas.spc_tt;
+  const r = await c.rodar(f);
   assert.deepEqual(r, { leitura: { marco: '7d', em: '2026-11-22T12:00:00.000Z', numeros: null, resumo: 'Não achei este post nas redes. Ele pode ter sido apagado.', funcionou: [], melhorar: [], nota: null, naoAchou: true } });
   assert.ok(!fs.existsSync(arqCerebro(c)));
 });
 
-test('Review Focus 4: o TikTok em rascunho aparece no feed sob outro id, com a mesma legenda: acha pela legenda', async t => {
-  const c = await cenario(t);
-  const contas = { spc_tt: { plataforma: 'tiktok', usuario: '@teste', status: 'publicado', postId: 'sp_1', idNaRede: 'id_do_rascunho', link: null, erro: null } };
-  const { leitura } = await c.rodar(ficha({ contas }));
-  assert.ok(!leitura.naoAchou);
-  assert.equal(leitura.numeros.total.visualizacoes, 1000);
-  assert.ok(c.pfm.chamadas.some(x => x.caminho.includes('platform_post_id=id_do_rascunho')));
-  assert.ok(c.pfm.chamadas.some(x => x.caminho.includes('limit=20') && !x.caminho.includes('platform_post_id')));
-  // o mesmo post, mas só "publicado" depois dele ter saído: não é este post
-  const outro = await cenario(t, { run: naoChama });
-  const r = await outro.rodar(ficha({ contas, publicadoEm: '2099-01-01T00:00:00.000Z' }));
-  assert.equal(r.leitura.naoAchou, true);
-});
-
-test('a busca pela legenda parte da aprovação (histórico), não de quando a Oficina viu o post saído', async t => {
-  const c = await cenario(t);
-  const contas = { spc_tt: { plataforma: 'tiktok', usuario: '@teste', status: 'publicado', postId: 'sp_1', idNaRede: 'id_do_rascunho', link: null, erro: null } };
-  // a Oficina só registrou a publicação bem depois de o post sair; a aprovação, não
-  const f = { ...ficha({ contas, publicadoEm: '2099-01-01T00:00:00.000Z' }), historico: [{ em: Date.parse('2020-01-01T00:00:00Z'), etapa: 'publicando', nota: 'aprovado pra publicar' }] };
-  const { leitura } = await c.rodar(f);
-  assert.ok(!leitura.naoAchou);
-  assert.equal(leitura.numeros.total.visualizacoes, 1000);
-});
-
-test('Review Focus 5: chave recusada ou sem conexão adia a leitura, sem erro e sem chamar o Claude', async t => {
-  const errada = await cenario(t, { chave: 'pfm_chave_errada', run: naoChama });
+test('Review Focus 5: login recusado ou sem conexão adia a leitura, sem erro e sem chamar o Claude', async t => {
+  const errada = await cenario(t, { token: 'zat_errado', run: naoChama });
   assert.deepEqual(await errada.rodar(ficha()), { adiar: true, motivo: 'CHAVE' });
   const fora = await cenario(t, { run: naoChama });
-  const morto = await iniciarPostForMeFalso(); const base = morto.base; await morto.fechar();
-  assert.deepEqual(await fora.rodar(ficha(), { deps: { cliente: criarPostForMe({ chave: CHAVE_PFM, base }), fichas: () => [] } }), { adiar: true, motivo: 'SEM_CONEXAO' });
-  // sem chave guardada e sem cliente: também adia
+  const morto = await iniciar(); const base = morto.base; await morto.fechar();
+  assert.deepEqual(await fora.rodar(ficha(), { deps: { cliente: clienteDe(morto, { base }), fichas: () => [] } }), { adiar: true, motivo: 'SEM_CONEXAO' });
+  // ninguém no Zernio, ou um post que não foi por ele: também adia
   assert.deepEqual(await fora.rodar(ficha(), { deps: { fichas: () => [] } }), { adiar: true, motivo: 'SEM_CHAVE' });
+  const deOutro = ficha(); delete deOutro.publicacao.servico; assert.deepEqual(await fora.rodar(deOutro), { adiar: true, motivo: 'SEM_CHAVE' });
 });
 
 test('rodarAnalise: recusa de uma conta não derruba as outras, mas recusa em todas vira erro (não "post apagado")', async t => {
   const c = await cenario(t);
-  const recusa = () => new ErroPostForMe('RECUSADO', 'Account not found', 404);
+  const recusa = () => new ErroDoServico('RECUSADO', 'Account not found', 404);
   const algum = { ...c.cliente, metricas: async (conta, id, s) => { if (conta === 'spc_tt') throw recusa(); return c.cliente.metricas(conta, id, s); } };
   const { leitura } = await c.rodar(ficha(), { deps: { cliente: algum, fichas: () => [] } });
   assert.equal(leitura.numeros.total.visualizacoes, 400);
@@ -300,11 +251,10 @@ test('o aprendizado de carrossel diz o visual, e a média continua de todos os c
 
 // ---------- Zernio ----------
 // `itens`: account → what the service has of its post (null: it is not there).
-const INSTA = rede('ig', 'instagram', '@teste');
-const doZernio = (itens, contas = []) => ({ servico: 'zernio', impressao: 'k', contas: async () => contas, metricas: async conta => itens[conta] ?? null, feed: async () => [] });
+const doZernio = (itens, contas = []) => ({ impressao: 'k', contas: async () => contas, metricas: async conta => itens[conta] ?? null, feed: async () => [] });
 const AGORA_ANALISE = new Date('2026-11-22T12:00:00Z'), postado = (metricas, horas = 49) => ({ idNaRede: 'x', link: null, legenda: '', postadoEm: new Date(+AGORA_ANALISE - horas * H).toISOString(), metricas });
 test('números que ainda não chegaram: a leitura é adiada, com hora pra tentar de novo, e depois de um dia segue com o que há', async t => {
-  let pedido = null; const c = await cenario(t, { run: async a => { pedido = a.entrada ?? a.prompt; return { text: '{"resumo":"ok","aprendizado":"a","nota":3}' }; } }), f = ficha(); f.publicacao.servico = 'zernio';
+  let pedido = null; const c = await cenario(t, { run: async a => { pedido = a.entrada ?? a.prompt; return { text: '{"resumo":"ok","aprendizado":"a","nota":3}' }; } }), f = ficha();
   const metade = doZernio({ spc_tt: postado({ views: 10, saved: 2 }), spc_yt: postado(null) }), rodar = (cliente, analise = {}) => c.rodar({ ...f, analise: { ...f.analise, ...analise } }, { deps: { cliente, fichas: () => [] } });
   assert.deepEqual(await rodar(metade), { adiar: true, motivo: 'SEM_NUMEROS', tentarEm: +AGORA_ANALISE + 3 * H }); assert.equal((await rodar(metade, { semNumerosDesde: +AGORA_ANALISE - 23 * H })).adiar, true); assert.equal(pedido, null);
   const { leitura } = await rodar(metade, { semNumerosDesde: +AGORA_ANALISE - 24 * H }); assert.deepEqual([leitura.numeros.total.visualizacoes, Object.keys(leitura.numeros.porRede), Object.keys(leitura.numeros.aindaNao), leitura.naoAchou], [10, ['tiktok'], ['youtube'], undefined]); assert.match(pedido, /YouTube: os números ainda não chegaram/);
@@ -312,36 +262,36 @@ test('números que ainda não chegaram: a leitura é adiada, com hora pra tentar
 });
 test('TikTok pelo Zernio: salvamentos zerados antes de 48 horas do post ainda não chegaram; depois, ou com número, valem', async t => {
   let pedido; const c = await cenario(t, { run: async a => { pedido = a.entrada ?? a.prompt; return { text: '{"resumo":"ok","aprendizado":"a","nota":3}' }; } });
-  for (const [horas, saved, servico, fica] of [[47, 0, 'zernio', null], [47, 4, 'zernio', 4], [49, 0, 'zernio', 0], [47, 0, 'postForMe', 0]]) {
-    const f = ficha({ contas: { spc_tt: { plataforma: 'tiktok', status: 'publicado', idNaRede: 'x' } } }), { leitura } = await c.rodar(f, { deps: { cliente: { ...doZernio({ spc_tt: postado({ views: 10, saved }, horas) }), servico }, fichas: () => [] } }); assert.equal(leitura.numeros.total.salvamentos, fica, `${horas} ${saved} ${servico}`); assert.deepEqual(leitura.numeros.aindaNao, fica === null ? { tiktok: ['salvamentos'] } : undefined); assert.equal(/salvamentos: ainda não chegou/.test(pedido), fica === null);
+  for (const [horas, saved, fica] of [[47, 0, null], [47, 4, 4], [49, 0, 0]]) {
+    const f = ficha({ contas: { spc_tt: { plataforma: 'tiktok', status: 'publicado', idNaRede: 'x' } } }), { leitura } = await c.rodar(f, { deps: { cliente: doZernio({ spc_tt: postado({ views: 10, saved }, horas) }), fichas: () => [] } }); assert.equal(leitura.numeros.total.salvamentos, fica, `${horas} ${saved}`); assert.deepEqual(leitura.numeros.aindaNao, fica === null ? { tiktok: ['salvamentos'] } : undefined); assert.equal(/salvamentos: ainda não chegou/.test(pedido), fica === null);
   }
 });
-test('post de outra conta do serviço: não achar não quer dizer apagado', async t => {
-  const c = await cenario(t, { run: naoChama }), f = ficha({ contas: { spc_yt: { plataforma: 'youtube', status: 'publicado', postId: 'sp_1', idNaRede: 'x' } } }), cliente = doZernio({}); f.publicacao.servico = 'zernio'; f.publicacao.chave = 'outra'; const rodar = (g, cl = cliente) => c.rodar(g, { deps: { cliente: cl, fichas: () => [] } });
+test('post de outra conta: não achar não quer dizer apagado', async t => {
+  const c = await cenario(t, { run: naoChama }), f = ficha({ contas: { spc_yt: { plataforma: 'youtube', status: 'publicado', postId: 'sp_1', idNaRede: 'x' } } }), cliente = doZernio({}); f.publicacao.chave = 'outra'; const rodar = (g, cl = cliente) => c.rodar(g, { deps: { cliente: cl, fichas: () => [] } });
   assert.equal((await rodar(f)).adiar, true); const { leitura } = await rodar({ ...f, analise: { ...f.analise, semNumerosDesde: +AGORA_ANALISE - 25 * H } }); assert.match(leitura.resumo, /Esse post é de outra conta do Zernio/); assert.equal(leitura.semNumeros, true);
   for (const g of [{ ...f, publicacao: { ...f.publicacao, chave: 'k' } }]) assert.match((await rodar(g)).leitura.resumo, /pode ter sido apagado/); assert.match((await rodar(f, doZernio({}, [{ id: 'spc_yt' }]))).leitura.resumo, /apagado/, 'outro acesso da mesma conta');
 });
 test('do começo ao fim pelo Zernio: sem números às 48 horas, a ficha espera, não gasta a leitura nem insiste a cada volta, e lê quando eles chegam', { timeout: 30000 }, async t => {
-  const s = await subirOficina(t, { servico: 'zernio' }); s.por(); await s.aprovar(null, [INSTA, YT]); await s.volta(); assert.equal(s.ficha().etapa, 'aguardando-numeros'); s.passar(49 * H); s.pfm.z.posts[0].syncStatus = 'pending'; await s.volta(); let f = s.ficha(); assert.deepEqual([f.etapa, f.analise.leituras.length], ['aguardando-numeros', 0]); assert.ok(f.analise.tentarEm > Date.now()); const { length } = f.historico;
-  await s.volta(); assert.equal(s.ficha().historico.length, length, 'nada a cada volta'); s.passar(3 * H + 1000); s.pfm.z.posts[0].syncStatus = 'synced'; await s.volta(); f = s.ficha(); assert.deepEqual([f.analise.leituras.map(l => [l.marco, l.numeros.total.visualizacoes]), f.etapa, 'tentarEm' in f.analise, 'semNumerosDesde' in f.analise], [[['48h', 1200]], 'aguardando-numeros', false, false]);
+  const s = await subirOficina(t); s.por(); await s.aprovar(null, [INSTA, YT]); await s.volta(); assert.equal(s.ficha().etapa, 'aguardando-numeros'); s.passar(49 * H); s.zernio.z.posts[0].syncStatus = 'pending'; await s.volta(); let f = s.ficha(); assert.deepEqual([f.etapa, f.analise.leituras.length], ['aguardando-numeros', 0]); assert.ok(f.analise.tentarEm > Date.now()); const { length } = f.historico;
+  await s.volta(); assert.equal(s.ficha().historico.length, length, 'nada a cada volta'); s.passar(3 * H + 1000); s.zernio.z.posts[0].syncStatus = 'synced'; await s.volta(); f = s.ficha(); assert.deepEqual([f.analise.leituras.map(l => [l.marco, l.numeros.total.visualizacoes]), f.etapa, 'tentarEm' in f.analise, 'semNumerosDesde' in f.analise], [[['48h', 1200]], 'aguardando-numeros', false, false]);
   assert.equal(marcoDevido({ ...f, analise: { ...f.analise, tentarEm: Date.now() + H } }, Date.now() + 8 * 24 * H, PRAZOS()), '7d');
 });
 test('sem números depois de um dia inteiro: a de 48 horas termina assim, e a de 7 dias ainda é feita', { timeout: 30000 }, async t => {
-  const s = await subirOficina(t, { servico: 'zernio' }); s.por(); await s.aprovar(null, [INSTA]); await s.volta(); s.passar(49 * H); s.pfm.z.posts[0].syncStatus = 'pending'; await s.volta(); s.passar(25 * H); await s.volta(); let f = s.ficha(); assert.deepEqual([f.etapa, f.analise.leituras.map(l => [l.marco, l.semNumeros])], ['aguardando-numeros', [['48h', true]]]);
-  s.passar(5 * 24 * H); s.pfm.z.posts[0].syncStatus = 'synced'; await s.volta(); f = s.ficha(); assert.deepEqual([f.etapa, f.analise.leituras.at(-1).marco, f.analise.leituras.at(-1).numeros.total.visualizacoes], ['concluido', '7d', 800]);
+  const s = await subirOficina(t); s.por(); await s.aprovar(null, [INSTA]); await s.volta(); s.passar(49 * H); s.zernio.z.posts[0].syncStatus = 'pending'; await s.volta(); s.passar(25 * H); await s.volta(); let f = s.ficha(); assert.deepEqual([f.etapa, f.analise.leituras.map(l => [l.marco, l.semNumeros])], ['aguardando-numeros', [['48h', true]]]);
+  s.passar(5 * 24 * H); s.zernio.z.posts[0].syncStatus = 'synced'; await s.volta(); f = s.ficha(); assert.deepEqual([f.etapa, f.analise.leituras.at(-1).marco, f.analise.leituras.at(-1).numeros.total.visualizacoes], ['concluido', '7d', 800]);
 });
 
 // ---- TikTok drafts by Zernio ----
-const comRascunho = async (t, contas) => { const s = await subirOficina(t, { servico: 'zernio' }); s.por(); await s.aprovar(null, contas); await s.volta(); s.passar(49 * H); return s; }, TIKTOK = rede('tt', 'tiktok', '@teste');
+const comRascunho = async (t, contas) => { const s = await subirOficina(t); s.por(); await s.aprovar(null, contas); await s.volta(); s.passar(49 * H); return s; };
 test('rascunho do TikTok que ela ainda não publicou: diz isso, não que foi apagado, e olha de novo aos 7 dias', { timeout: 30000 }, async t => {
   const s = await comRascunho(t, [TIKTOK]); assert.match(s.ficha().publicacao.contas.spc_tt.idNaRede, /^v_inbox_url~v2\./, 'o da entrega, não o do vídeo'); await s.volta(); let f = s.ficha(), [l] = f.analise.leituras; assert.deepEqual([f.etapa, l.marco, l.semNumeros, l.numeros], ['aguardando-numeros', '48h', true, null]); assert.match(l.resumo, /rascunho pro TikTok/); assert.match(l.resumo, /7 dias/); assert.doesNotMatch(l.resumo, /apagado/);
   s.passar(5 * 24 * H); await s.volta(); f = s.ficha(); l = f.analise.leituras.at(-1); assert.deepEqual([f.etapa, l.marco, f.analise.leituras.length], ['concluido', '7d', 2]); assert.match(l.resumo, /não deu pra ler os números/); assert.doesNotMatch(l.resumo, /apagado|olha de novo/);
 });
 test('rascunho do TikTok publicado depois no aplicativo: lê os números, venham como vierem', { timeout: 30000 }, async t => {
-  for (const como of ['mesmo', 'sem-id', 'fora']) await t.test(como, async t => { const s = await comRascunho(t, [TIKTOK]); s.pfm.z.publicarRascunho('sp_1', como); await s.volta(); const f = s.ficha(), [l] = f.analise.leituras; assert.equal(l.numeros?.total.visualizacoes, 1000, l.resumo); assert.equal(faltaNoTikTok(f), false, 'e a tela para de dizer que falta publicar'); assert.match(quandoFoi(f), /^Publicado em/); });
+  for (const como of ['mesmo', 'sem-id', 'fora']) await t.test(como, async t => { const s = await comRascunho(t, [TIKTOK]); s.zernio.z.publicarRascunho('sp_1', como); await s.volta(); const f = s.ficha(), [l] = f.analise.leituras; assert.equal(l.numeros?.total.visualizacoes, 1000, l.resumo); assert.equal(faltaNoTikTok(f), false, 'e a tela para de dizer que falta publicar'); assert.match(quandoFoi(f), /^Publicado em/); });
 });
 test('rascunho publicado com outra legenda, ou post antigo com a mesma: não pega o número de outro', { timeout: 30000 }, async t => {
-  for (const mais of [{ legenda: 'Outra coisa' }, { em: Date.now() - 90 * 24 * H }]) { const s = await comRascunho(t, [TIKTOK]); s.pfm.z.publicarRascunho('sp_1', 'fora', mais); await s.volta(); const f = s.ficha(), [l] = f.analise.leituras; assert.deepEqual([l.numeros, l.semNumeros], [null, true]); assert.equal(faltaNoTikTok(f), true); }
+  for (const mais of [{ legenda: 'Outra coisa' }, { em: Date.now() - 90 * 24 * H }]) { const s = await comRascunho(t, [TIKTOK]); s.zernio.z.publicarRascunho('sp_1', 'fora', mais); await s.volta(); const f = s.ficha(), [l] = f.analise.leituras; assert.deepEqual([l.numeros, l.semNumeros], [null, true]); assert.equal(faltaNoTikTok(f), true); }
 });
 test('ela disse que publicou e os números não chegaram: o relatório não diz que falta publicar', { timeout: 30000 }, async t => {
   const s = await comRascunho(t, [TIKTOK]); await s.ev('publicou-no-tiktok', { conta: 'spc_tt' }); await s.volta(); let [l] = s.ficha().analise.leituras; assert.match(l.resumo, /ainda não chegaram.*7 dias/); assert.doesNotMatch(l.resumo, /depois que você publica/);
@@ -352,7 +302,7 @@ test('ela disse que publicou e os números não chegaram: o relatório não diz 
 const ENTREGA = '2026-11-20T10:00:00.000Z', DEPOIS = '2026-11-20T12:00:00.000Z', LINHA_VAZIA = { idNaRede: null, link: null, legenda: '', postadoEm: null, metricas: null };
 const daConta = (mais = {}) => ({ idNaRede: 'real_1', link: 'https://t/real_1', legenda: LEGENDA, postadoEm: DEPOIS, postId: null, tipo: 'video', metricas: { views: 77 }, ...mais });
 const NO_TIKTOK = (mais = {}) => ({ spc_tt: { plataforma: 'tiktok', usuario: '@teste', status: 'publicado', postId: 'sp_1', idNaRede: 'v_inbox_url~v2.1', link: null, ...mais } });
-const rascunhoDe = (id, mais = {}) => { const f = ficha({ contas: NO_TIKTOK(), publicadoEm: ENTREGA }); f.publicacao.servico = 'zernio'; return { ...f, id, historico: [], ...mais }; };
+const rascunhoDe = (id, mais = {}) => { const f = ficha({ contas: NO_TIKTOK(), publicadoEm: ENTREGA }); return { ...f, id, historico: [], ...mais }; };
 async function lerDoFeed(t, { f = rascunhoDe('v1'), feed = [daConta()], outras = [], itens = {}, contas } = {}) {
   const c = await cenario(t, { run: async () => ({ text: '{"resumo":"ok","aprendizado":"a","nota":3}' }) }), pediu = []; if (contas) f.publicacao.contas = contas;
   const cliente = { ...doZernio(itens), metricas: async (conta, id) => itens[conta] ?? feed.find(i => i.idNaRede === id) ?? null, metricasDoPost: async () => LINHA_VAZIA, feed: async (conta, n) => { pediu.push(conta); return feed.slice(0, n); } }, r = await c.rodar(f, { deps: { cliente, fichas: () => [f, ...outras] } }); return { ...r, pediu };
@@ -382,7 +332,7 @@ test('feed, caso 7: vídeo e carrossel com o mesmo texto não trocam de números
 });
 test('feed: outra ficha com a mesma legenda nesta conta, ou que já leu o post, deixa dúvida', async t => {
   const com = (contas, mais = {}) => rascunhoDe('v2', { ...mais, publicacao: { ...rascunhoDe('v2').publicacao, contas, ...mais.publicacao } }), naMao = { ...rascunhoDe('v2'), etapa: 'concluido', publicacao: null, historico: [{ em: 1, etapa: 'concluido', nota: 'postado' }] }, OUTRA = { postagem: { legenda: 'Outra', hashtags: [] } };
-  for (const [o, porque] of [[com(NO_TIKTOK({ status: 'manual' })), 'na mão nesta rede'], [com(NO_TIKTOK({ status: 'esperando' })), 'saindo'], [naMao, 'postado na mão, sabe-se lá onde'], [rascunhoDe('v2', { etapa: 'aprovacao-pacote', publicacao: null, envioAnterior: { semResposta: true, em: 1, contas: ['spc_tt'], servico: 'zernio' } }), 'envio sem resposta'], [com({ spc_9: NO_TIKTOK().spc_tt }, { publicacao: { servico: undefined } }), 'pelo Post for Me, a mesma conta'],
+  for (const [o, porque] of [[com(NO_TIKTOK({ status: 'manual' })), 'na mão nesta rede'], [com(NO_TIKTOK({ status: 'esperando' })), 'saindo'], [naMao, 'postado na mão, sabe-se lá onde'], [rascunhoDe('v2', { etapa: 'aprovacao-pacote', publicacao: null, envioAnterior: { semResposta: true, em: 1, contas: ['spc_tt'], servico: 'zernio' } }), 'envio sem resposta'], [com({ spc_9: NO_TIKTOK().spc_tt }, { publicacao: { servico: undefined } }), 'por outro serviço, na mesma conta da rede'],
     [rascunhoDe('v2', { ...OUTRA, analise: { proxima: '7d', leituras: [{ marco: '48h', links: { tiktok: 'https://t/real_1' } }] } }), 'já leu este post'], [rascunhoDe('v2', { ...OUTRA, analise: { proxima: '7d', leituras: [{ marco: '48h', lidos: { spc_tt: 'real_1' } }] } }), 'já leu, sem link']]) naoLeu(await lerDoFeed(t, { outras: [o] }), porque);
   for (const [o, porque] of [[rascunhoDe('v2', OUTRA), 'outra legenda'], [com({ spc_outra: { ...NO_TIKTOK().spc_tt, usuario: '@outra' } }), 'outra conta'], [com(NO_TIKTOK({ status: 'falhou' })), 'não saiu']]) assert.ok((await lerDoFeed(t, { outras: [o] })).leitura.numeros, porque);
 });
@@ -394,12 +344,11 @@ test('feed: aos 7 dias continua no post que leu às 48 horas, e na dúvida diz o
 test('rascunho do TikTok ao lado de outra rede: ela é lida na hora, e o TikTok aparece como por chegar', { timeout: 30000 }, async t => {
   const s = await comRascunho(t, [TIKTOK, INSTA]); await s.volta(); const f = s.ficha(), [l] = f.analise.leituras; assert.deepEqual([f.etapa, l.numeros.total.visualizacoes, Object.keys(l.numeros.aindaNao), f.analise.tentarEm], ['aguardando-numeros', 800, ['tiktok'], undefined]);
 });
-test('rascunho do TikTok pelo Post for Me, sem achar: como sempre foi', async t => { const c = await cenario(t, { modo: 'sem-feed', run: naoChama }), { leitura } = await c.rodar(ficha({ contas: { spc_tt: { plataforma: 'tiktok', status: 'publicado', postId: 'sp_1', idNaRede: null } } })); assert.match(leitura.resumo, /pode ter sido apagado/); assert.equal(leitura.semNumeros, undefined); });
 test('entrou em outra conta no meio da leitura: adia sem dizer que o login acabou', async t => {
-  const c = await cenario(t, { run: naoChama }), f = ficha(); f.publicacao.servico = 'zernio'; const recusa = motivo => ({ ...doZernio({}), metricas: async () => { throw Object.assign(new ErroPostForMe('CHAVE', 'x'), { motivo }); } }), rodar = cliente => c.rodar(f, { deps: { cliente, fichas: () => [] } }); assert.notEqual((await rodar(recusa('outra_conta'))).motivo, 'CHAVE'); assert.equal((await rodar(recusa('outra_conta'))).adiar, true); assert.equal((await rodar(recusa(undefined))).motivo, 'CHAVE');
+  const c = await cenario(t, { run: naoChama }), f = ficha(), recusa = motivo => ({ ...doZernio({}), metricas: async () => { throw Object.assign(new ErroDoServico('CHAVE', 'x'), { motivo }); } }), rodar = cliente => c.rodar(f, { deps: { cliente, fichas: () => [] } }); assert.notEqual((await rodar(recusa('outra_conta'))).motivo, 'CHAVE'); assert.equal((await rodar(recusa('outra_conta'))).adiar, true); assert.equal((await rodar(recusa(undefined))).motivo, 'CHAVE');
 });
 test('rascunho publicado cujos números ainda não chegaram: também não segura a outra rede', async t => {
-  const c = await cenario(t, { run: async () => ({ text: '{"resumo":"ok","aprendizado":"a","nota":3}' }) }), f = ficha({ contas: { spc_tt: { plataforma: 'tiktok', status: 'publicado', postId: 'sp_1', idNaRede: null }, spc_yt: { plataforma: 'youtube', status: 'publicado', postId: 'sp_1', idNaRede: 'x' } } }); f.publicacao.servico = 'zernio';
+  const c = await cenario(t, { run: async () => ({ text: '{"resumo":"ok","aprendizado":"a","nota":3}' }) }), f = ficha({ contas: { spc_tt: { plataforma: 'tiktok', status: 'publicado', postId: 'sp_1', idNaRede: null }, spc_yt: { plataforma: 'youtube', status: 'publicado', postId: 'sp_1', idNaRede: 'x' } } });
   const { leitura, adiar } = await c.rodar(f, { deps: { cliente: { ...doZernio({ spc_yt: postado({ views: 10 }) }), metricasDoPost: async () => postado(null) }, fichas: () => [] } }); assert.equal(adiar, undefined); assert.deepEqual([leitura.numeros.total.visualizacoes, Object.keys(leitura.numeros.aindaNao)], [10, ['tiktok']]);
 });
 test('TikTok pelo Zernio com um código que não acha nada: continua sendo rascunho, não apagado, e volta aos 7 dias', async t => {

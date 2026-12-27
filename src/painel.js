@@ -2,14 +2,14 @@
 import { api } from './api.js';
 import { dataDe, marcadosNaSemana } from '../lib/calendario.mjs';
 import { ehCarrossel, nomeDoServico, salaDaEtapa, textoDaEspera } from '../lib/ficha.mjs';
-import { contarPorSala, esperamGravacao, fazendoNaEdicao, horaDePostar, naHora, naoSaiu, salaDoVideo, salasComoEstao } from '../lib/esperando.mjs';
+import { contarPorSala, esperamGravacao, fazendoNaEdicao, horaDePostar, loginAcabou, naHora, naoSaiu, salaDoVideo, salasComoEstao } from '../lib/esperando.mjs';
 import { campoDeArquivo, quemRecebe } from './arquivo.js';
 import { avisarMarcado, mudarData } from './calendario.js';
 import { camadaDeCima, cuidarDoFoco } from './camadas.js';
 import { criarPacotes } from './pacote.js';
 import { calcularMovimentos } from './movimentos.js';
 import { iniciarFormularios, escolherDestino } from './formularios.js';
-import { abrirSala, aoMudarSala, contarSalas, iniciarJanela, mostrarReparo, praReconectar, salaAberta } from './janela.js';
+import { abrirSala, aoMudarSala, contarSalas, iniciarJanela, mostrarReparo, salaAberta } from './janela.js';
 import { desenharColuna, iniciarColuna, itensDaColuna } from './coluna.js';
 import { iniciarIdeias, atualizarIdeias, abrirPesquisa, porDecidir } from './ideias.js';
 import { iniciarRoteiro } from './roteiro.js';
@@ -174,8 +174,8 @@ function criarPlacas(ESC) {
       el.dataset.estado = s.estado;
       const precisa = s.estado === 'esperando' || s.estado === 'problema', semPrograma = s.chave === 'edicao' && !e.checagem.ok, { texto, cheio } = textoDaPlaca(s.chave, itens, semPrograma);
       const marcados = s.chave === 'postagem' ? marcadosNaSemana(e.videos, Date.now()) : 0; // with nothing else to say, it is what the card says
-      const reconectar = ['postagem', 'analise'].includes(s.chave) && praReconectar(e); // the smallest card has no room for the words: only the mark
-      let mudou = pintar(el.querySelector('.b-corpo'), `<div class="b-topo"><span class="b-title"><i></i>${esc(s.nome)}</span>${precisa || reconectar ? `<span class="b-aviso${precisa ? '' : ' so-no-chao'}" title="${[precisa && (s.estado === 'problema' ? 'Precisa de você' : 'Esperando você'), reconectar && RECONECTE[reconectar]].filter(Boolean).join('. ')}">⚠</span>` : ''}</div>`
+      const reconectar = ['postagem', 'analise'].includes(s.chave) && loginAcabou(e); // the smallest card has no room for the words: only the mark
+      let mudou = pintar(el.querySelector('.b-corpo'), `<div class="b-topo"><span class="b-title"><i></i>${esc(s.nome)}</span>${precisa || reconectar ? `<span class="b-aviso${precisa ? '' : ' so-no-chao'}" title="${[precisa && (s.estado === 'problema' ? 'Precisa de você' : 'Esperando você'), reconectar && RECONECTE].filter(Boolean).join('. ')}">⚠</span>` : ''}</div>`
         + (s.ativa ? `<div class="b-conta"><b>${s.fila}</b> ${s.fila === 1 ? 'conteúdo na sala' : 'conteúdos na sala'}</div>` : '')
         + (marcados && s.estado === 'ocioso' ? '' : `<div class="b-status">${esc(s.texto)}</div>`) + (marcados ? `<div class="b-marcados">${plural(marcados, 'marcado', 'marcados')} nesta semana</div>` : '')
         + (s.ativa ? `<div class="b-feitos">${esc(s.rotuloContador)}<b>${s.contador}</b></div>` : '')
@@ -189,13 +189,13 @@ function criarPlacas(ESC) {
   };
 }
 
-// Postagem and Análise cards: without a service there is no publishing and no numbers; a refused login asks for another.
-const RECONECTE = { postForMe: 'Reconecte o Post for Me', zernio: 'Entre de novo no Zernio' };
+// Postagem and Análise cards: without Zernio there is no publishing and no numbers; a refused login asks for another.
+const RECONECTE = 'Entre de novo no Zernio';
 function placaDaLigacao(e, sala) {
   if (!e.conexoes) return '';
-  const botao = (texto, servico = '') => `<button data-acao="conectar" data-servico="${servico}" data-foco="placa-${sala}">${texto}</button>`, servico = praReconectar(e);
-  if (!e.servicoAtivo) return (sala === 'analise' ? '<div class="aviso-sala extra">Ligue as suas redes pra Análise ler os números dos seus posts</div>' : '') + botao('Ligar as suas redes');
-  return servico ? `<div class="aviso-sala">${RECONECTE[servico]}</div>${botao(servico === 'zernio' ? 'Entrar de novo' : 'Conectar Post for Me', servico)}` : '';
+  const botao = texto => `<button data-acao="conectar" data-foco="placa-${sala}">${texto}</button>`;
+  if (!e.conexoes.zernio) return (sala === 'analise' ? '<div class="aviso-sala extra">Ligue as suas redes pra Análise ler os números dos seus posts</div>' : '') + botao('Ligar as suas redes');
+  return loginAcabou(e) ? `<div class="aviso-sala">${RECONECTE}</div>${botao('Entrar de novo')}` : '';
 }
 
 // Um arquivo e roteiros esperando gravação: pergunta de qual vídeo é. Vários arquivos viram vídeos novos.

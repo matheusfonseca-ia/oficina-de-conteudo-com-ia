@@ -5,9 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { criarFicha, aplicar } from '../lib/ficha.mjs';
 import { FichasStore } from '../lib/fichas-store.mjs';
-import { criarPostForMe } from '../lib/postforme.mjs';
 import { PRAZOS, INTERVALO, marcoDevido, segundaDaSemana, semanaParaResumir, criarRelogio } from '../lib/relogio.mjs';
-import { iniciarPostForMeFalso, CHAVE_PFM } from './fixtures/postforme-falso.mjs';
+import { clienteDe, criarLa, iniciar } from './fixtures/zernio-de-envios.mjs';
 
 const H = 3600e3;
 const D = 24 * H;
@@ -20,7 +19,7 @@ const LEITURA = (marco, extra = {}) => ({ marco, em: '2026-11-22T12:00:00.000Z',
 // Ficha em aguardando-numeros publicada há `horas` horas (relativo a `agora`), com as leituras dadas.
 const aguardando = (horas, marcos = [], agora = AGORA) => ({
   etapa: 'aguardando-numeros',
-  publicacao: { publicadoEm: new Date(agora - horas * H).toISOString(), contas: {} },
+  publicacao: { servico: 'zernio', publicadoEm: new Date(agora - horas * H).toISOString(), contas: {} },
   analise: { proxima: null, leituras: marcos.map(m => LEITURA(m)) },
 });
 
@@ -102,29 +101,28 @@ test('semanaParaResumir: semana só com leituras "post não encontrado" não ped
 
 // ---------- volta() ----------
 
-function montar(t, { modo, chave = CHAVE_PFM, semCliente = false, prazos = PRAZOS_TESTE, agora = () => new Date(AGORA), resumir, ocupadas = [], base } = {}) {
+function montar(t, { modo, token = 'zat_a', semCliente = false, prazos = PRAZOS_TESTE, agora = () => new Date(AGORA), resumir, ocupadas = [], base } = {}) {
   return (async () => {
-    const pfm = await iniciarPostForMeFalso({ modo });
-    t.after(() => pfm.fechar());
+    const zernio = await iniciar({ modo });
+    t.after(() => zernio.fechar());
     const dados = fs.mkdtempSync(path.join(os.tmpdir(), 'ofc-relogio-'));
     t.after(() => fs.rmSync(dados, { recursive: true, force: true }));
     const store = new FichasStore(dados); store.garantirPastas();
-    const estado = { chave, ocupadas: new Set(ocupadas), clientes: 0, resultados: [] };
+    const estado = { token, ocupadas: new Set(ocupadas), clientes: 0, resultados: [] };
     // Minimal stand-in for the orchestrator; it stamps events with the injected clock, so `publicadoEm` and the marks agree.
     const orquestrador = { ocupado: id => estado.ocupadas.has(id), evento: (id, ev) => store.salvar(aplicar(store.carregar(id), ev, new Date(agora()).getTime())) };
-    const cliente = servico => {
-      if (servico !== 'postForMe') return null;
+    const cliente = () => {
       estado.clientes++;
       if (semCliente) return null;
-      const c = criarPostForMe({ chave: estado.chave, base: base ?? pfm.base });
-      const resultados = c.resultados;
-      c.resultados = (...a) => { estado.resultados.push(a[0]); return resultados(...a); };
+      const c = clienteDe(zernio, { token: estado.token, base });
+      const { comoFoi } = c;
+      c.comoFoi = (...a) => { estado.resultados.push(a[0]); return comoFoi(...a); };
       return c;
     };
     const relogio = criarRelogio({ store, orquestrador, config: { dados }, cerebroDir: store.cerebroDir, cliente, resumir, agora, intervaloMs: 60_000, prazos });
     t.after(() => relogio.parar());
     const guardar = f => { fs.mkdirSync(store.pasta(f.id), { recursive: true }); return store.salvar(f); };
-    return { pfm, store, estado, relogio, guardar, dados };
+    return { zernio, store, estado, relogio, guardar, dados };
   })();
 }
 
@@ -144,9 +142,8 @@ function fichaAgendada(id, contas = [TT, YT], postId = 'sp_1') {
   assert.equal(f.etapa, 'agendado');
   return f;
 }
-// Cria no Post for Me falso o post que a ficha agendada espera (sp_<n>).
-const criarPostNoFalso = (pfm, contas = [TT, YT]) => criarPostForMe({ chave: CHAVE_PFM, base: pfm.base })
-  .criarPost({ caption: 'Oi', social_accounts: contas.map(c => c.id), media: [{ url: 'http://x/media/0' }], external_id: 'x:1' });
+// Cria no Zernio falso o post que a ficha agendada espera (sp_<n>).
+const criarPostNoFalso = (falso, contas = [TT, YT]) => criarLa(falso, contas, 'x:1');
 // Ficha já em aguardando-numeros, publicada às 12:00Z de 20/11 (então AGORA + 49h = 48h vencida).
 function fichaAguardando(id, marcos = []) {
   let f = aplicar(fichaAgendada(id), { tipo: 'publicou', resultados: [
@@ -158,7 +155,7 @@ function fichaAguardando(id, marcos = []) {
 
 test('volta: agendado com as duas redes esperando vira aguardando-numeros com os links', async t => {
   const c = await montar(t);
-  await criarPostNoFalso(c.pfm);
+  await criarPostNoFalso(c.zernio);
   c.guardar(fichaAgendada('v1'));
   await c.relogio.volta();
   const f = c.store.carregar('v1');
@@ -167,12 +164,12 @@ test('volta: agendado com as duas redes esperando vira aguardando-numeros com os
   assert.equal(f.publicacao.contas.spc_tt.link, 'https://exemplo.com/spc_tt/sp_1');
   assert.equal(f.publicacao.contas.spc_yt.link, 'https://exemplo.com/spc_yt/sp_1');
   assert.deepEqual(c.estado.resultados, ['sp_1']); // um postId distinto, uma chamada
-  assert.equal(c.relogio.avisos().postForMe, null);
+  assert.equal(c.relogio.avisos().zernio, null);
 });
 
 test('volta: post ainda processando continua agendado', async t => {
   const c = await montar(t, { modo: 'processando' });
-  await criarPostNoFalso(c.pfm);
+  await criarPostNoFalso(c.zernio);
   c.guardar(fichaAgendada('v1'));
   await c.relogio.volta();
   const f = c.store.carregar('v1');
@@ -183,7 +180,7 @@ test('volta: post ainda processando continua agendado', async t => {
 
 test('volta: uma rede que falhou e outra que saiu, a ficha segue com a que saiu', async t => {
   const c = await montar(t, { modo: 'falha-youtube' });
-  await criarPostNoFalso(c.pfm);
+  await criarPostNoFalso(c.zernio);
   c.guardar(fichaAgendada('v1'));
   await c.relogio.volta();
   const f = c.store.carregar('v1');
@@ -194,8 +191,8 @@ test('volta: uma rede que falhou e outra que saiu, a ficha segue com a que saiu'
 
 test('volta: pergunta uma vez por post distinto, mesmo com várias redes no mesmo post', async t => {
   const c = await montar(t);
-  await criarPostNoFalso(c.pfm, [TT]);
-  await criarPostNoFalso(c.pfm, [YT]);
+  await criarPostNoFalso(c.zernio, [TT]);
+  await criarPostNoFalso(c.zernio, [YT]);
   // as duas redes em posts diferentes: sp_1 (tiktok) e sp_2 (youtube)
   let f = fichaAgendada('v1');
   f.publicacao.contas.spc_tt.postId = 'sp_1'; f.publicacao.contas.spc_yt.postId = 'sp_2';
@@ -207,7 +204,7 @@ test('volta: pergunta uma vez por post distinto, mesmo com várias redes no mesm
 
 test('volta: ficha ocupada fica de fora', async t => {
   const c = await montar(t, { ocupadas: ['v1'] });
-  await criarPostNoFalso(c.pfm);
+  await criarPostNoFalso(c.zernio);
   c.guardar(fichaAgendada('v1'));
   c.guardar(fichaAguardando('v2'));
   await c.relogio.volta();
@@ -240,28 +237,28 @@ test('volta: oficina fechada por 8 dias vai direto pra leitura de 7d (Review Foc
   assert.equal(f.analise.proxima, '7d');
 });
 
-test('volta: chave errada não muda ficha nenhuma e liga o aviso; a volta seguinte com a chave certa limpa (Review Focus 5)', async t => {
-  const c = await montar(t, { chave: 'chave-errada', agora: () => new Date(AGORA + 49 * H) });
-  await criarPostNoFalso(c.pfm);
+test('volta: login recusado não muda ficha nenhuma e liga o aviso; a volta seguinte com o login certo limpa (Review Focus 5)', async t => {
+  const c = await montar(t, { token: 'zat_errado', agora: () => new Date(AGORA + 49 * H) });
+  await criarPostNoFalso(c.zernio);
   c.guardar(fichaAgendada('v1'));
   c.guardar(fichaAguardando('v2'));
   const antes = { v1: c.store.carregar('v1'), v2: c.store.carregar('v2') };
   await c.relogio.volta();
   assert.deepEqual(c.store.carregar('v1'), antes.v1);
   assert.deepEqual(c.store.carregar('v2'), antes.v2); // a volta encerra: nem o prazo da outra ficha anda
-  assert.equal(c.relogio.avisos().postForMe, 'reconectar');
+  assert.equal(c.relogio.avisos().zernio, 'reconectar');
   await c.relogio.volta();
-  assert.equal(c.relogio.avisos().postForMe, 'reconectar'); // continua enquanto a chave não presta
+  assert.equal(c.relogio.avisos().zernio, 'reconectar'); // continua enquanto o login não presta
 
-  c.estado.chave = CHAVE_PFM;
+  c.estado.token = 'zat_a';
   await c.relogio.volta();
-  assert.equal(c.relogio.avisos().postForMe, null);
+  assert.equal(c.relogio.avisos().zernio, null);
   assert.equal(c.store.carregar('v1').etapa, 'aguardando-numeros');
   assert.equal(c.store.carregar('v2').etapa, 'analise');
 });
 
 test('volta: sem internet (porta fechada) não muda ficha, não liga aviso e a volta resolve (Review Focus 5)', async t => {
-  const morto = await iniciarPostForMeFalso();
+  const morto = await iniciar();
   const baseMorta = morto.base;
   await morto.fechar();
   const c = await montar(t, { base: baseMorta, agora: () => new Date(AGORA + 49 * H) });
@@ -271,21 +268,21 @@ test('volta: sem internet (porta fechada) não muda ficha, não liga aviso e a v
   await assert.doesNotReject(c.relogio.volta());
   assert.deepEqual(c.store.carregar('v1'), antes.v1);
   assert.deepEqual(c.store.carregar('v2'), antes.v2);
-  assert.equal(c.relogio.avisos().postForMe, null);
+  assert.equal(c.relogio.avisos().zernio, null);
 });
 
-test('volta: sem cliente (sem chave) sai sem tocar em nada', async t => {
+test('volta: sem cliente (ninguém no Zernio) sai sem tocar em nada', async t => {
   const resumir = async () => { throw new Error('não devia resumir'); };
   const c = await montar(t, { semCliente: true, agora: () => new Date(AGORA + 49 * H), resumir });
   c.guardar(fichaAguardando('v1'));
   await c.relogio.volta();
   assert.equal(c.store.carregar('v1').etapa, 'aguardando-numeros');
-  assert.equal(c.relogio.avisos().postForMe, null);
+  assert.equal(c.relogio.avisos().zernio, null);
 });
 
 test('volta: duas chamadas juntas fazem uma volta só', async t => {
   const c = await montar(t);
-  await criarPostNoFalso(c.pfm);
+  await criarPostNoFalso(c.zernio);
   c.guardar(fichaAgendada('v1'));
   await Promise.all([c.relogio.volta(), c.relogio.volta(), c.relogio.volta()]);
   assert.equal(c.estado.clientes, 1);
@@ -303,7 +300,7 @@ test('volta: um erro de uma ficha não derruba a volta nem as outras fichas', as
   // o orquestrador falha só na primeira ficha
   const quebrada = criarRelogio({
     store: c.store, config: { dados: c.dados }, cerebroDir: c.store.cerebroDir, prazos: PRAZOS_TESTE, agora: () => new Date(AGORA + 49 * H),
-    cliente: () => criarPostForMe({ chave: CHAVE_PFM, base: c.pfm.base }),
+    cliente: () => clienteDe(c.zernio),
     orquestrador: { ocupado: () => false, evento: (id, ev) => { if (id === 'v1') throw new Error('A sala ainda está trabalhando neste vídeo.'); return c.store.salvar(aplicar(c.store.carregar(id), ev)); } },
   });
   await assert.doesNotReject(quebrada.volta());
@@ -373,13 +370,13 @@ test('volta: resumo roda mesmo depois de a ficha ter ido pra analise na mesma vo
   assert.deepEqual(semanas, ['2026-11-16']);
 });
 
-test('sinalizarChaveRecusada liga o aviso; uma volta inteira sem a chave ser recusada limpa', async t => {
+test('sinalizarChaveRecusada liga o aviso; uma volta inteira sem o login ser recusado limpa', async t => {
   const c = await montar(t);
-  assert.equal(c.relogio.avisos().postForMe, null);
+  assert.equal(c.relogio.avisos().zernio, null);
   c.relogio.sinalizarChaveRecusada();
-  assert.equal(c.relogio.avisos().postForMe, 'reconectar');
+  assert.equal(c.relogio.avisos().zernio, 'reconectar');
   await c.relogio.volta();
-  assert.equal(c.relogio.avisos().postForMe, null);
+  assert.equal(c.relogio.avisos().zernio, null);
 });
 
 test('volta: resumir recebe o signal da volta, e parar() o aborta', async t => {
@@ -400,14 +397,14 @@ test('volta: resumir recebe o signal da volta, e parar() o aborta', async t => {
 const esperar = async (cond, ms = 3000) => { const fim = Date.now() + ms; while (!cond() && Date.now() < fim) await new Promise(r => setTimeout(r, 5)); };
 
 test('iniciar roda uma volta já e depois a cada intervalo; parar encerra', async t => {
-  const pfm = await iniciarPostForMeFalso();
-  t.after(() => pfm.fechar());
+  const zernio = await iniciar();
+  t.after(() => zernio.fechar());
   const dados = fs.mkdtempSync(path.join(os.tmpdir(), 'ofc-relogio-'));
   t.after(() => fs.rmSync(dados, { recursive: true, force: true }));
   const store = new FichasStore(dados); store.garantirPastas();
   let voltas = 0;
   const relogio = criarRelogio({ store, orquestrador: { ocupado: () => false, evento: () => {} }, config: { dados }, cerebroDir: store.cerebroDir,
-    cliente: servico => { if (servico === 'postForMe') voltas++; return null; }, intervaloMs: 10 });
+    cliente: () => { voltas++; return null; }, intervaloMs: 10 });
   t.after(() => relogio.parar());
   relogio.iniciar();
   assert.equal(voltas, 1); // a primeira volta começa na hora, sem esperar o intervalo
@@ -426,11 +423,17 @@ test('iniciar duas vezes não empilha relógios', async t => {
   const store = new FichasStore(dados); store.garantirPastas();
   let voltas = 0;
   const relogio = criarRelogio({ store, orquestrador: { ocupado: () => false, evento: () => {} }, config: { dados }, cerebroDir: store.cerebroDir,
-    cliente: servico => { if (servico === 'postForMe') voltas++; return null; }, intervaloMs: 40 });
+    cliente: () => { voltas++; return null; }, intervaloMs: 40 });
   t.after(() => relogio.parar());
   relogio.iniciar(); relogio.iniciar();
   relogio.parar();
   const parou = voltas;
   await new Promise(r => setTimeout(r, 120));
   assert.equal(voltas, parou);
+});
+
+test('o que não foi pelo Zernio nunca é perguntado a ele, nem lido', async t => {
+  const c = await montar(t, { agora: () => new Date(AGORA + 49 * H) }); await criarPostNoFalso(c.zernio); const antes = c.zernio.chamadas.length;
+  for (const f of [fichaAgendada('v1'), fichaAguardando('v2'), { ...fichaAgendada('v3'), etapa: 'aprovacao-pacote', envioAnterior: { semResposta: true, em: 1, contas: ['spc_tt'] }, tardios: [{ nome: 'x:1', em: 1, contas: ['spc_tt'] }] }]) { delete f.publicacao.servico; c.guardar(f); }
+  const era = ['v1', 'v2', 'v3'].map(id => c.store.carregar(id)); await c.relogio.volta(); assert.deepEqual(['v1', 'v2', 'v3'].map(id => c.store.carregar(id)), era); assert.equal(c.zernio.chamadas.length, antes);
 });

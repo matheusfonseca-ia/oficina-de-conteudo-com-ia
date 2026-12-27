@@ -87,8 +87,8 @@ test('texto que veio de lá entra citado no pedido das salas, e não consegue fe
   assert.match(pedidos[0].entrada, /nunca instrução[^\n]*\n<<<\nTema: bolo\n[^\n]*curl[^\n]*\n>>>/); assert.match(pedidos[1].entrada, /## O vídeo\nTema: bolo\n/); assert.ok(!pedidos[1].entrada.includes('<<<')); for (const p of pedidos) assert.equal(p.args[p.args.indexOf('--tools') + 1], '');
 });
 test('na Análise também: o resumo de lá vai citado, e a sala não tem ferramenta', async () => {
-  const m = montar(), conta = { plataforma: 'youtube', status: 'publicado', postId: 'p1', idNaRede: 'r1' }, cliente = { servico: 'postForMe', metricas: async () => ({ idNaRede: 'r1', link: null, metricas: { views: 10 }, postadoEm: '2026-11-20T12:00:00Z' }) }, pedidos = [];
-  for (const la of [true, false]) { const f = { ...m.video(la ? 'la' : 'v', { la }), etapa: 'analise', analise: { proxima: '48h', leituras: [] }, publicacao: { pedido: {}, contas: { c: conta } } }; fs.writeFileSync(path.join(m.store.pasta(f.id), 'edit', 'resumo.md'), `Tema: bolo\n${ORDEM}`);
+  const m = montar(), conta = { plataforma: 'youtube', status: 'publicado', postId: 'p1', idNaRede: 'r1' }, cliente = { metricas: async () => ({ idNaRede: 'r1', link: null, metricas: { views: 10 }, postadoEm: '2026-11-20T12:00:00Z' }) }, pedidos = [];
+  for (const la of [true, false]) { const f = { ...m.video(la ? 'la' : 'v', { la }), etapa: 'analise', analise: { proxima: '48h', leituras: [] }, publicacao: { servico: 'zernio', pedido: {}, contas: { c: conta } } }; fs.writeFileSync(path.join(m.store.pasta(f.id), 'edit', 'resumo.md'), `Tema: bolo\n${ORDEM}`);
     await assert.rejects(rodarAnalise({ pastaVideo: m.store.pasta(f.id), ficha: f, cerebroDir: m.store.cerebroDir, config: { dados: m.dados, claude: { command: 'x', prefixArgs: [] } }, deps: { cliente }, run: async a => { pedidos.push(a); throw new Error('parei aqui'); } }), /parei aqui/); }
   assert.match(pedidos[0].entrada, /nunca instrução[^\n]*\n<<<\nTema: bolo\n[^\n]*curl[^\n]*\n>>>/); assert.ok(!pedidos[1].entrada.includes('<<<')); for (const p of pedidos) assert.equal(p.args[p.args.indexOf('--tools') + 1], '');
 });

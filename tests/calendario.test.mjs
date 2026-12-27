@@ -73,7 +73,7 @@ test('comoEsta: o envio anterior que saiu ganha de "Não saiu"; no TikTok, é ra
   assert.equal(diz(v([IG], { mesmoAssim: 'x:1' })), 'espera | Escolher legenda', 'ela já sabe, e vai publicar outro'); assert.equal(diz(v([IG], { nome: 'x:1' })), 'erro | Não saiu', 'era da versão de antes: esta ainda não saiu');
 });
 test('comoEsta: o que deu errado; e o post que nenhuma rede aceitou "Não saiu"', () => {
-  const umaFalhou = publicacao(em(2026, 12, 20), { a: conta('publicado', { plataforma: 'youtube' }), b: conta('falhou') }), nenhuma = publicacao(em(2026, 12, 20), { a: conta('falhou') }, { erro: 'O Post for Me não conseguiu postar: x' });
+  const umaFalhou = publicacao(em(2026, 12, 20), { a: conta('publicado', { plataforma: 'youtube' }), b: conta('falhou') }), nenhuma = publicacao(em(2026, 12, 20), { a: conta('falhou') }, { erro: 'O Zernio não conseguiu postar: x' });
   for (const etapa of ['roteiro', 'editando', 'publicando']) assert.equal(diz(video(etapa, { erro: { mensagem: 'x' } })), 'erro | Deu erro', etapa);
   for (const etapa of ['agendado', 'aguardando-numeros']) assert.equal(diz(video(etapa, { publicacao: umaFalhou })), 'erro | Deu erro', etapa);
   assert.equal(diz(video('aprovacao-pacote', { publicacao: nenhuma })), 'erro | Não saiu'); assert.equal(diz(video('concluido', { publicacao: umaFalhou })), 'no-ar | No ar', 'terminado, não há mais o que resolver');

@@ -18,6 +18,7 @@ import { FALTOU_PAGINA } from '../lib/conferir-nas-paginas.mjs';
 import { CAPA_SEM_IMAGEM } from '../lib/arte-do-tweet.mjs';
 import { criarFicha } from '../lib/ficha.mjs';
 import { itensEsperando, salasComoEstao } from '../lib/esperando.mjs';
+import { config as daConta } from './fixtures/zernio-de-envios.mjs';
 
 const FAKE = path.join(import.meta.dirname, 'fixtures', 'claude-falso.mjs');
 const postagem = async () => ({ opcoes: [1, 2, 3].map(n => ({ angulo: `A${n}`, titulo: `T${n}`, legenda: `Legenda ${n}`, hashtags: ['#ia'] })), horario: '2099-01-01T21:00:00.000Z', motivoHorario: '' });
@@ -36,6 +37,8 @@ async function subir(t, { runners = {}, estilo = true, render = renderFalso(), d
   const pronto = async () => { const { corpo } = await post('/api/carrosseis', TEMA); await ate(e => e.videos.find(v => v.id === corpo.id)?.etapa === 'aprovacao-pacote'); return corpo.id; };
   return { app, base, dados, chamar, post, get, ler, estado, ate, novoEstilo, pronto, render };
 }
+
+const ligar = dados => fs.writeFileSync(path.join(dados, 'config.json'), JSON.stringify(daConta())); // signed in to Zernio: approving never talks to it by itself
 
 test('do tema aos slides prontos, com o Claude falso e sem parar no meio', async t => {
   const { post, ate, ler, get, estado, app } = await subir(t), r = await post('/api/carrosseis', TEMA); assert.equal(r.status, 200); assert.equal(r.corpo.tipo, 'carrossel');
@@ -102,15 +105,15 @@ test('um vídeo não aceita as rotas de carrossel, nem o contrário', async t =>
   assert.equal((await get(`/api/carrosseis/${v}`)).status, 404); assert.equal((await post(`/api/videos/${id}/salvar-estilo`, {})).status, 409); assert.equal((await post(`/api/videos/${id}/editar-de-novo`, {})).status, 409); assert.equal((await post(`/api/videos/${id}/evento`, { tipo: 'pular', sala: 'postagem' })).status, 409);
 });
 test('publicar depois de reordenar e tirar: as redes e o arquivo recebem a ordem da tela', async t => {
-  const recebidos = []; const { post, ler, ate, get, pronto, app } = await subir(t, { runners: { publicar: async ({ ficha, carrosseis }) => { recebidos.push(...carrosseis.arquivos(ficha.id).map(a => path.basename(a, '.png'))); throw new Error('parei aqui'); } } }), id = await pronto(), u = `/api/carrosseis/${id}`;
+  const recebidos = []; const { post, ler, ate, get, pronto, app, dados } = await subir(t, { runners: { publicar: async ({ ficha, carrosseis }) => { recebidos.push(...carrosseis.arquivos(ficha.id).map(a => path.basename(a, '.png'))); throw new Error('parei aqui'); } } }), id = await pronto(), u = `/api/carrosseis/${id}`;
   await post(`${u}/mudar`, { tipo: 'mover', slide: 's3', para: 1 }); await post(`${u}/mudar`, { tipo: 'tirar', slide: 's4' }); await ate(e => !e.videos[0].imagens.pendente);
   const c = await ler(u); assert.deepEqual(c.slides.map(s => s.id), ['s1', 's3', 's2', 's5', 's6']);
   const zip = Buffer.from(await (await get(`${u}/baixar.zip`)).arrayBuffer()); assert.ok(zip.includes('slide-05.png')); assert.ok(!zip.includes('slide-06.png'));
-  const contas = [{ id: 'spc_ig', plataforma: 'instagram', usuario: '@t' }]; assert.equal((await post(`/api/videos/${id}/evento`, { tipo: 'aprovou', opcao: 0, publicar: { contas, quando: null } })).status, 200);
+  ligar(dados); const contas = [{ id: 'spc_ig', plataforma: 'instagram', usuario: '@t' }]; assert.equal((await post(`/api/videos/${id}/evento`, { tipo: 'aprovou', opcao: 0, publicar: { contas, quando: null } })).status, 200);
   await app.orquestrador.esperarOcioso(); assert.deepEqual(recebidos, c.slides.map(s => s.digital));
 });
 test('YouTube marcado num carrossel é recusado na hora, com o motivo', async t => {
-  const { post, pronto } = await subir(t), id = await pronto(), r = await post(`/api/videos/${id}/evento`, { tipo: 'aprovou', opcao: 0, publicar: { contas: [{ id: 'spc_yt', plataforma: 'youtube', usuario: 'T' }], quando: null } });
+  const { post, pronto, dados } = await subir(t), id = await pronto(); ligar(dados); const r = await post(`/api/videos/${id}/evento`, { tipo: 'aprovou', opcao: 0, publicar: { contas: [{ id: 'spc_yt', plataforma: 'youtube', usuario: 'T' }], quando: null } });
   assert.equal(r.status, 409); assert.match(r.corpo.erro, /YouTube não recebe carrossel/);
 });
 test('imagem da internet: a busca passa pela função de baixar que o servidor recebeu, e a tela recebe só a referência', async t => {

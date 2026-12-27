@@ -1,29 +1,22 @@
-// Publishing, on the page: where to post, when, what is scheduled and the links of what is live. New posts go through the service that is on (Zernio, or Post for
-// Me); what is said of one that was sent is about the service it went by (`publicacao.servico`).
+// Publishing, on the page: where to post, when, what is scheduled and the links of what is live. Everything goes by Zernio.
 import { api } from './api.js';
 import { motivoDaRede } from '../lib/carrossel.mjs';
 import { aindaPede, ehTikTok, noutraConta, soRascunho } from '../lib/calendario.mjs';
-import { ehCarrossel, jaNoYoutube, jaSaiu, nomeDoServico, podeCancelar, podeDizerQueNaoPostou, podeMudarData, semConfirmacao, servicoDe, siteDoServico } from '../lib/ficha.mjs';
+import { aindaMarcado, doZernio, ehCarrossel, jaNoYoutube, jaSaiu, nomeDoServico, podeCancelar, podeDizerQueNaoPostou, podeMudarData, semAcompanhar, semConfirmacao, siteDoServico } from '../lib/ficha.mjs';
 import { loginAcabou } from '../lib/esperando.mjs';
 import { comQuemRecusou } from '../lib/mensagens-erro.mjs';
 import { NOMES_REDE } from '../lib/redes.mjs';
 import { diaTexto, esc, urlSegura, horaTexto } from './util.js';
 
-const AVISOS_REDE = {
-  instagram: 'Pela API o Reels sai sem música, e sem música ele quase não entra na aba de Reels.',
-  tiktok: 'Chega como rascunho no app do TikTok: você escolhe a música e publica de lá.',
-};
-AVISOS_REDE.tiktok_business = AVISOS_REDE.tiktok;
-const AVISOS_CARROSSEL = { ...AVISOS_REDE, instagram: 'Pela API o carrossel sai sem música. Se quiser música, baixe os slides e poste pelo aplicativo.' };
 // Zernio delivers a carousel to TikTok with its caption (seen in a real account, 26/12/2026) and, by its documentation, a video without it.
 const noCelular = (mais = '') => `Chega nas notificações do app do TikTok, como rascunho${mais}: você escolhe a música e publica de lá.`;
-const AVISOS_NO_ZERNIO = {
+const AVISOS_REDE = {
   instagram: 'Por aqui o Reels sai sem música, e sem música ele quase não entra na aba de Reels.',
   tiktok: `${noCelular()} A legenda não vai junto: a Oficina mostra um botão pra copiar.`,
   x: 'O Zernio cobra cada post no X.',
 };
-const CARROSSEL_NO_ZERNIO = { ...AVISOS_NO_ZERNIO, instagram: 'Por aqui o carrossel sai sem música. Se quiser música, baixe os slides e poste pelo aplicativo.', tiktok: noCelular(', com a legenda') };
-export const avisoDaRede = ({ plataforma }, { servico, carrossel }) => (servico === 'zernio' ? (carrossel ? CARROSSEL_NO_ZERNIO : AVISOS_NO_ZERNIO) : carrossel ? AVISOS_CARROSSEL : AVISOS_REDE)[plataforma];
+const AVISOS_CARROSSEL = { ...AVISOS_REDE, instagram: 'Por aqui o carrossel sai sem música. Se quiser música, baixe os slides e poste pelo aplicativo.', tiktok: noCelular(', com a legenda') };
+export const avisoDaRede = ({ plataforma }, carrossel) => (carrossel ? AVISOS_CARROSSEL : AVISOS_REDE)[plataforma];
 export const linkDoZernio = (texto, classe = '') => `<a${classe && ` class="${classe}"`} href="https://zernio.com" target="_blank" rel="noopener">${texto}</a>`;
 // Where to click over there, and what the Instagram asks for.
 export const COMO_LIGAR = 'No Zernio, clique em <b>Connections</b> e escolha o Instagram. A sua conta do Instagram precisa ser do tipo Criador ou Empresa. Pra mudar o tipo, abra o app do Instagram em Configurações e procure <b>Tipo de conta</b>.';
@@ -37,8 +30,8 @@ export function paraCampo(iso) {
 }
 
 // Per ficha, in the page only: the student accounts (loaded once per post waiting for approval) and what is ticked / picked.
-const redesDe = new Map(); // id → { carregando } | { servico, dona, contas, redes, pedindo } | { erro, vezes, volta, pedindo }: how many times it failed, when (ms) it asks again and if it is asking now
-let deQuem = ''; // of which service and account they are: with another one, none of them counts any more
+const redesDe = new Map(); // id → { carregando } | { dona, contas, redes, pedindo } | { erro, vezes, volta, pedindo }: how many times it failed, when (ms) it asks again and if it is asking now
+let deQuem = ''; // of which account they are: with another one, none of them counts any more
 const escolhas = new Map(); // id → { marcadas: Set|null (null = the networks ticked last time), quando: 'agora'|'agendar'|null (null = not chosen: quandoDe), plano, horario, editado, contra }: `plano` and `contra` are the day planned when it was chosen and when the time was typed
 let aoCarregar = () => {};
 export const quandoCarregarContas = f => { aoCarregar = f; };
@@ -61,12 +54,12 @@ const esquecerHora = e => Object.assign(e, { horario: '', editado: false });
 const ESPERAS = [5_000, 15_000, 30_000, 60_000]; let pedido = null; // several posts waiting for the approval ask once
 function pedirContas(id) {
   const eram = deQuem, { vezes = 0 } = redesDe.get(id) || {}, meu = pedido ??= api.get('/api/redes').finally(() => { if (pedido === meu) pedido = null; });
-  const guardar = info => { if (deQuem === eram) redesDe.set(id, info); }; // she changed service meanwhile: the answer is about the other one
-  meu.then(r => guardar({ servico: r.servico, dona: r.deQuem, contas: r.contas || [], redes: r.redes || [] })).catch(err => { const { contas, ...resto } = redesDe.get(id) || {}; guardar(contas ? { ...resto, contas, pedindo: false } : { erro: err.message, vezes: vezes + 1, volta: Date.now() + ESPERAS[Math.min(vezes, ESPERAS.length - 1)] }); }).finally(() => aoCarregar());
+  const guardar = info => { if (deQuem === eram) redesDe.set(id, info); }; // she changed account meanwhile: the answer is about the other one
+  meu.then(r => guardar({ dona: r.deQuem, contas: r.contas || [], redes: r.redes || [] })).catch(err => { const { contas, ...resto } = redesDe.get(id) || {}; guardar(contas ? { ...resto, contas, pedindo: false } : { erro: err.message, vezes: vezes + 1, volta: Date.now() + ESPERAS[Math.min(vezes, ESPERAS.length - 1)] }); }).finally(() => aoCarregar());
 }
 export function tentarContas(id) { const { vezes } = redesDe.get(id) || {}; redesDe.set(id, { carregando: true, vezes }); pedirContas(id); aoCarregar(); }
 // She may be coming back from the site of Zernio, where the networks are connected: they are read again, and what is on the screen stays until the answer.
-export function relerRedes() { for (const [id, info] of redesDe) if (info.servico === 'zernio' && !info.pedindo) { redesDe.set(id, { ...info, pedindo: true }); pedirContas(id); } }
+export function relerRedes() { for (const [id, info] of redesDe) if (info.contas && !info.pedindo) { redesDe.set(id, { ...info, pedindo: true }); pedirContas(id); } }
 const APROVADO = ['pronto-pra-postar', 'publicando', 'agendado'];
 // Every reading of the state: loads the accounts of who got to the approval and forgets the ones of who left it. The time typed for a post, "agora" and the ticks
 // served for that approval: back here, it starts again from the day planned and the networks of last time.
@@ -75,30 +68,28 @@ export function cuidarDasContas(estado) {
   for (const v of estado.videos) if (escolhas.has(v.id) && (APROVADO.includes(v.etapa) || jaSaiu(v))) { esquecerHora(escolhas.get(v.id)); Object.assign(escolhas.get(v.id), { quando: null, marcadas: null }); }
   // "Agora" ticked before the day was chosen, or changed, does not count any more, even if that day comes back.
   for (const v of estado.videos) { const e = escolhas.get(v.id); if (e?.quando === 'agora' && e.plano !== (v.dataPlanejada ?? null)) e.quando = null; }
-  // The networks of one service do not exist in the other, nor in another account of it: the list and the ticks begin again. The hour she typed stays.
-  const ativo = estado.servicoAtivo ?? null, conta = `${ativo}|${estado.contaDoZernio ?? ''}`, eram = `${conta}|${loginAcabou(estado)}`;
+  // The networks of one account do not exist in another: the list and the ticks begin again. The hour she typed stays.
+  const ligado = !!estado.conexoes?.zernio, conta = `${ligado}|${estado.contaDoZernio ?? ''}`, eram = `${conta}|${loginAcabou(estado)}`;
   if (deQuem !== eram) { if (!deQuem.startsWith(`${conta}|`)) for (const e of escolhas.values()) e.marcadas = null; deQuem = eram; redesDe.clear(); pedido = null; }
-  for (const [id, info] of [...redesDe]) if (!ativo || (info.servico && info.servico !== ativo) || estado.videos.find(x => x.id === id)?.etapa !== 'aprovacao-pacote') redesDe.delete(id);
-  if (ativo) for (const v of estado.videos) if (v.etapa === 'aprovacao-pacote' && !v.erro && !v.trabalhando) {
+  for (const id of [...redesDe.keys()]) if (!ligado || estado.videos.find(x => x.id === id)?.etapa !== 'aprovacao-pacote') redesDe.delete(id);
+  if (ligado) for (const v of estado.videos) if (v.etapa === 'aprovacao-pacote' && !v.erro && !v.trabalhando) {
     const info = redesDe.get(v.id); if (info && !(info.erro && !info.pedindo && Date.now() >= info.volta)) continue;
     redesDe.set(v.id, info ? { ...info, pedindo: true } : { carregando: true }); pedirContas(v.id);
   }
 }
 
 // "Onde postar" + "Quando". Ticks and the date are painted after the render (pintarPublicar), so toggling them never
-// changes the HTML that the section compares. `osDois`: Post for Me is connected too, and it is not where this one goes.
-export function blocoPublicar(v, osDois = false) {
+// changes the HTML that the section compares.
+export function blocoPublicar(v) {
   const info = redesDe.get(v.id), titulo = '<div class="titulo-bloco">Onde postar</div>', carrossel = ehCarrossel(v), trava = carrossel ? ' data-trava' : '', cancelar = `<button data-acao="aprovar"${trava}>Postar na mão</button>`; // the main button is in the bar (barraPublicar)
   if (!info || info.carregando) return `<div class="publicar">${titulo}<div class="etapa">Carregando suas redes…</div><div class="acoes">${cancelar}</div></div>`;
   if (info.erro) return `<div class="publicar">${titulo}<div class="erro">${esc(info.erro)}</div><div class="acoes">${cancelar}</div></div>`;
-  const { servico } = info, sai = osDois ? '<div class="etapa explica">Este post sai pelo Zernio. O Post for Me cuida só dos que já foram por ele.</div>' : '';
-  if (!info.contas.length && servico === 'zernio') return `<div class="publicar">${titulo}<div class="etapa">Você ainda não ligou nenhuma rede no Zernio. ${COMO_LIGAR} Depois volte aqui: a rede aparece sozinha. ${linkDoZernio('Abrir o Zernio')}</div><div class="etapa">Se preferir, poste na mão.</div></div>`;
-  if (!info.contas.length) return `<div class="publicar">${titulo}<div class="etapa">O Post for Me ainda não tem nenhuma rede conectada. Conecte as suas em <a href="https://app.postforme.dev" target="_blank" rel="noopener">app.postforme.dev</a> ou poste na mão.</div></div>`;
+  if (!info.contas.length) return `<div class="publicar">${titulo}<div class="etapa">Você ainda não ligou nenhuma rede no Zernio. ${COMO_LIGAR} Depois volte aqui: a rede aparece sozinha. ${linkDoZernio('Abrir o Zernio')}</div><div class="etapa">Se preferir, poste na mão.</div></div>`;
   // A network that does not take this carousel is off, with the reason.
-  const redes = info.contas.map(c => { const nao = recusaDe(v, c), aviso = nao || (naMao(v, c.id) ? 'Você já postou essa na mão.' : avisoDaRede(c, { servico, carrossel })); return `<label class="rede${nao ? ' desligada' : ''}"><input type="checkbox" data-conta="${esc(c.id)}" data-foco="conta-${esc(c.id)}"${nao ? ' disabled' : ''}><span>${esc(rotuloConta(c))}</span></label>`
+  const redes = info.contas.map(c => { const nao = recusaDe(v, c), aviso = nao || (naMao(v, c.id) ? 'Você já postou essa na mão.' : avisoDaRede(c, carrossel)); return `<label class="rede${nao ? ' desligada' : ''}"><input type="checkbox" data-conta="${esc(c.id)}" data-foco="conta-${esc(c.id)}"${nao ? ' disabled' : ''}><span>${esc(rotuloConta(c))}</span></label>`
     + (aviso ? `<div class="aviso-rede">${esc(aviso)}${c.precisaReligar ? ` ${linkDoZernio('Abrir o Zernio')}` : ''}</div>` : ''); }).join('');
-  if (!temRede(v, info)) return `<div class="publicar">${titulo}${sai}${redes}</div>`;
-  return `<div class="publicar">${titulo}${sai}${redes}<div class="titulo-bloco">Quando</div>
+  if (!temRede(v, info)) return `<div class="publicar">${titulo}${redes}</div>`;
+  return `<div class="publicar">${titulo}${redes}<div class="titulo-bloco">Quando</div>
     <div class="quando"><label><input type="radio" name="quando" data-quando="agora" data-foco="agora">Publicar agora</label><label><input type="radio" name="quando" data-quando="agendar" data-foco="agendar">Agendar</label></div>
     <input type="datetime-local" data-campo="quando" aria-label="Dia e hora da publicação" hidden><div class="aviso-rede" data-passou role="status" hidden>Esse horário já passou. Escolha outro.</div>
     <div class="acoes">${cancelar}</div></div>`;
@@ -108,10 +99,10 @@ const recusaDe = (v, c) => (c.precisaReligar ? `O ${nomesDasRedes([c])} precisa 
 const temRede = (v, info) => info.contas.some(c => !recusaDe(v, c));
 export const semAsRedes = v => !!redesDe.get(v.id)?.erro;
 // The main button of a post that can be published: it publishes or, while a choice is missing, goes to it (levarAoQueFalta).
-// `acabou`: the login of the service is over, and asking for the networks again would only say so again.
+// `acabou`: the login of Zernio is over, and asking for the networks again would only say so again.
 export function barraPublicar(v, acabou = false) {
   const info = redesDe.get(v.id), trava = ehCarrossel(v) ? ' data-trava' : '';
-  if (acabou) return '<button class="forte" data-acao="abrir-conexoes" data-servico="zernio">Entrar de novo no Zernio</button>';
+  if (acabou) return '<button class="forte" data-acao="abrir-conexoes">Entrar de novo no Zernio</button>';
   if (!info || info.carregando) return '<button class="forte" disabled>Carregando suas redes…</button>';
   if (info.erro) return '<button class="forte" data-acao="tentar-contas">Tentar de novo</button>'; // the network failed: that is no reason to post by hand
   return !temRede(v, info) ? `<button class="forte" data-acao="aprovar"${trava}>Postar na mão</button>` : `<button class="forte" data-acao="publicar"${trava}>Publicar</button>`;
@@ -151,7 +142,7 @@ export function nomesDasRedes(contas, antes = '') {
   const nomes = contas.map(c => NOMES_REDE[c.plataforma] || String(c.plataforma ?? ''));
   return new Intl.ListFormat('pt-BR').format(nomes.map((n, i) => antes + (nomes.indexOf(n) !== nomes.lastIndexOf(n) && contas[i].usuario ? `${n} (${contas[i].usuario})` : n)));
 }
-// "saiu no Instagram", "chegou como rascunho no TikTok": what became of the send that was lost (`envioAnterior.saiu`). The service may not say the networks.
+// "saiu no Instagram", "chegou como rascunho no TikTok": what became of the send that was lost (`envioAnterior.saiu`). Zernio may not say the networks.
 export function comoSaiu({ redes }) {
   const ditas = redes.filter(r => r.plataforma), noAr = ditas.filter(r => !ehTikTok(r));
   return [noAr.length && `saiu ${nomesDasRedes(noAr, 'no ')}`, noAr.length < ditas.length && 'chegou como rascunho no TikTok'].filter(Boolean).join(' e ') || 'saiu mesmo assim';
@@ -164,16 +155,16 @@ export function mudouPublicar(campo, el, v) {
   else if (campo.dataset.campo === 'quando') { Object.assign(escolha, { horario: campo.value, editado: true, contra: v.dataPlanejada ?? null }); }
   pintarPublicar(el, v);
 }
-// What goes with the approval: { servico, deQuem, contas, quando }. The networks are of that service and account, and the server refuses them if another one is on by now. Throws saying what is missing.
+// What goes with the approval: { deQuem, contas, quando }. The networks are of that account, and the server refuses them if another one is on by now. Throws saying what is missing.
 export function pedidoDePublicacao(el, id) {
   const marcadas = [...el.querySelectorAll('.publicar input[data-conta]:checked')].map(i => i.dataset.conta);
-  const { servico, dona: deQuem, contas: lista = [] } = redesDe.get(id) || {}, contas = lista.filter(c => marcadas.includes(c.id)).map(c => ({ id: c.id, plataforma: c.plataforma, usuario: c.usuario }));
+  const { dona: deQuem, contas: lista = [] } = redesDe.get(id) || {}, contas = lista.filter(c => marcadas.includes(c.id)).map(c => ({ id: c.id, plataforma: c.plataforma, usuario: c.usuario }));
   if (!contas.length) throw new Error('Marque pelo menos uma rede.');
-  if (!el.querySelector('.publicar input[data-quando="agendar"]').checked) return { servico, deQuem, contas, quando: null };
+  if (!el.querySelector('.publicar input[data-quando="agendar"]').checked) return { deQuem, contas, quando: null };
   const ms = new Date(el.querySelector('.publicar input[data-campo="quando"]').value).getTime();
   if (!Number.isFinite(ms)) throw new Error('Escolha o dia e a hora.');
   if (!noFuturo(ms)) throw new Error('Escolha um horário daqui pra frente.');
-  return { servico, deQuem, contas, quando: new Date(ms).toISOString() };
+  return { deQuem, contas, quando: new Date(ms).toISOString() };
 }
 
 // TikTok goes as a draft (lib/publicar.mjs): "publicado" there means it is in the app's drafts, not live yet.
@@ -187,16 +178,20 @@ export function porQueNaoSaiu(v) {
 }
 const FALTA_NO_TIKTOK = 'No app do TikTok, falta você publicar';
 // Delivered there: where it is on the phone, what is left to do, and the button for when she did it. `copiar`: with the caption (Prontos has its own, next to it).
-const peloZernio = v => servicoDe(v.publicacao) === 'zernio';
+// One that did not go by Zernio (lib/servico-antigo.mjs) arrived there in another way.
+const peloZernio = v => doZernio(v.publicacao);
 const publiquei = id => `<button data-acao="publiquei-no-tiktok" data-conta="${esc(id)}" data-foco="publiquei-${esc(id)}">Já publiquei</button>`;
 const entregueNoTikTok = (v, id, copiar = true) => `<div class="entregue"><b>Chegou no seu TikTok, nas notificações do app${ehCarrossel(v) ? ', com a legenda' : ''}.</b> ${ehCarrossel(v) ? 'Abra lá, escolha a música e publique.' : `A legenda não vai junto. ${copiar ? 'Copie aqui, cole lá e publique.' : 'Copie a legenda daqui, cole lá e publique.'}`}<div class="acoes">${copiar ? `<button data-acao="copiar" data-foco="copiar-${esc(id)}">Copiar legenda</button>` : ''}${publiquei(id)}</div></div>`;
 const rascunhoNoTikTok = (id, nome) => `${esc(nome)} · chegou como rascunho: no app do TikTok, falta você publicar<div class="acoes">${publiquei(id)}</div>`;
-// What became of a post that went out: when, and what is still for her to do. "" when nothing went by a service.
+// What became of a post that went out: when, and what is still for her to do. "" when nothing was sent from here.
 export function quandoFoi(v) {
+  if (semAcompanhar(v)) return aindaMarcado(v) ? `Agendado pra ${horaTexto(v.publicacao.pedido.quando)}, fora da Oficina` : 'Confira nas suas redes';
   const { publicadoEm, contas = {} } = v.publicacao || {}, foram = Object.values(contas).filter(c => ['publicado', 'manual'].includes(c.status)), rascunhos = foram.filter(c => soRascunho(c, v)).length; if (!publicadoEm) return '';
   const quando = `Publicado em ${diaTexto(publicadoEm)} às ${new Date(publicadoEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`; const pede = aindaPede(v);
   return !rascunhos ? quando : rascunhos === foram.length ? (pede ? FALTA_NO_TIKTOK : `Enviado pro TikTok em ${diaTexto(publicadoEm)}`) : pede ? `${quando} · ${FALTA_NO_TIKTOK}` : quando;
 }
+// What the Oficina has to say of a post she cannot do anything with from here anymore (`nota`, lib/servico-antigo.mjs).
+export const notaDoPost = v => (v.nota ? `<div class="aviso-sala">${esc(v.nota)}</div>` : '');
 // In Prontos and in the post: said by hand that it went out, and it did not.
 export const naoPostei = v => (podeDizerQueNaoPostou(v) ? '<div class="etapa nao-postou">Marcado como postado na mão. Não postou?</div><div class="acoes"><button data-acao="nao-postei">Voltar pra aprovação</button></div>' : '');
 export const faltaNoTikTok = v => jaSaiu(v) && aindaPede(v) && Object.values(v.publicacao?.contas || {}).some(c => soRascunho(c, v));
@@ -221,11 +216,11 @@ export function redesDaPublicacao(v) {
 export const conferindoODeixado = v => !!v.publicacao?.desistiu && !v.publicacao.desistiu.visto;
 export function quandoSai(v) {
   const { pedido, cancelando, conferirData } = v.publicacao || {}, quando = pedido?.quando;
-  if (semConfirmacao(v)) return `${soEsperaReligar(v) ? RELIGUE : 'Sem confirmação'}${quando ? ` · era pra ${horaTexto(quando)}` : ''}`; if (cancelando) return `Cancelando no ${nomeDoServico(v.publicacao)}…`; if (conferindoODeixado(v)) return 'Conferindo o agendamento';
+  if (semConfirmacao(v)) return `${soEsperaReligar(v) ? RELIGUE : 'Sem confirmação'}${quando ? ` · era pra ${horaTexto(quando)}` : ''}`; if (cancelando) return 'Cancelando no Zernio…'; if (conferindoODeixado(v)) return 'Conferindo o agendamento';
   return quando && new Date(quando) > new Date() ? `Agendado pra ${horaTexto(quando)}${conferirData ? ' · conferindo a data' : ''}` : soEsperaReligar(v) ? RELIGUE : 'Publicando agora…';
 }
-// `fora`: from here nothing can be done with it (foraDoAlcance). `qual`: more than one service was used, so it says which.
-export function agendado(v, { fora = false, qual = false } = {}) {
+// `fora`: from here nothing can be done with it (foraDoAlcance).
+export function agendado(v, { fora = false } = {}) {
   const p = v.publicacao; if (!p) return '';
   const saiu = Object.values(p.contas || {}).some(c => c.status === 'publicado'), vem = Date.parse(p.pedido?.quando ?? '') > Date.now();
   // Same rule as the cancel route: only a schedule still more than 2 minutes away (never a "Publicar agora").
@@ -235,11 +230,11 @@ export function agendado(v, { fora = false, qual = false } = {}) {
     const todas = Object.values(p.contas), faltam = todas.filter(c => c.status === 'esperando'), umas = faltam.length < todas.length, voltar = `<button data-acao="nao-saiu">${saiu ? 'Não saiu' : 'Voltar pra aprovação'}</button>`;
     // Only held networks are left: it is known that it did not go out there, and it still may.
     if (soEsperaReligar(v)) return `<div class="etapa"><b>${esc(quandoSai(v))}</b></div>${redesDaPublicacao(v)}<p class="etapa explica">Se você ligar de novo em até 7 dias depois da hora marcada, o post sai sozinho. Se não quer esperar, clique em <b>${saiu ? 'Não saiu' : 'Voltar pra aprovação'}</b>.</p><div class="acoes">${voltar}</div>`;
-    return `<div class="etapa"><b>${esc(quandoSai(v))}</b></div>${redesDaPublicacao(v)}<p class="etapa explica">${umas ? `${esc(nomesDasRedes(faltam, 'o ').replace(/^o/, 'O'))} ainda não ${faltam.length > 1 ? 'confirmaram' : 'confirmou'}. Veja lá: se o post está lá,` : `O ${nomeDoServico(p)} não disse se este post saiu. Veja nas suas redes: se ele está lá,`} clique em <b>Já saiu</b>. Se não está, ${saiu ? 'clique em <b>Não saiu</b>: o que já saiu continua no ar, e dá pra tentar de novo só no que falta.' : 'volte pra aprovação e escolha outra data.'}</p>
+    return `<div class="etapa"><b>${esc(quandoSai(v))}</b></div>${redesDaPublicacao(v)}<p class="etapa explica">${umas ? `${esc(nomesDasRedes(faltam, 'o ').replace(/^o/, 'O'))} ainda não ${faltam.length > 1 ? 'confirmaram' : 'confirmou'}. Veja lá: se o post está lá,` : `O Zernio não disse se este post saiu. Veja nas suas redes: se ele está lá,`} clique em <b>Já saiu</b>. Se não está, ${saiu ? 'clique em <b>Não saiu</b>: o que já saiu continua no ar, e dá pra tentar de novo só no que falta.' : 'volte pra aprovação e escolha outra data.'}</p>
       <div class="acoes"><button data-acao="ja-saiu">Já saiu</button>${voltar}</div>`;
   }
   return `<div class="etapa"><b>${esc(quandoSai({ publicacao: { ...p, conferirData: null, desistiu: null }, etapa: v.etapa }))}</b></div>${conferindoODeixado(v) ? '<div class="etapa conferindo">Conferindo o agendamento</div>' : ''}${p.conferirData && !p.cancelando ? '<div class="etapa conferindo">Conferindo a data</div>' : ''}${redesDaPublicacao(v)}`
-    + (vem && !p.cancelando ? `<p class="etapa explica">Sai ${qual ? `pelo ${nomeDoServico(p)}, ` : ''}sozinho, na hora marcada, mesmo com a Oficina fechada.</p>` : qual ? `<p class="etapa explica">Vai pelo ${nomeDoServico(p)}.</p>` : '')
+    + (vem && !p.cancelando ? '<p class="etapa explica">Sai sozinho, na hora marcada, mesmo com a Oficina fechada.</p>' : '')
     + (saiu || fora || v.deOutraConta ? '' : podeCancelar(p) ? `<div class="acoes">${vem && !podeMudarData(v) ? '<button data-acao="mudar-data">Mudar a data</button>' : ''}<button data-acao="cancelar-agendamento">Cancelar agendamento</button></div>` : jaNoYoutube(p) ? `<p class="etapa explica">${esc(jaNoYoutube(p))}</p>` : '');
 }
 // Links of the posts that are live (a post made by hand has none); a TikTok draft says where it is instead.
@@ -247,23 +242,22 @@ export function linksDosPosts(v, { copiar = true } = {}) {
   const foram = Object.entries(v.publicacao?.contas || {}).filter(([, c]) => c.status === 'publicado'), rascunho = c => soRascunho(c, v), links = foram.filter(([, c]) => !rascunho(c) && urlSegura(c.link)).map(([, c]) => linkDaConta(c, rotuloConta(c)));
   return (links.length ? `<div class="links-posts">${links.join(' · ')}</div>` : '') + foram.filter(([, c]) => rascunho(c)).map(([id, c]) => (peloZernio(v) ? entregueNoTikTok(v, id, copiar) : `<div class="entregue">${rascunhoNoTikTok(id, rotuloConta(c))}</div>`)).join('');
 }
-// A send that was lost somewhere nobody can ask now. The post itself may be going out by another service, and that is another subject (foraDoAlcance). `ligado(servico)`.
+// A send that was lost, and maybe where nobody can ask now. The post itself may be going out, and that is another subject (foraDoAlcance). `ligado`: signed in to Zernio.
 export const noSite = x => `<a href="https://${siteDoServico(x)}" target="_blank" rel="noopener">${nomeDoServico(x)}</a>`;
 export function envioPerdido(v, ligado) {
-  const deOutra = noutraConta(v), x = v.envioAnterior?.semResposta ? v.envioAnterior : v.tardios?.find(t => !t.outraConta && !ligado(servicoDe(t))); if (!x) return deOutra ? `<div class="aviso-sala">Pode haver um envio antigo em outra conta do ${noSite(deOutra)}.</div>` : '';
-  return `<div class="aviso-sala">Pode haver um envio antigo no ${noSite(x)}. ${ligado(servicoDe(x)) ? 'A Oficina está conferindo. Antes de postar na mão, veja lá se ele ficou agendado.' : 'Ele não está ligado aqui, então a Oficina não consegue conferir: veja lá se ficou agendado.'}</div>`;
+  const pergunta = x => ligado && doZernio(x), deOutra = noutraConta(v), x = v.envioAnterior?.semResposta ? v.envioAnterior : v.tardios?.find(t => !t.outraConta && !pergunta(t)); if (!x) return deOutra ? `<div class="aviso-sala">Pode haver um envio antigo em outra conta do ${noSite(deOutra)}.</div>` : '';
+  return `<div class="aviso-sala">Pode haver um envio antigo no ${noSite(x)}. ${pergunta(x) ? 'A Oficina está conferindo. Antes de postar na mão, veja lá se ele ficou agendado.' : `${doZernio(x) ? 'Ele não está ligado aqui, então a' : 'A'} Oficina não consegue conferir: veja lá se ficou agendado.`}</div>`;
 }
-// It went by a service that is not on, or by another account of Zernio: what cannot be done with it from here. A refused login is said on top of the room
-// (mostrarReparo). The second is the state, or that part of it.
-export function foraDoAlcance(v, { servicoAtivo, conexoes = {} }) {
+// Nobody is signed in, or it went by another account of Zernio: what cannot be done with it from here. A refused login is said on top of the room (mostrarReparo).
+// `ligado`: signed in to Zernio.
+export function foraDoAlcance(v, ligado) {
   if (v.deOutraConta) {
     const diz = v.etapa === 'agendado' && semConfirmacao(v) ? 'Este post foi por outra conta do Zernio, então daqui não dá pra saber se ele saiu. Entre naquela conta, ou confira nas suas redes.'
       : ['agendado', 'publicando'].includes(v.etapa) ? 'Este post está em outra conta do Zernio. Ele sai na hora marcada. Pra cancelar ou mudar a data, entre naquela conta.' : 'Este post saiu por outra conta do Zernio. A Análise só lê os números dele depois que você entrar naquela conta.';
-    return `<div class="aviso-sala">${diz}<div class="acoes"><button data-acao="abrir-conexoes" data-servico="zernio">Abrir Conexões</button></div></div>`;
+    return `<div class="aviso-sala">${diz}<div class="acoes"><button data-acao="abrir-conexoes">Abrir Conexões</button></div></div>`;
   }
-  const servico = servicoDe(v.publicacao); if (conexoes[servico] || (!servicoAtivo && servico === 'postForMe' && v.etapa !== 'agendado') || !['agendado', 'aguardando-numeros'].includes(v.etapa)) return '';
-  const nome = nomeDoServico({ servico }), falta = v.etapa === 'agendado' ? 'cancelar, mudar a data ou ler os números' : 'ler os números dele';
-  return `<div class="aviso-sala">Este post foi pelo ${nome}, que não está ligado aqui. Pra ${falta}, ligue ele de novo.<div class="acoes"><button data-acao="abrir-conexoes" data-servico="${servico}">Ligar o ${nome}</button></div></div>`;
+  if (ligado || !['agendado', 'aguardando-numeros'].includes(v.etapa)) return '';
+  return `<div class="aviso-sala">Este post foi pelo Zernio, que não está ligado aqui. Pra ${v.etapa === 'agendado' ? 'cancelar, mudar a data ou ler os números' : 'ler os números dele'}, ligue ele de novo.<div class="acoes"><button data-acao="abrir-conexoes">Ligar o Zernio</button></div></div>`;
 }
 // What each network has not told yet (`aindaNao`, in the numbers of a reading): said, because a zero, or nothing, would look like the result. `campos`: [key, name] of all of them.
 export const aindaPorVir = (aindaNao, campos) => Object.entries(aindaNao || {}).map(([rede, faltam]) => {

@@ -74,7 +74,7 @@ const publicarMesmoAssim = (v, evento, quem) => { const saiu = envioQueSaiu(v); 
 // "Publicar agora" has no way back, and the button is where the others are: she reads what goes and where before it does. Scheduling does not ask.
 const publicarAgora = (v, contas, quem) => conferir({ titulo: 'Publicar agora?', quem, botao: 'Publicar agora', desiste: 'Voltar', descansa: true,
   corpo: `<p>“${esc(comeco(v.tema || v.id))}”</p><p>Vai sair agora ${esc(ondeVai(contas))}.</p>${contas.some(ehTikTok) ? '<p>No TikTok, ele chega como rascunho: falta você publicar no aplicativo.</p>' : ''}` });
-// The approval. A send that was lost in the service she used before may still go out there, and nobody here can tell: she is asked, and then it is her choice.
+// The approval. A send that was lost in the account she used before may still go out there, and nobody here can tell: she is asked, and then it is her choice.
 // Her yes goes with the approval, and says which send it is about: there may be more than one, each with its question. If the approval fails, she is asked again.
 async function aprovarPraPublicar(aprovou, evento, quem, id) {
   const sabe = []; let duvida = null, jaFoi = '';

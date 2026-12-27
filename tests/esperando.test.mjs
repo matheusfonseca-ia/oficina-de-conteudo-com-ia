@@ -74,7 +74,7 @@ test('rede que falhou espera na Postagem; aprendizado por decidir, na Análise',
 });
 
 test('o post que nenhuma rede aceitou diz "Não saiu", e é um problema da Postagem', () => {
-  for (const v of [video('aprovacao-pacote', { publicacao: { erro: 'O Post for Me não conseguiu postar: x', contas: { a: { status: 'falhou' } } } }), carrossel('aprovacao-pacote', { publicacao: { erro: 'A hora marcada já passou. Escolha outra.', contas: {} } })]) { const [i] = itensEsperando(estado([v])); assert.deepEqual([i.sala, i.falta, i.erro], ['postagem', 'Não saiu', true]); }
+  for (const v of [video('aprovacao-pacote', { publicacao: { erro: 'O Zernio não conseguiu postar: x', contas: { a: { status: 'falhou' } } } }), carrossel('aprovacao-pacote', { publicacao: { erro: 'A hora marcada já passou. Escolha outra.', contas: {} } })]) { const [i] = itensEsperando(estado([v])); assert.deepEqual([i.sala, i.falta, i.erro], ['postagem', 'Não saiu', true]); }
   assert.equal(itensEsperando(estado([video('aprovacao-pacote', { publicacao: { erro: null, contas: {} } })]))[0].falta, 'Escolher legenda');
 });
 

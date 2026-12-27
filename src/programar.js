@@ -2,7 +2,7 @@
 // one content. Both only write down a day: who publishes is the approval.
 import { comHora, comoEsta, dataDe, podeMudarData, porDia } from '../lib/calendario.mjs';
 import { diaLocal } from '../lib/dia.mjs';
-import { ehCarrossel, nomeDoServico, semConfirmacao } from '../lib/ficha.mjs';
+import { ehCarrossel, semConfirmacao } from '../lib/ficha.mjs';
 import { api } from './api.js';
 import { atrasados, avisarMarcado, mudarData, porExtenso } from './calendario.js';
 import { aoAbrir, aoFechar, registrarCamada } from './camadas.js';
@@ -69,7 +69,7 @@ export function abrirMudarData(v) {
   $('#mudar-data-titulo').textContent = quando ? 'Mudar data' : 'Marcar data'; $('#mudar-data-nome').textContent = comeco(v.tema || v.id); $('#mudar-data-erro').textContent = '';
   // One whose day is gone, or that has none, begins on tomorrow, at the hour it has.
   $('#mudar-data-quando').value = paraCampo(quando && new Date(quando.em) > new Date() ? quando.em : comHora(amanha(), v, Date.now()));
-  $('#mudar-data-explica').textContent = agendado ? `Este post já está agendado: a data muda no ${nomeDoServico(v.publicacao)} também. Pra tirar a data, cancele o agendamento primeiro.` : 'O dia é só um plano: nada sai sem você aprovar.';
+  $('#mudar-data-explica').textContent = agendado ? 'Este post já está agendado: a data muda no Zernio também. Pra tirar a data, cancele o agendamento primeiro.' : 'O dia é só um plano: nada sai sem você aprovar.';
   $('#mudar-data-tirar').hidden = quando?.de !== 'plano'; esperando(false); abrir(MUD); $('#mudar-data-quando').focus();
 }
 function esperando(sim) { for (const b of document.querySelectorAll(`${MUD} button:not([data-cancelar])`)) b.disabled = sim; $(`${MUD} .forte`).textContent = sim ? 'Mudando…' : 'Salvar'; }

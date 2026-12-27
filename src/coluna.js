@@ -40,7 +40,7 @@ export function iniciarColuna() {
   $('#lista').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.acaoLista === 'historico') abrirHistorico();
-    else if (b.dataset.abrir === 'chefe') dispatchEvent(new CustomEvent('abrir-chefe', { detail: b.dataset.chave === 'login-do-zernio' ? { aba: 'conexoes', servico: 'zernio' } : b.dataset.chave === 'computador' ? { aba: 'conexoes', servico: 'computador' } : { aba: 'estrategia' } })); // not a room: src/formularios.js
+    else if (b.dataset.abrir === 'chefe') dispatchEvent(new CustomEvent('abrir-chefe', { detail: b.dataset.chave === 'login-do-zernio' ? { aba: 'conexoes' } : b.dataset.chave === 'computador' ? { aba: 'conexoes', servico: 'computador' } : { aba: 'estrategia' } })); // not a room: src/formularios.js
     else if (b.dataset.abrir) abrirSala(b.dataset.abrir, { item: b.dataset.item || null, chave: b.dataset.chave });
   });
 }

@@ -42,7 +42,7 @@ function trocar(vivo, antes, agora, mudaram = []) {
   return mudaram;
 }
 // Which button (or field) is this one? Where it is, whose it is and its own key or, without one, what it does: the same answer after it is
-// drawn again. The owner (data-id, data-servico) has to be in what is drawn: on a box that stays, it would already be the next one's.
+// drawn again. The owner (data-id, or data-servico for a card of Conexões) has to be in what is drawn: on a box that stays, it would already be the next one's.
 // Two that give the same answer cannot be told apart, and an Enter on the wrong one does it to something else: then there is no answer.
 function chaveDe(c) {
   const { foco, rascunho: campo, ...faz } = c.dataset, onde = c.parentElement?.closest('[id]')?.id, dono = c.parentElement?.closest('[data-id], [data-servico]')?.dataset;

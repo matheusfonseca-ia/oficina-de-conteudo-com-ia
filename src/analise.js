@@ -6,7 +6,7 @@ import { abrirTexto } from './formularios.js';
 import { agir } from './acoes.js';
 import { blocoDeErro, comecarPor, criarSecao, duas, nadaAberto, pastas, voltar, leitor, grupo, leitura, selo, decisao, campo, imagem } from './cartoes.js';
 import { aoAbrirItem } from './janela.js';
-import { aindaPorVir, foraDoAlcance, linksDosPosts, quandoFoi } from './publicar.js';
+import { aindaPorVir, foraDoAlcance, linksDosPosts, notaDoPost, quandoFoi } from './publicar.js';
 import { esc, avisar, esquecer, plural, rascunho, preencherRascunho } from './util.js';
 
 const NUMEROS = [['visualizacoes', 'visualizações'], ['curtidas', 'curtidas'], ['comentarios', 'comentários'], ['compartilhamentos', 'compartilhamentos'], ['salvamentos', 'salvamentos']];
@@ -77,13 +77,13 @@ function doVideo(s, v) {
   const lista = leiturasDe(v), cartoes = lista.map((l, i) => ({ id: String(i), nome: MARCOS[l.marco] || l.marco, curto: MARCOS[l.marco] || l.marco, corpo: daLeitura(s, v, l),
     ok: l.decisao === 'aprovado', selo: l.decisao === 'aprovado' ? selo('Aprovado', true) : '' }));
   const espera = v.etapa === 'analise' ? (v.erro ? blocoDeErro(v) : '<div class="trabalho">Lendo os números…</div>')
-    : v.etapa === 'aguardando-numeros' ? foraDoAlcance(v, window.ESC.ultimoEstado) || `<div class="etapa explica">${lista.length ? 'O próximo relatório sai 7 dias depois do post.' : 'O primeiro relatório sai 48 horas depois do post.'} A Oficina precisa estar aberta pra ler.</div>` : '';
+    : v.etapa === 'aguardando-numeros' ? foraDoAlcance(v, !!window.ESC.ultimoEstado.conexoes?.zernio) || `<div class="etapa explica">${lista.length ? 'O próximo relatório sai 7 dias depois do post.' : 'O primeiro relatório sai 48 horas depois do post.'} A Oficina precisa estar aberta pra ler.</div>` : notaDoPost(v);
   return `<div data-id="${esc(v.id)}"><div class="topo-da-pasta"><div>${voltar(v.tema || v.id, quandoFoi(v))}${linksDosPosts(v)}</div>${v.exportadoEm ? '<button data-acao="assistir">Ver o vídeo e a legenda</button>' : ''}</div>${leitor(cartoes, s.naTela.get(v.id) ?? String(lista.length - 1))}${espera && `<div class="ficha">${espera}</div>`}</div>`;
 }
 const LIGAR = '<button data-conectar>Ligar as suas redes</button>', POR_ELAS = 'Com as redes ligadas, a Análise lê as views e as curtidas dos seus posts. Sem isso não dá pra fazer o relatório.';
 function html(s, e, foi) {
   const semanas = e.semanas || [], daqui = e.videos.filter(x => daSala(x) || leiturasDe(x).length), decidir = daqui.filter(x => decidirAprendizado(x) || (x.erro && x.etapa === 'analise'));
-  const comRelatorio = daqui.filter(x => !decidir.includes(x) && leiturasDe(x).length), esperando = daqui.filter(x => !decidir.includes(x) && !leiturasDe(x).length), semServico = e.conexoes && !e.servicoAtivo;
+  const comRelatorio = daqui.filter(x => !decidir.includes(x) && leiturasDe(x).length), esperando = daqui.filter(x => !decidir.includes(x) && !leiturasDe(x).length), semServico = e.conexoes && !e.conexoes.zernio;
   if (!foi) s.escolher([...daqui.map(x => x.id), ...(semanas.length ? [RESUMOS] : [])]);
   const v = daqui.find(x => x.id === s.aberta), noResumo = s.aberta === RESUMOS && semanas.length;
   const doVideoNaLista = (x, espera = false) => { const n = leiturasDe(x).length; return { id: x.id, nome: x.tema || x.id, espera, aqui: x === v, img: imagem(x), conta: espera && !x.erro ? 'aprovar' : '', etapa: x.erro ? 'Não deu certo ler os números' : x.etapa === 'analise' ? 'Lendo os números…' : n ? plural(n, 'relatório', 'relatórios') : x.deOutraConta ? 'Está em outra conta do Zernio' : 'Esperando 48 horas de post' }; };

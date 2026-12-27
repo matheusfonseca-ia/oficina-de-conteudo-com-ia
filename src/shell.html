@@ -530,7 +530,7 @@
   :focus-visible { outline: 2px solid var(--realce); outline-offset: 2px; } #leitura-texto:focus-visible { outline-offset: -2px; border-radius: 8px; } #cerebro [data-painel]:focus-visible { outline-offset: 6px; border-radius: 4px; } :is(.tira, .grade-de-fotos) button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; } /* the one on the screen already has a line around it */
   @media (max-height: 760px) { #onb-telas { padding-top: 20px; } #guia-corpo { min-height: 240px; padding-top: 20px; } }
   @media (prefers-reduced-motion: reduce) { .barra.sem-conta b { width: 100%; opacity: .35; animation: none; } *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; } }
-  #onb-erro, #cerebro-erro, #pastas-erro, #conexoes-erro { color: var(--vermelho-suave); font-size: 13px; min-height: 18px; margin-top: 8px; }
+  #onb-erro, #cerebro-erro, #pastas-erro { color: var(--vermelho-suave); font-size: 13px; min-height: 18px; margin-top: 8px; }
   /* the boss window: Perfil and Conexões tabs */
   .janela .abas { display: flex; gap: 4px; margin-bottom: 14px; border-bottom: 1px solid var(--hairline); }
   .janela .aba { background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; padding: 6px 10px 8px; color: var(--grey); }
@@ -538,7 +538,7 @@
   #conexoes .conexao { border: 1px solid var(--hairline); border-radius: 10px; padding: 12px; margin-top: 12px; }
   #conexoes .conexao h3 { margin: 0 0 4px; font-size: 15px; }
   #conexoes .conexao a { color: var(--ink); font-size: 13px; }
-  #conexoes .ja-usa { margin: 22px 0 0; font-size: 15px; color: var(--grey); } .ja-usa + .conexao { margin-top: 8px !important; } #conexoes p { margin: 6px 0 0; } #con-zernio :is(p, .aviso-sala) { font-size: 14px; line-height: 1.45; } #conexoes #con-zernio p a { font-size: inherit; } #con-zernio-erro { margin-top: 10px; } #con-zernio-erro:empty { display: none; }
+  #conexoes p { margin: 6px 0 0; } #con-zernio :is(p, .aviso-sala) { font-size: 14px; line-height: 1.45; } #conexoes #con-zernio p a { font-size: inherit; } #con-zernio-erro { margin-top: 10px; } #con-zernio-erro:empty { display: none; }
   .quem-entrou { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; margin-top: 4px; font-size: 14px; overflow-wrap: anywhere; } .quem-entrou .link { margin: 0; } .redes-ligadas { margin: 6px 0 0; padding: 0; list-style: none; font-size: 14px; line-height: 1.45; } .redes-ligadas li { padding: 3px 0; overflow-wrap: anywhere; } .aviso-rede { font-size: 14px; line-height: 1.4; color: var(--aviso-texto); } .aviso-rede a, .redes-agendadas .aviso-rede a { color: inherit; }
   .acoes + .nao-postou { margin-top: 12px; } .quais-posts { margin: 8px 0 0; padding-left: 20px; font-size: 14px; line-height: 1.5; } .quais-posts li { overflow-wrap: anywhere; } #con-zernio > .aviso-rede { font-size: 14px; font-weight: 600; color: var(--aviso-texto); } .falta-rede input { margin-top: 8px; }
   .falta-rede { margin-top: 12px; padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--ambar) 55%, transparent); border-radius: 10px; background: var(--ambar-fundo); font-size: 14px; line-height: 1.45; } .falta-rede b { overflow-wrap: anywhere; } #conexoes details { margin-top: 12px; } #conexoes details summary { font-size: 14px; font-weight: 600; cursor: pointer; } #conexoes details input { margin-top: 8px; }
@@ -670,7 +670,7 @@
     <button id="novo-carrossel">Novo carrossel</button>
     <button id="ja-gravei" class="forte" data-arquivo="video">Já gravei</button>
   </div>
-  <div id="novidade" class="ficha" role="status" hidden><h3>Novidades da Oficina</h3><ul><li>Suas redes com um botão: no chefe, abra <b>Conexões</b> e clique em <b>Entrar com o Zernio</b>. As duas primeiras são grátis, e a terceira pede cartão. O Post for Me continua funcionando.</li><li>Calendário: em <b>Postagem</b>, clique em <b>Calendário</b> e dê um dia a cada post.</li><li>Três roteiros pra cada vídeo, pra você escolher um.</li><li>Estratégia do mês: no chefe, abra <b>Estratégia</b> e diga do que quer falar mais.</li><li>A Pesquisa não usa mais o Apify. Se você tinha guardado a chave dele, ela foi apagada deste computador.</li></ul><div class="acoes"><button type="button" class="forte" data-novidade="guia">Ver o guia</button><button type="button" data-novidade="entendi">Entendi</button></div></div>
+  <div id="novidade" class="ficha" role="status" hidden><h3>Novidades da Oficina</h3><ul><li>Suas redes com um botão: no chefe, abra <b>Conexões</b> e clique em <b>Entrar com o Zernio</b>. As duas primeiras são grátis, e a terceira pede cartão.</li><li>Calendário: em <b>Postagem</b>, clique em <b>Calendário</b> e dê um dia a cada post.</li><li>Três roteiros pra cada vídeo, pra você escolher um.</li><li>Estratégia do mês: no chefe, abra <b>Estratégia</b> e diga do que quer falar mais.</li><li>A Pesquisa não usa mais o Apify. Se você tinha guardado a chave dele, ela foi apagada deste computador.</li></ul><div class="acoes"><button type="button" class="forte" data-novidade="guia">Ver o guia</button><button type="button" data-novidade="entendi">Entendi</button></div></div>
   <div id="lista"></div>
   <div id="atalhos-da-coluna"><button type="button" data-atalho="chefe">Falar com o chefe</button><button type="button" data-atalho="conexoes">Conexões</button><button type="button" data-atalho="duvidas">Dúvidas</button><button type="button" data-atalho="guia">Ver o guia</button><button type="button" data-atalho="tema"><span class="no-escuro">Modo claro</span><span class="no-claro">Modo escuro</span></button></div>
 </aside>
@@ -727,15 +727,6 @@
     <div class="conexao" id="con-computador" data-servico="computador" hidden><h3>Seu computador</h3><div id="con-computador-corpo"></div><div class="erro" id="con-computador-erro" role="alert"></div></div>
     <div class="etapa">Ligue as suas redes pra Oficina publicar, agendar e ler os números. O seu login fica só no computador onde a Oficina está.</div>
     <div class="conexao" data-servico="zernio"><h3>Zernio</h3><div id="con-zernio"></div><div class="erro" id="con-zernio-erro" role="alert"></div></div>
-    <h3 class="ja-usa">Já usa o Post for Me?</h3>
-    <div class="conexao" data-servico="postForMe">
-      <h3>Post for Me</h3>
-      <div class="etapa">Publica ou agenda o post nas suas redes e deixa a Análise ler os números.</div>
-      <div class="etapa">Custa US$ 10 por mês, direto no Post for Me. A chave fica só no computador onde a Oficina está.</div>
-      <div class="desligada"><a href="https://app.postforme.dev" target="_blank" rel="noopener">Como tirar a chave</a><input type="text" placeholder="Cole a chave aqui" autocomplete="off" spellcheck="false"><div class="acoes"><button type="button" data-con="conectar">Conectar</button></div></div>
-      <div class="ligada" hidden><div class="ok">Conectado</div><div class="acoes"><button type="button" data-con="desconectar">Desconectar</button></div></div>
-    </div>
-    <div id="conexoes-erro" role="alert"></div>
     <div class="acoes"><button type="button" id="conexoes-fechar">Fechar</button></div>
   </div>
 </div></div>
