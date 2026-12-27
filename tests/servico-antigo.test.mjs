@@ -94,6 +94,13 @@ test('publicando, com a certeza de que nada foi criado: volta pra aprovação, s
     const g = aplicar(f, APROVAR); assert.deepEqual([g.etapa, g.publicacao.servico, g.publicacao.pendentes], ['publicando', 'zernio', ['acc_ig']], nome);
   }
 });
+test('chave recusada (0.9.0) muito depois do clique: a Oficina pode ter fechado no meio do envio, e a dúvida fica', t => {
+  const longe = PASSOS(APROVOU, FALHOU); longe.at(-2).em = longe.at(-1).em - 61_000;
+  const f = migrar(t, ficha('publicando', { erro: erro(DA_CHAVE), historico: longe, publicacao: EM_MEIO({}) }));
+  assert.equal(f.etapa, 'concluido'); assert.match(f.nota, /antes de postar de novo/);
+  const perto = PASSOS(APROVOU, FALHOU); perto.at(-2).em = perto.at(-1).em - 59_000;
+  assert.equal(migrar(t, ficha('publicando', { erro: erro(DA_CHAVE), historico: perto, publicacao: EM_MEIO({}) })).etapa, 'aprovacao-pacote');
+});
 test('publicando de novo numa rede só, que não saiu: as outras ficam no ar, e ela aparece como a que falta', t => {
   const f = migrar(t, ficha('publicando', { erro: erro(DA_CHAVE), historico: PASSOS('tentar de novo numa rede', FALHOU), publicacao: publicacao({ publicadoEm: iso(-H), pendentes: ['spc_yt'], criando: null, semResposta: false, contas: { spc_ig: NO_AR, spc_yt: conta('enviando', { plataforma: 'youtube', postId: null }) } }) }));
   assert.deepEqual([f.etapa, f.nota, f.publicacao.contas.spc_ig, f.publicacao.contas.spc_yt.status, f.publicacao.contas.spc_yt.erro], ['concluido', NUMEROS, NO_AR, 'falhou', DA_CHAVE]);
