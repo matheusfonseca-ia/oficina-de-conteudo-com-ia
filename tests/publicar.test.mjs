@@ -220,7 +220,7 @@ test('sem login no Zernio, diz onde entrar, sem chamar a rede; e o login guardad
   guardar('a'); const pub = await rodar(); assert.equal(pub.contas.spc_tt.postId, 'sp_1'); assert.equal(zernio.posts.length, 1);
 });
 test('um envio que não é do Zernio não sai por ele: nem procura, nem sobe nada', async t => {
-  const { zernio, rodar } = await cenario(t); for (const mexer of [f => { delete f.publicacao.servico; }, f => { f.publicacao.por = { nome: 'Outro', site: 'x' }; delete f.publicacao.servico; }]) { const f = fichaPublicando(); mexer(f); await assert.rejects(rodar(f), /não é do Zernio. Volte pra aprovação/); } assert.equal(zernio.chamadas.length, 0);
+  const { zernio, rodar } = await cenario(t); for (const mexer of [f => { delete f.publicacao.servico; }, f => { f.publicacao.por = { nome: 'Outro', site: 'x' }; delete f.publicacao.servico; }]) { const f = fichaPublicando(); mexer(f); await assert.rejects(rodar(f), /não conseguiu atualizar este post/); } assert.equal(zernio.chamadas.length, 0);
 });
 
 // ---- carousels ----

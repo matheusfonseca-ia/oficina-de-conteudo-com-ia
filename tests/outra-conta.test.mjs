@@ -149,7 +149,7 @@ test('cobrança pendente no Zernio: cancelar, mudar a data e Não saiu dizem que
 // ---- a ficha of the service of before (servico-antigo.test.mjs) ----
 test('uma ficha do serviço antigo que não deu pra acertar na abertura: não vai pelo Zernio, nem é lida por ele', async t => {
   const s = await subirOficina(t), contas = { spc_tt: { plataforma: 'tiktok', usuario: '@teste', status: 'esperando', postId: 'sp_1' } }, publicacao = { pedido: { contas: [TT], quando: null }, contas, postIds: [], pendentes: ['spc_tt'], tentativas: 0 };
-  s.por({ etapa: 'publicando', publicacao }); s.app.orquestrador.acordar(); await s.quieto(); assert.match(s.ficha().erro.mensagem, /não é do Zernio/); s.por({ etapa: 'agendado', publicacao }, 'b'); s.por({ etapa: 'aguardando-numeros', publicacao: { ...publicacao, publicadoEm: daqui(-99 * H) } }, 'c'); await s.volta(); assert.deepEqual([s.ficha('b').etapa, s.ficha('c').etapa, s.zernio.posts.length], ['agendado', 'aguardando-numeros', 0]);
+  s.por({ etapa: 'publicando', publicacao }); s.app.orquestrador.acordar(); await s.quieto(); assert.match(s.ficha().erro.mensagem, /não conseguiu atualizar este post/); assert.equal(s.ficha().publicacao.semResposta, true); s.por({ etapa: 'agendado', publicacao }, 'b'); s.por({ etapa: 'aguardando-numeros', publicacao: { ...publicacao, publicadoEm: daqui(-99 * H) } }, 'c'); await s.volta(); assert.deepEqual([s.ficha('b').etapa, s.ficha('c').etapa, s.zernio.posts.length], ['agendado', 'aguardando-numeros', 0]);
   assert.deepEqual(s.zernio.chamadas.map(c => c.caminho).filter(c => c.includes('/posts')), []);
 });
 

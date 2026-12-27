@@ -19,7 +19,7 @@ import { PaineisMaquina } from './lib/painel-maquina.mjs';
 import { checarFerramentas, semAEdicao } from './lib/checagem.mjs';
 import { SO_CLAUDE } from './lib/motores.mjs';
 import { agenteDaChecagem } from './lib/agente-runner.mjs';
-import { criarFicha, aplicar, ehCarrossel, jaNoYoutube, lerData, outraConta, podeCancelar, presoDeVez, semConfirmacao, semServico, siteDoServico, jaSaiu, jaEditado, salaDaEtapa, porQueNaoVira } from './lib/ficha.mjs';
+import { criarFicha, aplicar, ehCarrossel, jaNoYoutube, lerData, outraConta, podeCancelar, presoDeVez, semAcompanhar, semConfirmacao, semServico, siteDoServico, jaSaiu, jaEditado, salaDaEtapa, porQueNaoVira } from './lib/ficha.mjs';
 import { conferirLimites, conferirMidia, legendaDoPost } from './lib/publicar.mjs';
 import { lerCerebro, salvarPerfil } from './lib/cerebro.mjs';
 import { perfilParaFormulario } from './lib/perfil.mjs';
@@ -140,9 +140,9 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
     ocupado: id => (orquestrador.ocupado(id) ? 'A Edição ainda está trabalhando neste vídeo. Espere terminar.' : paineis.abertos.has(id) ? 'Você abriu a escolha do zero neste vídeo. Termine ou feche ela primeiro.' : null) });
   const rotasComputador = computador && criarRotasComputador({ computador, store, orquestrador, pular: salasInativas(salas), fecharPainel: id => paineis.fechar(id) });
   // Trabalho em segundo plano só começa em iniciar(), depois que a porta foi aberta (uma segunda instância não pode retomar nada)
-  let batida = null;
+  let batida = null, antigas = null; // `antigas`: the fichas of the service of before that are still to be written (lib/servico-antigo.mjs)
   const iniciar = () => {
-    aposentarServicoAntigo({ dados: config.dados, store }); // before the clock and before the sendings go on: nothing of it is asked about nor sent again
+    antigas = aposentarServicoAntigo({ dados: config.dados, store }); orquestrador.antesDeEnviar = id => antigas.acertar(id); // before the clock and before the sendings go on: nothing of it is asked about nor sent again
     try { esquecerApify(config.dados); } catch (e) { console.error('Não consegui apagar a chave antiga do Apify:', e.message); } // tried again the next time it opens
     // Zernio forgets a login that goes 30 days without being renewed: opening the Oficina is enough to keep it.
     if (estadoConexoes(config.dados).zernio) acessoDoZernio(config.dados)().catch(e => console.error('Login do Zernio:', e.message));
@@ -346,6 +346,8 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
           return previaEm(pasta) === null ? json(res, 404, { erro: 'A prévia ainda não está pronta.' }) : enviarVideo(req, res, arqPrevia(pasta));
         }
         if (req.method !== 'POST') return json(res, 405, { erro: 'Método não permitido.' });
+        // Nothing is asked of a ficha that is still as the version before left it: an approval would not know of a send that may be there.
+        try { if (antigas?.acertar(id)) return json(res, 409, { erro: 'A Oficina acabou de atualizar este post. Veja como ele ficou antes de continuar.' }); } catch (e) { return json(res, 409, { erro: e.message }); }
         const semLogin = () => json(res, 400, { erro: SEM_LOGIN });
         if (m[2] === 'bruto') {
           if (computador) return naoSobe(res);
@@ -463,7 +465,7 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
         let ev; try { ev = await corpo(req); } catch (e) { return json(res, e.status || 400, { erro: e.message }); }
         if (!EVENTOS_DO_DONO.has(ev.tipo)) return json(res, 400, { erro: 'Ação desconhecida.' });
         // Approved in another page a moment ago.
-        if (ev.tipo === 'aprovou' && ev.publicar && (['publicando', 'agendado'].includes(ficha.etapa) || jaSaiu(ficha))) return json(res, 409, { codigo: 'ja-foi', erro: ficha.etapa === 'publicando' ? 'Este post já está sendo enviado.' : ficha.etapa === 'agendado' ? 'Este post já está agendado.' : 'Este post já saiu.' });
+        if (ev.tipo === 'aprovou' && ev.publicar && (['publicando', 'agendado'].includes(ficha.etapa) || jaSaiu(ficha))) return json(res, 409, { codigo: 'ja-foi', erro: ficha.etapa === 'publicando' ? 'Este post já está sendo enviado.' : ficha.etapa === 'agendado' ? 'Este post já está agendado.' : semAcompanhar(ficha) ? ficha.nota : 'Este post já saiu.' });
         // Approving for publishing: what would fail every time (caption over a ticked network's limit, no exported MP4)
         // is refused now, while the ficha is still on the approval and the student can untick the network.
         if (ev.tipo === 'aprovou' && ev.publicar && ficha.etapa === 'aprovacao-pacote') {
