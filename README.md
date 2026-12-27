@@ -232,7 +232,7 @@ O Claude do seu computador lê a fala e olha algumas imagens da gravação pra e
 
 Neste modo a Edição ainda não aprende um estilo a partir de um link ou de um arquivo de vídeo.
 
-**O que ainda não foi testado neste modo:** uma edição inteira com o Claude de verdade, um servidor de verdade na internet, gravações de vários gigabytes, e o Windows. No Mac, a prévia de um vídeo real de 51 segundos ficou pronta em cerca de 1 minuto, com a Oficina e o programa no mesmo computador. O caminho inteiro, da gravação ao post, passou só com o Claude e o Zernio de mentira. **Comece por um vídeo curto.**
+**O que foi testado neste modo** (26/12/2026): um vídeo curto, com a Oficina num servidor de verdade e um Mac editando em casa. A prévia ficou pronta em uns 17 minutos, 5 deles baixando o modelo que transcreve a fala (só na primeira vez), e a exportação levou 2. A gravação não saiu do Mac. **Ainda não foi testado:** exportar um vídeo longo, gravações de vários gigabytes, publicar nas redes a partir deste modo, e o Windows. **Comece por um vídeo curto.**
 
 ## Onde ficam os seus dados
 
