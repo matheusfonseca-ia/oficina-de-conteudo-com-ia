@@ -1,6 +1,6 @@
 // Smoke test of where everything went: each room opens its own window and every action the old tabs had is there and works; the
 // column is only the way in. The fichas are written on the disk, one for each action, so nothing waits for a whole edit. Fake
-// Claude, Post for Me and renderer, temp data folder, real Chrome/Edge. Independent pages run side by side. How the windows are laid
+// Claude, Zernio and renderer, temp data folder, real Chrome/Edge. Independent pages run side by side. How the windows are laid
 // out, and publishing, are in scripts/fumaca-janelas.mjs.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -9,13 +9,13 @@ import { salvarPerfil } from '../lib/cerebro.mjs';
 import { escreverPNG } from '../lib/png.mjs';
 import { renderFalso } from '../tests/fixtures/carrossel.mjs';
 import { PERFIL } from '../tests/fixtures/perfil.mjs';
-import { iniciarPostForMeFalso } from '../tests/fixtures/postforme-falso.mjs';
+import { iniciar } from '../tests/fixtures/zernio-de-envios.mjs';
 import { TAMANHOS, abrir, abrirNaSala, clicarNoEstilo, escolherArquivo, estiloPronto, fecharASala, ferramentas, fichasDeTeste, pastaTemporaria, videoDeTeste } from './comum.mjs';
 
-const dados = pastaTemporaria('lugares'), pfm = await iniciarPostForMeFalso({ modo: 'processando' });
+const dados = pastaTemporaria('lugares'), zernio = await iniciar({ modo: 'processando' });
 const contexto = JSON.stringify({ videos: [{ arquivo: 'bruto.mp4', orientacao: 'vertical' }], formatos: ['reels-com-broll', 'reels-de-negocio'], estilosVisuais: [{ id: 'claro', nome: 'Claro', resumo: '', origem: 'maquina' }], preferencias: null });
 const MP4 = videoDeTeste(path.join(dados, 'teste.mp4'));
-Object.assign(process.env, { OFC_TEST_MP4: MP4, OFC_TEST_CONTEXTO: contexto, OFC_POSTFORME_URL: pfm.base, OFC_TEST_PAINEL_MS: '60000' });
+Object.assign(process.env, { OFC_TEST_MP4: MP4, OFC_TEST_CONTEXTO: contexto, OFC_ZERNIO_URL: zernio.base, OFC_ZERNIO_LOGIN_URL: zernio.z.login, OFC_TEST_PAINEL_MS: '60000' });
 const { app, page: primeira, novaPagina, ok, ate, url, terminar } = await abrir({ dados });
 await primeira.context().grantPermissions(['clipboard-read', 'clipboard-write']);
 salvarPerfil(path.join(dados, 'cerebro'), { ...PERFIL, referencias: { ...PERFIL.referencias, edicao: ['https://www.instagram.com/reel/SUGESTAO/'] } });
@@ -265,4 +265,4 @@ const partes = { pesquisa, escritorio, edicao, carrossel, estilos, postagem: pos
 if (so && !so.includes('carrossel')) temEstilo.resolve();
 await Promise.all(Object.entries(partes).filter(([k]) => !so || so.includes(k)).map(async ([k, fn]) => { const p = await novaPagina(); try { await passo(k, fn, p); } finally { if (k === 'carrossel') temEstilo.resolve(); } await p.close(); })); // left open on a folder, a page goes on marking what arrives as seen
 if (!so || so.includes('fim')) await passo('fim', porUltimo, primeira);
-await pfm.fechar(); await terminar();
+await zernio.fechar(); await terminar();

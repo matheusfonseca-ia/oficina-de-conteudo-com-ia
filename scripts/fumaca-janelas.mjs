@@ -1,15 +1,15 @@
 // Smoke test of how the windows are laid out: the two columns of the rooms at every size, the main button of the Postagem always in
-// view, the player, what a failure leaves on the screen and publishing through Post for Me. Fake Claude, Post for Me and renderer, temp
+// view, the player, what a failure leaves on the screen and publishing. Fake Claude, Zernio and renderer, temp
 // data folder, real Chrome/Edge. What each room does is in scripts/fumaca-lugares.mjs.
 import fs from 'node:fs';
 import path from 'node:path';
 import { renderFalso } from '../tests/fixtures/carrossel.mjs';
-import { CHAVE_PFM, iniciarPostForMeFalso } from '../tests/fixtures/postforme-falso.mjs';
+import { config as daConta, iniciar } from '../tests/fixtures/zernio-de-envios.mjs';
 import { abrir, abrirNaSala, dizerQueSim, estiloPronto, fecharASala, ferramentas, fichasDeTeste, pastaTemporaria, TAMANHOS, videoDeTeste } from './comum.mjs';
 
-const dados = pastaTemporaria('janelas'), pfm = await iniciarPostForMeFalso({ modo: 'processando' }), MP4 = videoDeTeste(path.join(dados, 'teste.mp4'));
+const dados = pastaTemporaria('janelas'), zernio = await iniciar({ modo: 'processando' }), MP4 = videoDeTeste(path.join(dados, 'teste.mp4'));
 const contexto = JSON.stringify({ videos: [{ arquivo: 'bruto.mp4', orientacao: 'vertical' }], formatos: ['reels-com-broll'], estilosVisuais: [{ id: 'claro', nome: 'Claro', resumo: '', origem: 'maquina' }], preferencias: null });
-Object.assign(process.env, { OFC_TEST_MP4: MP4, OFC_TEST_CONTEXTO: contexto, OFC_POSTFORME_URL: pfm.base });
+Object.assign(process.env, { OFC_TEST_MP4: MP4, OFC_TEST_CONTEXTO: contexto, OFC_ZERNIO_URL: zernio.base, OFC_ZERNIO_LOGIN_URL: zernio.z.login });
 const { app, page, novaPagina, ok, ate, url, terminar } = await abrir({ dados });
 app.carrosseis.renderizar = app.desenhista.runners.renderizar = renderFalso();
 const { store, roteiro, tres, referencias, opcao, postagem, conta, publicacao, leitura, por } = fichasDeTeste(app, dados, MP4, contexto);
@@ -89,11 +89,11 @@ async function largas(p) {
   // A room with a single item opens on it, also when it does not wait for the person.
   for (const w of [1440, 800]) { await p.setViewportSize({ width: w, height: 800 }); await soCom(V.pronto); await p.waitForFunction(() => window.ESC.ultimoEstado.videos.length === 1); await abrirNaSala(p, 'postagem'); ok(await visivel(p, `#sec-postagem [data-id="${V.pronto}"]`), `sala com um item só abre nele (${w} px)`); if (w === 800) { await p.click('#sec-postagem .voltar'); ok(await visivel(p, '#sec-postagem .lado-lista') && !(await visivel(p, '#sec-postagem .lado-detalhe')), 'e o Voltar mostra a lista'); } await fecharASala(p); await p.unrouteAll({ behavior: 'wait' }); }
 }
-// With Post for Me connected.
-async function comPostForMe(p) {
-  await chamar('api/conexoes', { servico: 'postForMe', chave: CHAVE_PFM });
+// Signed in to Zernio.
+async function comAsRedes(p) {
+  fs.writeFileSync(path.join(dados, 'config.json'), JSON.stringify(daConta()));
   // The networks do not load: it asks again by itself, without hurry, and posting by hand is not what the screen pushes. Who took that way can come back.
-  { const id = por('Sem as redes', 'aprovacao-pacote', { postagem }), forte = () => p.locator('#sec-postagem .forte:visible').allInnerTexts().then(l => l.join()); let pediu = [], falha = true; await p.route('**/api/redes', async x => { pediu.push(Date.now()); if (falha) return x.fulfill({ status: 502, json: { erro: 'O Post for Me está instável agora. Tente de novo daqui a pouco.' } }); await x.continue(); });
+  { const id = por('Sem as redes', 'aprovacao-pacote', { postagem }), forte = () => p.locator('#sec-postagem .forte:visible').allInnerTexts().then(l => l.join()); let pediu = [], falha = true; await p.route('**/api/redes', async x => { pediu.push(Date.now()); if (falha) return x.fulfill({ status: 502, json: { erro: 'O Zernio está instável agora. Tente de novo daqui a pouco.' } }); await x.continue(); });
     await p.reload(); await p.click(`#lista [data-item="${id}"]`); await p.waitForSelector('#sec-postagem .publicar .erro:has-text("instável")'); ok(await forte() === 'Tentar de novo' && await p.locator('#sec-postagem .publicar button:text-is("Postar na mão")').count() === 1, `as redes não carregaram: Tentar de novo é o botão forte, e Postar na mão fica discreto (${await forte()})`); ok(/As suas redes não carregaram\./.test(await p.innerText('#sec-postagem .barra-do-post')), 'e a barra diz por quê'); await captar(p, 'redes-nao-carregaram'); await p.setViewportSize({ width: 800, height: 700 }); await conferirBarra(p, 'post sem as redes', 'em 800x700'); await captar(p, 'redes-nao-carregaram-800'); await p.setViewportSize({ width: 1440, height: 900 });
     const n = pediu.length; await p.waitForTimeout(3000); ok(pediu.length === n, 'e não fica martelando'); await p.waitForTimeout(4500); ok(pediu.length === n + 1 && await visivel(p, '#sec-postagem .publicar .erro'), `uns 5 segundos depois, pede de novo sozinha, sem piscar (${pediu.length - n})`);
     await p.click('#sec-postagem .publicar button:text-is("Postar na mão")'); await etapaNaTela(p, id, 'pronto-pra-postar'); await p.waitForTimeout(700); await p.click('#sec-postagem button:text-is("Voltar e mudar")'); await ate(etapaNaTela(p, id, 'aprovacao-pacote'), 'foi pra Postar na mão: Voltar e mudar traz de volta, no vídeo também'); await p.waitForSelector('#sec-postagem .publicar .erro'); await p.waitForTimeout(700);
@@ -110,8 +110,8 @@ async function comPostForMe(p) {
   ok(await p.waitForFunction(() => { const b = document.querySelector('#sec-postagem .barra-do-post [data-acao="publicar"]'); return b && { espera: b.ariaDisabled === 'true' }; }).then(async r => !(await r.jsonValue()).espera), 'carregadas as redes, o botão responde na hora'); await p.unrouteAll({ behavior: 'wait' });
   await abrirNaSala(p, 'postagem', V.publicar); await p.waitForSelector('#sec-postagem .publicar input[data-conta]');
   { const aviso = '#sec-postagem .aviso-sala:has-text("Pode haver um envio antigo")', marcar = async envioAnterior => { store.salvar({ ...store.carregar(V.publicar), envioAnterior }); await p.evaluate(() => window.ESC.lerEstado()); return visivel(p, aviso); };
-    const r = [await marcar({ semResposta: true }), (await p.innerText(aviso)).trim(), await p.getAttribute(`${aviso} a`, 'href'), await marcar({ semResposta: false }), await marcar(undefined)];
-    ok(r.join('|') === 'true|Pode haver um envio antigo no Post for Me. A Oficina está conferindo. Antes de postar na mão, veja lá se ele ficou agendado.|https://app.postforme.dev|false|false', `envio que ficou sem resposta avisa na aprovação, com o link, e só ele (${JSON.stringify(r)})`); }
+    const r = [await marcar({ semResposta: true, servico: 'zernio' }), (await p.innerText(aviso)).trim(), await p.getAttribute(`${aviso} a`, 'href'), await marcar({ semResposta: false }), await marcar(undefined)];
+    ok(r.join('|') === 'true|Pode haver um envio antigo no Zernio. A Oficina está conferindo. Antes de postar na mão, veja lá se ele ficou agendado.|https://zernio.com|false|false', `envio que ficou sem resposta avisa na aprovação, com o link, e só ele (${JSON.stringify(r)})`); }
   for (const [w, h] of TAMANHOS) { await p.setViewportSize({ width: w, height: h }); await conferirBarra(p, 'post pra publicar', `em ${w}x${h}`); }
   await p.click('#sec-postagem .barra-do-post button:text-is("Escolher onde postar")'); ok(await p.evaluate(() => { const r = document.activeElement.getBoundingClientRect(), c = document.querySelector('#sec-postagem .rolagem').getBoundingClientRect(); return document.activeElement.matches('.publicar input[data-conta]') && r.top >= c.top && r.bottom <= c.bottom; }) && store.carregar(V.publicar).etapa === 'aprovacao-pacote', 'sem rede marcada, o botão leva até "Onde postar" e não publica'); await p.setViewportSize({ width: 1440, height: 900 }); await p.check('#sec-postagem .publicar .rede:has-text("YouTube") input'); ok(await visivel(p, '#sec-postagem .barra-do-post button:text-is("Publicar")'), 'marcada a rede, o botão publica');
   await p.check('#sec-postagem [data-quando="agendar"]'); await p.fill('#sec-postagem [data-campo="quando"]', ''); await p.click('#sec-postagem .barra-do-post button:text-is("Escolher dia e hora")'); ok(await p.evaluate(() => document.activeElement.matches('[data-campo="quando"]')) && store.carregar(V.publicar).etapa === 'aprovacao-pacote', 'agendar sem hora leva até o campo da hora');
@@ -130,7 +130,7 @@ async function comPostForMe(p) {
   { const ontem = new Date(Date.now() - 86_400_000).toISOString(), contas = [{ id: 'spc_yt', plataforma: 'youtube', usuario: 'Teste' }], id = por('Rede com a hora passada', 'aguardando-numeros', { postagem, analise: { proxima: null, leituras: [] }, publicacao: publicacao({ spc_yt: conta('falhou'), spc_ig: conta('publicado', { plataforma: 'instagram' }) }, { pedido: { contas, quando: ontem }, publicadoEm: ontem }) });
     const mandou = [], ver = r => { if (r.method() === 'POST' && r.url().includes(`${id}/evento`)) mandou.push(r.postDataJSON()); }; p.on('request', ver); let disse = ''; await abrirNaSala(p, 'postagem', id);
     p.once('dialog', d => { disse = d.message(); d.dismiss(); }); await p.click(acao('postagem', 'tentar-rede')); await p.waitForTimeout(700); ok(/Vai publicar agora\./.test(disse) && !mandou.length && store.carregar(id).etapa === 'aguardando-numeros', `rede com a hora passada: pergunta antes, e "não" deixa como estava (${disse})`);
-    aceitar(p); await p.click(acao('postagem', 'tentar-rede')); await ate(nota(id, 'enviado'), 'e "sim" publica na hora'); ok(mandou.length === 1 && mandou[0].agora === true && !('scheduled_at' in pfm.posts.at(-1)), 'com a confirmação junto do pedido'); p.off('request', ver);
+    aceitar(p); await p.click(acao('postagem', 'tentar-rede')); await ate(nota(id, 'enviado'), 'e "sim" publica na hora'); ok(mandou.length === 1 && mandou[0].agora === true && zernio.publicadosNaHora.includes(zernio.posts.at(-1).id), 'com a confirmação junto do pedido'); p.off('request', ver);
     // The whole post: nothing to try again, only another hour to choose.
     const todo = por('Post com a hora passada', 'publicando', { postagem, erro: { sala: 'postagem', mensagem: 'A hora marcada já passou. Volte pra aprovação e escolha outra.', em: Date.now() }, publicacao: publicacao({ spc_yt: conta('enviando', { postId: null }) }, { pedido: { contas, quando: ontem }, postIds: [], pendentes: ['spc_yt'] }) });
     await abrirNaSala(p, 'postagem', todo); await p.waitForSelector('#sec-postagem .erro:has-text("A hora marcada já passou")'); ok(!(await visivel(p, acao('postagem', 'tentar'))) && await p.locator('#sec-postagem .forte:visible').allInnerTexts().then(l => l.join()) === 'Voltar pra aprovação', 'post com a hora passada: um botão só, Voltar pra aprovação'); await captar(p, 'hora-passou');
@@ -179,6 +179,6 @@ async function compridos(p) {
 
 const partes = { largas, salas }, so = process.argv[2]?.split(',');
 await Promise.all(Object.entries(partes).filter(([k]) => !so || so.includes(k)).map(async ([k, fn]) => passo(k, fn, await novaPagina())));
-if (!so || so.includes('pfm')) await passo('pfm', comPostForMe, page);
+if (!so || so.includes('redes')) await passo('redes', comAsRedes, page);
 if (!so || so.includes('compridos')) await passo('compridos', compridos, await novaPagina()); // alone and last: the long names would be in every list
-await pfm.fechar(); await terminar();
+await zernio.fechar(); await terminar();

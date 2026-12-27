@@ -190,15 +190,15 @@ async function beiradas(p) {
     ok(!r.sem.length, `${width}x${height}: atrás dos botões de zoom ou encostada na coluna, a sala continua com a placa (${r.sem})`); ok(r.vezes === 1 && r.saiu, `${width}x${height}: saindo devagar, com a mão tremendo, a placa some uma vez só (${r.vezes})`);
   }
 }
-// The key of Post for Me was refused: the rooms that need it say so, at every size.
+// The login of Zernio is over: the rooms that need it say so, at every size.
 async function reconectar(p) {
-  let recusada = true; await p.route('**/api/estado', async x => { const j = await (await x.fetch()).json(); j.conexoes = { ...j.conexoes, postForMe: true }; j.servicoAtivo = 'postForMe'; j.avisos = { postForMe: recusada ? 'reconectar' : null }; await x.fulfill({ json: j }); });
+  let recusada = true; await p.route('**/api/estado', async x => { const j = await (await x.fetch()).json(); j.conexoes = { zernio: true }; j.avisos = { zernio: recusada ? 'reconectar' : null }; await x.fulfill({ json: j }); });
   for (const [width, height] of [[1440, 900], [800, 700]]) {
     recusada = true; await p.setViewportSize({ width, height }); await pronta(p);
     for (const [sala, tecla] of [['postagem', '4'], ['analise', '5']]) {
       const sinal = await p.evaluate(s => { const el = document.querySelector(`.badge[data-sala="${s}"]`); return [...el.querySelectorAll('.b-aviso, .aviso-sala')].filter(c => c.checkVisibility()).map(c => c.title || c.innerText).join(' | '); }, sala);
-      ok(/Reconecte o Post for Me/.test(sinal), `${width}: a placa (${sala}) dá sinal de que é pra reconectar (${sinal})`);
-      await p.keyboard.press(tecla); await ate(p.waitForSelector('#sala-reparo:has-text("Reconecte o Post for Me")', { state: 'visible', timeout: 4000 }), `${width}: a janela (${sala}) pede pra reconectar o Post for Me`); await captar(p, `reconectar-${sala}-${width}`);
+      ok(/Entre de novo no Zernio/.test(sinal), `${width}: a placa (${sala}) dá sinal de que é pra entrar de novo (${sinal})`);
+      await p.keyboard.press(tecla); await ate(p.waitForSelector('#sala-reparo:has-text("Entre de novo no Zernio")', { state: 'visible', timeout: 4000 }), `${width}: a janela (${sala}) pede pra entrar de novo no Zernio`); await captar(p, `reconectar-${sala}-${width}`);
       if (await visivel(p, '#sala-reparo button')) await p.click('#sala-reparo button'); await ate(p.waitForSelector('#cerebro.aberta #conexoes:not([hidden])', { timeout: 4000 }), 'e o botão leva pras Conexões'); await p.keyboard.press('Escape'); await fecharASala(p); await quieta(p);
     }
     await p.keyboard.press('3'); ok(!(await visivel(p, '#sala-reparo')), 'na Edição ele não aparece'); await p.keyboard.press('4'); recusada = false; await ate(p.waitForSelector('#sala-reparo', { state: 'hidden' }), 'chave nova aceita, o aviso some');

@@ -125,7 +125,7 @@ export function fichasDeTeste(app, dados, MP4, contexto) {
   const opcao = (numero, legenda) => ({ numero, angulo: 'Direto', titulo: 'T', legenda, hashtags: ['#a'], recusada: false });
   const postagem = { opcoes: [opcao(1, 'Legenda um'), opcao(2, 'Legenda dois')], escolhida: 0, titulo: 'T', legenda: 'Legenda um', hashtags: ['#a'], horario: '2099-01-01T18:00:00-03:00', motivoHorario: 'fim de tarde' };
   const conta = (status, mais = {}) => ({ plataforma: 'youtube', usuario: 'Teste', status, postId: 'sp_99', idNaRede: null, link: null, erro: null, ...mais });
-  const publicacao = (contas, mais = {}) => ({ pedido: { contas: [], quando: '2099-01-01T21:00:00.000Z' }, tentativas: 1, postIds: ['sp_99'], contas, pendentes: [], publicadoEm: null, erro: null, ...mais });
+  const publicacao = (contas, mais = {}) => ({ pedido: { contas: [], quando: '2099-01-01T21:00:00.000Z' }, tentativas: 1, postIds: ['sp_99'], contas, pendentes: [], publicadoEm: null, erro: null, servico: 'zernio', ...mais });
   const falha = (sala, mensagem = 'Deu errado de propósito.') => ({ sala, mensagem, em: Date.now() });
   const leitura = (marco, mais = {}) => ({ marco, em: new Date().toISOString(), numeros: { total: { visualizacoes: 1200 } }, resumo: 'Foi bem.', funcionou: ['Gancho'], melhorar: ['Final'], nota: 4, links: {}, ...mais });
   const FEITO = ['postagem', 'aprovacao-pacote', 'pronto-pra-postar', 'publicando', 'agendado', 'aguardando-numeros', 'analise', 'concluido'];

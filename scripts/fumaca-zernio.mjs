@@ -1,6 +1,6 @@
 // Smoke test of a post that goes out by Zernio, all the way: a video from the approval to the numbers in the Análise; scheduling, another day in the calendar and
 // cancelling; one network that fails and is sent again alone; a carousel, with its pictures really drawn; a scheduled post held because its network was lost, until
-// she connects it again; someone who had a post in Post for Me and signs in to Zernio, with each one going on by its own; and the Oficina killed while the post was being created (the real
+// she connects it again; and the Oficina killed while the post was being created (the real
 // serve.mjs, in a process of its own). Signing in, and what each screen says, is in fumaca-conexoes. `--partes=a,b` runs only those; `--capturas=pasta` leaves the
 // pictures there, in the two modes. Fake services, temp data folder, real Chrome/Edge: nothing is ever asked to the real ones.
 import fs from 'node:fs';
@@ -9,19 +9,18 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { andar, dataDe, semanaDe } from '../lib/calendario.mjs';
 import { diaLocal } from '../lib/dia.mjs';
-import { CHAVE_PFM, iniciarPostForMeFalso } from '../tests/fixtures/postforme-falso.mjs';
 import { criarZernioFalso } from '../tests/fixtures/zernio-falso.mjs';
 import { abrir, abrirNaSala, capturas, dizerQueSim, estiloPronto, fecharASala, ferramentas, fichasDeTeste, pastaTemporaria, semRascunhos, videoDeTeste } from './comum.mjs';
 
-const dados = pastaTemporaria('zernio'), MP4 = videoDeTeste(path.join(dados, 'teste.mp4')), z = await criarZernioFalso(), pfm = await iniciarPostForMeFalso();
-Object.assign(process.env, { OFC_TEST_MP4: MP4, OFC_ZERNIO_URL: z.base, OFC_ZERNIO_LOGIN_URL: z.login, OFC_POSTFORME_URL: pfm.base, OFC_RELOGIO_MS: '3600000' }); // the clock only turns when this test says so
+const dados = pastaTemporaria('zernio'), MP4 = videoDeTeste(path.join(dados, 'teste.mp4')), z = await criarZernioFalso();
+Object.assign(process.env, { OFC_TEST_MP4: MP4, OFC_ZERNIO_URL: z.base, OFC_ZERNIO_LOGIN_URL: z.login, OFC_RELOGIO_MS: '3600000' }); // the clock only turns when this test says so
 const { app, page: p, ok, ate, esperar, url, terminar } = await abrir({ dados }), { por, postagem, store } = fichasDeTeste(app, dados, MP4, '{}'), { chamar, foco } = ferramentas({ nome: 'zernio', store, ok, ate, url }), captar = capturas(p, 'fumaca-zernio');
 const S = '#sec-postagem', A = '#sec-analise', CAL = `${S} .calendario`, forte = `${S} .barra-do-post .forte`, C = id => `${CAL} .cartao-do-dia[data-id="${id}"]`, DIA = d => `${CAL} [data-dia="${d}"]`, HOJE = diaLocal(), PROX = semanaDe(andar(HOJE, 'semana', 1));
 const as = (dia, h) => { const [a, m, d] = dia.split('-').map(Number); return new Date(a, m - 1, d, h); }, noCampo = d => new Date(d - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 const texto = s => p.locator(s).first().innerText().then(t => t.replace(/\s+/g, ' ').trim()), quantos = s => p.locator(s).count(), lerDeNovo = () => p.evaluate(() => window.ESC.lerEstado()), config = c => fs.writeFileSync(path.join(dados, 'config.json'), JSON.stringify(c));
 const quieto = () => app.orquestrador.esperarOcioso(), volta = async () => { await quieto(); await app.relogio.volta(); await quieto(); await lerDeNovo(); }, ficha = id => store.carregar(id), espera = ms => new Promise(r => setTimeout(r, ms));
-const criados = () => z.feitos('POST /posts').map(x => JSON.parse(x.corpo)), mudancas = () => z.feitos('PATCH /posts/:id').map(x => JSON.parse(x.corpo)), noPfm = (metodo, onde) => pfm.chamadas.filter(x => x.metodo === metodo && x.caminho.startsWith(onde)).length;
-const fugas = [], contexto = p.context(); await contexto.route(/^https?:\/\/([^/]*\.)?(zernio\.com|postforme\.dev)\//, x => { fugas.push(x.request().url()); return x.abort(); });
+const criados = () => z.feitos('POST /posts').map(x => JSON.parse(x.corpo)), mudancas = () => z.feitos('PATCH /posts/:id').map(x => JSON.parse(x.corpo));
+const fugas = [], contexto = p.context(); await contexto.route(/^https?:\/\/([^/]*\.)?zernio\.com\//, x => { fugas.push(x.request().url()); return x.abort(); });
 const REDES = structuredClone(z.contas), entrar = async () => { const { endereco } = await chamar('api/zernio/entrar'); await fetch(z.oauth.autorizar(endereco)); await lerDeNovo(); };
 const praAprovar = (tema, mais = {}) => por(tema, 'aprovacao-pacote', { postagem, ...mais }), marcar = nome => p.check(`${S} .publicar .rede:has-text("${nome}") input`);
 const abrirPost = async id => { await lerDeNovo(); if (await quantos(CAL)) await p.click('#sala-modos [data-modo="posts"]'); await abrirNaSala(p, 'postagem', id); };
@@ -32,12 +31,12 @@ async function aprovar(id, redes, quando = null) {
 }
 const agendar = async (id, redes, quando) => { await aprovar(id, redes, quando); await p.waitForSelector(`${S} .redes-agendadas:has-text("esperando sair")`); await quieto(); };
 const noCalendario = async dia => { if (!await p.locator(S).isVisible()) await abrirNaSala(p, 'postagem'); if (!await quantos(CAL)) await p.click('#sala-modos [data-modo="calendario"]'); await p.click(`${CAL} [data-cal="hoje"]`); if (!await quantos(DIA(dia))) await p.click(`${CAL} [data-cal="depois"]`); await p.waitForSelector(DIA(dia)); };
-// Time goes by for everybody: what is written on the ficha and what the services have get that much older.
+// Time goes by for everybody: what is written on the ficha and what Zernio has get that much older.
 const HORA = 3600e3, DIA_MS = 24 * HORA;
 function passar(ms) {
   const antes = iso => (iso ? new Date(Date.parse(iso) - ms).toISOString() : iso);
   for (const f of store.listar()) { for (const h of f.historico) h.em -= ms; if (f.dataPlanejada) f.dataPlanejada = antes(f.dataPlanejada); if (f.publicacao) { f.publicacao.pedido.quando = antes(f.publicacao.pedido.quando); f.publicacao.publicadoEm = antes(f.publicacao.publicadoEm); if (f.publicacao.perdido) f.publicacao.perdido.em -= ms; } store.salvar(f); }
-  for (const x of z.vivos()) if (x.status === 'scheduled') x.scheduledFor = antes(x.scheduledFor); for (const x of pfm.vivos()) if (x.scheduled_at) pfm.mudarPost(x.id, { scheduled_at: antes(x.scheduled_at) });
+  for (const x of z.vivos()) if (x.status === 'scheduled') x.scheduledFor = antes(x.scheduledFor);
 }
 // The two readings, each one when its time comes. → the text of the last one on the screen
 async function lerOsNumeros(id) { for (const ms of [49 * HORA, 6 * DIA_MS]) { passar(ms); await volta(); } await fecharASala(p); await abrirNaSala(p, 'analise', id); return texto(`${A} .lado-detalhe`); }
@@ -45,7 +44,7 @@ const partes = process.argv.find(a => a.startsWith('--partes='))?.slice(9).split
 async function passo(nome, fn) {
   if (partes && !partes.includes(nome)) return;
   try {
-    await quieto(); for (const f of store.listar()) fs.rmSync(store.pasta(f.id), { recursive: true, force: true }); config({}); z.contas.splice(0, z.contas.length, ...structuredClone(REDES)); z.posts.length = z.pedidos.length = pfm.chamadas.length = 0; z.defeito = null; for (const x of pfm.vivos()) pfm.apagar(x.id);
+    await quieto(); for (const f of store.listar()) fs.rmSync(store.pasta(f.id), { recursive: true, force: true }); config({}); z.contas.splice(0, z.contas.length, ...structuredClone(REDES)); z.posts.length = z.pedidos.length = 0; z.defeito = null;
     await semRascunhos(p); await p.goto(url); await p.waitForFunction(() => !!window.ESC?.ultimoEstado && window.ESC.parada()); await fn();
   } catch (e) { ok(false, `parou em "${nome}": ${String(e.message || e).split(/\r?\n/).slice(0, 4).join(' ')}`); await p.screenshot({ path: path.join(process.env.TMPDIR || '/tmp', `oficina-fumaca-zernio-erro-${nome}.png`) }).catch(() => {}); }
 }
@@ -57,7 +56,7 @@ await passo('video', async () => {
   z.publicarRascunho('post_1', 'fora'); // she does it in the app, with the caption she copied: the video gets there as a post of the account, with an id of its own
   passar(47 * HORA); await volta(); ok(ficha(id).etapa === 'aguardando-numeros' && !z.feitos('GET /metrics/posts').length, 'antes de 48 horas, não pergunta nada'); passar(2 * HORA); await volta(); await fecharASala(p); await abrirNaSala(p, 'analise', id); let t = await texto(`${A} .lado-detalhe`); ok(/2\.200 visualizações 130 curtidas 11 comentários/.test(t) && /Nota ★/.test(t), `48 horas depois, a Análise soma os números das três redes e conta como foi (${t})`); ok(!/falta você publicar|Chegou no seu TikTok/.test(t), 'e já não pede pra publicar no TikTok'); await captar('1-numeros');
   const cerebro = path.join(dados, 'cerebro', 'o-que-funcionou.md'); ok(!fs.existsSync(cerebro), 'o aprendizado espera por ela'); await p.click(`${A} [data-aprendizado="aprovar"]`); await p.waitForSelector(`${A} .aprendizado.ok`); ok(fs.existsSync(cerebro), 'e, aprovado, vai pro Cérebro');
-  passar(6 * DIA_MS); await volta(); t = await texto(`${A} .lado-detalhe`); ok(ficha(id).etapa === 'concluido' && ficha(id).analise.leituras.map(l => l.marco).join() === '48h,7d' && /7 dias/.test(t), 'com 7 dias vem o segundo relatório, e o vídeo termina'); ok(z.posts.length === 1 && !pfm.chamadas.length, 'um post só do começo ao fim, e nada pelo Post for Me');
+  passar(6 * DIA_MS); await volta(); t = await texto(`${A} .lado-detalhe`); ok(ficha(id).etapa === 'concluido' && ficha(id).analise.leituras.map(l => l.marco).join() === '48h,7d' && /7 dias/.test(t), 'com 7 dias vem o segundo relatório, e o vídeo termina'); ok(z.posts.length === 1, 'um post só do começo ao fim');
 });
 
 await passo('outro-dia', async () => {
@@ -100,18 +99,6 @@ await passo('rede-parada', async () => {
   ig.needsReconnection = false; delete perna.hold; await volta(); ok(ficha(id).etapa === 'aguardando-numeros' && z.posts.length === 1 && perna.status === 'published', 'ligou de novo: sai sozinho, o mesmo post'); await ate(p.waitForSelector(`${S} a[href="https://exemplo.com/acc_ig/post_1"]`), 'com o link'); ok(await quantos(linha) === 0, 'e a chamada some'); ok(/800 visualizações/.test(await lerOsNumeros(id)), 'os números vêm depois');
 });
 
-await passo('dois-servicos', async () => {
-  // Scheduled in Post for Me, and then she signs in to Zernio: each post goes on by the service it left by.
-  config({ postForMe: CHAVE_PFM }); await lerDeNovo(); const antigo = praAprovar('Do Post for Me'), novo = praAprovar('Do Zernio'), noAntigo = () => pfm.vivos().find(x => x.external_id === `${antigo}:1`); await agendar(antigo, ['YouTube'], as(PROX[2], 10)); ok(!!noAntigo() && !z.pedidos.length, 'o primeiro é agendado no Post for Me');
-  { const f = ficha(antigo); delete f.publicacao.servico; store.salvar(f); } // as the 0.11.0 left it: it did not say by which service
-  await entrar(); await agendar(novo, ['YouTube'], as(PROX[3], 10)); ok(criados().length === 1 && criados()[0].externalId === `${novo}:1` && pfm.vivos().length === 1, 'depois de entrar no Zernio, o novo sai por ele, e o antigo fica onde está');
-  await noCalendario(PROX[2]); ok(await quantos(`${DIA(PROX[2])} [data-id="${antigo}"]`) === 1 && await quantos(`${DIA(PROX[3])} [data-id="${novo}"]`) === 1, 'os dois no calendário'); await captar('6-dois-servicos'); const puts = noPfm('PUT', '/v1/social-posts');
-  await p.click(`${C(antigo)} .mudar`); await p.waitForSelector('#mudar-data.aberta'); ok(/a data muda no Post for Me também/.test(await texto('#mudar-data-explica')), 'mudar a data do antigo fala do Post for Me'); await p.fill('#mudar-data-quando', noCampo(as(PROX[4], 10))); await p.keyboard.press('Enter'); await ate(p.waitForSelector(`${DIA(PROX[4])} [data-id="${antigo}"]:not(.indo)`), 'e muda'); ok(Date.parse(noAntigo().scheduled_at) === +as(PROX[4], 10) && noPfm('PUT', '/v1/social-posts') === puts + 1 && !mudancas().length, 'lá, e só lá');
-  await foco(p, `${C(antigo)} .mudar`).catch(() => {}); await p.click(`${C(novo)} .mudar`); await p.waitForSelector('#mudar-data.aberta'); await p.fill('#mudar-data-quando', noCampo(as(PROX[5], 10))); await p.keyboard.press('Enter'); await ate(p.waitForSelector(`${DIA(PROX[5])} [data-id="${novo}"]:not(.indo)`), 'o novo muda no Zernio'); ok(mudancas().length === 1 && noPfm('PUT', '/v1/social-posts') === puts + 1, 'e só nele');
-  passar(as(PROX[5], 10) - Date.now() + 60_000); await volta(); ok([antigo, novo].every(i => ficha(i).etapa === 'aguardando-numeros') && z.posts.length === 1 && pfm.vivos().length === 1, `os dois saem, um de cada (${[antigo, novo].map(i => ficha(i).etapa)})`);
-  const [a, b] = [await lerOsNumeros(antigo), await lerOsNumeros(novo)]; ok(/400 visualizações/.test(a) && /400 visualizações/.test(b) && [antigo, novo].every(i => ficha(i).etapa === 'concluido'), 'e a Análise lê os números dos dois'); ok(noPfm('GET', '/v1/social-account-feeds/') === 2 && z.feitos('GET /metrics/posts').length === 2, `cada um no seu serviço, uma vez por relatório (${noPfm('GET', '/v1/social-account-feeds/')} e ${z.feitos('GET /metrics/posts').length})`);
-});
-
 // The last one: the server of this test gives its place to the real one, on the same folder.
 await passo('fechada', async () => {
   await entrar(); const agora = praAprovar('Cliente que some'), depois = praAprovar('Tabela de preços'); await app.fechar();
@@ -130,5 +117,5 @@ await passo('fechada', async () => {
   } finally { filho?.kill('SIGKILL'); }
 });
 
-ok(!fugas.length, `nada tentou abrir o Zernio nem o Post for Me de verdade (${fugas})`);
-await z.fechar(); await pfm.fechar(); await terminar();
+ok(!fugas.length, `nada tentou abrir o Zernio de verdade (${fugas})`);
+await z.fechar(); await terminar();

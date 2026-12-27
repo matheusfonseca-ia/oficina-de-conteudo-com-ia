@@ -4,16 +4,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { abrir, abrirNaSala, captura, dizerQueSim, fecharASala, pastaTemporaria, videoDeTeste } from './comum.mjs';
-import { iniciarPostForMeFalso, CHAVE_PFM } from '../tests/fixtures/postforme-falso.mjs';
+import { iniciar } from '../tests/fixtures/zernio-de-envios.mjs';
 
 const dados = pastaTemporaria('fumaca');
 process.env.OFC_TEST_MP4 = videoDeTeste(path.join(dados, 'teste.mp4')); // what the fake Claude exports
-// Post for Me falso (o servidor só o chama depois que a chave é conectada) e o relógio e os prazos da Análise em segundos:
+// Zernio falso (o servidor só fala com ele depois que ela entra) e o relógio e os prazos da Análise em segundos:
 // tudo isso é lido quando o servidor sobe, então fica antes do criarServidor.
-// O segundo falso não devolve resultado ('processando'): é como o Post for Me de verdade trata um post agendado pra amanhã.
-const pfm = await iniciarPostForMeFalso();
-const pfmAgendado = await iniciarPostForMeFalso({ modo: 'processando' });
-process.env.OFC_POSTFORME_URL = pfm.base;
+const zernio = await iniciar(), { z } = zernio; for (const c of z.contas.splice(0)) if (['spc_tt', 'spc_yt', 'spc_ig'].includes(c.id)) z.contas.push({ ...c, dono: null });
+Object.assign(process.env, { OFC_ZERNIO_URL: zernio.base, OFC_ZERNIO_LOGIN_URL: z.login });
 process.env.OFC_RELOGIO_MS = '500'; process.env.OFC_PRAZO_48H_MS = '2000'; process.env.OFC_PRAZO_7D_MS = '4000';
 const { app, page, ok, ate, url, terminar } = await abrir({ dados, viewport: { width: 1600, height: 1000 } });
 const saida = captura('fumaca');
@@ -30,16 +28,11 @@ ok(await page.evaluate(() => !!window.ESC.salas.postagem.decor.getObjectByName('
 await page.waitForSelector('.badge[data-sala="edicao"]');
 ok(await page.locator('.badge').count() === 5, 'cinco placas de sala');
 ok((await page.locator('.badge[data-sala="analise"]').innerText()).includes('Ligue as suas redes'), 'placa da Análise pede pra ligar as redes');
-// Conexões: a room card opens the boss window on the Conexões tab; a wrong key shows the error.
+// Conexões: a room card opens the boss window on the Conexões tab.
 await page.click('.badge[data-sala="postagem"] [data-acao="conectar"]');
 await page.waitForSelector('#cerebro.aberta #conexoes:not([hidden])', { timeout: 5000 }).then(() => ok(true, 'aba Conexões abre pela placa da Postagem'), () => ok(false, 'aba Conexões abre pela placa da Postagem'));
 ok(await page.locator('#sala.aberta').count() === 0, 'e o botão da placa não abre a sala');
-ok(await page.locator('#conexoes .conexao').evaluateAll(l => l.filter(c => c.checkVisibility()).map(c => c.dataset.servico).join()) === 'zernio,postForMe', 'nas conexões, o Zernio primeiro e o Post for Me embaixo');
-await page.fill('#conexoes [data-servico="postForMe"] input', 'chave-errada-1234567');
-await page.click('#conexoes [data-servico="postForMe"] [data-con="conectar"]');
-await page.waitForFunction(() => /não funcionou/.test(document.querySelector('#conexoes-erro').textContent), null, { timeout: 5000 })
-  .then(() => ok(true, 'conectar com chave errada mostra o erro'), () => ok(false, 'conectar com chave errada mostra o erro'));
-pfm.chamadas.length = 0;
+ok(await page.locator('#conexoes .conexao').evaluateAll(l => l.filter(c => c.checkVisibility()).map(c => c.dataset.servico).join()) === 'zernio', 'nas conexões, só o Zernio');
 await page.click('#conexoes-fechar');
 const id = await page.evaluate(() => window.ESC.ultimoEstado.videos[0].id);
 const daEdicao = i => `#sec-edicao [data-id="${i}"]`, botaoDoPainel = `${daEdicao(id)} [data-acao="painel"]`;
@@ -171,7 +164,7 @@ await page.keyboard.press('l');
   await page.click(`${cartao} [data-acao="cancelar-edicao"]`);
   await page.waitForFunction(x => window.ESC.ultimoEstado.videos.find(y => y.id === x).etapa === 'cancelado', alvo, { timeout: 15000 });
 }
-// ---- Sem o Post for Me: "Aprovar" leva a ficha a pronto-pra-postar e "Já postei" conclui (não existe leitura de números).
+// ---- Fora do Zernio: "Aprovar" leva a ficha a pronto-pra-postar e "Já postei" conclui (não existe leitura de números).
 // Na sala Postagem: três legendas, uma por vez. A que está na tela é a escolhida.
 const post = '#sec-postagem', etapaDe = (i, etapa) => page.waitForFunction(([x, e]) => window.ESC.ultimoEstado.videos.find(v => v.id === x)?.etapa === e, [i, etapa], { timeout: 15000 });
 await abrirNaSala(page, 'postagem', id);
@@ -191,19 +184,17 @@ await page.click(`${post} [data-acao="aprovar"]`); await etapaDe(id, 'pronto-pra
 ok(await page.evaluate(i => window.ESC.ultimoEstado.videos.find(v => v.id === i).postagem.legenda, id) === 'Legenda que conta a história', 'aprovar fica com a legenda que estava na tela');
 await page.click(`${post} [data-acao="postado"]`);
 await ate(etapaDe(id, 'concluido'), 'Postar na mão leva pra pronto-pra-postar e Já postei conclui');
-ok(pfm.chamadas.length === 0, 'sem chave, nada chama o Post for Me');
+ok(zernio.chamadas.length === 0, 'fora do Zernio, nada fala com ele');
 
-// ---- Conecta o Post for Me (falso) pela aba Conexões, pela placa da Análise.
+// ---- Entra no Zernio (falso), com a aba Conexões aberta pela placa da Análise. O clique no botão está em fumaca-conexoes.
 await fecharASala(page); await page.click('.badge[data-sala="analise"] [data-acao="conectar"]');
 await page.waitForSelector('#cerebro.aberta #conexoes:not([hidden])', { timeout: 5000 });
-await page.fill('#conexoes [data-servico="postForMe"] input', CHAVE_PFM);
-await page.click('#conexoes [data-servico="postForMe"] [data-con="conectar"]');
-await page.waitForSelector('#conexoes [data-servico="postForMe"] .ligada:not([hidden])', { timeout: 5000 })
-  .then(() => ok(true, 'conectar o Post for Me pela aba Conexões'), () => ok(false, 'conectar o Post for Me pela aba Conexões'));
+{ const { endereco } = await (await fetch(new URL('/api/zernio/entrar', url), { method: 'POST', headers: { 'x-oficina': '1' }, body: '{}' })).json(); await fetch(z.oauth.autorizar(endereco)); }
+await ate(page.waitForSelector('#con-zernio .redes-ligadas', { timeout: 8000 }), 'entrou no Zernio: a aba Conexões mostra as redes');
 await page.click('#conexoes-fechar');
 
 // Daqui até o fim do vídeo 3: se algum passo estourar o tempo, vira um check com o nome do passo (e o resumo sai do mesmo jeito).
-let passo = 'conectar o Post for Me';
+let passo = 'entrar no Zernio';
 try {
 // Leva um vídeo da caixa de entrada até a aprovação do post (painel de escolhas, aprovar o vídeo e esperar a Postagem).
 const conhecidos = new Set([id]);
@@ -227,19 +218,19 @@ const levarAteAprovacaoDoPost = async (arquivo, nome) => {
 };
 const marcarRedes = async i => { for (const cx of await page.locator(`${post} [data-id="${i}"] .publicar input[data-conta]`).all()) await cx.check(); };
 
-// ---- Segundo vídeo (o "outra.mp4" do teste do cursor, que já está na fila da Edição): as redes do Post for Me,
+// ---- Segundo vídeo (o "outra.mp4" do teste do cursor, que já está na fila da Edição): as redes,
 // publicar agora, os números de 48 horas e 7 dias e o Cérebro.
 const id2 = await levarAteAprovacaoDoPost(null, 'vídeo 2');
 passo = 'vídeo 2: publicar e esperar os números';
 const bloco2 = `${post} [data-id="${id2}"] .publicar`;
 await page.waitForFunction(b => document.querySelectorAll(`${b} input[data-conta]`).length === 3, bloco2, { timeout: 15000 })
-  .then(() => ok(true, 'aprovação mostra as redes do Post for Me (3 caixinhas)'), () => ok(false, 'aprovação mostra as redes do Post for Me (3 caixinhas)'));
+  .then(() => ok(true, 'aprovação mostra as redes (3 caixinhas)'), () => ok(false, 'aprovação mostra as redes (3 caixinhas)'));
 ok(await page.locator(`${bloco2} .aviso-rede:has-text("sem música")`).first().isVisible(), 'aprovação mostra o aviso do Instagram (Reels sem música)');
 await marcarRedes(id2);
 await page.click(`${post} [data-id="${id2}"] [data-acao="publicar"]`); await dizerQueSim(page);
 // A página olha a cada 1,5 s: a Análise pode já ter lido os 48h quando ela olha, então vale qualquer etapa depois de publicado.
 await page.waitForFunction(i => ['aguardando-numeros', 'analise', 'concluido'].includes(window.ESC.ultimoEstado.videos.find(v => v.id === i)?.etapa), id2, { timeout: 15000 })
-  .then(() => ok(pfm.posts.length === 1 && pfm.posts[0].social_accounts.length === 3, 'publicar agora leva a ficha a aguardar os números'), () => ok(false, 'publicar agora leva a ficha a aguardar os números'));
+  .then(() => ok(zernio.posts.length === 1 && zernio.posts[0].social_accounts.length === 3, 'publicar agora leva a ficha a aguardar os números'), () => ok(false, 'publicar agora leva a ficha a aguardar os números'));
 await page.waitForFunction(i => { const v = window.ESC.ultimoEstado.videos.find(x => x.id === i); return v?.etapa === 'concluido' && v.analise?.leituras.length === 2; }, id2, { timeout: 20000 }).catch(() => ok(false, 'vídeo 2 concluiu com as leituras de 48h e 7d (passou de 20 s)'));
 passo = 'vídeo 2: relatório na sala Análise';
 {
@@ -253,9 +244,7 @@ passo = 'vídeo 2: relatório na sala Análise';
   ok(fs.existsSync(funcionou) && fs.readFileSync(funcionou, 'utf8').includes('Comece com um número'), 'aprovado, o que funcionou vai pro Cérebro');
 }
 
-// ---- Terceiro vídeo: agenda pra amanhã e cancela. Daqui em diante o Post for Me falso é o que não devolve resultado
-// (o de verdade só tem resultado de um post agendado na hora marcada).
-process.env.OFC_POSTFORME_URL = pfmAgendado.base;
+// ---- Terceiro vídeo: agenda pra amanhã e cancela.
 const id3 = await levarAteAprovacaoDoPost('terceiro.mp4', 'vídeo 3');
 passo = 'vídeo 3: agendar e cancelar';
 await page.waitForFunction(i => document.querySelectorAll(`#sec-postagem [data-id="${i}"] .publicar input[data-conta]`).length === 3, id3, { timeout: 15000 });
@@ -266,18 +255,18 @@ const doisDig = n => String(n).padStart(2, '0');
 await page.fill(`${post} [data-id="${id3}"] input[data-campo="quando"]`, `${amanha.getFullYear()}-${doisDig(amanha.getMonth() + 1)}-${doisDig(amanha.getDate())}T18:00`);
 await page.click(`${post} [data-id="${id3}"] [data-acao="publicar"]`);
 await page.waitForSelector(`${post} [data-id="${id3}"] [data-acao="cancelar-agendamento"]`, { timeout: 30000 });
-const agendadoOk = (await page.locator(`${post} [data-id="${id3}"]`).innerText()).includes('Agendado pra') && !!pfmAgendado.posts[0]?.scheduled_at;
+const agendadoOk = (await page.locator(`${post} [data-id="${id3}"]`).innerText()).includes('Agendado pra') && !!zernio.posts[1]?.scheduled_at;
 await page.click(`${post} [data-id="${id3}"] [data-acao="cancelar-agendamento"]`); await page.click('#conferir-sim');
 await page.waitForFunction(i => { const v = window.ESC.ultimoEstado.videos.find(x => x.id === i); return v?.etapa === 'aprovacao-pacote' && !v.publicacao; }, id3, { timeout: 15000 })
-  .then(() => ok(agendadoOk && pfmAgendado.chamadas.some(c => c.metodo === 'DELETE'), 'agendar e cancelar volta pra aprovação'), () => ok(false, 'agendar e cancelar volta pra aprovação'));
-// Com o Post for Me conectado, o botão "Postar na mão" aprova sem publicar nada.
+  .then(() => ok(agendadoOk && zernio.chamadas.some(c => c.metodo === 'DELETE'), 'agendar e cancelar volta pra aprovação'), () => ok(false, 'agendar e cancelar volta pra aprovação'));
+// Com as redes ligadas, o botão "Postar na mão" aprova sem publicar nada.
 await page.locator(`${post} [data-id="${id3}"] button:has-text("Postar na mão")`).click();
 await page.waitForFunction(i => window.ESC.ultimoEstado.videos.find(v => v.id === i)?.etapa === 'pronto-pra-postar', id3, { timeout: 15000 })
-  .then(() => ok(pfmAgendado.posts.length === 1, 'o botão Postar na mão leva pra pronto-pra-postar sem publicar'), () => ok(false, 'o botão Postar na mão leva pra pronto-pra-postar sem publicar'));
+  .then(() => ok(zernio.posts.length === 2, 'o botão Postar na mão leva pra pronto-pra-postar sem publicar'), () => ok(false, 'o botão Postar na mão leva pra pronto-pra-postar sem publicar'));
 } catch (e) { ok(false, `parou em "${passo}": ${String(e.message).split(/\r?\n/)[0]}`); }
 await app.fechar();
 await page.waitForSelector('#fechado', { state: 'visible', timeout: 10000 }).then(() => ok(true, 'aviso aparece quando a Oficina fecha'), () => ok(false, 'aviso aparece quando a Oficina fecha'));
 } catch (e) { ok(false, `parou: ${String(e.message).split(/\r?\n/)[0]}`); await page.screenshot({ path: captura('fumaca-erro') }).catch(() => {}); }
-finally { await pfm.fechar(); await pfmAgendado.fechar(); }
+finally { await zernio.fechar(); }
 console.log('captura:', saida);
 await terminar();

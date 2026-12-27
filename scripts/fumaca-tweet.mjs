@@ -7,7 +7,7 @@ import path from 'node:path';
 import { RecusaDeImagem } from '../lib/baixar-imagem.mjs';
 import { escreverPNG } from '../lib/png.mjs';
 import { renderFalso } from '../tests/fixtures/carrossel.mjs';
-import { CHAVE_PFM, iniciarPostForMeFalso } from '../tests/fixtures/postforme-falso.mjs';
+import { config as daConta, iniciar } from '../tests/fixtures/zernio-de-envios.mjs';
 import { abrir, abrirNaSala, captura, dizerQueSim, escolherArquivo, estiloPronto, fecharASala, ferramentas, pastaTemporaria } from './comum.mjs';
 
 const pastaDasCapturas = process.argv.find(a => a.startsWith('--capturas='))?.slice(11); if (pastaDasCapturas) fs.mkdirSync(pastaDasCapturas, { recursive: true });
@@ -24,7 +24,7 @@ async function baixarImagem({ endereco, pasta, larguraMinima, signal }) {
 }
 const W = l => `web-${l.repeat(12)}`, de = l => `https://${l}.example.com/materia`;
 
-const pfm = await iniciarPostForMeFalso(); process.env.OFC_POSTFORME_URL = pfm.base;
+const zernio = await iniciar(); Object.assign(process.env, { OFC_ZERNIO_URL: zernio.base, OFC_ZERNIO_LOGIN_URL: zernio.z.login });
 const dados = pastaTemporaria('tweet'), { app, page: p, novaPagina, ok, esperar, ate, url, terminar } = await abrir({ dados, baixarImagem }); p.setDefaultTimeout(pastaDasCapturas ? 60_000 : 12_000);
 if (!pastaDasCapturas) app.desenhista.runners.renderizar = app.carrosseis.renderizar = renderFalso();
 const store = app.caixa.store, cs = app.carrosseis, { chamar, clicarDuasVezes, foco, visivel } = ferramentas({ nome: 'tweet', store, ok, ate, url }), P = '#sec-postagem', J = '#conferir';
@@ -217,11 +217,11 @@ const PARTES = {
     for (const [w, h] of [[1280, 620], [1024, 700], [390, 844]]) { await p.setViewportSize({ width: w, height: h }); await p.waitForTimeout(300); ok(await p.evaluate(() => { const c = document.querySelector('#sala-corpo'), b = document.querySelector('#sec-postagem .barra-do-post button.forte').getBoundingClientRect(); return c.scrollWidth <= c.clientWidth && b.top >= 0 && b.bottom <= innerHeight && [...document.querySelectorAll('#sec-postagem *')].filter(x => x.checkVisibility()).every(x => x.getBoundingClientRect().right <= innerWidth + 1); }), `${w}x${h}: nada passa da largura, e Aprovar fica à vista`); await captar(`janela-${w}x${h}`); }
     await p.setViewportSize({ width: 1440, height: 900 });
   },
-  // Through Post for Me the same question comes before anything leaves, and what goes is what was ticked when she clicked.
+  // Publishing from here, the same question comes before anything leaves, and what goes is what was ticked when she clicked.
   async publicar() {
-    cs.guardar(id, c => { const s = c.slides[1]; c.naoAchei = { [s.id]: { texto: s.campos.texto, frases: ['no balcão'] } }; }); await chamar('api/conexoes', { servico: 'postForMe', chave: CHAVE_PFM }); await relerPagina(); await p.waitForSelector(`${P} .publicar .rede`); await p.check(`${P} .rede:has-text("Instagram") input`);
-    const B = `${P} [data-acao="publicar"]`; await p.click(B); await p.waitForSelector(`${J}.aberta`); const avisados = await texto(`${J} .avisos-abertos`); ok(/Antes de publicar/.test(await texto(J)) && (await doServidor()).slides.every((x, i) => new RegExp(`Slide ${i + 1}\\b`).test(avisados) === x.avisos.length > 0) && /no balcão/.test(avisados) && await texto('#conferir-sim') === 'Publicar assim mesmo' && !pfm.posts.length, 'publicar com aviso também pergunta antes, e nada sai ainda'); await captar('confirmar-publicar'); await p.click('#conferir-nao'); await p.waitForTimeout(700); ok(!pfm.posts.length && store.carregar(id).etapa === 'aprovacao-pacote', 'Voltar não publica');
-    await p.click(B); await p.waitForSelector(`${J}.aberta`); await p.click('#conferir-sim'); await dizerQueSim(p); await esperar(i => window.ESC.ultimoEstado.videos.find(v => v.id === i).etapa !== 'aprovacao-pacote', id); for (let i = 0; i < 100 && !pfm.posts.length; i++) await p.waitForTimeout(100); ok(pfm.posts.length === 1 && pfm.posts[0].media.length === 6, 'confirmou: sai um post só, com os seis slides');
+    cs.guardar(id, c => { const s = c.slides[1]; c.naoAchei = { [s.id]: { texto: s.campos.texto, frases: ['no balcão'] } }; }); fs.writeFileSync(path.join(dados, 'config.json'), JSON.stringify(daConta())); await relerPagina(); await p.waitForSelector(`${P} .publicar .rede`); await p.check(`${P} .rede:has-text("Instagram") input`);
+    const B = `${P} [data-acao="publicar"]`; await p.click(B); await p.waitForSelector(`${J}.aberta`); const avisados = await texto(`${J} .avisos-abertos`); ok(/Antes de publicar/.test(await texto(J)) && (await doServidor()).slides.every((x, i) => new RegExp(`Slide ${i + 1}\\b`).test(avisados) === x.avisos.length > 0) && /no balcão/.test(avisados) && await texto('#conferir-sim') === 'Publicar assim mesmo' && !zernio.posts.length, 'publicar com aviso também pergunta antes, e nada sai ainda'); await captar('confirmar-publicar'); await p.click('#conferir-nao'); await p.waitForTimeout(700); ok(!zernio.posts.length && store.carregar(id).etapa === 'aprovacao-pacote', 'Voltar não publica');
+    await p.click(B); await p.waitForSelector(`${J}.aberta`); await p.click('#conferir-sim'); await dizerQueSim(p); await esperar(i => window.ESC.ultimoEstado.videos.find(v => v.id === i).etapa !== 'aprovacao-pacote', id); for (let i = 0; i < 100 && !zernio.posts.length; i++) await p.waitForTimeout(100); ok(zernio.posts.length === 1 && zernio.posts[0].media.length === 6, 'confirmou: sai um post só, com os seis slides');
   },
 };
 async function relerSemRecarregar() { await p.evaluate(() => window.ESC.lerEstado()); }
@@ -231,4 +231,4 @@ await p.goto(url); await p.waitForSelector('#novo-carrossel');
 for (const [nome, parte] of Object.entries(PARTES)) if (!so || so.includes(nome)) {
   try { await parte(); } catch (e) { ok(false, `parou em "${nome}": ${String(e.message).split(/\r?\n/).slice(0, 2).join(' ')} ${String(e.stack).match(/fumaca-tweet\.mjs:\d+:\d+/)?.[0] || ''}`); await p.screenshot({ path: captura(`fumaca-tweet-erro-${nome}`) }).catch(() => {}); segura = null; delete process.env.OFC_TEST_ESPERAR; break; }
 }
-await pfm.fechar(); await terminar();
+await zernio.fechar(); await terminar();

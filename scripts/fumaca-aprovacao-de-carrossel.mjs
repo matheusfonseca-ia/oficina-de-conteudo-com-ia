@@ -1,13 +1,13 @@
 // Smoke test of the single stop of a carousel: changing the slides by hand and in writing, undoing, the captions, refusing and
-// coming back, downloading, posting by hand and publishing. Fake Claude and Post for Me, real HyperFrames, real Chrome/Edge.
+// coming back, downloading, posting by hand and publishing. Fake Claude and Zernio, real HyperFrames, real Chrome/Edge.
 import fs from 'node:fs';
 import path from 'node:path';
 import { escreverPNG } from '../lib/png.mjs';
-import { CHAVE_PFM, iniciarPostForMeFalso } from '../tests/fixtures/postforme-falso.mjs';
+import { config as daConta, iniciar } from '../tests/fixtures/zernio-de-envios.mjs';
 import { abrir, abrirNaSala, captura, dizerQueSim, escolherArquivo, estiloPronto, fecharASala, pastaTemporaria } from './comum.mjs';
 
-const dados = pastaTemporaria('aprovacao'), pfm = await iniciarPostForMeFalso();
-Object.assign(process.env, { OFC_POSTFORME_URL: pfm.base, OFC_RELOGIO_MS: '700', OFC_PRAZO_48H_MS: '1500', OFC_PRAZO_7D_MS: '4000' });
+const dados = pastaTemporaria('aprovacao'), zernio = await iniciar();
+Object.assign(process.env, { OFC_ZERNIO_URL: zernio.base, OFC_ZERNIO_LOGIN_URL: zernio.z.login, OFC_RELOGIO_MS: '700', OFC_PRAZO_48H_MS: '1500', OFC_PRAZO_7D_MS: '4000' });
 const { app, page, ok, esperar, ate, url, terminar } = await abrir({ dados, viewport: { width: 1280, height: 800 } });
 page.setDefaultTimeout(60_000); // the pictures are really drawn: one took 14.5 s with the computer busy, and here they queue up
 const P = '#sec-postagem', visivel = s => page.locator(s).first().isVisible(), captar = nome => page.screenshot({ path: captura(`fumaca-aprovacao-${nome}`) });
@@ -118,13 +118,13 @@ try {
     await chamar(`api/carrosseis/${id}/mudar`, { tipo: 'texto', slide: 's1', campos: { titulo: 'Mudado na outra' } }); await page.waitForTimeout(2200); await assentar(); ok(await page.inputValue(campo('titulo')) === 'Mudado na outra', `o último que escreveu é o que fica, e é o que se vê (${await page.inputValue(campo('titulo'))})`);
     const { slides } = await doServidor(), n = slides.findIndex(x => x.campos.itens); await irPro(n + 1); await page.fill(campo('itens'), 'Um item dela\nOutro item'); await chamar(`api/carrosseis/${id}/mudar`, { tipo: 'tirar', slide: slides[n].id }); await ate(page.waitForSelector(`${P} .sem-lugar:has-text("Outro item")`, { timeout: 8000 }), 'slide tirado na outra página: o texto dela aparece pra copiar'); await assentar(); await page.click(`${P} [data-slide-acao="fechar-sem-lugar"]`); }
   passo = 'publicar';
-  await chamar('api/conexoes', { servico: 'postForMe', chave: CHAVE_PFM }); await page.waitForSelector(`${P} .publicar .rede`);
+  fs.writeFileSync(path.join(dados, 'config.json'), JSON.stringify(daConta())); await page.waitForSelector(`${P} .publicar .rede`);
   ok(await page.isDisabled(`${P} .rede:has-text("YouTube") input`) && /não recebe carrossel/.test(await page.innerText(`${P} .publicar`)), 'rede que não recebe carrossel fica desligada, com o motivo'); ok(/sem música/.test(await page.innerText(`${P} .publicar`)), 'o Instagram avisa que sai sem música');
   await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(300); ok(await page.evaluate(() => { const p = document.querySelector('.sala-caixa').getBoundingClientRect(), c = document.querySelector('#sala-corpo'); return p.left >= 0 && p.right <= innerWidth && c.scrollWidth <= c.clientWidth; }), 'no celular nada sai pra fora da tela'); await captar('390');
   await page.evaluate(() => { document.querySelector('#sala-corpo').scrollTop = 1e6; }); await captar('390-fim'); await page.setViewportSize({ width: 1280, height: 800 }); await captar('publicar');
   for (const rede of ['TikTok', 'Instagram']) await page.check(`${P} .rede:has-text("${rede}") input`);
   await page.click(`${P} button:text-is("Publicar")`); { const q = await dizerQueSim(page); ok(/Vai sair agora no TikTok \(@teste\) e no Instagram \(@teste\)\./.test(q), `a pergunta diz onde vai sair (${q})`); } await etapaDe(id, ['aguardando-numeros', 'analise', 'concluido']);
-  ok(pfm.posts.length === 1 && pfm.posts[0].media.length === 5 && pfm.posts[0].media.map(m => Number(m.url.split('/').pop())).every((n, i, l) => !i || n > l[i - 1]), 'sai um post só, com as cinco imagens na ordem');
+  ok(zernio.posts.length === 1 && zernio.posts[0].media.length === 5 && zernio.posts[0].media.map(m => Number(m.url.split('_').pop())).every((n, i, l) => !i || n > l[i - 1]), 'sai um post só, com as cinco imagens na ordem');
   await etapaDe(id, 'concluido'); ok((await page.evaluate(i => window.ESC.ultimoEstado.videos.find(v => v.id === i).analise.leituras.map(l => l.marco).join(), id)) === '48h,7d', 'e a Análise lê os números de 48 horas e de 7 dias');
 } catch (e) { ok(false, `parou em "${passo}": ${String(e.message).split(/\r?\n/)[0]}`); await captar('erro').catch(() => {}); }
-await pfm.fechar(); await terminar();
+await zernio.fechar(); await terminar();
