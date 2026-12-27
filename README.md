@@ -22,15 +22,13 @@ Se você ligar as suas redes (veja em [Conexões](#conexões)), a Postagem publi
 - **Node.js 22.13 ou mais novo**
 - **Um agente de IA** instalado e com login feito **no Terminal** (o login do aplicativo não vale pra Oficina; pra conferir, abra o Terminal, digite `claude` e veja se ele responde): o **Claude Code** (recomendado, é onde a Oficina foi testada), o **Codex** ou o **OpenCode**. Veja "Usar outro agente" mais abaixo
 - **yt-dlp** (opcional): só pra Edição aprender um estilo pelo link de um vídeo. No Mac, `brew install yt-dlp`; no Windows, `winget install yt-dlp`. Sem ele, você manda o arquivo do vídeo
-- **Uma conta no Zernio** ou no **Post for Me** (opcional): só pra publicar daqui e pra Análise ler os números. As duas primeiras redes são grátis no Zernio. Veja em [Conexões](#conexões)
+- **Uma conta no Zernio** (opcional): só pra publicar daqui e pra Análise ler os números. As duas primeiras redes são grátis. Veja em [Conexões](#conexões)
 
 ## Onde esta versão foi testada
 
 A 0.13.0 foi testada no Mac, com o Chrome. **Windows, Linux, Safari e Firefox: não testados nesta versão.** Se algo sair estranho no Safari ou no Firefox, abra o mesmo endereço no Chrome.
 
 **Zernio, com uma conta de verdade** (26/12/2026, conta grátis, sem cartão, com um Instagram e um TikTok). Testado: entrar, agendar, mudar o dia, cancelar, fechar a Oficina no meio de um envio, ler números (de posts feitos fora da Oficina) e mandar um vídeo e um carrossel pro TikTok como rascunho. **Ainda não testado de verdade:** publicar no Instagram, no YouTube e nas outras redes, a Análise ler um post que saiu pela Oficina, e uma rede que se desliga. Isso só passou com um Zernio de mentira, feito a partir da documentação dele. No seu primeiro post em cada rede, confira em [zernio.com](https://zernio.com) e na própria rede se saiu tudo certo.
-
-No Post for Me, mudar o dia de um post já agendado também foi testado só com um serviço de mentira: na primeira vez, confira a data em [app.postforme.dev](https://app.postforme.dev).
 
 ## Instalar
 
@@ -116,14 +114,14 @@ Na sala **Postagem**, clique em **Calendário**, no topo da janela. Ele mostra a
 - **Encher um dia vazio:** clique nele ou em **Programar conteúdo**, e escolha algo sem data, uma ideia da Pesquisa ou comece um novo. Uma ideia escolhida ali já vai pro Roteiro
 - **Errou o dia?** Clique em **Desfazer**, no aviso que aparece
 - **Mudar um post agendado:** arraste o cartão, ou abra o post e clique em **Mudar a data**
-- **No YouTube, pelo Zernio:** só dá pra cancelar ou mudar a data até 20 minutos antes da hora, porque o YouTube recebe o vídeo um pouco antes
+- **No YouTube:** só dá pra cancelar ou mudar a data até 20 minutos antes da hora, porque o YouTube recebe o vídeo um pouco antes
 - **Desistir de um agendamento:** abra o post e clique em **Cancelar agendamento**. Ele não sai mais sozinho, e o dia marcado fica só como plano, que você pode tirar. Se a Oficina não conseguir confirmar e você mudar de ideia, **Deixar como está** esquece o cancelamento
 
-**O dia é só um plano: nada sai sem você aprovar.** O que já está agendado sai sozinho. Com as suas redes ligadas, a aprovação já abre em **Agendar**, no dia marcado, e depois de agendado o post sai mesmo com a Oficina fechada. Se você mudar o dia no calendário, ele muda também no serviço que vai publicar. Na mão, a Oficina avisa quando chega a hora, se estiver aberta.
+**O dia é só um plano: nada sai sem você aprovar.** O que já está agendado sai sozinho. Com as suas redes ligadas, a aprovação já abre em **Agendar**, no dia marcado, e depois de agendado o post sai mesmo com a Oficina fechada. Se você mudar o dia no calendário, ele muda também no Zernio. Na mão, a Oficina avisa quando chega a hora, se estiver aberta.
 
-O que passou do dia fica marcado com **Passou do dia**, e você escolhe outro: nada é remarcado sozinho. Um post agendado que passou mais de uma hora do horário sem o serviço dizer se saiu fica **Sem confirmação**: veja nas suas redes e clique em **Já saiu** ou em **Voltar pra aprovação** (**Não saiu**, quando só uma rede não confirmou). Se o envio de um post parou no meio (a Oficina fechou, por exemplo) e já faz mais de 10 minutos, ou a hora marcada passou, ele não sai atrasado: a Oficina pede pra você aprovar de novo ou escolher outra hora.
+O que passou do dia fica marcado com **Passou do dia**, e você escolhe outro: nada é remarcado sozinho. Um post agendado que passou mais de uma hora do horário sem o Zernio dizer se saiu fica **Sem confirmação**: veja nas suas redes e clique em **Já saiu** ou em **Voltar pra aprovação** (**Não saiu**, quando só uma rede não confirmou). Se o envio de um post parou no meio (a Oficina fechou, por exemplo) e já faz mais de 10 minutos, ou a hora marcada passou, ele não sai atrasado: a Oficina pede pra você aprovar de novo ou escolher outra hora.
 
-Quando a internet cai no meio de um envio, a Oficina procura sozinha, no serviço por onde ele foi, o que aconteceu com ele. Antes de mandar outro, ela espera uns 3 minutos, pra não sair dois. O mesmo vale se a Oficina fechar no meio do envio, até num post marcado pra outro dia: quando você abrir de novo, espere esse tempo e clique em **Tentar de novo**. Se ele saiu, o post mostra **No ar (envio anterior)**: clique em **Já saiu**. **Publicar mesmo assim** faz outro, e pergunta antes, porque o post pode aparecer duas vezes. Se as suas redes não carregarem na aprovação, a Oficina tenta de novo sozinha, ou na hora em **Tentar de novo**.
+Quando a internet cai no meio de um envio, a Oficina procura sozinha, no Zernio, o que aconteceu com ele. Antes de mandar outro, ela espera uns 3 minutos, pra não sair dois. O mesmo vale se a Oficina fechar no meio do envio, até num post marcado pra outro dia: quando você abrir de novo, espere esse tempo e clique em **Tentar de novo**. Se ele saiu, o post mostra **No ar (envio anterior)**: clique em **Já saiu**. **Publicar mesmo assim** faz outro, e pergunta antes, porque o post pode aparecer duas vezes. Se as suas redes não carregarem na aprovação, a Oficina tenta de novo sozinha, ou na hora em **Tentar de novo**.
 
 ## Prontos
 
@@ -267,19 +265,18 @@ Pra mudar em qualquer dia, clique no chefe e abra a aba **Estratégia**. As dos 
 
 ## Conexões
 
-Pra Oficina publicar, agendar e ler os números, ligue as suas redes por um destes dois serviços. Clique no chefe e abra a aba **Conexões** (ou clique em **Ligar as suas redes**, na placa da Postagem). A cobrança, quando existe, é do serviço, e não da Oficina.
+Pra Oficina publicar, agendar e ler os números, ligue as suas redes pelo **Zernio**. Clique no chefe e abra a aba **Conexões** (ou clique em **Ligar as suas redes**, na placa da Postagem). A cobrança, quando existe, é dele, e não da Oficina.
 
-| | Zernio (recomendado) | Post for Me |
-|---|---|---|
-| Como liga | Um botão: **Entrar com o Zernio** | Você cola uma chave |
-| 1 ou 2 redes | Grátis | US$ 10 por mês |
-| 3 redes | US$ 6 por mês, com cartão | US$ 10 por mês |
-| 4 redes ou mais | US$ 12 por mês com quatro, e mais US$ 6 por rede | US$ 10 por mês: sai mais barato |
-| X (Twitter) | Cobra cada post à parte, e pode pedir cartão mesmo dentro das duas grátis | Incluído, com um limite de posts |
+| Quantas redes | Quanto custa |
+|---|---|
+| 1 ou 2 | Grátis |
+| 3 | US$ 6 por mês, com cartão |
+| 4 ou mais | US$ 12 por mês com quatro, e mais US$ 6 por rede |
+| X (Twitter) | Cobra cada post à parte, e pode pedir cartão mesmo dentro das duas grátis |
 
-São os preços que os dois mostravam em dezembro de 2026. Confira no site deles antes de assinar.
+São os preços que ele mostrava em dezembro de 2026. Confira no site dele antes de assinar.
 
-**Ligar pelo Zernio:**
+**Como ligar:**
 
 1. Crie a sua conta em [zernio.com](https://zernio.com) e ligue lá as suas redes, em **Connections**. A do Instagram precisa ser do tipo **Criador** ou **Empresa**: com conta pessoal, ele não publica. O tipo se muda no app do Instagram, nas Configurações
 2. Na Oficina, clique em **Entrar com o Zernio**. A página dele abre em outra aba: entre na sua conta e autorize a Oficina, com tudo marcado
@@ -289,17 +286,17 @@ Se a sua Oficina fica num servidor, a última página do login não abre no seu 
 
 O login dura enquanto a Oficina fala com o Zernio, e aberta ela faz isso sozinha todo dia. Se ela passar 30 dias sem abrir ou sem internet, ou se a permissão dela for tirada por lá, o login acaba. Aí ela pede pra você entrar de novo, com a mesma conta. O que já estava agendado sai na hora marcada do mesmo jeito. Se uma rede se desligar do Zernio (por exemplo, porque você trocou a senha), a Oficina mostra **Ligar a rede de novo**: ligue ela em zernio.com em até 7 dias depois da hora marcada, e o post sai sozinho.
 
-**Ligar pelo Post for Me:** crie a conta e a chave em [app.postforme.dev](https://app.postforme.dev), conecte lá as suas redes e cole a chave na Oficina. Na hora de conectar cada rede, deixe marcada a permissão de **ler o feed**: sem ela a Análise não consegue ver os números.
+Se ainda houver posts agendados quando você clicar em **Sair do Zernio**, a Oficina diz quais são antes: eles saem na hora marcada, mas daqui não dá mais pra mexer neles.
 
-**Já usa o Post for Me?** Não precisa trocar. Se você entrar no Zernio, os posts novos passam a sair por ele, e os que já foram pelo Post for Me continuam lá: deixe os dois ligados até o último sair e a Análise ler os números. Pra voltar a publicar pelo Post for Me, clique em **Sair do Zernio**. Se ainda houver posts agendados, a Oficina diz quais são antes de você sair do Zernio ou desconectar o Post for Me: eles saem na hora marcada, mas daqui não dá mais pra mexer neles.
+**Publicava por outro serviço até a 0.12.0?** Desde a 0.13.0, a Oficina publica só pelo Zernio. O que estava agendado pelo outro continua marcado lá e sai na hora: pra mudar ou cancelar, entre no site dele. Na Oficina, esses posts vão pra **Prontos**, cada um com um aviso, e a Análise não lê mais os números deles. A chave antiga é apagada do seu computador.
 
 O que muda em cada rede:
 
-- **TikTok:** o vídeo chega como **rascunho** no app do TikTok; você escolhe a música e publica de lá. Pelo Zernio, ele chega nas notificações do app e **sem a legenda**: abra o post na Oficina, clique em **Copiar legenda** e cole no TikTok. O carrossel chega **com a legenda**. Depois de publicar no app, clique em **Já publiquei**: até lá, por 7 dias, a Oficina mostra que falta você publicar
+- **TikTok:** o vídeo chega como **rascunho** no app do TikTok; você escolhe a música e publica de lá. Ele chega nas notificações do app e **sem a legenda**: abra o post na Oficina, clique em **Copiar legenda** e cole no TikTok. O carrossel chega **com a legenda**. Depois de publicar no app, clique em **Já publiquei**: até lá, por 7 dias, a Oficina mostra que falta você publicar
 - **Instagram:** o Reels sai **sem música**, e sem música ele quase não entra na aba de Reels
 - **YouTube:** o Short sai **público**, não privado, porque um Short privado não deixa a Análise ler os números
 
-O seu login e a sua chave ficam só no computador onde a Oficina está, em `~/.oficina-de-conteudo/config.json`. Sem nenhum dos dois serviços, você posta na mão e a Análise fica parada.
+O seu login fica só no computador onde a Oficina está, em `~/.oficina-de-conteudo/config.json`. Sem o Zernio, você posta na mão e a Análise fica parada.
 
 A Pesquisa não precisa de conexão nenhuma: ela procura na internet com o próprio agente de IA. Por isso ela não mostra quantas views cada referência teve. Quando a busca mostra um sinal de que o post deu certo (por exemplo, comentários pedindo a parte 2), ele aparece na ideia, em **Sinal**.
 
@@ -307,7 +304,7 @@ A Pesquisa não precisa de conexão nenhuma: ela procura na internet com o próp
 
 Cada post que sai pela Oficina ganha dois relatórios na sala **Análise**: com 48 horas e com 7 dias. No fim de cada um tem **o que levar pros próximos vídeos**. Aprove, mude o texto ou recuse: as outras salas só passam a usar o que você aprovar. Os resumos da semana ficam guardados na mesma sala.
 
-**Ela precisa da Oficina aberta.** Os números são lidos 48 horas e 7 dias depois do post, e quem faz essa conferência é a própria Oficina (a janela do Claude Code que a abriu). Se ela estiver fechada na hora, a leitura acontece quando você abrir de novo. Se você ficar muitos dias sem abrir, a Oficina faz só a leitura de 7 dias. Quando um post nem aparece no feed da rede, a Análise anota "post não encontrado" e conclui. Se os números de uma rede ainda não chegaram, ela diz qual falta. Um rascunho do TikTok só pode ter números depois que você publica no app e, pelo Zernio, pode acontecer de eles não chegarem. Uma vez por semana ela também escreve um resumo da semana anterior, que aparece em **Esperando você** até você abrir.
+**Ela precisa da Oficina aberta.** Os números são lidos 48 horas e 7 dias depois do post, e quem faz essa conferência é a própria Oficina (a janela do Claude Code que a abriu). Se ela estiver fechada na hora, a leitura acontece quando você abrir de novo. Se você ficar muitos dias sem abrir, a Oficina faz só a leitura de 7 dias. Quando um post nem aparece no feed da rede, a Análise anota "post não encontrado" e conclui. Se os números de uma rede ainda não chegaram, ela diz qual falta. Um rascunho do TikTok só pode ter números depois que você publica no app, e pode acontecer de eles não chegarem. Uma vez por semana ela também escreve um resumo da semana anterior, que aparece em **Esperando você** até você abrir.
 
 ## Atualizar
 
