@@ -96,9 +96,9 @@ async function tela(p, nome, ...raizes) {
 const sala = async (p, s, item, nome = `${s}: ${item || 'lista'}`) => { await abrirNaSala(p, s, item); await p.waitForTimeout(80); await tela(p, nome, '#sala', '#aviso'); };
 const clicar = async (p, s, chegou) => { await p.click(s); await p.waitForSelector(chegou, { state: 'visible' }); await p.waitForTimeout(60); };
 // The calendar with a card of each state, more than three on the same day, and what a card can say besides that.
-const CAL = '#sec-postagem .calendario', noDia = (dias, h) => { const x = new Date(); return new Date(x.getFullYear(), x.getMonth(), x.getDate() + dias, h).toISOString(); };
+const CAL = '#sec-postagem .calendario', noDia = (dias, h, min = 0) => { const x = new Date(); return new Date(x.getFullYear(), x.getMonth(), x.getDate() + dias, h, min).toISOString(); };
 async function noCalendario(p) {
-  const hoje = [V.escolher, V.roteiro, V.legenda, V.quebrou, V.gravar, slides]; p.mexer = j => { for (const id of hoje) j.videos.find(v => v.id === id).dataPlanejada = noDia(0, 23); const de = id => j.videos.find(v => v.id === id); Object.assign(de(V.agendado).publicacao, { conferirData: 1 }); de(V.agendado).publicacao.pedido.quando = new Date().getDay() === 6 ? noDia(0, 22) : noDia(1, 9); /* on a Saturday, tomorrow is another week; before the ones of 23:00, or the month would hide it */ de(V.pronto).publicacao = { ...de(V.rede).publicacao, contas: {} }; };
+  const hoje = [V.escolher, V.roteiro, V.legenda, V.quebrou, V.gravar, slides]; p.mexer = j => { for (const id of hoje) j.videos.find(v => v.id === id).dataPlanejada = noDia(0, 23, 59); const de = id => j.videos.find(v => v.id === id); Object.assign(de(V.agendado).publicacao, { conferirData: 1 }); de(V.agendado).publicacao.pedido.quando = new Date().getDay() === 6 ? noDia(0, 23, 58) : noDia(1, 9); /* on a Saturday, tomorrow is another week; before the ones of 23:00, or the month would hide it */ de(V.pronto).publicacao = { ...de(V.rede).publicacao, contas: {} }; };
   await lerDeNovo(p); await abrirNaSala(p, 'postagem'); await p.click('#sala-modos [data-modo="calendario"]'); await p.waitForSelector(CAL); await p.waitForTimeout(80);
 }
 // The strategy of the month, each of its screens as the server would send it: the clock of this test never invites (DIA_SEM_CONVITE in scripts/comum.mjs).
