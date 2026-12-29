@@ -27,6 +27,8 @@ export function loadConfig(env = process.env) {
     edicaoNoComputador: local.edicao === 'no-computador',
     // How many agents run at once, all rooms together (lib/vez-dos-agentes.mjs). null = no limit.
     agentesJuntos: quantos(env.OFC_AGENTES_JUNTOS || local.agentesJuntos),
+    // The click on Publicar publishes, with no second question (src/acoes.js). Only a `true` in this file turns it on.
+    publicarSemPerguntar: local.publicarSemPerguntar === true,
     // Which agent drives the rooms: claude (default), codex or opencode. See lib/motores.mjs.
     motor: idDoMotor(env.OFC_MOTOR || local.motor),
     // Command of the chosen agent when it is not Claude Code. null = find the real program on this computer.

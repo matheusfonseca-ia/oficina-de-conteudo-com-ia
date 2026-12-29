@@ -21,6 +21,10 @@ test('aprovar um post que já foi, em outra página: diz que já foi', async t =
   const s = await subirOficina(t); s.por(); const aprovar = () => s.pedir('evento', { tipo: 'aprovou', opcao: 0, publicar: { contas: [TT], quando: emDias(2) } }); assert.equal((await aprovar()).status, 200); await s.quieto();
   let r = await aprovar(); assert.deepEqual([r.status, r.codigo], [409, 'ja-foi']); assert.match(r.erro, /já está agendado/); s.store.salvar({ ...s.ficha(), etapa: 'aguardando-numeros' }); r = await aprovar(); assert.equal(r.codigo, 'ja-foi'); assert.match(r.erro, /já saiu/); assert.equal(s.zernio.posts.length, 1);
 });
+test('dois pedidos de publicar de uma vez, como num clique duplo sem pergunta no meio: um post só', async t => {
+  const s = await subirOficina(t); s.por(); const aprovar = () => s.pedir('evento', { tipo: 'aprovou', opcao: 0, publicar: { contas: [TT], quando: null } });
+  const r = await Promise.all([aprovar(), aprovar()]); await s.quieto(); assert.deepEqual(r.map(x => x.status).sort(), [200, 409]); assert.equal(s.zernio.posts.length, 1);
+});
 test('o post foi criado e só a ficha não gravou: aprovar por outra conta pergunta antes, e Tentar de novo não deixa dois', async t => {
   for (const tentar of [true, false]) {
     const s = await subirOficina(t, { fim: false }); s.por(); const { store } = s, salvar = store.salvar.bind(store); let presas = 1; store.salvar = (f, ...r) => { if (f.etapa === 'agendado' && presas-- > 0) throw new Error('EBUSY'); return salvar(f, ...r); };

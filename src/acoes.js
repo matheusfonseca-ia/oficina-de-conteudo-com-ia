@@ -131,14 +131,16 @@ export async function agir(btn) {
   // Its recording went to another video meanwhile (not to a version of this one): two edits of the same thing, if that is not what she wants.
   const gemeo = acao === 'voltar-pra-edicao' && v.brutoNoComputador && window.ESC.ultimoEstado.videos.find(x => x.id !== id && x.etapa !== 'cancelado' && x.brutoNoComputador?.id === v.brutoNoComputador.id && x.versaoDe !== id && v.versaoDe !== x.id);
   if (gemeo && !confirm(`Voltar com este vídeo?\n\nO vídeo “${comeco(gemeo.tema || gemeo.id)}” usa a mesma gravação. Os dois vão ser editados.`)) return;
+  // With `publicarSemPerguntar` (config.json) the click is the yes. What warns that a post may go out twice goes on asking.
+  const direto = window.ESC.ultimoEstado.publicarSemPerguntar === true;
   // One network of a post that is already out in others: there is no approval to choose another hour in.
   const naHora = (acao === 'tentar-rede' || (acao === 'tentar' && v.etapa === 'publicando' && !podeVoltarPraAprovacao(v.publicacao))) && saiNaHora(v.publicacao);
-  if (naHora && !confirm('Tentar de novo nesta rede?\n\nVai publicar agora.')) return;
+  if (naHora && !direto && !confirm('Tentar de novo nesta rede?\n\nVai publicar agora.')) return;
   btn.disabled = true;
   try {
     if (acao !== 'desfazer-carrossel') await guardarDigitado(id);
     const publicar = acao === 'publicar' ? pedidoDePublicacao(el, id) : null; // as it was chosen when he clicked
-    if (['aprovar', 'publicar'].includes(acao) && ehCarrossel(v) && !await podeAprovar(v, btn.textContent, quem)) return;
+    if (['aprovar', 'publicar'].includes(acao) && ehCarrossel(v) && !direto && !await podeAprovar(v, btn.textContent, quem)) return;
     // The change that failed is hers: back in the field of its script, before the script itself is back, unless something newer is there.
     if (acao === 'desistir-dos-angulos' && v.revisao) { const chave = rascunhoDoAngulo(v, v.refazerAngulo); if (!rascunho(chave).trim()) preencherRascunho(chave, v.revisao); }
     if (EVENTOS[acao]) await evento({ tipo: EVENTOS[acao], ...(naHora && { agora: true }) });
@@ -164,7 +166,7 @@ export async function agir(btn) {
     else if (acao === 'aprovar-estilo') { await evento({ tipo: 'aprovou', comoEstilo: true, ...doRoteiro }); avisar('Roteiro aprovado. Ele virou modelo, na sala Roteiro.', 'Ver', () => abrirSala('roteiro', { chave: 'modelos' })); }
     else if (acao === 'trocar-angulo') { await evento({ tipo: 'trocou-angulo', angulo }); avisar(`Agora este vídeo usa ${roteiroNaFrase(angulo)}.`); }
     else if (acao === 'gravar-tambem') await gravarTambem(v, angulo);
-    else if (acao === 'publicar') { if (!publicar.quando && !await publicarAgora(v, publicar.contas, quem)) return; if (!await aprovarPraPublicar({ tipo: 'aprovou', ...opcao, publicar }, evento, quem, id)) return; }
+    else if (acao === 'publicar') { if (!publicar.quando && !direto && !await publicarAgora(v, publicar.contas, quem)) return; if (!await aprovarPraPublicar({ tipo: 'aprovou', ...opcao, publicar }, evento, quem, id)) return; }
     else if (acao === 'postado') await jaPostei(v, evento);
     else if (acao === 'nao-postei') { const { etapa } = await evento({ tipo: 'nao-postei' }); await window.ESC.lerEstado(); abrirSala('postagem', { item: id }); avisar(etapa === 'aprovacao-pacote' ? 'O post voltou pra aprovação.' : 'O post voltou: falta você postar.'); }
     else if (acao === 'publiquei-no-tiktok') {

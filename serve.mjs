@@ -260,7 +260,7 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
           cerebro: { preenchido: cerebro.preenchido, completo: cerebro.completo }, inicio: inicio(cerebro),
           ideias: { rev: pesquisador.rev, novas: ideias.novas, erros: ideias.pedidosComErro, ideiasComErro: ideias.ideiasComErro }, estilos: { rev: estilista.rev, total: dosEstilos.total, comErro: dosEstilos.comErro }, galeria: { rev: galeria.rev },
           estilosDeCarrossel: { rev: desenhista.rev, total: estilosDeCarrossel.length, aprovados: estilosDeCarrossel.filter(e => e.versao).length, desenhando: deCarrossel.desenhando, praVer: deCarrossel.novas, comErro: deCarrossel.comErro }, fotos: { rev: fotos.rev }, estrategia: estrategista.resumo(), conexoes: estadoConexoes(config.dados), contaDoZernio: nomeNoZernio(config.dados), loginDoZernio: loginEmAndamento(config.dados),
-          avisos: relogio.avisos(), resumo: ultimoResumo(store.cerebroDir)?.semana || null, semanas, ...(computador && { computador: computador.estado(fichas) }) });
+          avisos: relogio.avisos(), resumo: ultimoResumo(store.cerebroDir)?.semana || null, semanas, ...(computador && { computador: computador.estado(fichas) }), ...(config.publicarSemPerguntar && { publicarSemPerguntar: true }) });
       }
       // The networks connected to Zernio (and the ones ticked last time). Their ids only exist in that account, so whose it is (`deQuem`, that says nothing by itself) goes
       // back with the approval. The login never leaves the server.

@@ -187,6 +187,8 @@ A Oficina usa o Claude Code por padrão. Pra trocar, crie (ou edite) o arquivo `
 
 Os valores aceitos são `claude`, `codex` e `opencode`. Pra escolher o modelo desse agente, some `"modelo"` com o nome que o próprio agente usa (ex: `{ "motor": "opencode", "modelo": "provedor/nome-do-modelo" }`); sem ele, vale o modelo padrão do agente.
 
+No mesmo arquivo, `"publicarSemPerguntar": true` faz o clique em **Publicar** já publicar, sem a segunda pergunta (os avisos de que o post pode sair duas vezes continuam).
+
 - **Codex**: abre a Oficina com `$oficina-de-conteudo` no chat, ou com `npm start` nesta pasta.
 - **OpenCode** (versão 2 ou mais nova): abre com `@oficina-de-conteudo` no chat, ou com `npm start`. Precisa de um provedor seu conectado (`opencode auth login`): os modelos grátis do OpenCode não funcionam com a Oficina.
 - **Freebuff**: a Máquina de Edição funciona nele pelo chat, mas a Oficina não, porque o Freebuff não tem um jeito de ser chamado por outro programa.
