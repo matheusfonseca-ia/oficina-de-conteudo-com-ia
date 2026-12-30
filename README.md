@@ -26,7 +26,7 @@ Se você ligar as suas redes (veja em [Conexões](#conexões)), a Postagem publi
 
 ## Onde esta versão foi testada
 
-A 0.13.0 foi testada no Mac, com o Chrome. **Windows, Linux, Safari e Firefox: não testados nesta versão.** Se algo sair estranho no Safari ou no Firefox, abra o mesmo endereço no Chrome.
+A 0.14.0 foi testada no Mac, com o Chrome. **Windows, Linux, Safari e Firefox: não testados nesta versão.** Se algo sair estranho no Safari ou no Firefox, abra o mesmo endereço no Chrome.
 
 **Zernio, com uma conta de verdade** (26/12/2026, conta grátis, sem cartão, com um Instagram e um TikTok). Testado: entrar, agendar, mudar o dia, cancelar, fechar a Oficina no meio de um envio, ler números (de posts feitos fora da Oficina) e mandar um vídeo e um carrossel pro TikTok como rascunho. **Ainda não testado de verdade:** publicar no Instagram, no YouTube e nas outras redes, a Análise ler um post que saiu pela Oficina, e uma rede que se desliga. Isso só passou com um Zernio de mentira, feito a partir da documentação dele. No seu primeiro post em cada rede, confira em [zernio.com](https://zernio.com) e na própria rede se saiu tudo certo.
 
