@@ -32,6 +32,8 @@ const luz = c => { const [r, g, b] = c.slice(0, 3).map(v => { const x = v / 255;
 const contraste = (a, b) => { const [x, y] = [luz(a), luz(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
 // The backgrounds from the front to the back; the last one is opaque.
 const medir = (texto, fundos, vars) => { const b = fundos.map(f => cor(f, vars)).reduceRight((atras, f) => sobre(f, atras)); return contraste(sobre(cor(texto, vars), b), b); };
+// The words in the colour of a room, as in src/shell.html.
+const LETRA = CSS.match(/--letra: ([^;]+);/)[1];
 const v = nome => `var(--${nome})`, mistura = (nome, pct, outra = 'transparent') => `color-mix(in srgb, ${v(nome)} ${pct}%, ${outra})`;
 
 test('a conta do contraste está certa', () => {
@@ -48,7 +50,7 @@ test('nenhuma cor fixa fora das duas listas de cores', () => {
 });
 
 test('nem no JavaScript da tela (a cena e a TV têm as suas, e o aluno escolhe as dele)', () => {
-  const DA_CENA = ['builders.js', 'leds.js', 'main.js', 'decor.js', 'tela.js', 'chefe.js', 'contorno.js', 'pacote.js', 'layout.js'];
+  const DA_CENA = ['builders.js', 'leds.js', 'main.js', 'decor.js', 'tela.js', 'chefe.js', 'contorno.js', 'pacote.js', 'layout.js', 'festa.js'];
   const fixas = fs.readdirSync('src').filter(f => f.endsWith('.js') && !DA_CENA.includes(f)).flatMap(f => fs.readFileSync(path.join('src', f), 'utf8').split('\n').filter(l => /['"`: ](?:#[0-9a-f]{6}|#[0-9a-f]{3})\b(?!-)|\brgba?\(\d/i.test(l)).map(l => `${f}: ${l.match(/.{0,30}(?:#[0-9a-f]{3,6}\b|rgba?\().{0,20}/i)[0]}`));
   assert.deepEqual(fixas.filter(l => !l.includes("c || '#888888'")), []); // where the picker starts when the student has no colour yet
 });
@@ -63,7 +65,7 @@ test('toda regra que diz a cor do texto e a do fundo dá pra ler nos dois modos'
     const texto = corpo.match(/(?:^|[;\s])color:\s*([^;]+)/)?.[1], fundo = corpo.match(/(?:^|[;\s])background(?:-color)?:\s*((?:var|color-mix)\([^;]*)/)?.[1];
     if (!texto || !fundo || /url\(|inherit|--pagina|--tocar/.test(texto + fundo)) continue;
     for (const [modo, vars] of MODOS) for (const sala of /--sala/.test(texto + fundo) ? [...ORDEM, 'cerebro'] : [null]) {
-      const c = medir(texto, [fundo, v('surface')], { ...vars, '--sala': sala && CORES[sala][modo === 'claro' ? 'ink' : 'chip'] }); vistas++;
+      const c = medir(texto, [fundo, v('surface')], { ...vars, '--letra': LETRA, '--sala': sala && CORES[sala][modo === 'claro' ? 'ink' : 'chip'] }); vistas++;
       if (c < 4.5) ruins.push(`${modo} ${sala || ''} ${seletor.trim()}: ${c.toFixed(2)}`);
     }
   }
@@ -79,7 +81,7 @@ const PARES = [
   ...['ink', 'grey', 'vermelho', 'ambar-forte'].map(t => [t, [v('ambar-fundo'), v('surface')]]), // what waits for the person
   ['ink', [mistura('ambar', 18), v('surface')]], ['ink', [mistura('problema', 20), v('surface')]], ['ambar-texto', [mistura('ambar', 10), v('surface-soft')]],
   ['verde', [mistura('verde', 16), v('surface-soft')]], ['ink', [mistura('traco', 12), v('surface-soft')]], ['ink', [mistura('realce', 8), v('campo-fundo')]], ['grey', [mistura('realce', 8), v('campo-fundo')]],
-  ['sobre-conta', [v('conta')]], ['sobre-foto', [mistura('foto', 82), v('foto')]], ['ambar-na-foto', [mistura('foto', 86), v('foto')]], ['sobre-faixa', [v('faixa')]], ['ink', [v('veu-forte'), v('cream')]],
+  ['sobre-conta', [v('conta')]], ...['porta-ideia-a', 'porta-ideia-b', 'porta-carrossel-a', 'porta-carrossel-b', 'porta-gravei-a', 'porta-gravei-b', 'bom-a', 'bom-b', 'bom-c'].map(f => ['sobre-porta', [v(f)]]), ['sobre-foto', [mistura('foto', 82), v('foto')]], ['ambar-na-foto', [mistura('foto', 86), v('foto')]], ['sobre-faixa', [v('faixa')]], ['ink', [v('veu-forte'), v('cream')]],
 ];
 test('cada par de texto e fundo tem contraste de 4,5 ou mais nos dois modos', () => {
   const ruins = MODOS.flatMap(([modo, vars]) => PARES.map(([t, f]) => [`${modo}: ${t} em ${f[0]}`, medir(v(t), f, vars)])).filter(([, c]) => c < 4.5).map(([n, c]) => `${n} = ${c.toFixed(2)}`);
@@ -89,8 +91,10 @@ test('cada par de texto e fundo tem contraste de 4,5 ou mais nos dois modos', ()
 test('a cor de cada sala também serve de texto nos dois modos', () => {
   const ruins = [];
   for (const [modo, vars] of MODOS) for (const [sala, c] of Object.entries(CORES)) {
-    const com = { ...vars, '--sala': modo === 'claro' ? c.ink : c.chip };
-    for (const f of [[v('surface')], [v('surface-soft')], [mistura('sala', 14, v('surface-soft'))], [mistura('sala', 16, v('surface'))]]) { const n = medir(v('sala'), f, com); if (n < 4.5) ruins.push(`${modo}: ${sala} em ${f[0]} = ${n.toFixed(2)}`); }
+    const com = { ...vars, '--letra': LETRA, '--sala': modo === 'claro' ? c.ink : c.chip };
+    // Straight on the page, the colour itself; over a wash of it, only the one of the words (--letra).
+    for (const [t, fundos] of [['sala', [v('surface'), v('surface-soft')]], ['letra', [v('surface'), v('surface-soft'), mistura('sala', 14, v('surface-soft')), mistura('sala', 16, v('surface')), mistura('sala', 22, v('surface'))]]]) for (const f of fundos) { const n = medir(v(t), [f], com); if (n < 4.5) ruins.push(`${modo}: ${t} de ${sala} em ${f} = ${n.toFixed(2)}`); }
+    for (const [t, f] of [['ink', mistura('sala', 22, v('surface'))], ['grey', mistura('sala', 17, v('surface'))], ['grey', mistura('sala', 14, v('surface-soft'))]]) { const n = medir(v(t), [f], com); if (n < 4.5) ruins.push(`${modo}: ${t} em ${sala} ${f} = ${n.toFixed(2)}`); }
     for (const f of [mistura('sala', 14, v('surface-soft')), mistura('sala', 34, v('surface'))]) { const n = medir(v('ink'), [f], com); if (n < 4.5) ruins.push(`${modo}: texto em ${sala} ${f} = ${n.toFixed(2)}`); }
     const n = medir(v('cream'), [v('sala')], com); if (n < 4.5) ruins.push(`${modo}: botão cheio de ${sala} = ${n.toFixed(2)}`);
   }
@@ -102,7 +106,7 @@ const pasta = () => fs.mkdtempSync(path.join(os.tmpdir(), 'ofc-tema-'));
 test('abre no escuro, e a escolha fica no computador', () => {
   const dados = path.join(pasta(), 'nova'); assert.equal(lerInicio(dados).tema, 'escuro');
   gravarTema(dados, 'claro'); assert.equal(lerInicio(dados).tema, 'claro');
-  marcarGuiaVisto(dados); marcarSalaAberta(dados); assert.deepEqual(lerInicio(dados), { guia: true, novidade: false, convite: false, tema: 'claro' }, 'uma coisa não apaga a outra');
+  marcarGuiaVisto(dados); marcarSalaAberta(dados); assert.deepEqual(lerInicio(dados), { guia: true, novidade: false, convite: false, abertura: false, tema: 'claro', som: false }, 'uma coisa não apaga a outra');
   gravarTema(dados, 'escuro'); assert.deepEqual([lerInicio(dados).tema, lerInicio(dados).guia], ['escuro', true]);
   fs.writeFileSync(path.join(dados, 'inicio.json'), '{"tema":"rosa"}'); assert.equal(lerInicio(dados).tema, 'escuro');
   fs.writeFileSync(path.join(dados, 'inicio.json'), 'quebrado'); assert.equal(lerInicio(dados).tema, 'escuro');

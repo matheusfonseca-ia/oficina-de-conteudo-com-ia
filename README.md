@@ -68,6 +68,10 @@ Cada sala abre numa janela grande: a lista fica na esquerda e o que você escolh
 
 **Modo claro e escuro:** a Oficina abre no escuro. O botão **Modo claro**, embaixo, troca na hora, e a sua escolha fica guardada.
 
+**Sons:** começam desligados. **Ligar os sons**, ao lado, avisa quando algo fica pronto e quando algo passa a esperar você.
+
+**Menos movimento:** quem pediu isso no sistema do computador vê a Oficina parada: a sala que trabalha fica acesa, sem luz correndo, confete nem abertura. E, se o computador não acompanhar, ela reduz os efeitos sozinha.
+
 ## Acompanhar uma edição
 
 No topo da sala **Edição** aparece o vídeo que está sendo editado, em que passo ele está (Transcrição, Cortes, Gráficos, Legendas, Som e Conferência) e quanto falta. Embaixo, três números: quantos vídeos você editou no mês, quantos estão na fila e quanto tempo cada um costuma levar.

@@ -8,6 +8,8 @@ import { criarTela } from './tela.js';
 import { decorar, mobiliar } from './decor.js';
 import { initLeds } from './leds.js';
 import { makeIlhaRedonda, makeDomo } from './chefe.js';
+import { criarEfeitos } from './efeitos.js';
+import { giroDaCadeira, poseDeFolga } from './robos.js';
 
 // The scene, camera, zoom and focus are the Oficina's (projetos/agents-office/src/main.js), trimmed to
 // five rooms with one desk each.
@@ -15,7 +17,8 @@ const DEPTS = Object.fromEntries(Object.entries(CORES).map(([k, c]) => [k, { chi
 // "palco": the first visit (onboarding and guide). No panel, no cards; one box on the right takes its place.
 const noPalco = () => document.body.classList.contains('palco');
 const larguraDoPalco = () => (document.querySelector('.palco-caixa:not([hidden])')?.offsetWidth || 520) + 48;
-const PAINEL = () => (noPalco() ? larguraDoPalco() : document.body.classList.contains('limpo') ? 0 : LARGURA_COLUNA + 30); // tasks.panelWidth() + 30 there
+// `abertura`: the welcome, before the first question, with the whole screen for the scene (src/abertura.js).
+const PAINEL = () => (document.body.classList.contains('abertura') ? 0 : noPalco() ? larguraDoPalco() : document.body.classList.contains('limpo') ? 0 : LARGURA_COLUNA + 30); // tasks.panelWidth() + 30 there
 
 /* ---------- renderer / scene / camera (Oficina main.js 24–107) ---------- */
 const canvas = document.getElementById('scene');
@@ -382,7 +385,7 @@ function setTema(claro) {
   document.body.classList.toggle('claro', claro);
   for (const c of doChao) c.m.color.copy(claro ? c.claro : c.escuro);
   for (const [m, d] of dimCache) coresDoGemeo(m, d);
-  leds.setDark(!claro); domo.tema(claro); contorno?.tema(claro);
+  leds.setDark(!claro); domo.tema(claro); contorno?.tema(claro); window.ESC?.efeitos.tema(claro);
   hemi.color.set(luz.ceu); hemi.groundColor.set(luz.chao); hemi.intensity = luz.hemi;
   key.color.set(luz.sol); key.intensity = luz.key; ground.material.opacity = luz.sombra;
 }
@@ -559,19 +562,23 @@ function enquadrar() {
 
 /* ---------- pose by state (Oficina poses: type · wave · slump · sip) ---------- */
 const FACE_CAM = Math.PI / 4;
-const POSE = { trabalhando: 'type', esperando: 'wave', problema: 'slump', ocioso: 'sip', inativa: 'read' };
+const POSE = { trabalhando: 'type', esperando: 'wave', problema: 'slump', inativa: 'read' };
 let acenando = null; // whose turn it is in the guide: that robot stands up and waves
+const mandadas = {}; // a pose asked for from outside (a party, the welcome), over the one of the state
+const DE_PE = ['wave', 'cheer']; // looking at the person
+// With nothing to do, each one does its own thing (src/robos.js). Who asked for less motion sees them still.
 function posar(k, s, agora, dt) {
-  const aceno = acenando === k;
-  poseWork(s.robo, aceno ? 'wave' : POSE[s.estado] || 'read', agora + s.bob * 500, dt);
+  const aceno = acenando === k, quieto = semVoo.matches, folga = s.estado === 'ocioso' && !aceno && !mandadas[k] && !quieto ? poseDeFolga(ORDEM.indexOf(k), agora) : null;
+  const pose = aceno ? 'wave' : mandadas[k] || folga?.pose || POSE[s.estado] || (s.estado === 'ocioso' ? 'sip' : 'read'); s.pose = pose;
+  poseWork(s.robo, pose, quieto ? 0 : agora + s.bob * 500, dt);
   const sk = s.robo.userData.cur?.standK || 0;
   s.robo.position.x = s.assento.x + (s.pe.x - s.assento.x) * sk;
   s.robo.position.z = s.assento.z + (s.pe.z - s.assento.z) * sk;
-  const alvo = aceno || s.estado === 'esperando' ? FACE_CAM : ANG + Math.PI;
+  const alvo = DE_PE.includes(pose) ? FACE_CAM : ANG + Math.PI + (pose === 'spin' ? giroDaCadeira(folga.parte) : 0);
   let d = alvo - s.robo.rotation.y; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
   s.robo.rotation.y += d * (1 - Math.exp(-dt * 6));
   s.aviso.visible = s.estado === 'problema';
-  if (s.aviso.visible) s.aviso.position.y = 6.2 * ESCALA + Math.sin(agora / 300) * 0.25;
+  if (s.aviso.visible) s.aviso.position.y = 6.2 * ESCALA + (quieto ? 0 : Math.sin(agora / 300) * 0.25);
 }
 
 /* ---------- cards + pills follow the islands (Oficina main.js 1337–1391, tickLOD) ---------- */
@@ -683,12 +690,13 @@ function tickLOD() {
 const ticks = [];
 window.ESC = { salas, cena: scene, camera, toScreen, portas, ilhas, placas: Object.fromEntries(ORDEM.map(k => [k, placas[k].el])),
   aoClicarSala: f => ouvintesClique.push(f), clicarNaPlaca, placaMudou: k => { placas[k].caso = null; }, caixaDaPlaca: k => placas[k].caixa, convidar: k => { convidada = k; }, aoTick: f => ticks.push(f), tema: setTema, enquadrar, entrar: enterFocus, visaoGeral: zoomOut,
-  focada: () => focused, parada: () => !tween, view,
+  focada: () => focused, parada: () => !tween, view, posar: (k, pose) => { if (pose) mandadas[k] = pose; else delete mandadas[k]; },
   // For the onboarding and the guide: lock the camera, show a room (null = the whole Oficina) and make its robot wave.
   travar: sim => { travada = sim; drag = null; },
   apresentar: k => { acenando = k; if (k) enterFocus(k); else if (focused) exitFocus(true); else enquadrar(); } };
 let convidada = null; // the room the invitation points to (src/convite.js)
 contorno = window.ESC.contorno = criarContorno(window.ESC, { claro: document.body.classList.contains('claro') });
+window.ESC.efeitos = criarEfeitos(window.ESC, renderer, { claro: document.body.classList.contains('claro') });
 
 /* ---------- boot ---------- */
 function resize() {
@@ -716,7 +724,8 @@ function loop(agora) {
   leds.tick(agora, camera, focused);
   const centroApagado = !!focused && focused !== 'cerebro';
   domo.tick(agora, dt, centroApagado);
-  poseWork(chefe.robo, acenando === 'cerebro' ? 'wave' : 'read', agora + chefe.bob * 500, dt); // reading over the work; part 2 gives him real states
+  const doChefe = acenando === 'cerebro' ? 'wave' : semVoo.matches ? 'read' : poseDeFolga(ORDEM.length, agora).pose;
+  poseWork(chefe.robo, ['spin', 'stretch'].includes(doChefe) ? 'read' : doChefe, semVoo.matches ? 0 : agora + chefe.bob * 500, dt); // he does not leave his desk
   for (const [k, s] of Object.entries(salas)) posar(k, s, agora, dt);
   tickLOD();
   for (const f of ticks) f(agora, dt);

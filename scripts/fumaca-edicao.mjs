@@ -59,7 +59,7 @@ try {
   ok(await p.evaluate(() => { const c = document.activeElement; return c.dataset.eu === '1' && c.value === 'https://www.inst'; }), 'a barra andou e o campo que você está digitando é o mesmo');
   andar({ passo: 'graficos', progresso: 0.5, mensagem: 'Corrigindo um gráfico' }); await naTela('Corrigindo um gráfico'); ok(/Cortes:falta Gráficos:agora Legendas:feito/.test(await passos()), `o motor voltou um passo: é ele que está sendo feito, e o outro fica com ✓ (${await passos()})`);
   andar({ passo: 'legendas', progresso: 0.6, mensagem: 'Voltando pras legendas' }); await naTela('Voltando pras legendas'); ok(/Gráficos:feito Legendas:agora/.test(await passos()), 'e de volta');
-  { const antes = await tv(); await p.waitForTimeout(3300); ok(await tv() === antes, 'duas leituras iguais não redesenham a TV'); }
+  await p.evaluate(() => { window.__diz = window.ESC.salas.edicao.tela.mostrando(); }); await p.waitForTimeout(3300); ok(await p.evaluate(() => window.__diz === window.ESC.salas.edicao.tela.mostrando()), 'duas leituras iguais não escrevem na TV de novo: só a onda dela se mexe');
 
   passo = 'a primeira transcrição, que baixa o modelo'; // some minutes: the sentence of the engine (modo-escritorio.md) has to be read whole
   { const BAIXANDO = 'Baixando o modelo que transcreve a fala (só na primeira vez)'; andar({ passo: 'transcricao', passos: undefined, progresso: 0.02, mensagem: BAIXANDO }); await p.waitForFunction(m => window.ESC.ultimoEstado.videos.some(v => v.andamento?.mensagem === m), BAIXANDO, { timeout: 8000 });

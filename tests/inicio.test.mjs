@@ -20,7 +20,7 @@ test('o convite vale até a primeira sala aberta, também pra quem já viu o gui
   assert.equal(lerInicio(novo).convite, true);
   fs.writeFileSync(path.join(antigo, 'inicio.json'), JSON.stringify({ guiaVistoEm: '2026-11-20T10:00:00.000Z', novidade: '0.8.0' }));
   assert.equal(lerInicio(antigo).convite, true, 'quem já usa também vê uma vez');
-  marcarSalaAberta(antigo); assert.deepEqual(lerInicio(antigo), { guia: true, novidade: true, convite: false, tema: 'escuro' }, 'abrir uma sala não conta como ler o aviso');
+  marcarSalaAberta(antigo); assert.deepEqual(lerInicio(antigo), { guia: true, novidade: true, convite: false, abertura: false, tema: 'escuro', som: false }, 'abrir uma sala não conta como ler o aviso');
   const gravado = fs.readFileSync(path.join(antigo, 'inicio.json'), 'utf8'); marcarSalaAberta(antigo);
   assert.equal(fs.readFileSync(path.join(antigo, 'inicio.json'), 'utf8'), gravado, 'abrir outra sala não grava de novo');
   marcarGuiaVisto(antigo); marcarNovidadeVista(antigo); assert.equal(lerInicio(antigo).convite, false, 'rever o guia não traz o convite de volta');
@@ -46,7 +46,7 @@ test('quem chega agora vê o guia, e não a novidade; rever o guia até o fim ta
   const novo = path.join(pasta(), 'nova'); assert.deepEqual([lerInicio(novo).guia, lerInicio(novo).novidade], [false, false]);
   marcarGuiaVisto(novo); assert.deepEqual([lerInicio(novo).guia, lerInicio(novo).novidade], [true, false]);
   const antigo = comInicio({ ...VIU, novidade: '0.9.0' }); marcarGuiaVisto(antigo); assert.equal(lerInicio(antigo).novidade, false);
-  assert.deepEqual(lerInicio(comInicio('{')), { guia: false, novidade: false, convite: true, tema: 'escuro' }, 'arquivo estragado: é como quem chega agora');
+  assert.deepEqual(lerInicio(comInicio('{')), { guia: false, novidade: false, convite: true, abertura: false, tema: 'escuro', som: false }, 'arquivo estragado: é como quem chega agora');
 });
 
 // ---- the texts say what the screen does ----

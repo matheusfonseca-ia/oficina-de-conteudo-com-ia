@@ -240,9 +240,9 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
         const pagina = path.join(ROOT, 'dist', 'oficina.html');
         if (!fs.existsSync(pagina)) return json(res, 500, { erro: 'Página não construída. Rode: npm run build' });
         // Already in the mode that was chosen: the page is never drawn in the other one first. `no-store`: nor by the "back" of the browser.
-        const html = fs.readFileSync(pagina, 'utf8'), claro = lerInicio(config.dados).tema === 'claro';
+        const html = fs.readFileSync(pagina, 'utf8'), { tema, som } = lerInicio(config.dados), classes = `${tema === 'claro' ? 'claro ' : ''}${som ? 'com-som ' : ''}`;
         res.writeHead(200, { ...SEM_QUADRO, 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
-        return res.end(claro ? html.replace('<body class="', '<body class="claro ') : html);
+        return res.end(classes ? html.replace('<body class="', `<body class="${classes}`) : html);
       }
       if (req.method === 'GET' && url.pathname === '/api/estado') {
         // Never saved: how the wait of this video is, for the student's computer (`fila`: it is on, with something else) and whether she can already decide, without the preview.
@@ -316,7 +316,7 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
         const arq = estilos.idValido(me[1]) && path.join(estilos.pasta(me[1]), 'miniatura.jpg');
         return arq && fs.existsSync(arq) ? enviar(res, arq, { 'content-type': 'image/jpeg', 'x-content-type-options': 'nosniff', 'cache-control': 'private, max-age=604800' }) : json(res, 404, { erro: 'Esse estilo não tem imagem.' });
       }
-      const m = url.pathname.match(/^\/api\/videos\/([^/]+)\/(fechar-painel|painel|evento|previa|previa\.mp4|bruto|cancelar|deixar-agendado|nao-saiu|data|salvar-estilo|editar-de-novo|gravar-tambem|final\.mp4|assistir\.mp4|miniatura\.jpg)$/);
+      const m = url.pathname.match(/^\/api\/videos\/([^/]+)\/(fechar-painel|painel|evento|previa|previa\.mp4|bruto|cancelar|deixar-agendado|nao-saiu|data|salvar-estilo|editar-de-novo|gravar-tambem|final\.mp4|assistir\.mp4|miniatura\.jpg|previa\.jpg)$/);
       if (m) {
         let id; try { id = decodeURIComponent(m[1]); } catch { return json(res, 404, { erro: 'Vídeo não encontrado.' }); }
         const ficha = store.idValido(id) ? store.carregar(id) : null;
@@ -339,6 +339,12 @@ export function criarServidor({ config = loadConfig(), salas = carregarSalas(), 
           }
           if (m[2] === 'assistir.mp4') return enviarVideo(req, res, mp4Final(id));
           const imagem = await miniaturas.de(mp4Final(id));
+          return imagem ? enviar(res, imagem, { 'content-type': 'image/jpeg', 'x-content-type-options': 'nosniff', 'cache-control': 'private, max-age=604800' }) : json(res, 404, { erro: 'Não consegui tirar a imagem desse vídeo.' });
+        }
+        // The cover of a video that was not exported yet: one still of its preview.
+        if (m[2] === 'previa.jpg') {
+          if (req.method !== 'GET') return json(res, 405, { erro: 'Método não permitido.' });
+          const imagem = await miniaturas.de(arqPrevia(pasta), 'previa.jpg');
           return imagem ? enviar(res, imagem, { 'content-type': 'image/jpeg', 'x-content-type-options': 'nosniff', 'cache-control': 'private, max-age=604800' }) : json(res, 404, { erro: 'Não consegui tirar a imagem desse vídeo.' });
         }
         if (m[2] === 'previa.mp4') {

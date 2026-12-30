@@ -2,7 +2,7 @@
 import { api } from './api.js';
 import { dataDe, marcadosNaSemana } from '../lib/calendario.mjs';
 import { ehCarrossel, nomeDoServico, salaDaEtapa, textoDaEspera } from '../lib/ficha.mjs';
-import { contarPorSala, esperamGravacao, fazendoNaEdicao, horaDePostar, loginAcabou, naHora, naoSaiu, salaDoVideo, salasComoEstao } from '../lib/esperando.mjs';
+import { contarPorSala, esperamGravacao, fazendoNaEdicao, horaDePostar, loginAcabou, naHora, naoSaiu, salaDoVideo, salasComoEstao, trabalhaAgora } from '../lib/esperando.mjs';
 import { campoDeArquivo, quemRecebe } from './arquivo.js';
 import { avisarMarcado, mudarData } from './calendario.js';
 import { camadaDeCima, cuidarDoFoco } from './camadas.js';
@@ -27,6 +27,7 @@ import { atualizarConexoes } from './conexoes.js';
 import { edicaoNoComputador } from './no-computador.js';
 import { atualizarEstrategia, vendoEstrategia } from './estrategia.js';
 import { nomeDoMes } from '../lib/mes-da-estrategia.mjs';
+import { iniciarSons, tocar } from './sons.js';
 import { iniciarTema } from './tema.js';
 import { iniciarPrevia, atualizarPrevia, abrirPrevia, fecharPrevia } from './previa.js';
 import { atualizarEstilo, fecharEstilo } from './ver-estilo.js';
@@ -39,6 +40,9 @@ import { iniciarPerfilDoTweet } from './perfil-do-tweet.js';
 import { abrirOnboarding, iniciarOnboarding } from './onboarding.js';
 import { abrirGuia, iniciarGuia } from './guia.js';
 import { iniciarConvite, textoDaPlaca } from './convite.js';
+import { abertura } from './abertura.js';
+import { criarAcontecimentos } from './acontecimentos.js';
+import { enderecoDaCapa } from './cartoes.js';
 import { NOMES } from './layout.js';
 import { $, avisar, comAviso, comeco, esc, horaTexto, pintar, plural, temTextoDigitado } from './util.js';
 
@@ -46,13 +50,13 @@ const ultimaSala = new Map();
 export function aplicarEstado(ESC, estado, pacotes) {
   for (const s of estado.salas) {
     const sala = ESC.salas[s.chave]; if (!sala) continue;
-    sala.estado = s.estado;
+    sala.estado = s.estado; sala.trabalhando = trabalhaAgora(estado, s); // also with something waiting there: the light says one, the robot and the card the other
     // The TV of the Edição says the same as the "Agora" of its window: which video, what is being done and how long is left.
     const daEdicao = s.chave === 'edicao', v = daEdicao ? fazendoNaEdicao(estado.videos)[0] : estado.videos.find(x => x.trabalhando && !x.naFila && salaDaEtapa(x.etapa) === s.chave);
     sala.tela.desenhar({ titulo: daEdicao && v ? comeco(v.tema || v.id) : s.nome, linha: v?.andamento?.mensagem || (daEdicao && v ? textoDaEspera(v) : s.falta ? `${s.falta}: ${s.texto}` : s.texto), progresso: v?.andamento?.progresso ?? null, tempo: v?.tempo?.texto ?? null });
     pacotes.fila(s.chave, Math.max(0, Math.min(4, s.fila - 1)));
   }
-  for (const m of calcularMovimentos(ultimaSala, estado.videos, salaDaEtapa, Object.keys(ESC.salas))) pacotes.aoMudar(m.id, m.de, m.para);
+  for (const m of calcularMovimentos(ultimaSala, estado.videos, salaDaEtapa, Object.keys(ESC.salas))) { const v = estado.videos.find(x => x.id === m.id); pacotes.aoMudar(m.id, m.de, m.para, { tipo: ehCarrossel(v) ? 'Carrossel' : 'Vídeo', capa: enderecoDaCapa(v) }); }
   const antena = ESC.salas.postagem?.decor?.getObjectByName('antena');
   if (antena) {
     antena.userData.base = estado.videos.some(v => v.etapa === 'pronto-pra-postar') ? 1.6 : 0.2;
@@ -73,7 +77,7 @@ export function aplicarEstado(ESC, estado, pacotes) {
 let ultimasLeituras = null, ultimosPublicados = null;
 // The antenna glows three times, then goes back to the glow of the state (aplicarEstado).
 function piscar(antena) {
-  if (!antena || antena.userData.piscando) return;
+  if (!antena || antena.userData.piscando || window.ESC.efeitos.calmo()) return;
   antena.userData.piscando = true;
   const ini = performance.now();
   const passo = agora => {
@@ -86,7 +90,7 @@ function piscar(antena) {
 }
 // The chart screen jumps to 1.6 and settles back to 0.4 in 1.2 s.
 function brilharTela(tela) {
-  if (!tela || tela.userData.brilhando) return;
+  if (!tela || tela.userData.brilhando || window.ESC.efeitos.calmo()) return;
   tela.userData.brilhando = true;
   const ini = performance.now();
   const passo = agora => {
@@ -98,7 +102,7 @@ function brilharTela(tela) {
   requestAnimationFrame(passo);
 }
 function imprimir(papel) {
-  if (!papel || papel.userData.imprimindo) return;
+  if (!papel || papel.userData.imprimindo || window.ESC.efeitos.calmo()) return;
   papel.userData.imprimindo = true;
   const y0 = papel.position.y, ini = performance.now();
   const passo = agora => {
@@ -218,6 +222,7 @@ async function primeiraVisita(ESC, e) {
   if (visitando || visitou || !e.inicio) return;
   visitando = true;
   try {
+    await abertura(ESC, e);
     if (!e.inicio.onboarding) await abrirOnboarding(ESC, { soPastas: e.cerebro.completo });
     if (!e.inicio.guia) depoisDoGuia(await abrirGuia(ESC, { obrigatorio: true }));
     else if (document.body.classList.contains('palco')) { document.body.classList.remove('palco'); ESC.travar(false); ESC.apresentar(null); }
@@ -257,7 +262,7 @@ function dizerNasFaixas(la) { for (const [id, texto] of Object.entries(DA_FAIXA)
 
 let convite = null;
 export function iniciarPainel(ESC) {
-  const pacotes = criarPacotes(ESC); ESC.aoTick(pacotes.tick);
+  const pacotes = ESC.pacotes = criarPacotes(ESC), aconteceu = criarAcontecimentos(); ESC.aoTick(pacotes.tick);
   const placas = criarPlacas(ESC); 
   // The repairs, on the cards and in the windows of the rooms.
   addEventListener('click', e => {
@@ -268,7 +273,7 @@ export function iniciarPainel(ESC) {
   iniciarJanela(ESC, { esperando: () => (ESC.ultimoEstado ? itensDaColuna(ESC.ultimoEstado) : []), vistas: porDecidir });
   // Going to a room takes Prontos, the preview and a style out of the way.
   aoMudarSala(sala => { if (sala) { fecharHistorico(); fecharPrevia(); fecharEstilo(); } });
-  iniciarPerfilDoTweet(); iniciarNovoCarrossel(); iniciarConferir(); iniciarFormularios(); const pesquisa = iniciarIdeias({ verVideo }), roteiro = iniciarRoteiro(); iniciarDuvidas(); iniciarTema(ESC); iniciarPrevia(); iniciarHistorico();
+  iniciarPerfilDoTweet(); iniciarNovoCarrossel(); iniciarConferir(); iniciarFormularios(); const pesquisa = iniciarIdeias({ verVideo }), roteiro = iniciarRoteiro(); iniciarDuvidas(); iniciarTema(ESC); iniciarSons(); iniciarPrevia(); iniciarHistorico();
   const posts = iniciarPosts(), dasSalas = [pesquisa, roteiro, iniciarEdicao(), posts, iniciarAnalise()];
   iniciarComputador({ escolherDestino, verVideo }); iniciarOnboarding(); iniciarGuia(); iniciarColuna(); convite = iniciarConvite(ESC);
   olhandoOPost = posts.vendo; olhandoORoteiro = roteiro.vendo;
@@ -309,6 +314,7 @@ export function iniciarPainel(ESC) {
     ESC.ultimoEstado = e; acompanharAjustes(e.videos);
     aplicarEstado(ESC, e, pacotes); ESC.aoEstado?.(e); placas(e, itens); convite.desenhar(e, itens);
     $('#novidade').hidden = novidadeVista || !e.inicio?.novidade;
+    const { festas, som } = aconteceu(e, itens); for (const f of festas) ESC.efeitos.festejar(f); if (som) tocar(som);
     cuidarDasContas(e); avisarProntos(e); avisarHora(e);
     mostrarReparo(); desenharColuna(e); for (const s of dasSalas) s.desenhar(); atualizarHistorico(e); atualizarPrevia(e); atualizarEstilo(); atualizarEstrategia(e); atualizarConexoes(e); atualizarComputador(e); cuidarDoFoco();
     document.body.classList.remove('carregando');

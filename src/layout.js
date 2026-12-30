@@ -23,11 +23,11 @@ export const LARGURA_COLUNA = 320; // the column on the right; the same as --col
 // chip: the room on a dark background. ink: the same on a light one, dark enough to be read as text (tests/tema.test.mjs).
 // led = the Oficina's neon for the same chip (DEPTS[k].led there).
 export const CORES = {
-  pesquisa: { chip: '#8FD3F4', ink: '#236581', piso: '#E6F4FB', led: '#1ACDFF' },
-  roteiro:  { chip: '#5ADEB7', ink: '#166A52', piso: '#E9F6EF', led: '#1AFF9F' },
-  edicao:   { chip: '#E69393', ink: '#A33C3C', piso: '#FAE9E7', led: '#FF3366' },
-  postagem: { chip: '#BFA2E3', ink: '#7449A9', piso: '#F2ECFA', led: '#B84DFF' },
-  analise:  { chip: '#98A5EF', ink: '#4552C8', piso: '#EAEDFA', led: '#476CFF' },
+  pesquisa: { chip: '#1ACDFF', ink: '#006A97', piso: '#E6F4FB', led: '#1ACDFF' },
+  roteiro:  { chip: '#1AFF9F', ink: '#00704A', piso: '#E9F6EF', led: '#1AFF9F' },
+  edicao:   { chip: '#FF4D7A', ink: '#C01448', piso: '#FAE9E7', led: '#FF3366' },
+  postagem: { chip: '#C46BFF', ink: '#8127D6', piso: '#F2ECFA', led: '#B84DFF' },
+  analise:  { chip: '#6C8BFF', ink: '#3446DB', piso: '#EAEDFA', led: '#476CFF' },
   cerebro:  { chip: '#D1DECD', ink: '#40674A', piso: '#E9EFE4', led: 'rainbow' },
 };
 // The two, for an element with the class `da-sala`: src/shell.html picks the one of the mode into --sala.

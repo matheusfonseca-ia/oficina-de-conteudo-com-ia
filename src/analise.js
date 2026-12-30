@@ -1,20 +1,34 @@
 // The room of Análise: a folder for each video with a report and, inside it, the readings of 48 hours and 7 days. What a
 // reading teaches only goes to the other rooms when the student approves it.
 import { api } from './api.js';
+import { ehCarrossel } from '../lib/ficha.mjs';
 import { decidirAprendizado, resumoNovo as haResumoNovo } from '../lib/esperando.mjs';
 import { abrirTexto } from './formularios.js';
 import { agir } from './acoes.js';
 import { blocoDeErro, comecarPor, criarSecao, duas, nadaAberto, pastas, voltar, leitor, grupo, leitura, selo, decisao, campo, imagem } from './cartoes.js';
-import { aoAbrirItem } from './janela.js';
+import { aoAbrirItem, aoMudarSala } from './janela.js';
+import { coresDaSala } from './layout.js';
+import { acimaDaMedia, comparar } from '../lib/numeros-do-post.mjs';
 import { aindaPorVir, foraDoAlcance, linksDosPosts, notaDoPost, quandoFoi } from './publicar.js';
 import { esc, avisar, esquecer, plural, rascunho, preencherRascunho } from './util.js';
 
 const NUMEROS = [['visualizacoes', 'visualizações'], ['curtidas', 'curtidas'], ['comentarios', 'comentários'], ['compartilhamentos', 'compartilhamentos'], ['salvamentos', 'salvamentos']];
 const MARCOS = { '48h': '48 horas', '7d': '7 dias' };
 const estrelas = nota => { const n = Math.min(5, Math.max(0, Math.round(Number(nota)) || 0)); return n ? `<div class="estrelas" role="img" aria-label="Nota ${n} de 5">${'★'.repeat(n)}${'☆'.repeat(5 - n)}</div>` : ''; };
-export function numerosHtml(l) {
-  const total = l?.numeros?.total || {}, itens = NUMEROS.filter(([k]) => total[k] !== null && total[k] !== undefined);
-  return itens.length ? `<div class="placar">${itens.map(([k, r]) => `<div><b>${Number(total[k]).toLocaleString('pt-BR')}</b><small>${r}</small></div>`).join('')}</div>${aindaPorVir(l.numeros.aindaNao, NUMEROS).map(t => `<div class="etapa">${esc(t)}</div>`).join('')}` : '';
+const emPortugues = (n, casas = 0) => Number(n).toLocaleString('pt-BR', { maximumFractionDigits: casas });
+// How this number is next to the posts before it, only when there are enough of them (lib/numeros-do-post.mjs): the line of the last ones and which side
+// of the average it fell on.
+const SETAS = { sobe: ['▲', 'acima da sua média'], desce: ['▼', 'abaixo da sua média'] };
+function seta(c) { const [desenho, diz] = SETAS[c?.vezes >= 1.05 ? 'sobe' : c && c.vezes !== null && c.vezes <= 0.95 ? 'desce' : ''] || []; return desenho ? `<i class="seta-da-media${desenho === '▲' ? ' sobe' : ''}" role="img" aria-label="${diz}" title="${diz}">${desenho}</i>` : ''; }
+function grafico(c) {
+  if (!c) return ''; const maior = Math.max(...c.linha), menor = Math.min(...c.linha), y = n => (maior === menor ? 13 : 23 - (n - menor) / (maior - menor) * 20), x = i => i * 100 / (c.linha.length - 1);
+  return `<svg viewBox="0 0 100 26" preserveAspectRatio="none" aria-hidden="true"><polyline points="${c.linha.map((n, i) => `${x(i).toFixed(1)},${y(n).toFixed(1)}`).join(' ')}"/></svg>`;
+}
+// `v` and `videos`: whose numbers they are and the other ones, to compare. Without them (Prontos) there are only the numbers.
+export function numerosHtml(l, v = null, videos = []) {
+  const total = l?.numeros?.total || {}, itens = NUMEROS.filter(([k]) => total[k] !== null && total[k] !== undefined), bom = v && acimaDaMedia(videos, v, l);
+  const faixa = bom ? `<div class="foi-bem"><b>${emPortugues(bom.vezes, 1)}x</b><span>acima da média dos seus posts<small>Média de ${emPortugues(bom.media)} visualizações nos ${bom.quantos} ${ehCarrossel(v) ? 'carrosséis' : 'vídeos'} de antes, também com ${MARCOS[l.marco] || l.marco}</small></span></div>` : '';
+  return itens.length ? `${faixa}<div class="placar da-sala" style="${coresDaSala('analise')}">${itens.map(([k, r]) => { const c = v && comparar(videos, v, l, k), n = emPortugues(total[k]); return `<div><b data-conta="${Number(total[k])}"${n.length > 8 ? ' class="longo"' : ''}>${n}</b><small>${r}</small>${seta(c)}${grafico(c)}</div>`; }).join('')}</div>${aindaPorVir(l.numeros.aindaNao, NUMEROS).map(t => `<div class="etapa">${esc(t)}</div>`).join('')}` : '';
 }
 const itensDe = (rotulo, itens) => campo(rotulo, Array.isArray(itens) && itens.length ? `<ul>${itens.map(i => `<li>${esc(i)}</li>`).join('')}</ul>` : '');
 const corpoDaLeitura = l => (l.naoAchou ? `<dl>${campo('Resultado', esc(l.resumo))}</dl>`
@@ -31,7 +45,7 @@ function aprendizado(s, v, l) {
   return `<div class="aprendizado">${titulo}${texto}${decisao([b('aprovar', 'Aprovar', true), `<button data-modificar="${esc(chave)}">Modificar</button>`, b('recusar', 'Recusar')])}</div>`;
 }
 // The numbers on top; under them, the report and, next to it, what to decide.
-const daLeitura = (s, v, l) => { const licao = aprendizado(s, v, l), nota = !l.naoAchou && estrelas(l.nota); return `${l.naoAchou ? '' : numerosHtml(l)}${nota ? `<div class="nota">Nota ${nota}</div>` : ''}${licao ? leitura(corpoDaLeitura(l), licao) : corpoDaLeitura(l)}`; };
+const daLeitura = (s, v, l) => { const licao = aprendizado(s, v, l), nota = !l.naoAchou && estrelas(l.nota); return `${l.naoAchou ? '' : numerosHtml(l, v, window.ESC.ultimoEstado.videos)}${nota ? `<div class="nota">Nota ${nota}</div>` : ''}${licao ? leitura(corpoDaLeitura(l), licao) : corpoDaLeitura(l)}`; };
 const leiturasDe = v => v.analise?.leituras || [];
 const daSala = v => ['analise', 'aguardando-numeros'].includes(v.etapa);
 
@@ -98,9 +112,22 @@ function html(s, e, foi) {
     lista: lista && lista + (semServico ? `<div class="ficha ligar"><h3>Ligue as suas redes</h3><div class="etapa">${POR_ELAS}</div><div class="acoes">${LIGAR}</div></div>` : '') });
 }
 
+// The numbers go up to what they are when a report comes on the screen: once for each time it is opened, and never because of a reading of the state.
+// What goes up is drawn over them (data-mostra, src/shell.html): the text is the real number all the time, for who copies it or has it read out loud.
+const SOBEM_EM = 900; let contados = null, contando = 0;
+function contar(s) {
+  const qual = s.aberta && s.aberta !== RESUMOS ? `${s.aberta}/${s.naTela.get(s.aberta) ?? ''}` : null, numeros = [...s.el.querySelectorAll('.placar [data-conta]')];
+  if (qual === contados) return; contados = qual; cancelAnimationFrame(contando); for (const b of s.el.querySelectorAll('.contando')) b.classList.remove('contando'); if (!numeros.length || window.ESC.efeitos.calmo()) return;
+  const ini = performance.now(), passo = agora => {
+    const t = Math.max(0, Math.min(1, (agora - ini) / SOBEM_EM)), k = 1 - (1 - t) ** 3; for (const b of numeros) { b.classList.toggle('contando', t < 1); b.dataset.mostra = emPortugues(Math.round(+b.dataset.conta * k)); }
+    if (t < 1) contando = requestAnimationFrame(passo);
+  };
+  passo(ini);
+}
 export function iniciarAnalise() {
+  aoMudarSala(sala => { if (sala !== 'analise') contados = null; });
   const s = criarSecao('analise', { html, colunas: true, tem: v => daSala(v) || leiturasDe(v).length > 0,
-    depois(_, e) { if (!s.vendo(RESUMOS)) return; const w = semanaNaTela(s, e.semanas); lerResumo(s, w); marcarLido(w); },
+    depois(_, e) { contar(s); if (!s.vendo(RESUMOS)) return; const w = semanaNaTela(s, e.semanas); lerResumo(s, w); marcarLido(w); },
     clique(d, b) {
     const e = window.ESC.ultimoEstado, v = e.videos.find(x => x.id === s.aberta), doMarco = m => leiturasDe(v).find(l => l.marco === m);
     if (d.abrirMudanca) { const m = d.abrirMudanca.split('/').at(-1); if (!rascunho('aprendizado-' + d.abrirMudanca)) preencherRascunho('aprendizado-' + d.abrirMudanca, doMarco(m)?.aprendizado || '', { daPagina: true }); }

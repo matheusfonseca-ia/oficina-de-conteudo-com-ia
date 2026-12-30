@@ -19,6 +19,9 @@ export const paragrafos = texto => esc(texto).replace(/\n/g, '<br>');
 export const enderecoDoSlide = (id, slide, digital) => `/api/carrosseis/${encodeURIComponent(id)}/slides/${encodeURIComponent(slide)}.png?v=${encodeURIComponent(digital)}`;
 export const enderecoDaImagem = v => (ehCarrossel(v) ? enderecoDoSlide(v.id, v.capa, v.capaEm) : `/api/videos/${encodeURIComponent(v.id)}/miniatura.jpg?v=${v.exportadoEm}`);
 export const imagem = v => ((ehCarrossel(v) ? v.capaEm : v.exportadoEm) ? `<img src="${esc(enderecoDaImagem(v))}" alt="" loading="lazy">` : '');
+// The cover of the small pictures of the column and of the card that crosses the scene: also of a video that only has its preview so far.
+export const enderecoDaCapa = v => ((ehCarrossel(v) ? v.capaEm : v.exportadoEm) ? enderecoDaImagem(v) : v.previaEm ? `/api/videos/${encodeURIComponent(v.id)}/previa.jpg?v=${v.previaEm}` : null);
+export const capaDe = v => { const onde = enderecoDaCapa(v); return onde ? `<img src="${esc(onde)}" alt="">` : ''; };
 export const seloDoTipo = v => selo(ehCarrossel(v) ? 'Carrossel' : 'Vídeo');
 
 // A folder on the list. `espera` paints it as waiting for the student; `aqui`, as the one on the right.
